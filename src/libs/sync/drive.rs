@@ -15,7 +15,9 @@ pub(crate) async fn ensure_named_folder(
 ) -> Result<Option<String>> {
     let query = format!(
         "name='{}' and mimeType='{}' and trashed=false and '{}' in parents",
-        folder_name, DRIVE_FOLDER_MIME_TYPE, parent_id
+        escape_drive_literal(folder_name),
+        DRIVE_FOLDER_MIME_TYPE,
+        escape_drive_literal(parent_id)
     );
 
     let response = client
@@ -69,7 +71,8 @@ pub(crate) async fn list_drive_files(
 ) -> Result<Vec<DriveFileMetadata>> {
     let query = format!(
         "trashed=false and '{}' in parents and mimeType!='{}'",
-        folder_id, DRIVE_FOLDER_MIME_TYPE
+        escape_drive_literal(folder_id),
+        DRIVE_FOLDER_MIME_TYPE
     );
 
     let mut out = Vec::new();
@@ -334,7 +337,8 @@ pub(crate) async fn list_drive_folders(
 ) -> Result<Vec<DriveFileMetadata>> {
     let query = format!(
         "trashed=false and '{}' in parents and mimeType='{}'",
-        parent_id, DRIVE_FOLDER_MIME_TYPE
+        escape_drive_literal(parent_id),
+        DRIVE_FOLDER_MIME_TYPE
     );
 
     let response = client
@@ -352,4 +356,32 @@ pub(crate) async fn list_drive_folders(
 
     let list: DriveFileListResponse = read_json(response, "listar cofres").await?;
     Ok(list.files)
+}
+
+/// Escapa um valor que entra entre aspas numa consulta do Drive.
+///
+/// A API usa uma linguagem de consulta própria, e `name='<valor>'` com o valor
+/// interpolado direto deixa uma aspa simples fechar a string e o resto virar
+/// sintaxe. Hoje os valores interpolados são UUIDs gerados aqui, então não há
+/// como explorar — mas deixam de ser quando existirem cofres de origem remota,
+/// e o lugar de consertar é antes disso, não depois.
+fn escape_drive_literal(value: &str) -> String {
+    value.replace('\\', "\\\\").replace('\'', "\\'")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Aspa simples no valor nao pode fechar a string da consulta.
+    #[test]
+    fn a_quote_cannot_escape_the_query_literal() {
+        assert_eq!(escape_drive_literal("simples"), "simples");
+        assert_eq!(
+            escape_drive_literal("a' or name='b"),
+            "a\\' or name=\\'b",
+            "a aspa precisa sair escapada"
+        );
+        assert_eq!(escape_drive_literal("c:\\dir"), "c:\\\\dir");
+    }
 }
