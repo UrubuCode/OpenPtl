@@ -61,6 +61,7 @@ cargo build --release
 cargo test
 cargo fmt --all -- --check
 cargo clippy --all-targets --all-features -- -D warnings
+cargo audit
 ```
 
 ## Code conventions
@@ -277,6 +278,10 @@ Everything else from the vault and sync audits is fixed. What remains:
 
 ## Before delivering
 
-Run formatting, tests, Clippy with warnings as errors, and a release build. Review with `git diff`, confirm there are no references to Tauri, WebView, npm or React, and manually verify startup, unlock, connection creation, password change, vault lock and reopen. Host confirmation, terminal and SFTP browsing cannot be verified until the transport is rewritten.
+Run formatting, tests, Clippy with warnings as errors, `cargo audit`, and a release build. Review with `git diff`, confirm there are no references to Tauri, WebView, npm or React, and manually verify startup, unlock, connection creation, password change, vault lock and reopen. Host confirmation, terminal and SFTP browsing cannot be verified until the transport is rewritten.
+
+`cargo audit` is in the list because this vault holds credentials and private SSH keys: a known flaw in a crypto or network dependency matters more here than binary size. Running it once already found 18, including `rustls-webpki` accepting distrusted intermediates — the TLS trust for talking to Google — and `rustls` exposing TLS secrets through `Debug`. It is **not** enforced in CI yet: the job exists on the local `ci-audit` branch and needs a token with `workflow` scope to be pushed. Until then it is on whoever delivers.
+
+Read its output rather than only its exit code. Plain `cargo audit` fails on vulnerabilities and only warns about unmaintained crates, which is deliberate: at least one of those has no published fix, and a red build nobody can fix becomes a red build everybody ignores.
 
 After touching the KDF, re-measure with `cargo run --release --example bench_kdf` and put the number in this file. A parameter change nobody timed is a guess.
