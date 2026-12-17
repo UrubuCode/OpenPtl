@@ -30,6 +30,9 @@ impl Stamp {
     }
 }
 
+/// Quanto um relógio remoto pode estar à frente do nosso e ainda ser aceito.
+const MAX_CLOCK_SKEW_SECONDS: i64 = 24 * 60 * 60;
+
 /// Gerador do relógio, guardado junto com o estado local.
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
 pub struct HlcClock {
@@ -55,6 +58,20 @@ impl HlcClock {
     /// mudança do outro aparelho recebe marca maior, mesmo com o relógio de
     /// parede atrasado.
     pub fn observe(&mut self, remote: Hlc, now: i64) -> Hlc {
+        // Um relógio remoto muito à frente arrasta todos os aparelhos com ele:
+        // o `wall` deixa de significar tempo e toda edição local futura nasce
+        // atrás, até o relógio real alcançar. A causalidade sobrevive, a
+        // legibilidade das datas não.
+        //
+        // Aceitar até um dia à frente cobre fuso mal configurado e relógio
+        // desacertado sem deixar passar 2099. Além disso, o lote é aplicado
+        // (o CRDT é comutativo) mas não adianta o relógio.
+        let remote_wall = remote.wall.min(now.saturating_add(MAX_CLOCK_SKEW_SECONDS));
+        let remote = Hlc {
+            wall: remote_wall,
+            counter: remote.counter,
+        };
+
         let wall = now.max(self.last.wall).max(remote.wall);
         let counter = if wall == self.last.wall && wall == remote.wall {
             self.last.counter.max(remote.counter).saturating_add(1)
@@ -125,5 +142,42 @@ mod tests {
         let low = Stamp::new(hlc, Uuid::from_u128(1));
         let high = Stamp::new(hlc, Uuid::from_u128(2));
         assert!(high > low);
+    }
+    /// Um relogio remoto absurdamente adiantado nao arrasta o nosso.
+    ///
+    /// Sem o teto, um aparelho com o relogio em 2099 fazia toda edicao local
+    /// dos outros nascer atras ate o tempo real alcancar, e o `wall` deixava
+    /// de significar tempo.
+    #[test]
+    fn an_absurdly_fast_remote_clock_is_capped() {
+        let agora = 1_700_000_000;
+        let mut clock = HlcClock::default();
+        let futuro = Hlc {
+            wall: agora + 10 * 365 * 24 * 60 * 60,
+            counter: 0,
+        };
+
+        let visto = clock.observe(futuro, agora);
+        assert!(
+            visto.wall <= agora + 24 * 60 * 60,
+            "o relogio local nao pode ir para 2099: {} ",
+            visto.wall
+        );
+    }
+
+    /// Desvio pequeno continua sendo absorvido: fuso mal configurado e relogio
+    /// desacertado sao comuns e nao podem travar a convergencia.
+    #[test]
+    fn a_small_skew_is_still_absorbed() {
+        let agora = 1_700_000_000;
+        let mut clock = HlcClock::default();
+        let adiantado = Hlc {
+            wall: agora + 600,
+            counter: 3,
+        };
+
+        let visto = clock.observe(adiantado, agora);
+        assert_eq!(visto.wall, agora + 600);
+        assert_eq!(visto.counter, 4);
     }
 }
