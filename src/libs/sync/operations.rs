@@ -94,7 +94,6 @@ impl SyncManager {
         vault_id: &str,
         cancel: &CancelToken,
         seen: &BTreeSet<String>,
-        base_snapshot: Option<Uuid>,
     ) -> Result<RemoteFetch> {
         let client = Client::new();
         let access_token = self.access_token().await?;
@@ -111,38 +110,44 @@ impl SyncManager {
             ..RemoteFetch::default()
         };
 
-        // O snapshot vem primeiro: adotá-lo antes dos lotes evita reproduzir
-        // um histórico que ele já resume.
-        if let Some(meta) = layout.latest_snapshot() {
-            let already_current = layout
-                .latest_snapshot()
-                .and_then(|file| snapshot_id_from_name(file.file_name()))
-                .zip(base_snapshot)
-                .map(|(remote, local)| remote == local)
-                .unwrap_or(false);
+        // TODOS os snapshots ainda não vistos, não só o mais recente.
+        //
+        // Dois aparelhos cruzam o limite de compactação juntos — o limite é
+        // global —, então A publica S1 cobrindo um lote `x` e apaga `x.bin`,
+        // enquanto B publica S2 sem `x`. Lendo só o mais recente, S1 nunca era
+        // lido por ninguém e a compactação seguinte o apagava como obsoleto:
+        // `x` passava a existir só em A. Como `adopt` agora funde, ler todos é
+        // barato e independe de ordem.
+        for meta in &layout.snapshots {
+            if cancel.is_cancelled() {
+                return Err(anyhow!("sync_cancelled"));
+            }
+            if seen.contains(&meta.id) {
+                continue;
+            }
 
-            if !already_current && !seen.contains(&meta.id) {
-                let bytes = download_file_bytes(&client, &access_token, &meta.id).await?;
-                let snapshot: RemoteSnapshot = decrypt_remote_blob(
-                    &bytes,
-                    key,
-                    &remote_aad(vault_id, RemoteObjectKind::Snapshot),
-                )?;
-
-                // O nome do arquivo é escolhido por quem escreve na pasta; o
-                // `snapshot_id` vem de dentro do payload, autenticado pelo AEAD.
-                // Exigir que batam é o que impede republicar um snapshot antigo
-                // sob um nome maior para que ele pareça o mais recente.
-                match snapshot_id_from_name(meta.file_name()) {
-                    Some(named) if named == snapshot.snapshot_id => {
-                        fetch.snapshot = Some((meta.id.clone(), snapshot));
-                    }
-                    _ => {
-                        // Ignorado e marcado como visto: insistir nele a cada
-                        // rodada só gastaria chamada de API.
-                        fetch.unreadable.push(meta.id.clone());
-                    }
+            let bytes = download_file_bytes(&client, &access_token, &meta.id).await?;
+            let snapshot: RemoteSnapshot = match decrypt_remote_blob(
+                &bytes,
+                key,
+                &remote_aad(vault_id, RemoteObjectKind::Snapshot),
+            ) {
+                Ok(value) => value,
+                Err(_) => {
+                    fetch.unreadable.push(meta.id.clone());
+                    continue;
                 }
+            };
+
+            // O nome do arquivo é escolhido por quem escreve na pasta; o
+            // `snapshot_id` vem de dentro do payload, autenticado pelo AEAD.
+            // Exigir que batam é o que impede republicar um snapshot antigo
+            // sob um nome maior para que ele pareça o mais recente.
+            match snapshot_id_from_name(meta.file_name()) {
+                Some(named) if named == snapshot.snapshot_id => {
+                    fetch.snapshots.push((meta.id.clone(), snapshot));
+                }
+                _ => fetch.unreadable.push(meta.id.clone()),
             }
         }
 
@@ -257,6 +262,7 @@ impl SyncManager {
         vault_id: &str,
         cancel: &CancelToken,
         snapshot: &RemoteSnapshot,
+        absorbed: &BTreeSet<String>,
     ) -> Result<String> {
         let client = Client::new();
         let access_token = self.access_token().await?;
@@ -288,16 +294,22 @@ impl SyncManager {
         )
         .await?;
 
-        let covered: HashSet<Uuid> = snapshot.covered.iter().copied().collect();
+        // Só o que ESTE aparelho comprovadamente absorveu.
+        //
+        // Antes a escolha era por nome de arquivo — que quem escreve na pasta
+        // controla — e os snapshots obsoletos eram "todos menos o último da
+        // minha listagem", inclusive os que este aparelho nunca fundiu. Dois
+        // aparelhos compactando ao mesmo tempo faziam um apagar o snapshot do
+        // outro antes que alguém o lesse, e o lote que só aquele snapshot
+        // cobria sumia.
+        //
+        // `absorbed` são ids de arquivo do Drive que o diário registrou como
+        // aplicados: não dependem de nome e não podem ser forjados de fora.
         let removable: Vec<_> = layout
             .batches
             .iter()
-            .filter(|file| {
-                batch_id_from_name(file.file_name())
-                    .map(|id| covered.contains(&id))
-                    .unwrap_or(false)
-            })
-            .chain(layout.stale_snapshots().iter())
+            .chain(layout.snapshots.iter())
+            .filter(|file| file.id != created.id && absorbed.contains(&file.id))
             .collect();
 
         let total = removable.len();
@@ -398,7 +410,8 @@ impl SyncManager {
 /// O que uma leitura do Drive trouxe.
 #[derive(Debug, Default)]
 pub struct RemoteFetch {
-    pub snapshot: Option<(String, RemoteSnapshot)>,
+    /// Todos os snapshots ainda não vistos, na ordem da listagem.
+    pub snapshots: Vec<(String, RemoteSnapshot)>,
     pub batches: Vec<(String, MutationBatch)>,
     /// Quantos lotes existem lá, para decidir se é hora de compactar.
     pub remote_batch_count: usize,

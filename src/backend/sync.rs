@@ -243,14 +243,13 @@ async fn run_round(
             &session.vault_id,
             &session.cancel,
             &cursor.seen,
-            cursor.base_snapshot,
         )
         .await?;
 
     // Aplicar antes de enviar: o que chegou pode alterar o que a fila local
     // ainda vai publicar. Tudo numa seção só, sob o cadeado, sem `await`.
     let pending = with_vault(vault, |vault| {
-        vault.ingest_remote(&session, &fetched.batches, fetched.snapshot)?;
+        vault.ingest_remote(&session, &fetched.batches, fetched.snapshots)?;
         vault.quarantine_files(&session, &fetched.unreadable)?;
         vault.pending_batches(&session)
     })?;
@@ -284,7 +283,14 @@ async fn run_round(
     }
     let total_remote = fetched.remote_batch_count + pending.len();
     if total_remote >= REMOTE_COMPACTION_THRESHOLD {
-        let snapshot = with_vault(vault, |vault| vault.snapshot_for_compaction(&session))?;
+        // Cursor relido DEPOIS de aplicar: `seen` e a lista de arquivos do
+        // Drive que este aparelho absorveu, e e so isso que a compactacao pode
+        // apagar.
+        let (snapshot, absorbed) = with_vault(vault, |vault| {
+            let snapshot = vault.snapshot_for_compaction(&session)?;
+            let cursor = vault.sync_cursor(&session)?;
+            Ok((snapshot, cursor.seen))
+        })?;
         let file_id = manager
             .compact(
                 reporter,
@@ -292,6 +298,7 @@ async fn run_round(
                 &session.vault_id,
                 &session.cancel,
                 &snapshot,
+                &absorbed,
             )
             .await?;
         with_vault(vault, |vault| {

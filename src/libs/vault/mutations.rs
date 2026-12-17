@@ -266,18 +266,23 @@ impl VaultManager {
         &mut self,
         session: &SyncSession,
         batches: &[(String, MutationBatch)],
-        snapshot: Option<(String, RemoteSnapshot)>,
+        snapshots: Vec<(String, RemoteSnapshot)>,
     ) -> Result<bool> {
         self.authorize(session)?;
         let mut store = self.read_mutation_store()?;
         let mut changed = false;
 
-        if let Some((file_id, snapshot)) = snapshot {
-            if !store.has_seen_file(&file_id) {
-                store.adopt(&snapshot);
-                store.mark_file_seen(&file_id);
-                changed = true;
+        // Todos os snapshots, fundidos. Ler so o mais recente fazia o snapshot
+        // de um aparelho que compactou em paralelo nunca ser lido, e a
+        // compactacao seguinte o apagava como obsoleto.
+        for (file_id, snapshot) in snapshots {
+            if store.has_seen_file(&file_id) {
+                continue;
             }
+            store.adopt(&snapshot);
+            store.mark_file_seen(&file_id);
+            store.clear_quarantine(&file_id);
+            changed = true;
         }
 
         for (file_id, batch) in batches {

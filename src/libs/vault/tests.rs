@@ -158,7 +158,7 @@ fn a_second_device_receives_connections_through_the_log() {
     );
     assert!(!batches.is_empty(), "a alteracao local vira lote");
     second
-        .ingest_remote(&second.begin_sync().expect("sessao"), &batches, None)
+        .ingest_remote(&second.begin_sync().expect("sessao"), &batches, Vec::new())
         .expect("ingest");
 
     let received = second.connections_list().expect("list");
@@ -193,7 +193,7 @@ fn edits_to_different_fields_of_the_same_host_both_survive() {
                     .pending_batches(&first.begin_sync().expect("sessao"))
                     .expect("pending"),
             ),
-            None,
+            Vec::new(),
         )
         .expect("ingest");
     for batch in first
@@ -229,10 +229,18 @@ fn edits_to_different_fields_of_the_same_host_both_survive() {
             .expect("pending"),
     );
     first
-        .ingest_remote(&first.begin_sync().expect("sessao"), &second_batches, None)
+        .ingest_remote(
+            &first.begin_sync().expect("sessao"),
+            &second_batches,
+            Vec::new(),
+        )
         .expect("ingest");
     second
-        .ingest_remote(&second.begin_sync().expect("sessao"), &first_batches, None)
+        .ingest_remote(
+            &second.begin_sync().expect("sessao"),
+            &first_batches,
+            Vec::new(),
+        )
         .expect("ingest");
 
     for vault in [&first, &second] {
@@ -270,7 +278,7 @@ fn a_deleted_host_stays_deleted_on_both_devices() {
                     .pending_batches(&first.begin_sync().expect("sessao"))
                     .expect("pending"),
             ),
-            None,
+            Vec::new(),
         )
         .expect("ingest");
     for batch in first
@@ -296,7 +304,7 @@ fn a_deleted_host_stays_deleted_on_both_devices() {
                     .pending_batches(&first.begin_sync().expect("sessao"))
                     .expect("pending"),
             ),
-            None,
+            Vec::new(),
         )
         .expect("ingest");
 
@@ -329,7 +337,7 @@ fn the_same_batch_arriving_twice_changes_nothing() {
             .expect("pending"),
     );
     assert!(second
-        .ingest_remote(&second.begin_sync().expect("sessao"), &batches, None)
+        .ingest_remote(&second.begin_sync().expect("sessao"), &batches, Vec::new())
         .expect("ingest"));
 
     // Um reenvio depois de a resposta se perder cria outro arquivo no Drive
@@ -340,7 +348,11 @@ fn the_same_batch_arriving_twice_changes_nothing() {
         .collect();
     assert!(
         !second
-            .ingest_remote(&second.begin_sync().expect("sessao"), &duplicated, None)
+            .ingest_remote(
+                &second.begin_sync().expect("sessao"),
+                &duplicated,
+                Vec::new()
+            )
             .expect("ingest"),
         "o mesmo lote nao pode ser aplicado duas vezes"
     );

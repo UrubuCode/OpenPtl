@@ -70,20 +70,6 @@ impl RemoteLayout {
             .sort_by(|a, b| a.file_name().cmp(b.file_name()));
         layout
     }
-
-    pub(crate) fn latest_snapshot(&self) -> Option<&DriveFileMetadata> {
-        self.snapshots.last()
-    }
-
-    /// Snapshots antigos, que a compactação pode remover depois de publicar o
-    /// novo.
-    pub(crate) fn stale_snapshots(&self) -> &[DriveFileMetadata] {
-        let count = self.snapshots.len();
-        if count <= 1 {
-            return &[];
-        }
-        &self.snapshots[..count - 1]
-    }
 }
 
 /// Pasta remota do cofre: `OpenPtl/<vault-id>`.
