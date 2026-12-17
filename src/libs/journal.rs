@@ -81,6 +81,10 @@ impl Journal {
     }
 
     fn push(&self, level: Level, message: String) {
+        let time = Local::now().format("%H:%M:%S").to_string();
+        // Espelho no terminal: o diário some ao fechar a janela, e é no
+        // terminal que se depura. Nada de segredo entra aqui, por contrato.
+        eprintln!("{time} [{}] {message}", level.label());
         let Ok(mut entries) = self.entries.lock() else {
             return;
         };
@@ -88,7 +92,7 @@ impl Journal {
             entries.pop_front();
         }
         entries.push_back(Entry {
-            time: Local::now().format("%H:%M:%S").to_string(),
+            time,
             level,
             message,
         });

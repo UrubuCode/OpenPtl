@@ -19,7 +19,9 @@ use anyhow::{anyhow, Result};
 use super::Backend;
 use crate::constants::REMOTE_COMPACTION_THRESHOLD;
 use crate::libs::cancel::CancelToken;
+use crate::libs::journal::Journal;
 use crate::libs::models::{AuthServer, SyncDestination, SyncLoggedUser, SyncTarget};
+use crate::libs::models::{BackendMessage, SyncState};
 use crate::libs::sync::{fetch_official_servers, Reporter, SyncManager};
 use crate::libs::vault::SyncSession;
 
@@ -101,6 +103,8 @@ impl Backend {
         // Token novo a cada login: um cancelamento anterior nao pode derrubar
         // o login seguinte antes de ele comecar.
         let login_cancel = self.reset_login_cancel();
+        let journal = self.journal();
+        journal.info("Login no Google Drive iniciado");
 
         self.runtime.spawn(async move {
             if let Ok(servers) = fetch_official_servers().await {
@@ -116,6 +120,11 @@ impl Backend {
                 vault.selected_auth_server().ok()
             };
             let Some(server) = selected else {
+                report_failure(
+                    &reporter,
+                    &journal,
+                    Some(anyhow!("Nenhum servidor de autenticação escolhido")),
+                );
                 return;
             };
 
@@ -129,7 +138,7 @@ impl Backend {
                     server.client_id.clone(),
                 )
                 .await;
-            report_failure(&reporter, outcome.err());
+            report_failure(&reporter, &journal, outcome.err());
         });
     }
 
@@ -137,6 +146,8 @@ impl Backend {
         let sync = Arc::clone(&self.sync);
         let reporter = self.sync_reporter.clone();
         let login_cancel = self.reset_login_cancel();
+        let journal = self.journal();
+        journal.info("Login no GitHub iniciado");
 
         self.runtime.spawn(async move {
             let outcome = sync
@@ -144,7 +155,7 @@ impl Backend {
                 .await
                 .github_login(&login_cancel, &reporter)
                 .await;
-            report_failure(&reporter, outcome.err());
+            report_failure(&reporter, &journal, outcome.err());
         });
     }
 
@@ -193,7 +204,7 @@ impl Backend {
                 let outcome =
                     run_round(&sync, &vault, &reporter, &journal, session, route.clone()).await;
                 if let Err(error) = outcome {
-                    report_failure(&reporter, Some(error));
+                    report_failure(&reporter, &journal, Some(error));
                 } else {
                     reporter.clear_progress();
                 }
@@ -310,11 +321,25 @@ impl Backend {
     }
 }
 
-fn report_failure(reporter: &Reporter, error: Option<anyhow::Error>) {
+/// Fecha uma etapa que falhou: registra no diário e mostra o erro.
+///
+/// O erro vai como estado, não como progresso. Como progresso, a interface
+/// achava que a etapa seguia rodando e deixava os botões travados.
+fn report_failure(reporter: &Reporter, journal: &Journal, error: Option<anyhow::Error>) {
     reporter.clear_progress();
-    if let Some(error) = error {
-        reporter.progress(&format!("{error}"), 0, 0);
-    }
+    let Some(error) = error else {
+        return;
+    };
+    let text = format!("{error}");
+    journal.error(format!("Sincronização: {text}"));
+    reporter.status(SyncState {
+        connected: false,
+        status: "error".to_string(),
+        message: BackendMessage::from(text),
+        last_sync_at: None,
+        pending_user_code: None,
+        verification_url: None,
+    });
 }
 
 /// Por onde a rodada passa: o destino do cofre e, no Drive, os servidores de
