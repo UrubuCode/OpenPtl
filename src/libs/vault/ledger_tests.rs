@@ -276,3 +276,29 @@ fn ledger_bin_does_not_survive_a_new_master_key() {
     vault.init(PASSWORD.to_string()).expect("init");
     assert!(!vault.ledger_enabled());
 }
+
+/// A limpeza de arquivos obsoletos do `persist` apagava o `ledger.bin` no
+/// primeiro salvamento depois de ativar. Foi o defeito que o Ledger real achou.
+#[test]
+fn saving_the_vault_after_enabling_keeps_ledger_bin() {
+    let (_dir, mut vault) = open_vault("cofre-persist");
+    let mut ledger = FakeLedger::new(9);
+    enable(&mut vault, &mut ledger).expect("ativar");
+
+    vault
+        .note_save(Note {
+            id: String::new(),
+            title: "Outra".to_string(),
+            content: "salva depois de ativar".to_string(),
+            color: NoteColor::Yellow,
+            pinned: false,
+            created_at: 0,
+            updated_at: 0,
+        })
+        .expect("salvar depois de ativar");
+    vault.persist().expect("persist");
+    assert!(vault.ledger_enabled(), "o ledger.bin sobreviveu ao persist");
+
+    vault.lock();
+    unlock(&mut vault, &mut ledger).expect("abrir pelo Ledger depois de salvar");
+}

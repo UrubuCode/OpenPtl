@@ -187,6 +187,9 @@ impl VaultManager {
                 || name == NOTES_FILE_NAME
                 || name == MUTATIONS_FILE_NAME
                 || name == crate::constants::SYNC_TARGET_FILE_NAME
+                // Sem esta linha a limpeza apagava o `ledger.bin` no primeiro
+                // `persist` depois de ativar, e o Ledger sumia em silêncio.
+                || name == crate::constants::LEDGER_FILE_NAME
             {
                 continue;
             }
