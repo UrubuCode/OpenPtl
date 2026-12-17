@@ -1,4 +1,5 @@
 use super::*;
+use rand::{rngs::OsRng, RngCore};
 
 pub(crate) fn finalize_auth_result(
     reporter: &Reporter,
@@ -41,15 +42,13 @@ pub(crate) fn finalize_auth_result(
     Ok(state)
 }
 
-pub(crate) fn derive_aes_key(client_id: &str) -> [u8; 32] {
-    let mut hasher = Sha256::new();
-    hasher.update(client_id.as_bytes());
-    hasher.finalize().into()
-}
-
+/// Decifra o payload do callback com a chave DESTE login.
+///
+/// A versão anterior derivava a chave de `SHA-256(client_id)`, e o `client_id`
+/// do Google é público e viajava na mesma URL: não protegia nada.
 pub(crate) fn decrypt_callback_data(
     encrypted_b64: &str,
-    client_id: &str,
+    key_bytes: &[u8; 32],
 ) -> Result<CallbackAuthData> {
     let bytes = URL_SAFE_NO_PAD
         .decode(encrypted_b64)
@@ -60,8 +59,7 @@ pub(crate) fn decrypt_callback_data(
     }
 
     let (iv_bytes, ciphertext) = bytes.split_at(12);
-    let key_bytes = derive_aes_key(client_id);
-    let cipher = Aes256Gcm::new(Key::<Aes256Gcm>::from_slice(&key_bytes));
+    let cipher = Aes256Gcm::new(Key::<Aes256Gcm>::from_slice(key_bytes));
     let plaintext = cipher
         .decrypt(Nonce::from_slice(iv_bytes), ciphertext)
         .map_err(|_| anyhow!("falha ao descriptografar callback de auth"))?;
@@ -93,7 +91,10 @@ pub(crate) struct CallbackAuthData {
     picture_url: Option<String>,
 }
 
-pub(crate) async fn wait_for_callback(listener: &TcpListener) -> Result<CallbackAuthData> {
+pub(crate) async fn wait_for_callback(
+    listener: &TcpListener,
+    secrets: &LoginSecrets,
+) -> Result<CallbackAuthData> {
     let (mut stream, _) = listener
         .accept()
         .await
@@ -117,36 +118,33 @@ pub(crate) async fn wait_for_callback(listener: &TcpListener) -> Result<Callback
             "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nConnection: close\r\n\r\n\
             <html><body><h2>Erro no login</h2><p>{}</p>\
             <script>setTimeout(()=>window.close(),2000)</script></body></html>",
-            error
+            escape_html(error)
         );
         stream.write_all(html.as_bytes()).await.ok();
         stream.flush().await.ok();
         return Err(anyhow!("Login falhou: {}", error));
     }
 
-    // Encrypted path: single `data` param
-    let auth_data = if let Some(encrypted) = params.get("data").filter(|v| !v.is_empty()) {
-        let client_id = take_pending_client_id()
-            .ok_or_else(|| anyhow!("client_id nao disponivel para descriptografar callback"))?;
-        decrypt_callback_data(encrypted, &client_id)?
-    } else {
-        // Legacy plain-text path
-        let refresh_token = params
-            .get("refresh_token")
-            .filter(|v| !v.is_empty())
-            .cloned()
-            .ok_or_else(|| anyhow!("refresh_token nao recebido no callback"))?;
-        CallbackAuthData {
-            refresh_token,
-            email: params.get("email").cloned().filter(|v| !v.is_empty()),
-            name: params.get("name").cloned().filter(|v| !v.is_empty()),
-            picture_url: params
-                .get("picture")
-                .or_else(|| params.get("picture_url"))
-                .cloned()
-                .filter(|v| !v.is_empty()),
-        }
-    };
+    // O `state` que voltou TEM de ser o que este aplicativo gerou. Sem essa
+    // conferencia, quem acertasse a porta de loopback dentro da janela de cinco
+    // minutos injetava um refresh token proprio, e o cofre passava a sincronizar
+    // para o Drive dele.
+    let returned = params.get("state").map(String::as_str).unwrap_or("");
+    if returned != secrets.state {
+        let html = refusal_page("Retorno de login nao reconhecido");
+        stream.write_all(html.as_bytes()).await.ok();
+        stream.flush().await.ok();
+        return Err(anyhow!("state do callback nao confere"));
+    }
+
+    // Só o caminho cifrado. O legado em texto puro aceitava `refresh_token` na
+    // query, que fica no histórico do navegador e nos logs de quem estiver no
+    // caminho.
+    let encrypted = params
+        .get("data")
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| anyhow!("callback sem payload cifrado"))?;
+    let auth_data = decrypt_callback_data(encrypted, &secrets.key)?;
 
     let display_name = auth_data.name.as_deref().unwrap_or("usuario");
     let html = format!(
@@ -155,7 +153,7 @@ pub(crate) async fn wait_for_callback(listener: &TcpListener) -> Result<Callback
         <h2>Conectado como {}</h2>\
         <p>Pode fechar esta janela.</p>\
         <script>setTimeout(()=>window.close(),2000)</script></body></html>",
-        display_name
+        escape_html(display_name)
     );
     stream.write_all(html.as_bytes()).await.ok();
     stream.flush().await.ok();
@@ -249,4 +247,132 @@ pub(crate) struct RefreshTokenResponse {
 /// plugin; aqui é o comando padrão do sistema operacional.
 pub(crate) fn open_login_url(url: &str) -> Result<()> {
     open::that_detached(url).with_context(|| format!("Falha ao abrir o navegador em {url}"))
+}
+
+/// Segredos de UM login, gerados pelo aplicativo antes de abrir o navegador.
+///
+/// Substituem duas coisas erradas do fluxo anterior. O `state` era gerado pelo
+/// worker, então o aplicativo não tinha o que conferir: qualquer um que
+/// acertasse a porta de loopback dentro da janela de cinco minutos injetava um
+/// refresh token próprio, e o cofre passava a sincronizar para o Drive dele. E
+/// a "cifra" do callback usava `SHA-256(client_id)`, com o `client_id` público
+/// e viajando na mesma URL — ofuscação, não cifra.
+#[derive(Debug, Clone)]
+pub(crate) struct LoginSecrets {
+    /// Devolvido pelo worker e conferido aqui.
+    pub state: String,
+    /// Cifra o payload do callback. Vale para este login só.
+    pub key: [u8; 32],
+}
+
+impl LoginSecrets {
+    pub fn fresh() -> Self {
+        let mut state = [0u8; 24];
+        let mut key = [0u8; 32];
+        OsRng.fill_bytes(&mut state);
+        OsRng.fill_bytes(&mut key);
+
+        Self {
+            state: URL_SAFE_NO_PAD.encode(state),
+            key,
+        }
+    }
+
+    /// A chave como o worker a recebe.
+    pub fn key_param(&self) -> String {
+        URL_SAFE_NO_PAD.encode(self.key)
+    }
+}
+
+/// Escapa texto que vai para dentro do HTML da página de retorno.
+///
+/// O parâmetro `error` vem da query e era refletido cru: bastava um link
+/// forjado para injetar script na página servida pelo loopback.
+fn escape_html(value: &str) -> String {
+    value
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&#39;")
+}
+
+/// Página servida quando o retorno do login é recusado.
+fn refusal_page(reason: &str) -> String {
+    format!(
+        "HTTP/1.1 400 Bad Request\r\nContent-Type: text/html; charset=utf-8\r\nConnection: close\r\n\r\n\
+        <html><body style=\"font-family:system-ui;text-align:center;padding:60px\">\
+        <h2>Login recusado</h2><p>{}</p></body></html>",
+        escape_html(reason)
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Cada login gera segredos proprios.
+    #[test]
+    fn each_login_gets_fresh_secrets() {
+        let um = LoginSecrets::fresh();
+        let dois = LoginSecrets::fresh();
+        assert_ne!(um.state, dois.state);
+        assert_ne!(um.key, dois.key);
+        assert_eq!(
+            URL_SAFE_NO_PAD
+                .decode(um.key_param())
+                .expect("base64")
+                .len(),
+            32
+        );
+    }
+
+    /// O payload cifrado pelo worker abre com a chave deste login, e so com ela.
+    ///
+    /// Reproduz o que o worker faz: AES-256-GCM com nonce de 12 bytes na frente,
+    /// tudo em base64url.
+    #[test]
+    fn a_callback_payload_opens_only_with_its_own_key() {
+        use aes_gcm::aead::Aead;
+
+        let secrets = LoginSecrets::fresh();
+        let payload = serde_json::json!({
+            "refresh_token": "token-de-teste",
+            "email": "alguem@exemplo.com",
+            "name": "Alguem",
+            "picture_url": null,
+        });
+
+        let iv = [7u8; 12];
+        let cipher = Aes256Gcm::new(Key::<Aes256Gcm>::from_slice(&secrets.key));
+        let sealed = cipher
+            .encrypt(
+                Nonce::from_slice(&iv),
+                serde_json::to_vec(&payload).expect("json").as_ref(),
+            )
+            .expect("cifra");
+
+        let mut combined = Vec::with_capacity(12 + sealed.len());
+        combined.extend_from_slice(&iv);
+        combined.extend_from_slice(&sealed);
+        let encoded = URL_SAFE_NO_PAD.encode(&combined);
+
+        let aberto = decrypt_callback_data(&encoded, &secrets.key).expect("decifra");
+        assert_eq!(aberto.refresh_token, "token-de-teste");
+
+        let outra = LoginSecrets::fresh();
+        assert!(
+            decrypt_callback_data(&encoded, &outra.key).is_err(),
+            "a chave de outro login nao pode abrir este callback"
+        );
+    }
+
+    /// O `error` do callback nao pode injetar HTML na pagina do loopback.
+    #[test]
+    fn the_error_parameter_cannot_inject_html() {
+        let escapado = escape_html("<script>alert('x')</script>");
+        assert!(!escapado.contains('<'));
+        assert!(!escapado.contains('>'));
+        assert!(escapado.contains("&lt;script&gt;"));
+    }
 }

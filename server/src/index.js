@@ -251,20 +251,39 @@ const BASE_STYLE = `
 
 // ─── Crypto ─────────────────────────────────────────────────────────
 
-async function deriveAesKey(clientId) {
-  const keyBytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(clientId));
-  return crypto.subtle.importKey('raw', keyBytes, { name: 'AES-GCM' }, false, ['encrypt']);
-}
+/**
+ * Cifra o payload do callback com a chave QUE O APLICATIVO gerou para este
+ * login.
+ *
+ * Antes a chave era `SHA-256(client_id)`, e o `client_id` do Google e publico e
+ * viajava na mesma URL: era ofuscacao, nao cifra. A chave agora chega em `k`,
+ * sobre HTTPS, e vale so para este login. O worker continua vendo o refresh
+ * token em claro -- ele e quem troca o code --, entao isso nao e exposicao
+ * nova; o que muda e que a URL de retorno deixa de ser legivel por quem a
+ * intercepta.
+ */
+async function encryptCallbackData(payload, keyB64Url) {
+  const raw = base64UrlToBytes(keyB64Url);
+  if (raw.length !== 32) throw new Error('chave de callback invalida');
 
-async function encryptCallbackData(payload, clientId) {
-  const key = await deriveAesKey(clientId);
+  const key = await crypto.subtle.importKey('raw', raw, { name: 'AES-GCM' }, false, ['encrypt']);
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const plaintext = new TextEncoder().encode(JSON.stringify(payload));
   const ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, plaintext);
   const combined = new Uint8Array(12 + ciphertext.byteLength);
   combined.set(iv, 0);
   combined.set(new Uint8Array(ciphertext), 12);
-  return btoa(String.fromCharCode(...combined))
+  return bytesToBase64Url(combined);
+}
+
+function base64UrlToBytes(value) {
+  const padded = value.replace(/-/g, '+').replace(/_/g, '/');
+  const binary = atob(padded + '='.repeat((4 - (padded.length % 4)) % 4));
+  return Uint8Array.from(binary, ch => ch.charCodeAt(0));
+}
+
+function bytesToBase64Url(bytes) {
+  return btoa(String.fromCharCode(...bytes))
     .replace(/\+/g, '-')
     .replace(/\//g, '_')
     .replace(/=+$/, '');
@@ -340,10 +359,18 @@ async function handleGoogleAuth(request, env) {
   const url           = new URL(request.url);
   const redirectUri   = `${url.origin}/auth/google/callback`;
   const localCallback = url.searchParams.get('local_callback') || '';
+  // Gerados pelo APLICATIVO e devolvidos no retorno. O `state` so tem valor se
+  // quem o confere foi quem o criou: gerado aqui, o aplicativo nao tinha o que
+  // comparar, e qualquer um que acertasse a porta de loopback na janela de
+  // cinco minutos injetava um refresh token proprio.
+  const clientState = url.searchParams.get('state') || '';
+  const callbackKey = url.searchParams.get('k') || '';
 
-  // state = "nonce|localCallback" — nonce garante imprevisibilidade
-  const nonce = crypto.randomUUID();
-  const state = localCallback ? `${nonce}|${localCallback}` : nonce;
+  if (!isLoopbackCallback(localCallback) || !clientState || !callbackKey) {
+    return new Response('Pedido de login invalido', { status: 400 });
+  }
+
+  const state = JSON.stringify({ s: clientState, c: localCallback, k: callbackKey });
 
   const params = new URLSearchParams({
     client_id:     GOOGLE_CLIENT_ID,
@@ -352,7 +379,7 @@ async function handleGoogleAuth(request, env) {
     scope:         'openid email profile https://www.googleapis.com/auth/drive.file',
     access_type:   'offline',
     prompt:        'consent',
-    state:         encodeURIComponent(state),
+    state,
   });
 
   return Response.redirect(`${GOOGLE_AUTH_URL}?${params}`, 302);
@@ -412,9 +439,17 @@ async function handleGoogleCallback(request, env) {
   }
 
   // Extrai local_callback do state (formato: "nonce|http://localhost:...")
-  const rawState      = decodeURIComponent(url.searchParams.get('state') || '');
-  const pipeIndex     = rawState.indexOf('|');
-  const localCallback = pipeIndex !== -1 ? rawState.slice(pipeIndex + 1) : '';
+  // O `state` carrega o que o aplicativo mandou: o proprio state dele, o
+  // endereco de retorno e a chave do callback.
+  let session;
+  try {
+    session = JSON.parse(url.searchParams.get('state') || '');
+  } catch {
+    return new Response('Retorno de login invalido', { status: 400 });
+  }
+  const localCallback = typeof session?.c === 'string' ? session.c : '';
+  const clientState   = typeof session?.s === 'string' ? session.s : '';
+  const callbackKey   = typeof session?.k === 'string' ? session.k : '';
 
   const callbackPayload = {
     refresh_token: tokens.refresh_token || '',
@@ -427,13 +462,13 @@ async function handleGoogleCallback(request, env) {
   // `startsWith('http://localhost')`, que aceita `http://localhost.atacante.com`
   // — um link de login forjado entregava o refresh token da vítima a quem
   // controlasse esse domínio. Comparar o hostname exato é o que fecha isso.
-  if (isLoopbackCallback(localCallback)) {
-    if (GOOGLE_CLIENT_ID) {
-      const encrypted = await encryptCallbackData(callbackPayload, GOOGLE_CLIENT_ID);
-      return Response.redirect(`${localCallback}?data=${encodeURIComponent(encrypted)}`, 302);
-    }
-    const redirectParams = new URLSearchParams(callbackPayload);
-    return Response.redirect(`${localCallback}?${redirectParams}`, 302);
+  // Sempre cifrado, e sempre com o `state` ecoado. O caminho em texto puro
+  // aceitava `refresh_token` na query do loopback, que fica no historico do
+  // navegador e nos logs de qualquer intermediario.
+  if (isLoopbackCallback(localCallback) && clientState && callbackKey) {
+    const encrypted = await encryptCallbackData(callbackPayload, callbackKey);
+    const out = new URLSearchParams({ state: clientState, data: encrypted });
+    return Response.redirect(`${localCallback}?${out}`, 302);
   }
 
   return new Response(renderCallbackHTML({

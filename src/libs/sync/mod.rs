@@ -18,7 +18,6 @@ use anyhow::{anyhow, Context, Result};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeSet, HashMap},
     sync::{Mutex as StdMutex, OnceLock},
@@ -48,6 +47,7 @@ mod remote;
 mod reporter;
 mod servers;
 
+use auth::LoginSecrets;
 pub use operations::{clear_local_auth, logged_user};
 pub(crate) use remote::list_remote_vaults;
 pub use reporter::Reporter;
@@ -62,19 +62,6 @@ static AUTH_ENDPOINTS: OnceLock<StdMutex<(String, Vec<String>)>> = OnceLock::new
 
 fn pending_client_id_store() -> &'static StdMutex<Option<String>> {
     PENDING_AUTH_CLIENT_ID.get_or_init(|| StdMutex::new(None))
-}
-
-fn set_pending_client_id(client_id: Option<String>) {
-    if let Ok(mut guard) = pending_client_id_store().lock() {
-        *guard = client_id;
-    }
-}
-
-fn take_pending_client_id() -> Option<String> {
-    pending_client_id_store()
-        .lock()
-        .ok()
-        .and_then(|guard| guard.clone())
 }
 
 fn auth_endpoints_store() -> &'static StdMutex<(String, Vec<String>)> {
