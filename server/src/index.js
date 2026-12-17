@@ -423,8 +423,11 @@ async function handleGoogleCallback(request, env) {
     picture_url:   user.picture || '',
   };
 
-  // Só redireciona para localhost — evita open redirect
-  if (localCallback.startsWith('http://localhost')) {
+  // Só redireciona para o loopback DESTA máquina. O teste anterior era
+  // `startsWith('http://localhost')`, que aceita `http://localhost.atacante.com`
+  // — um link de login forjado entregava o refresh token da vítima a quem
+  // controlasse esse domínio. Comparar o hostname exato é o que fecha isso.
+  if (isLoopbackCallback(localCallback)) {
     if (GOOGLE_CLIENT_ID) {
       const encrypted = await encryptCallbackData(callbackPayload, GOOGLE_CLIENT_ID);
       return Response.redirect(`${localCallback}?data=${encodeURIComponent(encrypted)}`, 302);
@@ -646,3 +649,25 @@ export default {
     }
   },
 };
+/**
+ * O endereço de retorno é o loopback desta máquina?
+ *
+ * Analisa a URL em vez de comparar prefixo de texto: `http://localhost` é
+ * prefixo de `http://localhost.atacante.com`, e aceitar o segundo entrega o
+ * refresh token a quem registrar esse domínio. Só `localhost`, `127.0.0.1` e
+ * `[::1]` passam, e só em `http:` — é sempre a própria máquina.
+ */
+function isLoopbackCallback(value) {
+  if (!value) return false;
+  let url;
+  try {
+    url = new URL(value);
+  } catch {
+    return false;
+  }
+  if (url.protocol !== 'http:') return false;
+  return url.hostname === 'localhost'
+    || url.hostname === '127.0.0.1'
+    || url.hostname === '[::1]'
+    || url.hostname === '::1';
+}
