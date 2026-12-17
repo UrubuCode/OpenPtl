@@ -146,7 +146,13 @@ impl VaultManager {
     ) -> Result<bool> {
         let header: OpenPtlBin = decode_bin(openptl_bytes, "openptl.bin invalido")?;
         let wrapping = derive_wrapping_key(password.trim(), &header.kdf)?;
-        Ok(unwrap_master_key(&wrapping, &header.wrapped_key, &header.kdf).is_ok())
+        Ok(unwrap_master_key(
+            &wrapping,
+            &header.wrapped_key,
+            &self.vault_id(),
+            &header.kdf,
+        )
+        .is_ok())
     }
 
     pub fn local_manifest_snapshot(&self) -> Result<ManifestBinPayload> {

@@ -96,7 +96,7 @@ pub(super) fn should_keep_password_valid_for_snapshot_x_even_after_snapshot_y_ch
 
     // Mesmo com Y local, a senha atual continua valida para o cabecalho de X.
     assert!(
-        VaultManager::password_matches_header(&header_x, password)
+        VaultManager::password_matches_header(&vault.vault_id(), &header_x, password)
             .expect("password validation should run"),
         "same password should validate against version X metadata"
     );

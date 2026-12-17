@@ -97,13 +97,13 @@ fn the_master_key_only_unwraps_with_the_right_password() {
     let master = [42u8; 32];
 
     let right = derive_wrapping_key("senha-correta-longa", &kdf).expect("kdf");
-    let wrapped = wrap_master_key(&right, &master, &kdf).expect("wrap");
+    let wrapped = wrap_master_key(&right, &master, "cofre-x", &kdf).expect("wrap");
 
-    let recovered = unwrap_master_key(&right, &wrapped, &kdf).expect("unwrap");
+    let recovered = unwrap_master_key(&right, &wrapped, "cofre-x", &kdf).expect("unwrap");
     assert_eq!(*recovered, master);
 
     let wrong = derive_wrapping_key("senha-errada-longa", &kdf).expect("kdf");
-    assert!(unwrap_master_key(&wrong, &wrapped, &kdf).is_err());
+    assert!(unwrap_master_key(&wrong, &wrapped, "cofre-x", &kdf).is_err());
 }
 
 /// Baixar o custo do KDF no cabeçalho invalida o embrulho em vez de baratear o
@@ -120,13 +120,13 @@ fn tampering_with_kdf_params_breaks_the_wrapper() {
     };
     let master = [42u8; 32];
     let wrapping = derive_wrapping_key("senha-correta-longa", &kdf).expect("kdf");
-    let wrapped = wrap_master_key(&wrapping, &master, &kdf).expect("wrap");
+    let wrapped = wrap_master_key(&wrapping, &master, "cofre-x", &kdf).expect("wrap");
 
     let weakened = KdfParams {
         m_cost: 8,
         ..kdf.clone()
     };
-    assert!(unwrap_master_key(&wrapping, &wrapped, &weakened).is_err());
+    assert!(unwrap_master_key(&wrapping, &wrapped, "cofre-x", &weakened).is_err());
 }
 
 /// O piso de parâmetros vale em produção, onde `check_floor` não é dispensado.
@@ -191,4 +191,22 @@ fn composed_and_decomposed_passwords_derive_the_same_key() {
     let decomposed =
         derive_wrapping_key("corac\u{327}a\u{303}o-de-lea\u{303}o", &kdf).expect("kdf");
     assert_eq!(*composed, *decomposed);
+}
+
+/// O cabecalho de um cofre nao desembrulha em outro.
+///
+/// Sem o `vault_id` no AAD, trocar `openptl.bin` entre dois cofres do mesmo
+/// usuario era aceito pelo AEAD: so os parametros do KDF estavam amarrados.
+#[test]
+fn a_header_does_not_unwrap_under_another_vault() {
+    let kdf = KdfParams::recommended([7u8; 16]);
+    let master = [42u8; 32];
+    let wrapping = derive_wrapping_key("senha-correta-longa", &kdf).expect("kdf");
+    let wrapped = wrap_master_key(&wrapping, &master, "cofre-a", &kdf).expect("wrap");
+
+    assert!(unwrap_master_key(&wrapping, &wrapped, "cofre-a", &kdf).is_ok());
+    assert!(
+        unwrap_master_key(&wrapping, &wrapped, "cofre-b", &kdf).is_err(),
+        "o cabecalho de um cofre nao pode abrir em outro"
+    );
 }

@@ -28,12 +28,11 @@ pub fn delete(service: &str, key: &str) {
     }
 }
 
-// Mobile has no OS keychain backend. Secrets (the Google refresh token + logged
-// user fields) are stored in the app-private data directory instead — sandboxed
-// per-app on Android/iOS. The vault master key is NEVER stored here: keychain-mode
-// vaults are blocked on mobile (see VaultManager::init), so only master-password
-// vaults exist and the key stays derived-in-memory. `init_dir` must be called at
-// startup with the app data dir before any secret op.
+// Mobile has no OS keychain backend. Secrets (the Google refresh token and the
+// logged user fields) go to the app-private data directory instead, sandboxed
+// per app on Android and iOS. The vault master key is NEVER stored here: it is
+// unwrapped from the header into memory and nowhere else. `init_dir` must be
+// called at startup with the app data dir before any secret op.
 #[cfg(any(target_os = "android", target_os = "ios"))]
 use std::path::PathBuf;
 #[cfg(any(target_os = "android", target_os = "ios"))]

@@ -197,6 +197,7 @@ pub(crate) fn file_aad(vault_id: &str, kind: &str, record_id: &str) -> Vec<u8> {
 pub(crate) fn wrap_master_key(
     wrapping_key: &[u8; 32],
     master: &[u8; 32],
+    vault_id: &str,
     kdf: &KdfParams,
 ) -> Result<WrappedKey> {
     let nonce = random_nonce();
@@ -206,7 +207,7 @@ pub(crate) fn wrap_master_key(
             XNonce::from_slice(&nonce),
             Payload {
                 msg: master.as_ref(),
-                aad: &kdf_aad(kdf),
+                aad: &kdf_aad(vault_id, kdf),
             },
         )
         .map_err(|_| anyhow!("Falha ao embrulhar a chave mestra"))?;
@@ -220,6 +221,7 @@ pub(crate) fn wrap_master_key(
 pub(crate) fn unwrap_master_key(
     wrapping_key: &[u8; 32],
     wrapped: &WrappedKey,
+    vault_id: &str,
     kdf: &KdfParams,
 ) -> Result<Zeroizing<[u8; 32]>> {
     let cipher = XChaCha20Poly1305::new(wrapping_key.into());
@@ -228,7 +230,7 @@ pub(crate) fn unwrap_master_key(
             XNonce::from_slice(&wrapped.nonce),
             Payload {
                 msg: wrapped.ciphertext.as_ref(),
-                aad: &kdf_aad(kdf),
+                aad: &kdf_aad(vault_id, kdf),
             },
         )
         .map_err(|_| anyhow!("Senha mestre invalida"))?;
@@ -242,9 +244,16 @@ pub(crate) fn unwrap_master_key(
     Ok(master)
 }
 
-fn kdf_aad(kdf: &KdfParams) -> Vec<u8> {
-    let mut aad = Vec::with_capacity(64);
+/// AAD do embrulho da chave mestra.
+///
+/// Inclui o `vault_id` para que o cabeçalho de um cofre não desembrulhe em
+/// outro: sem ele, trocar `openptl.bin` entre dois cofres do mesmo usuário era
+/// aceito pelo AEAD, e os parâmetros do KDF eram a única coisa amarrada.
+fn kdf_aad(vault_id: &str, kdf: &KdfParams) -> Vec<u8> {
+    let mut aad = Vec::with_capacity(96);
     aad.extend_from_slice(b"openptl/v1/kdf|");
+    aad.extend_from_slice(vault_id.as_bytes());
+    aad.push(b'|');
     aad.extend_from_slice(&kdf.m_cost.to_le_bytes());
     aad.extend_from_slice(&kdf.t_cost.to_le_bytes());
     aad.extend_from_slice(&kdf.p_cost.to_le_bytes());

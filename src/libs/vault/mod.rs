@@ -42,6 +42,7 @@ mod notes;
 mod persistence;
 mod records;
 mod registry;
+mod session;
 mod storage;
 
 pub(crate) use crypto::*;
@@ -71,7 +72,7 @@ impl SessionGuard {
     }
 }
 pub use lifecycle::MIN_MASTER_PASSWORD;
-pub use mutations::SyncSession;
+pub use session::SyncSession;
 
 pub use registry::VaultRegistry;
 

@@ -74,7 +74,7 @@ impl Backend {
 
         // A senha e conferida ANTES de criar qualquer coisa no disco: senha
         // errada nao pode deixar um cofre meio criado no indice.
-        if !VaultManager::password_matches_header(&header, password)? {
+        if !VaultManager::password_matches_header(id, &header, password)? {
             return Err(anyhow!("Senha mestre invalida para este cofre"));
         }
 

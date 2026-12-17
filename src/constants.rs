@@ -59,8 +59,6 @@ pub const DRIVE_FOLDER_MIME_TYPE: &str = "application/vnd.google-apps.folder";
 pub const DRIVE_ROOT_FOLDER_NAME: &str = "OpenPtl";
 pub const DRIVE_TOP_PARENT_ID: &str = "root";
 
-/// Cabeçalho do cofre remoto: salt e verificador da chave mestre. Não guarda
-/// segredo, mas é o que permite um dispositivo novo derivar a mesma chave.
 /// Prefixo do cabecalho remoto, versionado por UUIDv7.
 ///
 /// Versionado porque o Drive nao tem compare-and-swap: trocar a senha mestre

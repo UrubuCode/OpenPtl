@@ -76,7 +76,12 @@ impl VaultManager {
         }
 
         let wrapping = derive_wrapping_key(pass, &header.kdf)?;
-        let master = unwrap_master_key(&wrapping, &header.wrapped_key, &header.kdf)?;
+        let master = unwrap_master_key(
+            &wrapping,
+            &header.wrapped_key,
+            &self.vault_id(),
+            &header.kdf,
+        )?;
 
         // O desembrulho já autenticou a senha: o AEAD falha se ela estiver
         // errada ou se o cabeçalho tiver sido adulterado.
@@ -126,8 +131,13 @@ impl VaultManager {
         }
 
         let wrapping = derive_wrapping_key(pass, &header.kdf)?;
-        let master = unwrap_master_key(&wrapping, &header.wrapped_key, &header.kdf)
-            .map_err(|_| anyhow!("Senha mestre invalida para o cofre remoto"))?;
+        let master = unwrap_master_key(
+            &wrapping,
+            &header.wrapped_key,
+            &self.vault_id(),
+            &header.kdf,
+        )
+        .map_err(|_| anyhow!("Senha mestre invalida para o cofre remoto"))?;
 
         self.clear_local_storage()?;
 
@@ -187,8 +197,13 @@ impl VaultManager {
 
         let header = self.read_openptl_file()?;
         let wrapping = derive_wrapping_key(normalized, &header.kdf)?;
-        unwrap_master_key(&wrapping, &header.wrapped_key, &header.kdf)
-            .map_err(|_| anyhow!("Senha mestre atual invalida"))?;
+        unwrap_master_key(
+            &wrapping,
+            &header.wrapped_key,
+            &self.vault_id(),
+            &header.kdf,
+        )
+        .map_err(|_| anyhow!("Senha mestre atual invalida"))?;
         Ok(())
     }
 
@@ -223,7 +238,7 @@ impl VaultManager {
     fn write_header(&self, password: &str, kdf: &KdfParams) -> Result<()> {
         let master = self.current_master()?;
         let wrapping = derive_wrapping_key(password, kdf)?;
-        let wrapped = wrap_master_key(&wrapping, &master, kdf)?;
+        let wrapped = wrap_master_key(&wrapping, &master, &self.vault_id(), kdf)?;
         let created_at = self
             .runtime
             .created_at
