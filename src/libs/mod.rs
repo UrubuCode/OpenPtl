@@ -4,6 +4,7 @@ pub mod cancel;
 pub mod deeplink;
 pub mod journal;
 pub mod known_hosts;
+pub mod ledger;
 pub mod models;
 pub mod mutations;
 pub mod secret_store;
