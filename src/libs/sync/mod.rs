@@ -15,6 +15,7 @@ use aes_gcm::{
     Aes256Gcm, Key, Nonce,
 };
 use anyhow::{anyhow, Context, Result};
+use async_trait::async_trait;
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
@@ -32,9 +33,9 @@ use tokio::net::TcpListener;
 use crate::{
     constants::{
         APP_KEYRING_SERVICE, AUTH_CALLBACK_TIMEOUT, AUTH_SERVERS_TIMEOUT, AUTH_SERVERS_URL,
-        DRIVE_FOLDER_MIME_TYPE, KEYRING_REFRESH_TOKEN, KEYRING_USER_EMAIL, KEYRING_USER_NAME,
-        KEYRING_USER_PICTURE, MUTATION_SCHEMA_VERSION, RELEASE_USER_AGENT, REMOTE_SNAPSHOT_PREFIX,
-        STORAGE_FILE_EXTENSION,
+        DRIVE_FOLDER_MIME_TYPE, DRIVE_ROOT_FOLDER_NAME, DRIVE_TOP_PARENT_ID, KEYRING_REFRESH_TOKEN,
+        KEYRING_USER_EMAIL, KEYRING_USER_NAME, KEYRING_USER_PICTURE, MUTATION_SCHEMA_VERSION,
+        RELEASE_USER_AGENT, STORAGE_FILE_EXTENSION,
     },
     libs::models::{AuthServer, BackendMessage, SyncLoggedUser, SyncState},
     libs::mutations::{MutationBatch, RemoteHeader, RemoteSnapshot, SchemaProbe},
@@ -47,15 +48,18 @@ mod operations;
 mod remote;
 mod reporter;
 mod servers;
+mod steps;
+mod store;
 
 pub use operations::{clear_local_auth, logged_user};
-pub(crate) use remote::list_remote_vaults;
 pub use reporter::Reporter;
 pub use servers::fetch_official_servers;
 
 pub(crate) use auth::*;
 pub(crate) use drive::*;
 pub(crate) use remote::*;
+pub use steps::RemoteFetch;
+pub(crate) use store::{RemoteFile, RemoteStore};
 
 static PENDING_AUTH_CLIENT_ID: OnceLock<StdMutex<Option<String>>> = OnceLock::new();
 static AUTH_ENDPOINTS: OnceLock<StdMutex<(String, Vec<String>)>> = OnceLock::new();
