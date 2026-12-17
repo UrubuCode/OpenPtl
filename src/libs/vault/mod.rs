@@ -176,6 +176,8 @@ impl VaultManager {
 #[cfg(test)]
 mod crypto_tests;
 #[cfg(test)]
+mod isolation_tests;
+#[cfg(test)]
 mod lifecycle_tests;
 #[cfg(test)]
 mod tests;

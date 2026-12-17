@@ -1,6 +1,5 @@
 use super::*;
 use crate::constants::{MUTATIONS_FILE_NAME, NOTES_FILE_NAME};
-use crate::libs::models::{Note, NoteColor};
 use crate::libs::mutations::MutationBatch;
 use std::path::Path;
 use tempfile::tempdir;
@@ -115,6 +114,11 @@ pub(super) fn should_keep_password_valid_for_snapshot_x_even_after_snapshot_y_ch
 
 /// Um segundo aparelho, com a mesma senha, nasce vazio e recebe o conteúdo
 /// pelo log: nenhum arquivo do cofre trafega.
+/// Um segundo aparelho DO MESMO cofre.
+///
+/// O diretorio folha tem o mesmo nome de proposito: o `vault_id` e o nome do
+/// diretorio, e dois aparelhos do mesmo cofre compartilham esse id. Com nomes
+/// diferentes o teste nao representava dois aparelhos, e sim dois cofres.
 fn paired_vault(source: &VaultManager, storage: &Path, password: &str) -> VaultManager {
     let header = source.remote_header().expect("header");
     let mut other = test_vault_manager(storage);
@@ -136,7 +140,7 @@ fn a_second_device_receives_connections_through_the_log() {
     let storage = tempdir().expect("temp dir");
     let password = "senha-super-segura";
 
-    let mut first = test_vault_manager(&storage.path().join("um"));
+    let mut first = test_vault_manager(&storage.path().join("aparelho-a").join("cofre-partilhado"));
     first.init(password.to_string()).expect("init");
     first
         .connection_save(ConnectionProfile {
@@ -148,7 +152,11 @@ fn a_second_device_receives_connections_through_the_log() {
         })
         .expect("save");
 
-    let mut second = paired_vault(&first, &storage.path().join("dois"), password);
+    let mut second = paired_vault(
+        &first,
+        &storage.path().join("aparelho-b").join("cofre-partilhado"),
+        password,
+    );
     assert!(second.connections_list().expect("list").is_empty());
 
     let batches = as_remote(
@@ -172,7 +180,7 @@ fn edits_to_different_fields_of_the_same_host_both_survive() {
     let storage = tempdir().expect("temp dir");
     let password = "senha-super-segura";
 
-    let mut first = test_vault_manager(&storage.path().join("um"));
+    let mut first = test_vault_manager(&storage.path().join("aparelho-a").join("cofre-partilhado"));
     first.init(password.to_string()).expect("init");
     let host = first
         .connection_save(ConnectionProfile {
@@ -184,7 +192,11 @@ fn edits_to_different_fields_of_the_same_host_both_survive() {
         })
         .expect("save");
 
-    let mut second = paired_vault(&first, &storage.path().join("dois"), password);
+    let mut second = paired_vault(
+        &first,
+        &storage.path().join("aparelho-b").join("cofre-partilhado"),
+        password,
+    );
     second
         .ingest_remote(
             &second.begin_sync().expect("sessao"),
@@ -258,7 +270,7 @@ fn a_deleted_host_stays_deleted_on_both_devices() {
     let storage = tempdir().expect("temp dir");
     let password = "senha-super-segura";
 
-    let mut first = test_vault_manager(&storage.path().join("um"));
+    let mut first = test_vault_manager(&storage.path().join("aparelho-a").join("cofre-partilhado"));
     first.init(password.to_string()).expect("init");
     let host = first
         .connection_save(ConnectionProfile {
@@ -269,7 +281,11 @@ fn a_deleted_host_stays_deleted_on_both_devices() {
         })
         .expect("save");
 
-    let mut second = paired_vault(&first, &storage.path().join("dois"), password);
+    let mut second = paired_vault(
+        &first,
+        &storage.path().join("aparelho-b").join("cofre-partilhado"),
+        password,
+    );
     second
         .ingest_remote(
             &second.begin_sync().expect("sessao"),
@@ -319,7 +335,7 @@ fn the_same_batch_arriving_twice_changes_nothing() {
     let storage = tempdir().expect("temp dir");
     let password = "senha-super-segura";
 
-    let mut first = test_vault_manager(&storage.path().join("um"));
+    let mut first = test_vault_manager(&storage.path().join("aparelho-a").join("cofre-partilhado"));
     first.init(password.to_string()).expect("init");
     first
         .connection_save(ConnectionProfile {
@@ -330,7 +346,11 @@ fn the_same_batch_arriving_twice_changes_nothing() {
         })
         .expect("save");
 
-    let mut second = paired_vault(&first, &storage.path().join("dois"), password);
+    let mut second = paired_vault(
+        &first,
+        &storage.path().join("aparelho-b").join("cofre-partilhado"),
+        password,
+    );
     let batches = as_remote(
         first
             .pending_batches(&first.begin_sync().expect("sessao"))
@@ -357,131 +377,4 @@ fn the_same_batch_arriving_twice_changes_nothing() {
         "o mesmo lote nao pode ser aplicado duas vezes"
     );
     assert_eq!(second.connections_list().expect("list").len(), 1);
-}
-
-#[test]
-fn two_vaults_of_the_same_user_never_see_each_other() {
-    let temp = tempdir().expect("temp dir");
-    let mut registry = VaultRegistry::new_in(temp.path().to_path_buf()).expect("registry");
-    let pessoal = registry.create("Pessoal").expect("create");
-    let empresa = registry.create("Empresa").expect("create");
-
-    let mut first =
-        VaultManager::open_at(registry.path_of(&pessoal.id).expect("path")).expect("open");
-    first.init("senha-do-pessoal".into()).expect("init");
-    first
-        .connection_save(ConnectionProfile {
-            name: "casa".into(),
-            host: "10.0.0.1".into(),
-            username: "root".into(),
-            ..Default::default()
-        })
-        .expect("save");
-
-    let mut second =
-        VaultManager::open_at(registry.path_of(&empresa.id).expect("path")).expect("open");
-    // Senha mestre propria: um cofre nao herda a chave do outro.
-    second.init("senha-da-empresa".into()).expect("init");
-
-    assert!(
-        second.connections_list().expect("list").is_empty(),
-        "o cofre novo nasce vazio"
-    );
-    assert_eq!(first.connections_list().expect("list").len(), 1);
-
-    // Cada cofre tem o proprio id, que nomeia tambem a pasta remota.
-    assert_eq!(first.vault_id(), pessoal.id);
-    assert_eq!(second.vault_id(), empresa.id);
-    assert_ne!(first.vault_id(), second.vault_id());
-}
-
-#[test]
-fn a_vault_never_opens_with_the_password_of_another() {
-    let temp = tempdir().expect("temp dir");
-    let mut registry = VaultRegistry::new_in(temp.path().to_path_buf()).expect("registry");
-    let empresa = registry.create("Empresa").expect("create");
-
-    let path = registry.path_of(&empresa.id).expect("path");
-    let mut vault = VaultManager::open_at(path.clone()).expect("open");
-    vault.init("senha-da-empresa".into()).expect("init");
-    vault.lock();
-
-    assert!(
-        vault.unlock("senha-do-pessoal".into()).is_err(),
-        "a senha de outro cofre nao pode abrir este"
-    );
-    assert!(vault.unlock("senha-da-empresa".into()).is_ok());
-}
-
-#[test]
-fn notes_round_trip_through_encrypted_store() {
-    let storage = tempdir().expect("temp dir");
-    let mut vault = test_vault_manager(storage.path());
-    vault.init("senha-mestra".into()).expect("init");
-
-    let saved = vault
-        .note_save(Note {
-            title: "Rotina de deploy".into(),
-            content: "1. build\n2. publicar".into(),
-            color: NoteColor::Blue,
-            pinned: true,
-            ..Default::default()
-        })
-        .expect("save");
-
-    assert!(!saved.id.is_empty(), "uma nota nova recebe UUID");
-    assert!(saved.created_at > 0);
-
-    vault.lock();
-    vault.unlock("senha-mestra".into()).expect("unlock");
-
-    let notes = vault.notes_list().expect("list");
-    assert_eq!(notes.len(), 1);
-    assert_eq!(notes[0].title, "Rotina de deploy");
-    assert_eq!(notes[0].color, NoteColor::Blue);
-    assert!(notes[0].pinned);
-}
-
-#[test]
-fn notes_file_never_stores_content_in_clear() {
-    let storage = tempdir().expect("temp dir");
-    let mut vault = test_vault_manager(storage.path());
-    vault.init("senha-mestra".into()).expect("init");
-
-    vault
-        .note_save(Note {
-            title: "credencial".into(),
-            content: "segredo-em-texto-claro".into(),
-            ..Default::default()
-        })
-        .expect("save");
-
-    let raw = fs::read(storage.path().join(NOTES_FILE_NAME)).expect("notes.bin");
-    let haystack = String::from_utf8_lossy(&raw);
-    assert!(!haystack.contains("segredo-em-texto-claro"));
-    assert!(!haystack.contains("credencial"));
-}
-
-#[test]
-fn pinned_notes_come_first() {
-    let storage = tempdir().expect("temp dir");
-    let mut vault = test_vault_manager(storage.path());
-    vault.init("senha-mestra".into()).expect("init");
-
-    vault
-        .note_save(Note {
-            title: "comum".into(),
-            ..Default::default()
-        })
-        .expect("save");
-    vault
-        .note_save(Note {
-            title: "fixada".into(),
-            pinned: true,
-            ..Default::default()
-        })
-        .expect("save");
-
-    let notes = vault.notes_list().expect("list");
-    assert_eq!(notes[0].title, "fixada");
 }

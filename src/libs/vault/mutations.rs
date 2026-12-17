@@ -111,7 +111,7 @@ impl VaultManager {
 
         let snapshot = self.logical_snapshot()?;
         let mut store = self.read_mutation_store()?;
-        if store.record_local(&snapshot).is_none() {
+        if store.record_local(&self.vault_id(), &snapshot).is_none() {
             return Ok(());
         }
         self.write_mutation_store(&store)
@@ -269,6 +269,7 @@ impl VaultManager {
         snapshots: Vec<(String, RemoteSnapshot)>,
     ) -> Result<bool> {
         self.authorize(session)?;
+        let vault_id = self.vault_id();
         let mut store = self.read_mutation_store()?;
         let mut changed = false;
 
@@ -289,7 +290,7 @@ impl VaultManager {
             if store.has_seen_file(file_id) {
                 continue;
             }
-            changed |= store.ingest(batch);
+            changed |= store.ingest(&vault_id, batch);
             store.mark_file_seen(file_id);
             // Abriu: sai da quarentena. Um arquivo que estava ilegível por
             // motivo passageiro não deve carregar tentativas para sempre.
@@ -303,6 +304,20 @@ impl VaultManager {
 
         self.materialize_from_store(&store)?;
         Ok(true)
+    }
+
+    /// Lacunas abertas: aparelhos cuja historia tem buraco.
+    ///
+    /// Nao bloqueia nada -- o CRDT e comutativo e o lote fora de ordem ja foi
+    /// aplicado. E sinal de integridade: se persistir, o Drive deixou de
+    /// entregar o que algum aparelho publicou.
+    pub fn sync_gaps(&self, session: &SyncSession) -> Result<Vec<(uuid::Uuid, u64)>> {
+        self.authorize(session)?;
+        Ok(self
+            .read_mutation_store()?
+            .open_gaps()
+            .into_iter()
+            .collect())
     }
 
     /// Estado completo para publicar como snapshot de compactação.

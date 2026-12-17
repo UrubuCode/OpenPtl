@@ -9,7 +9,8 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::{
-    diff_snapshot, HlcClock, LogicalSnapshot, MutationBatch, MutationState, RemoteSnapshot,
+    diff_snapshot, DeviceHead, HlcClock, LogicalSnapshot, MutationBatch, MutationState,
+    RemoteSnapshot, VersionVector,
 };
 use crate::constants::MUTATION_SCHEMA_VERSION;
 
@@ -51,6 +52,23 @@ pub struct MutationStore {
     /// de tentativas ele é dado como perdido de vez.
     #[serde(default)]
     pub quarantined: BTreeMap<String, u32>,
+    /// Cabeça da própria história: `own_head.seq + 1` é o próximo lote.
+    #[serde(default)]
+    pub own_head: DeviceHead,
+    /// Até onde a história de cada OUTRO aparelho chegou de forma contígua.
+    #[serde(default)]
+    pub heads: BTreeMap<Uuid, DeviceHead>,
+    /// Lotes aplicados além de uma lacuna, por aparelho. O CRDT é comutativo,
+    /// então eles valem; ficam aqui só para fechar a lacuna quando o que
+    /// faltava chegar.
+    #[serde(default)]
+    pub beyond: BTreeMap<Uuid, BTreeSet<u64>>,
+    /// Arquivos que EU subi e que nenhum snapshot cobriu ainda, por `seq`.
+    ///
+    /// É a checagem mais forte de retenção: se um deles sumiu da listagem, não
+    /// é suspeita, é certeza — eu mesmo o publiquei.
+    #[serde(default)]
+    pub own_files: BTreeMap<u64, String>,
     /// Lotes já incorporados, por id. Protege contra o mesmo lote chegar em
     /// dois arquivos distintos, o que acontece quando um envio é repetido
     /// depois de a resposta se perder.
@@ -77,6 +95,10 @@ impl MutationStore {
             applied_files: BTreeSet::new(),
             needs_materialize: false,
             quarantined: BTreeMap::new(),
+            own_head: DeviceHead::default(),
+            heads: BTreeMap::new(),
+            beyond: BTreeMap::new(),
+            own_files: BTreeMap::new(),
             applied_mutations: BTreeSet::new(),
             base_snapshot: None,
         }
@@ -84,7 +106,14 @@ impl MutationStore {
 
     /// Registra o que mudou desde a última chamada. Devolve `None` quando nada
     /// mudou — chamar isto a cada gravação do cofre é barato por isso.
-    pub fn record_local(&mut self, snapshot: &LogicalSnapshot) -> Option<&MutationBatch> {
+    ///
+    /// O `vault_id` entra no encadeamento: um lote não pode ser apresentado
+    /// como pertencente a outro cofre.
+    pub fn record_local(
+        &mut self,
+        vault_id: &str,
+        snapshot: &LogicalSnapshot,
+    ) -> Option<&MutationBatch> {
         let now = Utc::now().timestamp();
         let device = self.device_id;
         let ops = diff_snapshot(&self.state, snapshot, &mut self.clock, device, now);
@@ -94,23 +123,81 @@ impl MutationStore {
 
         self.state.apply_all(&ops);
         let stamp = super::Stamp::new(self.clock.last(), device);
-        let batch = MutationBatch::new(device, stamp, self.base_snapshot, ops);
+        let seq = self.own_head.seq + 1;
+        let prev = self.own_head.chain;
+        let seen: VersionVector = self
+            .heads
+            .iter()
+            .map(|(device, head)| (*device, head.seq))
+            .collect();
+
+        let batch = MutationBatch::new(
+            device,
+            stamp,
+            self.base_snapshot,
+            ops,
+            vault_id,
+            seq,
+            prev,
+            seen,
+        );
+        self.own_head = DeviceHead {
+            seq,
+            chain: batch.chain,
+        };
         self.applied_mutations.insert(batch.mutation_id);
         self.pending.push(batch);
         self.pending.last()
     }
-
     /// Incorpora um lote vindo de outro aparelho. Devolve `false` quando ele
     /// já era conhecido.
-    pub fn ingest(&mut self, batch: &MutationBatch) -> bool {
+    pub fn ingest(&mut self, vault_id: &str, batch: &MutationBatch) -> bool {
         if !self.applied_mutations.insert(batch.mutation_id) {
+            return false;
+        }
+        // Lotes do formato v1 trazem encadeamento. Um `chain` que nao confere
+        // significa historia bifurcada -- o mesmo `device_id` produzindo duas
+        // sequencias, o que acontece se alguem copiar o diretorio do cofre.
+        // Aplicar assim mesmo manteria a convergencia, mas registrar a recusa
+        // e mais honesto que fingir que esta tudo bem.
+        if batch.seq > 0 && batch.chain != batch.expected_chain(vault_id) {
             return false;
         }
         // Adiantar o relógio antes de aplicar é o que dá causalidade: uma
         // edição local feita depois disto fica necessariamente à frente.
         self.clock.observe(batch.stamp.hlc, Utc::now().timestamp());
         self.state.apply_all(&batch.ops);
+        self.record_arrival(batch);
         true
+    }
+
+    /// Avanca a cabeca do aparelho autor, guardando fora de ordem o que chegou
+    /// adiantado.
+    fn record_arrival(&mut self, batch: &MutationBatch) {
+        if batch.seq == 0 {
+            return;
+        }
+        let head = self.heads.entry(batch.device_id).or_default();
+        if batch.seq == head.seq + 1 {
+            *head = DeviceHead {
+                seq: batch.seq,
+                chain: batch.chain,
+            };
+            // Absorve o que ja tinha chegado adiantado e agora ficou contiguo.
+            if let Some(ahead) = self.beyond.get_mut(&batch.device_id) {
+                while ahead.remove(&(head.seq + 1)) {
+                    head.seq += 1;
+                }
+                if ahead.is_empty() {
+                    self.beyond.remove(&batch.device_id);
+                }
+            }
+        } else if batch.seq > head.seq + 1 {
+            self.beyond
+                .entry(batch.device_id)
+                .or_default()
+                .insert(batch.seq);
+        }
     }
 
     /// Adota um snapshot remoto FUNDINDO, nunca substituindo.
@@ -185,213 +272,38 @@ impl MutationStore {
             created_at: Utc::now().timestamp(),
             state: self.state.clone(),
             covered: self.applied_mutations.iter().copied().collect(),
+            frontier: self.frontier(),
         }
+    }
+
+    /// Ate onde a historia de cada aparelho esta resumida neste estado.
+    ///
+    /// Resume `covered`, que cresce sem limite: um numero por aparelho basta
+    /// para dizer se uma lacuna ja esta coberta.
+    pub fn frontier(&self) -> BTreeMap<Uuid, DeviceHead> {
+        let mut frontier = self.heads.clone();
+        frontier.insert(self.device_id, self.own_head);
+        frontier
+    }
+
+    /// Lacunas abertas: aparelhos cuja historia tem buraco ou cauda retida.
+    ///
+    /// O CRDT e comutativo, entao um lote fora de ordem aplica na hora e vai
+    /// para `beyond`. A lacuna nao bloqueia nada: e sinal de integridade, para
+    /// avisar que o Drive deixou de entregar.
+    pub fn open_gaps(&self) -> BTreeMap<Uuid, u64> {
+        let mut gaps = BTreeMap::new();
+        for (device, pending) in &self.beyond {
+            if pending.is_empty() {
+                continue;
+            }
+            let head = self.heads.get(device).map(|h| h.seq).unwrap_or(0);
+            gaps.insert(*device, head + 1);
+        }
+        gaps
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::libs::mutations::EntityKind;
-    use serde::{Deserialize, Serialize};
-
-    #[derive(Serialize, Deserialize, Clone)]
-    struct Host {
-        id: String,
-        name: String,
-    }
-
-    fn snapshot_of(names: &[(&str, &str)]) -> LogicalSnapshot {
-        let mut snapshot = LogicalSnapshot::new(vec![EntityKind::Connection]);
-        for (id, name) in names {
-            let host = Host {
-                id: (*id).to_string(),
-                name: (*name).to_string(),
-            };
-            snapshot.insert(EntityKind::Connection, id, &host).unwrap();
-        }
-        snapshot
-    }
-
-    #[test]
-    fn a_second_identical_save_queues_nothing() {
-        let mut store = MutationStore::new();
-        let snapshot = snapshot_of(&[("a", "srv")]);
-        assert!(store.record_local(&snapshot).is_some());
-        assert!(store.record_local(&snapshot).is_none());
-        assert_eq!(store.pending.len(), 1);
-    }
-
-    #[test]
-    fn the_same_batch_is_never_applied_twice() {
-        let mut source = MutationStore::new();
-        source.record_local(&snapshot_of(&[("a", "srv")]));
-        let batch = source.pending[0].clone();
-
-        let mut target = MutationStore::new();
-        assert!(target.ingest(&batch));
-        assert!(!target.ingest(&batch));
-    }
-
-    #[test]
-    fn two_devices_converge_regardless_of_exchange_order() {
-        let mut left = MutationStore::new();
-        let mut right = MutationStore::new();
-
-        left.record_local(&snapshot_of(&[("a", "esquerda")]));
-        right.record_local(&snapshot_of(&[("b", "direita")]));
-
-        let from_left = left.pending.clone();
-        let from_right = right.pending.clone();
-
-        for batch in &from_right {
-            left.ingest(batch);
-        }
-        for batch in from_left.iter().rev() {
-            right.ingest(batch);
-        }
-
-        let mut left_ids: Vec<String> = left
-            .state
-            .live_records(EntityKind::Connection)
-            .into_iter()
-            .map(|(id, _)| id)
-            .collect();
-        let mut right_ids: Vec<String> = right
-            .state
-            .live_records(EntityKind::Connection)
-            .into_iter()
-            .map(|(id, _)| id)
-            .collect();
-        left_ids.sort();
-        right_ids.sort();
-
-        assert_eq!(left_ids, vec!["a".to_string(), "b".to_string()]);
-        assert_eq!(left_ids, right_ids);
-    }
-
-    #[test]
-    fn adopting_a_snapshot_keeps_local_work_that_was_never_sent() {
-        let mut source = MutationStore::new();
-        source.record_local(&snapshot_of(&[("a", "do-snapshot")]));
-        let snapshot = source.snapshot_now();
-
-        let mut target = MutationStore::new();
-        target.record_local(&snapshot_of(&[("b", "local")]));
-        target.adopt(&snapshot);
-
-        let ids: Vec<String> = target
-            .state
-            .live_records(EntityKind::Connection)
-            .into_iter()
-            .map(|(id, _)| id)
-            .collect();
-        assert!(ids.contains(&"a".to_string()));
-        assert!(ids.contains(&"b".to_string()));
-        assert_eq!(target.pending.len(), 1);
-    }
-    /// Republicar um snapshot antigo nao pode reverter o aparelho.
-    ///
-    /// Era o ataque mais grave do lado do Drive: quem escreve na pasta
-    /// reenviava um snapshot anterior, com cifra valida, sob um nome maior.
-    /// Como `adopt` substituia o estado e os lotes posteriores ja estavam em
-    /// `applied_mutations`, a reversao era permanente em todos os aparelhos.
-    #[test]
-    fn an_old_snapshot_cannot_roll_the_device_back() {
-        let mut store = MutationStore::new();
-
-        // Estado antigo, publicado como snapshot.
-        store.record_local(&snapshot_of(&[("a", "valor-antigo")]));
-        let old_snapshot = store.snapshot_now();
-
-        // A credencial e rotacionada e um host novo aparece depois dele.
-        store.record_local(&snapshot_of(&[
-            ("a", "valor-rotacionado"),
-            ("b", "host-novo"),
-        ]));
-
-        // Esses lotes SAO ENVIADOS: saem da fila e passam a existir so em
-        // `applied_mutations`. E isso que tornava a reversao permanente, porque
-        // `adopt` reaplica a fila local mas nunca os lotes ja aplicados.
-        let pushed: Vec<_> = store
-            .pending
-            .iter()
-            .map(|batch| batch.mutation_id)
-            .collect();
-        for (index, mutation_id) in pushed.into_iter().enumerate() {
-            store.mark_pushed(mutation_id, &format!("file-{index}"));
-        }
-        assert!(store.pending.is_empty(), "a fila precisa estar vazia");
-
-        // O atacante reenvia o snapshot antigo.
-        store.adopt(&old_snapshot);
-
-        let records = store.state.live_records(EntityKind::Connection);
-        let by_id: std::collections::BTreeMap<String, _> = records.into_iter().collect();
-
-        assert_eq!(
-            by_id.get("a").and_then(|fields| fields.get("name")),
-            Some(&serde_json::json!("valor-rotacionado")),
-            "o snapshot antigo reverteu a credencial rotacionada"
-        );
-        assert!(
-            by_id.contains_key("b"),
-            "o snapshot antigo apagou o host criado depois dele"
-        );
-    }
-
-    /// Adotar um snapshot antigo nao pode recuar a base de compactacao.
-    #[test]
-    fn adopting_an_older_snapshot_keeps_the_newer_base() {
-        let mut store = MutationStore::new();
-        store.record_local(&snapshot_of(&[("a", "um")]));
-        let older = store.snapshot_now();
-
-        store.record_local(&snapshot_of(&[("a", "dois")]));
-        let newer = store.snapshot_now();
-
-        store.adopt(&newer);
-        let base_after_newer = store.base_snapshot;
-        store.adopt(&older);
-
-        assert_eq!(
-            store.base_snapshot, base_after_newer,
-            "a base recuou ao adotar um snapshot mais antigo"
-        );
-    }
-    /// Um arquivo ilegivel volta a ser tentado ate o limite, e so entao e
-    /// dado como perdido.
-    ///
-    /// Marca-lo como visto na primeira falha criava divergencia permanente
-    /// entre dois aparelhos honestos: bastava um deles flagrar um upload no
-    /// meio e baixar zero bytes.
-    #[test]
-    fn a_quarantined_file_is_retried_before_being_given_up() {
-        let mut store = MutationStore::new();
-
-        store.quarantine_file("arquivo-a");
-        assert!(!store.has_seen_file("arquivo-a"), "1a falha nao desiste");
-        store.quarantine_file("arquivo-a");
-        assert!(!store.has_seen_file("arquivo-a"), "2a falha nao desiste");
-        store.quarantine_file("arquivo-a");
-        assert!(
-            store.has_seen_file("arquivo-a"),
-            "depois do limite o arquivo e dado como perdido"
-        );
-    }
-
-    /// Abrir finalmente zera as tentativas.
-    #[test]
-    fn opening_a_quarantined_file_clears_it() {
-        let mut store = MutationStore::new();
-        store.quarantine_file("arquivo-b");
-        store.quarantine_file("arquivo-b");
-        store.clear_quarantine("arquivo-b");
-
-        store.quarantine_file("arquivo-b");
-        assert!(
-            !store.has_seen_file("arquivo-b"),
-            "as tentativas antigas nao podem contar depois de abrir"
-        );
-    }
-}
+#[path = "store_tests.rs"]
+mod tests;

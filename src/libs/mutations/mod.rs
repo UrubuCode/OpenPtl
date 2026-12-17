@@ -6,6 +6,8 @@
 //! servidor que arbitre, já que o Drive não oferece compare-and-swap.
 
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::collections::BTreeMap;
 use uuid::Uuid;
 
 use crate::constants::MUTATION_SCHEMA_VERSION;
@@ -82,6 +84,16 @@ impl Op {
     }
 }
 
+/// Cabeça da história de um aparelho: até onde ela foi contígua.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DeviceHead {
+    pub seq: u64,
+    pub chain: [u8; 32],
+}
+
+/// Até onde cada aparelho foi visto, por `device_id`.
+pub type VersionVector = BTreeMap<Uuid, u64>;
+
 /// Um arquivo do log. É imutável: o nome dele no Drive é o `mutation_id` e
 /// nunca é reescrito, o que dispensa qualquer trava no armazenamento remoto.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -89,6 +101,26 @@ pub struct MutationBatch {
     pub schema_version: u32,
     pub mutation_id: Uuid,
     pub device_id: Uuid,
+    /// Posição deste lote na história do aparelho que o criou: 1, 2, 3…
+    ///
+    /// É o que torna uma lacuna detectável. O AEAD já impede forjar um lote,
+    /// então basta a numeração para perceber que o lote 7 sumiu quando o 6 e o
+    /// 8 estão na pasta.
+    #[serde(default)]
+    pub seq: u64,
+    /// `chain` do lote anterior deste aparelho; zeros no primeiro.
+    #[serde(default)]
+    pub prev: [u8; 32],
+    /// Resumo encadeado deste lote. Detecta bifurcação: o mesmo `device_id`
+    /// produzindo duas histórias, o que acontece se alguém copiar o diretório
+    /// do cofre para outra máquina.
+    #[serde(default)]
+    pub chain: [u8; 32],
+    /// O que o autor já tinha aplicado dos outros aparelhos quando criou este
+    /// lote. É por aqui que se detecta retenção da CAUDA: nenhum lote posterior
+    /// do próprio aparelho denuncia o sumiço do último.
+    #[serde(default)]
+    pub seen: VersionVector,
     /// Marca do lote como um todo. As operações têm marcas próprias; esta
     /// serve para ordenar lotes na exibição e para avançar o relógio de quem
     /// recebe.
@@ -100,17 +132,35 @@ pub struct MutationBatch {
 }
 
 impl MutationBatch {
-    pub fn new(device_id: Uuid, stamp: Stamp, base_snapshot: Option<Uuid>, ops: Vec<Op>) -> Self {
+    #[allow(clippy::too_many_arguments)]
+    pub fn new(
+        device_id: Uuid,
+        stamp: Stamp,
+        base_snapshot: Option<Uuid>,
+        ops: Vec<Op>,
+        vault_id: &str,
+        seq: u64,
+        prev: [u8; 32],
+        seen: VersionVector,
+    ) -> Self {
+        // Gerado uma única vez por lote e reaproveitado em toda retentativa: o
+        // Drive não deduplica por nome, então reenviar com um id novo criaria
+        // um segundo arquivo com o mesmo conteúdo.
+        let mutation_id = Uuid::now_v7();
+        let created_at = chrono::Utc::now().timestamp();
+        let chain = chain_of(vault_id, device_id, seq, &prev, mutation_id, &ops);
+
         Self {
             schema_version: MUTATION_SCHEMA_VERSION,
-            // Gerado uma única vez por lote e reaproveitado em toda
-            // retentativa: o Drive não deduplica por nome, então reenviar com
-            // um id novo criaria um segundo arquivo com o mesmo conteúdo.
-            mutation_id: Uuid::now_v7(),
+            mutation_id,
             device_id,
+            seq,
+            prev,
+            chain,
+            seen,
             stamp,
             base_snapshot,
-            created_at: chrono::Utc::now().timestamp(),
+            created_at,
             ops,
         }
     }
@@ -120,6 +170,45 @@ impl MutationBatch {
     pub fn file_name(&self) -> String {
         format!("{}.bin", self.mutation_id)
     }
+
+    /// Recalcula o encadeamento para conferir o que chegou.
+    pub fn expected_chain(&self, vault_id: &str) -> [u8; 32] {
+        chain_of(
+            vault_id,
+            self.device_id,
+            self.seq,
+            &self.prev,
+            self.mutation_id,
+            &self.ops,
+        )
+    }
+}
+
+/// Resumo encadeado de um lote.
+///
+/// Inclui o `vault_id` para que um lote não possa ser apresentado como de
+/// outro cofre, e o `prev` para que a história de um aparelho seja uma
+/// corrente verificável.
+fn chain_of(
+    vault_id: &str,
+    device_id: Uuid,
+    seq: u64,
+    prev: &[u8; 32],
+    mutation_id: Uuid,
+    ops: &[Op],
+) -> [u8; 32] {
+    let mut hasher = Sha256::new();
+    hasher.update(b"openptl/v1/chain");
+    hasher.update(vault_id.as_bytes());
+    hasher.update(device_id.as_bytes());
+    hasher.update(seq.to_le_bytes());
+    hasher.update(prev);
+    hasher.update(mutation_id.as_bytes());
+    hasher.update(serde_json::to_vec(ops).unwrap_or_default());
+
+    let mut out = [0u8; 32];
+    out.copy_from_slice(&hasher.finalize());
+    out
 }
 
 /// Estado completo publicado periodicamente para que o log possa ser podado e
@@ -133,6 +222,12 @@ pub struct RemoteSnapshot {
     pub state: MutationState,
     /// Lotes já incorporados: quem tem o snapshot pode ignorá-los.
     pub covered: Vec<Uuid>,
+    /// Até onde a história de cada aparelho está resumida aqui.
+    ///
+    /// Resume o que `covered` lista item a item, e é o que permite dizer se
+    /// uma lacuna já está coberta sem carregar todos os ids para sempre.
+    #[serde(default)]
+    pub frontier: BTreeMap<Uuid, DeviceHead>,
 }
 
 impl RemoteSnapshot {

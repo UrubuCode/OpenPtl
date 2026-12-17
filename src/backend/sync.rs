@@ -102,9 +102,13 @@ impl Backend {
         let sync = Arc::clone(&self.sync);
         let vault = Arc::clone(&self.vault);
         let reporter = self.sync_reporter.clone();
+        let journal = self.journal();
 
         self.runtime.spawn(async move {
-            let outcome = run_round(&sync, &vault, &reporter, session, address, fallbacks).await;
+            let outcome = run_round(
+                &sync, &vault, &reporter, &journal, session, address, fallbacks,
+            )
+            .await;
             if let Err(error) = outcome {
                 report_failure(&reporter, Some(error));
             } else {
@@ -218,6 +222,7 @@ async fn run_round(
     sync: &tokio::sync::Mutex<SyncManager>,
     vault: &std::sync::Mutex<crate::libs::vault::VaultManager>,
     reporter: &Reporter,
+    journal: &crate::libs::journal::Journal,
     session: SyncSession,
     address: String,
     fallbacks: Vec<String>,
@@ -244,6 +249,17 @@ async fn run_round(
         vault.quarantine_files(&session, &fetched.unreadable)?;
         vault.pending_batches(&session)
     })?;
+
+    // Lacuna nao bloqueia: o CRDT e comutativo e o que chegou fora de ordem ja
+    // foi aplicado. Mas o usuario precisa saber que o Drive deixou de entregar
+    // alteracoes de algum aparelho -- em silencio, isso parece convergencia.
+    let gaps = with_vault(vault, |vault| vault.sync_gaps(&session))?;
+    for (device, missing_from) in gaps {
+        journal.warning(format!(
+            "O Drive nao entregou a alteracao {} do aparelho {}",
+            missing_from, device
+        ));
+    }
 
     if !pending.is_empty() {
         let target = manager
