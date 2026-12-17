@@ -160,17 +160,25 @@ impl SyncManager {
                 return Err(anyhow!("sync_cancelled"));
             }
             let bytes = download_file_bytes(&client, &access_token, &file.id).await?;
-            match decrypt_remote_blob::<MutationBatch>(
-                &bytes,
-                key,
-                &remote_aad(vault_id, RemoteObjectKind::Batch),
-            ) {
-                Ok(batch) => fetch.batches.push((file.id.clone(), batch)),
-                // Um lote ilegível pertence a outra chave mestre ou está
-                // corrompido. Ignorar é melhor que travar a sincronia inteira:
-                // os demais lotes continuam válidos.
-                // Marcado como visto mesmo assim: sem isso o arquivo seria
-                // rebaixado em toda sincronia, para sempre.
+            let aad = remote_aad(vault_id, RemoteObjectKind::Batch);
+
+            // Em duas etapas. Decifrar e ler só a versão separa "não é meu ou
+            // está corrompido" de "é de uma versão que eu ainda não entendo".
+            // Antes as duas falhas eram iguais, e um lote de versão futura ia
+            // para "visto para sempre": depois de atualizar o aplicativo, o
+            // aparelho nunca mais o relia.
+            match decrypt_remote_blob::<SchemaProbe>(&bytes, key, &aad) {
+                Ok(probe) if probe.schema_version > MUTATION_SCHEMA_VERSION => {
+                    return Err(anyhow!("sync_requires_update"));
+                }
+                Ok(_) => match decrypt_remote_blob::<MutationBatch>(&bytes, key, &aad) {
+                    Ok(batch) => fetch.batches.push((file.id.clone(), batch)),
+                    // Mesma versão e ainda assim não decodifica: o arquivo está
+                    // corrompido. Vai para quarentena, não para sempre.
+                    Err(_) => fetch.unreadable.push(file.id.clone()),
+                },
+                // Não abriu nem para ler a versão: outra chave mestra, ou
+                // corrompido, ou um upload flagrado no meio.
                 Err(_) => fetch.unreadable.push(file.id.clone()),
             }
             report_progress(reporter, "downloading", None, index + 1, total);

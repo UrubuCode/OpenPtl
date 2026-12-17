@@ -118,6 +118,16 @@ pub(crate) async fn list_drive_files(
 /// Objetos remotos são imutáveis, então criar é a única escrita que existe:
 /// nunca reescrevemos um arquivo compartilhado, que é como dois aparelhos
 /// perderiam alterações um do outro num Drive sem compare-and-swap.
+/// Cria o arquivo e o conteúdo numa requisição só.
+///
+/// Antes eram duas: criar o metadado e depois um PATCH com os bytes. Outro
+/// aparelho que listasse a pasta entre as duas baixava 0 bytes, caía em
+/// "objeto remoto truncado" e marcava o arquivo como visto para sempre —
+/// divergência permanente entre dois aparelhos honestos, sem atacante nenhum.
+/// Uma queda no meio deixava um `.bin` vazio na pasta.
+///
+/// `uploadType=multipart` manda metadado e conteúdo juntos: o arquivo nunca
+/// existe vazio.
 pub(crate) async fn create_drive_object(
     client: &Client,
     access_token: &str,
@@ -125,8 +135,38 @@ pub(crate) async fn create_drive_object(
     file_name: &str,
     content: Vec<u8>,
 ) -> Result<DriveFileMetadata> {
-    let created = create_drive_file(client, access_token, folder_id, file_name).await?;
-    upload_file_bytes(client, access_token, &created.id, content).await
+    let metadata = serde_json::json!({
+        "name": file_name,
+        "parents": [folder_id],
+    });
+
+    let form = reqwest::multipart::Form::new()
+        .part(
+            "metadata",
+            reqwest::multipart::Part::text(metadata.to_string())
+                .mime_str("application/json; charset=UTF-8")
+                .context("Falha ao montar metadata do upload")?,
+        )
+        .part(
+            "file",
+            reqwest::multipart::Part::bytes(content)
+                .mime_str("application/octet-stream")
+                .context("Falha ao montar conteudo do upload")?,
+        );
+
+    let response = client
+        .post("https://www.googleapis.com/upload/drive/v3/files")
+        .bearer_auth(access_token)
+        .query(&[
+            ("uploadType", "multipart"),
+            ("fields", "id,name,mimeType,modifiedTime"),
+        ])
+        .multipart(form)
+        .send()
+        .await
+        .context("Falha ao enviar arquivo ao Drive")?;
+
+    read_json(response, "criar arquivo").await
 }
 
 pub(crate) async fn create_drive_file(

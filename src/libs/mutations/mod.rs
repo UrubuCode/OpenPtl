@@ -158,3 +158,14 @@ pub struct RemoteHeader {
     pub wrapped_key: crate::libs::vault::WrappedKey,
     pub created_at: i64,
 }
+
+/// Só a versão do esquema, para ler um objeto remoto antes de decodificá-lo
+/// por inteiro.
+///
+/// Separa "não é meu ou está corrompido" de "é de uma versão que eu ainda não
+/// entendo": a segunda não pode marcar o arquivo como perdido, senão atualizar
+/// o aplicativo não faz o aparelho reler o que ele deixou para trás.
+#[derive(Debug, Clone, Deserialize)]
+pub struct SchemaProbe {
+    pub schema_version: u32,
+}

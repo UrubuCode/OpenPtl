@@ -252,7 +252,7 @@ async fn run_round(
     // ainda vai publicar. Tudo numa seção só, sob o cadeado, sem `await`.
     let pending = with_vault(vault, |vault| {
         vault.ingest_remote(&session, &fetched.batches, fetched.snapshot)?;
-        vault.mark_files_seen(&session, &fetched.unreadable)?;
+        vault.quarantine_files(&session, &fetched.unreadable)?;
         vault.pending_batches(&session)
     })?;
 

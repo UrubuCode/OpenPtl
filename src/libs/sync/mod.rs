@@ -33,11 +33,11 @@ use crate::{
     constants::{
         APP_KEYRING_SERVICE, AUTH_CALLBACK_TIMEOUT, AUTH_SERVERS_TIMEOUT, AUTH_SERVERS_URL,
         DRIVE_FOLDER_MIME_TYPE, DRIVE_ROOT_FOLDER_NAME, DRIVE_TOP_PARENT_ID, KEYRING_REFRESH_TOKEN,
-        KEYRING_USER_EMAIL, KEYRING_USER_NAME, KEYRING_USER_PICTURE, RELEASE_USER_AGENT,
-        REMOTE_SNAPSHOT_PREFIX, STORAGE_FILE_EXTENSION,
+        KEYRING_USER_EMAIL, KEYRING_USER_NAME, KEYRING_USER_PICTURE, MUTATION_SCHEMA_VERSION,
+        RELEASE_USER_AGENT, REMOTE_SNAPSHOT_PREFIX, STORAGE_FILE_EXTENSION,
     },
     libs::models::{AuthServer, BackendMessage, SyncLoggedUser, SyncState},
-    libs::mutations::{MutationBatch, RemoteHeader, RemoteSnapshot},
+    libs::mutations::{MutationBatch, RemoteHeader, RemoteSnapshot, SchemaProbe},
     libs::vault::{decrypt_remote_blob, encrypt_remote_blob, remote_aad, RemoteObjectKind},
 };
 

@@ -236,14 +236,14 @@ impl VaultManager {
     ///
     /// Serve para os que não descriptografam: sem isso o aplicativo os
     /// baixaria de novo em toda sincronia, sem nunca conseguir usá-los.
-    pub fn mark_files_seen(&mut self, session: &SyncSession, file_ids: &[String]) -> Result<()> {
+    pub fn quarantine_files(&mut self, session: &SyncSession, file_ids: &[String]) -> Result<()> {
         self.authorize(session)?;
         if file_ids.is_empty() {
             return Ok(());
         }
         let mut store = self.read_mutation_store()?;
         for id in file_ids {
-            store.mark_file_seen(id);
+            store.quarantine_file(id);
         }
         self.write_mutation_store(&store)
     }
@@ -286,6 +286,9 @@ impl VaultManager {
             }
             changed |= store.ingest(batch);
             store.mark_file_seen(file_id);
+            // Abriu: sai da quarentena. Um arquivo que estava ilegível por
+            // motivo passageiro não deve carregar tentativas para sempre.
+            store.clear_quarantine(file_id);
         }
 
         if !changed {

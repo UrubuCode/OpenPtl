@@ -116,7 +116,9 @@ fn locking_invalidates_an_open_sync_session() {
         "trancar precisa cancelar a rodada em voo"
     );
     assert!(
-        vault.mark_files_seen(&session, &["x".to_string()]).is_err(),
+        vault
+            .quarantine_files(&session, &["x".to_string()])
+            .is_err(),
         "sessao vencida nao pode escrever no diario"
     );
 }
@@ -146,7 +148,7 @@ fn a_session_from_one_vault_cannot_write_to_another() {
     );
     assert!(
         segundo
-            .mark_files_seen(&session_a, &["x".to_string()])
+            .quarantine_files(&session_a, &["x".to_string()])
             .is_err(),
         "a sessao de A nao pode escrever no diario de B"
     );

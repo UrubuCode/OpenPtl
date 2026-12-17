@@ -1,4 +1,8 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+
+/// Quantas rodadas um arquivo ilegível é tentado antes de ser dado como
+/// perdido. Três cobre o upload flagrado no meio sem insistir para sempre.
+const QUARANTINE_MAX_TRIES: u32 = 3;
 
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
@@ -38,6 +42,15 @@ pub struct MutationStore {
     /// coisa.
     #[serde(default)]
     pub needs_materialize: bool,
+    /// Arquivos que não decifraram, com quantas tentativas já tiveram.
+    ///
+    /// Antes eles iam para `applied_files` e nunca mais eram baixados. Mas um
+    /// arquivo pode estar ilegível por motivo passageiro — um upload em dois
+    /// passos flagrado no meio, por exemplo — e marcá-lo como visto criava
+    /// divergência permanente entre dois aparelhos honestos. Depois do limite
+    /// de tentativas ele é dado como perdido de vez.
+    #[serde(default)]
+    pub quarantined: BTreeMap<String, u32>,
     /// Lotes já incorporados, por id. Protege contra o mesmo lote chegar em
     /// dois arquivos distintos, o que acontece quando um envio é repetido
     /// depois de a resposta se perder.
@@ -63,6 +76,7 @@ impl MutationStore {
             pending: Vec::new(),
             applied_files: BTreeSet::new(),
             needs_materialize: false,
+            quarantined: BTreeMap::new(),
             applied_mutations: BTreeSet::new(),
             base_snapshot: None,
         }
@@ -145,6 +159,22 @@ impl MutationStore {
 
     pub fn has_seen_file(&self, file_id: &str) -> bool {
         self.applied_files.contains(file_id)
+            || self
+                .quarantined
+                .get(file_id)
+                .map(|tries| *tries >= QUARANTINE_MAX_TRIES)
+                .unwrap_or(false)
+    }
+
+    /// Registra que um arquivo nao decifrou. Volta a ser tentado ate o limite.
+    pub fn quarantine_file(&mut self, file_id: &str) {
+        let tries = self.quarantined.entry(file_id.to_string()).or_insert(0);
+        *tries = tries.saturating_add(1);
+    }
+
+    /// Tira da quarentena: o arquivo finalmente abriu.
+    pub fn clear_quarantine(&mut self, file_id: &str) {
+        self.quarantined.remove(file_id);
     }
 
     pub fn snapshot_now(&self) -> RemoteSnapshot {
@@ -327,6 +357,41 @@ mod tests {
         assert_eq!(
             store.base_snapshot, base_after_newer,
             "a base recuou ao adotar um snapshot mais antigo"
+        );
+    }
+    /// Um arquivo ilegivel volta a ser tentado ate o limite, e so entao e
+    /// dado como perdido.
+    ///
+    /// Marca-lo como visto na primeira falha criava divergencia permanente
+    /// entre dois aparelhos honestos: bastava um deles flagrar um upload no
+    /// meio e baixar zero bytes.
+    #[test]
+    fn a_quarantined_file_is_retried_before_being_given_up() {
+        let mut store = MutationStore::new();
+
+        store.quarantine_file("arquivo-a");
+        assert!(!store.has_seen_file("arquivo-a"), "1a falha nao desiste");
+        store.quarantine_file("arquivo-a");
+        assert!(!store.has_seen_file("arquivo-a"), "2a falha nao desiste");
+        store.quarantine_file("arquivo-a");
+        assert!(
+            store.has_seen_file("arquivo-a"),
+            "depois do limite o arquivo e dado como perdido"
+        );
+    }
+
+    /// Abrir finalmente zera as tentativas.
+    #[test]
+    fn opening_a_quarantined_file_clears_it() {
+        let mut store = MutationStore::new();
+        store.quarantine_file("arquivo-b");
+        store.quarantine_file("arquivo-b");
+        store.clear_quarantine("arquivo-b");
+
+        store.quarantine_file("arquivo-b");
+        assert!(
+            !store.has_seen_file("arquivo-b"),
+            "as tentativas antigas nao podem contar depois de abrir"
         );
     }
 }
