@@ -97,6 +97,11 @@ impl VaultManager {
         ensure_default_server(&mut payload.auth_servers);
         self.runtime.payload = Some(payload);
 
+        // Uma materialização interrompida por queda é refeita ANTES de
+        // qualquer captura: sem isto, o dado que já estava no cofre mas não no
+        // diário seria reemitido como edição local com marca nova, vencendo
+        // edições concorrentes dos outros aparelhos.
+        self.recover_interrupted_materialization()?;
         self.apply_known_hosts_after_load()?;
         self.status()
     }

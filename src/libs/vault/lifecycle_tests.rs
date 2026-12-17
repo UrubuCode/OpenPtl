@@ -177,3 +177,50 @@ fn reopening_the_same_vault_invalidates_the_previous_session() {
     let nova = vault.begin_sync().expect("sessao nova");
     assert!(vault.sync_cursor(&nova).is_ok());
 }
+
+/// Uma materializacao interrompida por queda e refeita no desbloqueio.
+///
+/// Sem isso, o dado que ja estava no cofre mas nao no diario era reemitido na
+/// captura seguinte como edicao local com marca nova, vencendo edicoes
+/// concorrentes dos outros aparelhos.
+#[test]
+fn an_interrupted_materialization_is_redone_on_unlock() {
+    let temp_dir = tempdir().expect("temp dir");
+    let storage = temp_dir.path().join("queda");
+    let mut vault = test_vault_manager(&storage);
+    vault.init("senha-super-longa".to_string()).expect("init");
+
+    vault
+        .note_save(Note {
+            id: String::new(),
+            title: "Antes da queda".to_string(),
+            content: "conteudo".to_string(),
+            color: NoteColor::Yellow,
+            pinned: false,
+            created_at: 0,
+            updated_at: 0,
+        })
+        .expect("nota");
+
+    // Simula a queda: o diario fica com a marca ligada, como estaria se o
+    // processo tivesse morrido entre gravar o diario e reescrever o cofre.
+    let mut store = vault.read_mutation_store().expect("diario");
+    store.needs_materialize = true;
+    vault.write_mutation_store(&store).expect("marcar");
+
+    vault.lock();
+    vault
+        .unlock("senha-super-longa".to_string())
+        .expect("desbloqueio refaz a materializacao");
+
+    let recovered = vault.read_mutation_store().expect("diario");
+    assert!(
+        !recovered.needs_materialize,
+        "a marca precisa ser desligada apos refazer"
+    );
+    assert_eq!(
+        vault.notes_list().expect("notas").len(),
+        1,
+        "a nota precisa sobreviver a recuperacao"
+    );
+}

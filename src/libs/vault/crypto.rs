@@ -278,12 +278,8 @@ pub(crate) fn read_bin_file<T: DeserializeOwned>(path: &Path) -> Result<T> {
 }
 
 pub(crate) fn write_bin_file<T: Serialize>(path: &Path, value: &T) -> Result<()> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)
-            .with_context(|| format!("Falha ao criar diretorio {}", parent.display()))?;
-    }
     let data = encode_bin(value)?;
-    fs::write(path, data).with_context(|| format!("Falha ao escrever arquivo {}", path.display()))
+    write_atomic(path, &data)
 }
 
 /// Nonce sempre aleatório.
@@ -485,4 +481,52 @@ impl RemoteObjectKind {
             RemoteObjectKind::Snapshot => b"snapshot",
         }
     }
+}
+
+/// Grava substituindo o arquivo de forma atômica: temporário, `fsync`, rename.
+///
+/// `fs::write` trunca e escreve no lugar. Uma queda no meio deixava o arquivo
+/// pela metade; no caso do `mutations.bin` isso é especialmente ruim, porque a
+/// leitura passa a falhar e, como `persist` termina em `capture_mutations`,
+/// todo salvamento seguinte devolve erro. Pior: se o arquivo sumir, o diário
+/// renasce com `device_id` novo e estado vazio, e o próximo salvamento
+/// republica o cofre inteiro com marcas novas, vencendo edições concorrentes
+/// dos outros aparelhos.
+///
+/// O `fsync` do diretório também importa: sem ele o rename pode não sobreviver
+/// a uma queda de energia em alguns sistemas de arquivo.
+pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
+    let parent = path
+        .parent()
+        .ok_or_else(|| anyhow!("Caminho sem diretorio: {}", path.display()))?;
+    fs::create_dir_all(parent)
+        .with_context(|| format!("Falha ao criar diretorio {}", parent.display()))?;
+
+    let name = path
+        .file_name()
+        .map(|value| value.to_string_lossy().to_string())
+        .unwrap_or_else(|| "arquivo".to_string());
+    let temp = parent.join(format!(".{}.{}.tmp", name, uuid::Uuid::new_v4()));
+
+    let written = (|| -> std::io::Result<()> {
+        let mut file = fs::File::create(&temp)?;
+        file.write_all(bytes)?;
+        file.sync_all()
+    })();
+
+    if let Err(error) = written {
+        let _ = fs::remove_file(&temp);
+        return Err(error).with_context(|| format!("Falha ao escrever {}", temp.display()));
+    }
+
+    if let Err(error) = fs::rename(&temp, path) {
+        let _ = fs::remove_file(&temp);
+        return Err(error).with_context(|| format!("Falha ao publicar {}", path.display()));
+    }
+
+    // Falhar aqui não invalida o conteúdo já renomeado, então não é erro.
+    if let Ok(dir) = fs::File::open(parent) {
+        let _ = dir.sync_all();
+    }
+    Ok(())
 }

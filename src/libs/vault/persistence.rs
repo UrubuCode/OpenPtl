@@ -107,8 +107,7 @@ impl VaultManager {
                 now,
             )?;
             let encoded = encode_bin(&encrypted)?;
-            fs::write(&path, &encoded)
-                .with_context(|| format!("Falha ao escrever arquivo {}", path.display()))?;
+            write_atomic(&path, &encoded)?;
             hosts.insert(profile.id.clone());
             expected_files.insert(file_name);
         }
@@ -123,8 +122,7 @@ impl VaultManager {
                 now,
             )?;
             let encoded = encode_bin(&encrypted)?;
-            fs::write(&path, &encoded)
-                .with_context(|| format!("Falha ao escrever arquivo {}", path.display()))?;
+            write_atomic(&path, &encoded)?;
             keychain.insert(entry.id.clone());
             expected_files.insert(file_name);
         }

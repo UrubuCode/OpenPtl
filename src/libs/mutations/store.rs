@@ -29,6 +29,15 @@ pub struct MutationStore {
     /// do arquivo pode ser opaco e ainda assim ninguém baixa duas vezes.
     #[serde(default)]
     pub applied_files: BTreeSet<String>,
+    /// Ligado enquanto o cofre está sendo reescrito a partir do log.
+    ///
+    /// Uma queda no meio deixava o cofre com o dado remoto e o diário sem, e a
+    /// captura seguinte reemitia esse dado como edição local com marca nova,
+    /// vencendo edições concorrentes dos outros aparelhos. Com a marca, o
+    /// próximo desbloqueio refaz a materialização antes de capturar qualquer
+    /// coisa.
+    #[serde(default)]
+    pub needs_materialize: bool,
     /// Lotes já incorporados, por id. Protege contra o mesmo lote chegar em
     /// dois arquivos distintos, o que acontece quando um envio é repetido
     /// depois de a resposta se perder.
@@ -53,6 +62,7 @@ impl MutationStore {
             state: MutationState::default(),
             pending: Vec::new(),
             applied_files: BTreeSet::new(),
+            needs_materialize: false,
             applied_mutations: BTreeSet::new(),
             base_snapshot: None,
         }

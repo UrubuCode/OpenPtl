@@ -64,12 +64,7 @@ impl VaultManager {
             fs::create_dir_all(parent)
                 .with_context(|| format!("Falha ao criar diretorio {}", parent.display()))?;
         }
-        fs::write(&self.mutations_path, bytes).with_context(|| {
-            format!(
-                "Falha ao escrever arquivo {}",
-                self.mutations_path.display()
-            )
-        })
+        write_atomic(&self.mutations_path, &bytes)
     }
 
     /// Retrato lógico do que o cofre guarda agora.
@@ -122,20 +117,42 @@ impl VaultManager {
         self.write_mutation_store(&store)
     }
 
-    /// Reescreve o cofre a partir do estado do log. É o caminho de volta:
-    /// tudo o que chega de outro aparelho passa por aqui.
+    /// Refaz uma materialização que uma queda interrompeu.
+    ///
+    /// O diário é a fonte: ele foi gravado antes do cofre, justamente para
+    /// que este caminho exista.
+    pub(super) fn recover_interrupted_materialization(&mut self) -> Result<()> {
+        let store = self.read_mutation_store()?;
+        if !store.needs_materialize {
+            return Ok(());
+        }
+        self.materialize_from_store(&store)
+    }
+
+    /// Reescreve o cofre a partir do log, de forma recuperável.
+    ///
+    /// A ordem importa: o diário vai ao disco PRIMEIRO, com a marca ligada,
+    /// porque é ele que guarda o estado de onde o cofre será reescrito. Só
+    /// depois de o cofre estar gravado a marca é desligada.
     pub(super) fn materialize_from_store(&mut self, store: &MutationStore) -> Result<()> {
         self.assert_unlocked()?;
+
+        let mut marked = store.clone();
+        marked.needs_materialize = true;
+        self.write_mutation_store(&marked)?;
+
         self.runtime.materializing = true;
         let outcome = self.materialize_inner(store);
         self.runtime.materializing = false;
         outcome?;
-        self.write_mutation_store(store)
+
+        let mut done = store.clone();
+        done.needs_materialize = false;
+        self.write_mutation_store(&done)
     }
 
     fn materialize_inner(&mut self, store: &MutationStore) -> Result<()> {
         let state = &store.state;
-
         let mut connections = Vec::new();
         for (id, object) in state.live_records(EntityKind::Connection) {
             let mut profile: ConnectionProfile =

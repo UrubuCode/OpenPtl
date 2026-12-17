@@ -54,7 +54,7 @@ impl VaultManager {
     pub fn write_local_bin_file(&self, name: &str, bytes: &[u8]) -> Result<()> {
         let normalized = normalize_bin_file_name(name)?;
         let path = self.storage_root.join(&normalized);
-        fs::write(&path, bytes).with_context(|| format!("Falha ao escrever {}", path.display()))
+        write_atomic(&path, bytes)
     }
 
     pub fn remove_local_bin_file(&self, name: &str) -> Result<()> {
@@ -106,8 +106,7 @@ impl VaultManager {
         for (name, bytes) in files {
             let normalized = normalize_bin_file_name(name)?;
             let path = self.storage_root.join(&normalized);
-            fs::write(&path, bytes)
-                .with_context(|| format!("Falha ao escrever {}", path.display()))?;
+            write_atomic(&path, bytes)?;
         }
 
         if self.runtime.unlocked {

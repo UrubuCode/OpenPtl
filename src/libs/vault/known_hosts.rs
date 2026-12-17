@@ -12,7 +12,7 @@ impl VaultManager {
         if let Some(parent) = self.known_hosts_path.parent() {
             let _ = fs::create_dir_all(parent);
         }
-        fs::write(&self.known_hosts_path, content.as_bytes()).with_context(|| {
+        write_atomic(&self.known_hosts_path, content.as_bytes()).with_context(|| {
             format!(
                 "Falha ao escrever known_hosts em {}",
                 self.known_hosts_path.display()

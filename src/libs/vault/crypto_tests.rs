@@ -156,3 +156,28 @@ fn each_domain_gets_its_own_subkey() {
     assert_ne!(*journal, *remote);
     assert_ne!(*local, master);
 }
+
+/// A gravação atômica não deixa o arquivo pela metade nem lixo para trás.
+#[test]
+fn an_atomic_write_replaces_the_file_whole() {
+    let temp = tempfile::tempdir().expect("temp");
+    let path = temp.path().join("sub").join("dado.bin");
+
+    write_atomic(&path, b"primeiro").expect("primeira gravacao");
+    assert_eq!(std::fs::read(&path).expect("ler"), b"primeiro");
+
+    write_atomic(&path, b"segundo conteudo maior").expect("segunda gravacao");
+    assert_eq!(
+        std::fs::read(&path).expect("ler"),
+        b"segundo conteudo maior"
+    );
+
+    // Nenhum temporário sobrevive à gravação bem-sucedida.
+    let sobras: Vec<_> = std::fs::read_dir(path.parent().expect("pai"))
+        .expect("listar")
+        .filter_map(|entry| entry.ok())
+        .map(|entry| entry.file_name().to_string_lossy().to_string())
+        .filter(|name| name.ends_with(".tmp"))
+        .collect();
+    assert!(sobras.is_empty(), "sobraram temporarios: {:?}", sobras);
+}
