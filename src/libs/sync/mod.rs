@@ -8,6 +8,7 @@
 //! remoção do backup remoto existem no domínio mas ainda não têm tela.
 #![allow(dead_code)]
 
+use crate::libs::cancel::CancelToken;
 use crate::libs::secret_store;
 use aes_gcm::{
     aead::{Aead, KeyInit},
@@ -20,7 +21,6 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeSet, HashMap, HashSet},
-    sync::atomic::{AtomicBool, Ordering},
     sync::{Mutex as StdMutex, OnceLock},
 };
 use uuid::Uuid;
@@ -28,7 +28,6 @@ use uuid::Uuid;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 use tokio::net::TcpListener;
-use tokio::sync::Notify;
 
 use crate::{
     constants::{
@@ -49,6 +48,7 @@ mod remote;
 mod reporter;
 mod servers;
 
+pub use operations::{clear_local_auth, logged_user};
 pub use reporter::Reporter;
 pub use servers::fetch_official_servers;
 
@@ -56,8 +56,6 @@ pub(crate) use auth::*;
 pub(crate) use drive::*;
 pub(crate) use remote::*;
 
-static SYNC_CANCELLED: AtomicBool = AtomicBool::new(false);
-static SYNC_CANCEL_NOTIFY: OnceLock<Notify> = OnceLock::new();
 static PENDING_AUTH_CLIENT_ID: OnceLock<StdMutex<Option<String>>> = OnceLock::new();
 static AUTH_ENDPOINTS: OnceLock<StdMutex<(String, Vec<String>)>> = OnceLock::new();
 static VAULT_SCOPE: OnceLock<StdMutex<String>> = OnceLock::new();
@@ -117,35 +115,12 @@ pub(crate) fn vault_scope() -> String {
         .unwrap_or_default()
 }
 
-fn sync_cancel_notify() -> &'static Notify {
-    SYNC_CANCEL_NOTIFY.get_or_init(Notify::new)
-}
-
-fn clear_sync_cancel() {
-    SYNC_CANCELLED.store(false, Ordering::Relaxed);
-}
-
-fn is_sync_cancelled() -> bool {
-    SYNC_CANCELLED.load(Ordering::Relaxed)
-}
-
-async fn wait_for_sync_cancel() {
-    let notify = sync_cancel_notify();
-    loop {
-        if is_sync_cancelled() {
-            return;
-        }
-        notify.notified().await;
-    }
-}
-
 fn cancelled_state() -> SyncState {
     SyncState::idle("sync_cancelled")
 }
 
-pub fn request_sync_cancel() -> SyncState {
-    SYNC_CANCELLED.store(true, Ordering::Relaxed);
-    sync_cancel_notify().notify_waiters();
+/// Estado que a interface mostra depois de um cancelamento.
+pub fn cancelled_sync_state() -> SyncState {
     cancelled_state()
 }
 

@@ -5,13 +5,6 @@ impl SyncManager {
         Self
     }
 
-    pub fn clear_local_auth(&self) {
-        delete_keyring_field(KEYRING_REFRESH_TOKEN);
-        delete_keyring_field(KEYRING_USER_EMAIL);
-        delete_keyring_field(KEYRING_USER_NAME);
-        delete_keyring_field(KEYRING_USER_PICTURE);
-    }
-
     pub async fn delete_remote_backup(
         &mut self,
         server_address: &str,
@@ -37,11 +30,11 @@ impl SyncManager {
 
     pub async fn google_login(
         &mut self,
+        cancel: &CancelToken,
         reporter: &Reporter,
         server_address: &str,
         client_id: Option<String>,
     ) -> Result<SyncState> {
-        clear_sync_cancel();
         set_pending_client_id(client_id.clone());
         let pending = SyncState {
             connected: false,
@@ -80,35 +73,13 @@ impl SyncManager {
             result = tokio::time::timeout(AUTH_CALLBACK_TIMEOUT, wait_for_callback(&listener)) => {
                 finalize_auth_result(reporter, result)?
             }
-            _ = wait_for_sync_cancel() => {
+            _ = cancel.cancelled() => {
                 let state = cancelled_state();
                 reporter.status(state.clone());
                 state
             }
         };
         Ok(result)
-    }
-
-    pub fn logged_user(&self) -> Option<SyncLoggedUser> {
-        let email = load_user_field(KEYRING_USER_EMAIL)
-            .ok()
-            .filter(|value| !value.trim().is_empty());
-        let name = load_user_field(KEYRING_USER_NAME)
-            .ok()
-            .filter(|value| !value.trim().is_empty());
-        let picture_url = load_user_field(KEYRING_USER_PICTURE)
-            .ok()
-            .filter(|value| !value.trim().is_empty());
-
-        if email.is_none() && name.is_none() && picture_url.is_none() {
-            return None;
-        }
-
-        Some(SyncLoggedUser {
-            name,
-            email,
-            picture_url,
-        })
     }
 
     /// Baixa o que ainda não foi visto e devolve para o cofre aplicar.
@@ -121,6 +92,7 @@ impl SyncManager {
         reporter: &Reporter,
         key: &[u8; 32],
         vault_id: &str,
+        cancel: &CancelToken,
         seen: &BTreeSet<String>,
         base_snapshot: Option<Uuid>,
     ) -> Result<RemoteFetch> {
@@ -184,7 +156,7 @@ impl SyncManager {
         let total = missing.len();
         report_progress(reporter, "downloading", None, 0, total);
         for (index, file) in missing.iter().enumerate() {
-            if is_sync_cancelled() {
+            if cancel.is_cancelled() {
                 return Err(anyhow!("sync_cancelled"));
             }
             let bytes = download_file_bytes(&client, &access_token, &file.id).await?;
@@ -217,10 +189,10 @@ impl SyncManager {
         reporter: &Reporter,
         key: &[u8; 32],
         vault_id: &str,
+        cancel: &CancelToken,
         header: &RemoteHeader,
         batches: &[MutationBatch],
     ) -> Result<Vec<(Uuid, String)>> {
-        clear_sync_cancel();
         let client = Client::new();
         let access_token = self.access_token().await?;
 
@@ -237,7 +209,7 @@ impl SyncManager {
 
         let mut pushed = Vec::new();
         for (index, batch) in batches.iter().enumerate() {
-            if is_sync_cancelled() {
+            if cancel.is_cancelled() {
                 return Err(anyhow!("sync_cancelled"));
             }
             let bytes =
@@ -268,6 +240,7 @@ impl SyncManager {
         reporter: &Reporter,
         key: &[u8; 32],
         vault_id: &str,
+        cancel: &CancelToken,
         snapshot: &RemoteSnapshot,
     ) -> Result<String> {
         let client = Client::new();
@@ -276,6 +249,12 @@ impl SyncManager {
         let folder_id = ensure_vault_folder(&client, &access_token, &vault_scope(), true)
             .await?
             .ok_or_else(|| anyhow!("Falha ao preparar pasta OpenPtl no Google Drive"))?;
+
+        // A compactacao tambem confere: antes ela era o unico passo que ignorava
+        // o cancelamento e seguia publicando snapshot depois do pedido de parar.
+        if cancel.is_cancelled() {
+            return Err(anyhow!("sync_cancelled"));
+        }
 
         let layout =
             RemoteLayout::classify(list_drive_files(&client, &access_token, &folder_id).await?);
@@ -429,6 +408,43 @@ fn snapshot_id_from_name(name: &str) -> Option<Uuid> {
     Uuid::parse_str(trimmed).ok()
 }
 
+/// Quem está logado, lido direto do keychain.
+///
+/// Função livre, fora do `SyncManager`: ela só toca o keychain, e exigir o
+/// mutex fazia a interface mostrar "desconectado" a cada 500 ms durante uma
+/// rodada, porque o `try_lock` falhava.
+pub fn logged_user() -> Option<SyncLoggedUser> {
+    let email = load_user_field(KEYRING_USER_EMAIL)
+        .ok()
+        .filter(|value| !value.trim().is_empty());
+    let name = load_user_field(KEYRING_USER_NAME)
+        .ok()
+        .filter(|value| !value.trim().is_empty());
+    let picture_url = load_user_field(KEYRING_USER_PICTURE)
+        .ok()
+        .filter(|value| !value.trim().is_empty());
+
+    if email.is_none() && name.is_none() && picture_url.is_none() {
+        return None;
+    }
+
+    Some(SyncLoggedUser {
+        name,
+        email,
+        picture_url,
+    })
+}
+
+/// Apaga a sessão do Google guardada no keychain.
+///
+/// Também livre: com `try_lock` o logout virava no-op silencioso durante uma
+/// rodada ou um login.
+pub fn clear_local_auth() {
+    delete_keyring_field(KEYRING_REFRESH_TOKEN);
+    delete_keyring_field(KEYRING_USER_EMAIL);
+    delete_keyring_field(KEYRING_USER_NAME);
+    delete_keyring_field(KEYRING_USER_PICTURE);
+}
 #[cfg(test)]
 mod tests {
     use super::*;

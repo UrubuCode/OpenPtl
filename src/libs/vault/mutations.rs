@@ -206,7 +206,8 @@ impl VaultManager {
     }
 
     /// Lotes ainda não enviados, na ordem em que foram gerados.
-    pub fn pending_batches(&self) -> Result<Vec<MutationBatch>> {
+    pub fn pending_batches(&self, session: &SyncSession) -> Result<Vec<MutationBatch>> {
+        self.authorize(session)?;
         Ok(self.read_mutation_store()?.pending)
     }
 
@@ -218,7 +219,8 @@ impl VaultManager {
     ///
     /// Serve para os que não descriptografam: sem isso o aplicativo os
     /// baixaria de novo em toda sincronia, sem nunca conseguir usá-los.
-    pub fn mark_files_seen(&mut self, file_ids: &[String]) -> Result<()> {
+    pub fn mark_files_seen(&mut self, session: &SyncSession, file_ids: &[String]) -> Result<()> {
+        self.authorize(session)?;
         if file_ids.is_empty() {
             return Ok(());
         }
@@ -230,7 +232,13 @@ impl VaultManager {
     }
 
     /// Confirma o envio de um lote e guarda o id do arquivo criado no Drive.
-    pub fn confirm_pushed(&mut self, mutation_id: uuid::Uuid, file_id: &str) -> Result<()> {
+    pub fn confirm_pushed(
+        &mut self,
+        session: &SyncSession,
+        mutation_id: uuid::Uuid,
+        file_id: &str,
+    ) -> Result<()> {
+        self.authorize(session)?;
         let mut store = self.read_mutation_store()?;
         store.mark_pushed(mutation_id, file_id);
         self.write_mutation_store(&store)
@@ -239,9 +247,11 @@ impl VaultManager {
     /// Incorpora lotes recebidos e reescreve o cofre quando algum era novo.
     pub fn ingest_remote(
         &mut self,
+        session: &SyncSession,
         batches: &[(String, MutationBatch)],
         snapshot: Option<(String, RemoteSnapshot)>,
     ) -> Result<bool> {
+        self.authorize(session)?;
         let mut store = self.read_mutation_store()?;
         let mut changed = false;
 
@@ -271,11 +281,18 @@ impl VaultManager {
     }
 
     /// Estado completo para publicar como snapshot de compactação.
-    pub fn snapshot_for_compaction(&self) -> Result<RemoteSnapshot> {
+    pub fn snapshot_for_compaction(&self, session: &SyncSession) -> Result<RemoteSnapshot> {
+        self.authorize(session)?;
         Ok(self.read_mutation_store()?.snapshot_now())
     }
 
-    pub fn adopt_compaction(&mut self, snapshot: &RemoteSnapshot, file_id: &str) -> Result<()> {
+    pub fn adopt_compaction(
+        &mut self,
+        session: &SyncSession,
+        snapshot: &RemoteSnapshot,
+        file_id: &str,
+    ) -> Result<()> {
+        self.authorize(session)?;
         let mut store = self.read_mutation_store()?;
         store.base_snapshot = Some(snapshot.snapshot_id);
         store.mark_file_seen(file_id);
@@ -288,20 +305,67 @@ impl VaultManager {
         self.capture_mutations()
     }
 
-    /// Tudo o que uma rodada de sincronia precisa, lido de uma vez só.
+    /// Abre uma sessão de sincronia, provando posse deste cofre destrancado.
     ///
-    /// A rede nunca roda com o cadeado do cofre na mão: a fachada pega este
-    /// retrato, solta o cadeado e só volta a ele para aplicar o resultado.
-    pub fn sync_context(&self) -> Result<SyncContext> {
-        let store = self.read_mutation_store()?;
-        Ok(SyncContext {
+    /// A rede nunca roda com o cadeado na mão: a fachada pega a sessão, solta
+    /// o cadeado e só volta a ele para aplicar o resultado — mas agora toda
+    /// volta passa por `authorize`.
+    pub fn begin_sync(&self) -> Result<SyncSession> {
+        let guard = self
+            .runtime
+            .session
+            .as_ref()
+            .ok_or_else(|| anyhow!("Cofre trancado"))?;
+
+        Ok(SyncSession {
+            id: guard.id,
             vault_id: self.vault_id(),
-            key: *self.remote_object_key()?,
+            key: self.remote_object_key()?,
+            header: self.remote_header()?,
+            cancel: guard.token(),
+        })
+    }
+
+    /// Onde a sincronia parou: o que já foi visto e qual é a base.
+    pub fn sync_cursor(&self, session: &SyncSession) -> Result<SyncCursor> {
+        self.authorize(session)?;
+        let store = self.read_mutation_store()?;
+        Ok(SyncCursor {
             seen: store.applied_files.clone(),
             base_snapshot: store.base_snapshot,
-            pending: store.pending.clone(),
-            header: self.remote_header()?,
         })
+    }
+
+    /// Cancela a rodada em voo sem trancar o cofre.
+    ///
+    /// Troca o guarda por um novo: o token antigo e cancelado, derrubando a
+    /// rodada, e a proxima rodada comeca com um token limpo. A versao anterior
+    /// usava uma bandeira global que `fetch_remote` nunca limpava, entao depois
+    /// de um cancelamento toda rodada com algo a baixar morria.
+    pub fn cancel_sync(&mut self) {
+        if self.runtime.session.is_some() {
+            self.runtime.session = Some(SessionGuard::new());
+        }
+    }
+
+    /// Recusa uma sessão que não é mais deste cofre destrancado.
+    ///
+    /// É o ponto único que impede a mistura entre cofres: trocar de cofre ou
+    /// trancar troca (ou apaga) a sessão do runtime, e qualquer escrita de uma
+    /// rodada antiga passa a ser rejeitada antes de tocar o disco.
+    pub(crate) fn authorize(&self, session: &SyncSession) -> Result<()> {
+        if session.cancel.is_cancelled() {
+            return Err(anyhow!("Rodada de sincronia cancelada"));
+        }
+        let current = self
+            .runtime
+            .session
+            .as_ref()
+            .ok_or_else(|| anyhow!("Cofre trancado durante a sincronia"))?;
+        if current.id != session.id || self.vault_id() != session.vault_id {
+            return Err(anyhow!("Cofre trocado durante a sincronia"));
+        }
+        Ok(())
     }
 
     /// Cabeçalho publicado no Drive.
@@ -327,17 +391,32 @@ impl VaultManager {
     }
 }
 
-/// Retrato do estado de sincronia, tirado sob o cadeado e usado fora dele.
-#[derive(Debug, Clone)]
-pub struct SyncContext {
-    /// Cofre a que este retrato pertence. E o nome do diretorio local e o da
-    /// pasta remota, o que mantem os dois lados alinhados sem outro registro.
+/// Posse comprovada de um cofre destrancado, exigida por toda operação de
+/// sincronia.
+///
+/// Antes a rodada levava só uma cópia dos dados (`SyncContext`) e reencontrava
+/// o cofre pelo mutex várias vezes. Trocar de cofre no meio da rodada fazia os
+/// lotes de A serem materializados em B, e a fila de B subir para a pasta de A
+/// cifrada com a chave de A. O `id` aqui é conferido contra o do cofre a cada
+/// chamada: sessão vencida aborta sem escrever nada.
+///
+/// Sem `Clone` nem `Debug` de propósito: a chave mestra está dentro.
+pub struct SyncSession {
+    id: uuid::Uuid,
+    /// Cofre a que esta sessão pertence. É o nome do diretório local e o da
+    /// pasta remota, o que mantém os dois lados alinhados sem outro registro.
     pub vault_id: String,
-    pub key: [u8; 32],
+    pub key: Zeroizing<[u8; 32]>,
+    pub header: RemoteHeader,
+    /// Cancelado quando o cofre tranca ou é trocado.
+    pub cancel: CancelToken,
+}
+
+/// A parte do estado de sincronia que a rodada lê para montar o pedido.
+#[derive(Debug, Clone, Default)]
+pub struct SyncCursor {
     pub seen: std::collections::BTreeSet<String>,
     pub base_snapshot: Option<uuid::Uuid>,
-    pub pending: Vec<MutationBatch>,
-    pub header: RemoteHeader,
 }
 
 /// Monta o registro sobre um valor padrão para que campos ausentes — ou

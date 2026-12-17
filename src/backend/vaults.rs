@@ -14,7 +14,7 @@ use anyhow::{anyhow, Result};
 use super::Backend;
 use crate::constants::DEFAULT_VAULT_LABEL;
 use crate::libs::models::{VaultEntry, VaultStatus};
-use crate::libs::vault::{VaultManager, VaultRegistry};
+use crate::libs::vault::{VaultManager, VaultRegistry, MIN_MASTER_PASSWORD};
 
 impl Backend {
     /// Cofres cadastrados, na ordem em que foram criados.
@@ -131,8 +131,11 @@ impl Backend {
         if next != confirmation {
             return Err(anyhow!("A nova senha e a confirmacao nao coincidem"));
         }
-        if next.chars().count() < 6 {
-            return Err(anyhow!("A nova senha precisa de ao menos 6 caracteres"));
+        if next.chars().count() < MIN_MASTER_PASSWORD {
+            return Err(anyhow!(
+                "A nova senha precisa de ao menos {} caracteres",
+                MIN_MASTER_PASSWORD
+            ));
         }
 
         let mut vault = self.vault()?;

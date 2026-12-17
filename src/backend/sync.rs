@@ -12,12 +12,18 @@ use anyhow::{anyhow, Result};
 
 use super::Backend;
 use crate::constants::REMOTE_COMPACTION_THRESHOLD;
+use crate::libs::cancel::CancelToken;
 use crate::libs::models::{AuthServer, SyncLoggedUser};
-use crate::libs::sync::{fetch_official_servers, request_sync_cancel, Reporter};
-use crate::libs::vault::SyncContext;
+use crate::libs::sync::{fetch_official_servers, Reporter, SyncManager};
+use crate::libs::vault::SyncSession;
 
 /// Guarda que a varredura de restos antigos ja aconteceu nesta execucao.
 static LEGACY_PURGED: AtomicBool = AtomicBool::new(false);
+
+/// Uma rodada por vez. Um pedido durante uma rodada liga `SYNC_RERUN` em vez
+/// de criar outra tarefa com contexto que pode envelhecer.
+static SYNC_RUNNING: AtomicBool = AtomicBool::new(false);
+static SYNC_RERUN: AtomicBool = AtomicBool::new(false);
 
 impl Backend {
     pub fn sync_reporter(&self) -> Reporter {
@@ -25,7 +31,7 @@ impl Backend {
     }
 
     pub fn sync_user(&self) -> Option<SyncLoggedUser> {
-        self.sync.try_lock().ok()?.logged_user()
+        crate::libs::sync::logged_user()
     }
 
     /// Busca a lista oficial de servidores, mescla com a local e abre o
@@ -38,6 +44,9 @@ impl Backend {
         let sync = Arc::clone(&self.sync);
         let vault = Arc::clone(&self.vault);
         let reporter = self.sync_reporter.clone();
+        // Token novo a cada login: um cancelamento anterior nao pode derrubar
+        // o login seguinte antes de ele comecar.
+        let login_cancel = self.reset_login_cancel();
 
         self.runtime.spawn(async move {
             if let Ok(servers) = fetch_official_servers().await {
@@ -59,18 +68,37 @@ impl Backend {
             let outcome = sync
                 .lock()
                 .await
-                .google_login(&reporter, &server.address, server.client_id.clone())
+                .google_login(
+                    &login_cancel,
+                    &reporter,
+                    &server.address,
+                    server.client_id.clone(),
+                )
                 .await;
             report_failure(&reporter, outcome.err());
         });
     }
 
     /// Rodada completa: recebe, aplica, envia e compacta.
+    ///
+    /// Single-flight: uma rodada por vez, e um pedido que chegue durante uma
+    /// rodada agenda a próxima em vez de enfileirar outra tarefa. Enfileirar
+    /// era o que deixava uma rodada antiga, com o contexto de outro cofre,
+    /// acordar depois da troca.
     pub fn sync_now(&self) {
+        if SYNC_RUNNING.swap(true, Ordering::SeqCst) {
+            SYNC_RERUN.store(true, Ordering::SeqCst);
+            return;
+        }
+
         let Ok((address, fallbacks)) = self.sync_servers() else {
+            SYNC_RUNNING.store(false, Ordering::SeqCst);
             return;
         };
-        let Ok(context) = self.sync_context() else {
+        // A sessão prova posse deste cofre destrancado. Toda volta ao cofre
+        // durante a rodada é conferida contra ela.
+        let Ok(session) = self.begin_sync() else {
+            SYNC_RUNNING.store(false, Ordering::SeqCst);
             return;
         };
 
@@ -79,89 +107,14 @@ impl Backend {
         let reporter = self.sync_reporter.clone();
 
         self.runtime.spawn(async move {
-            let mut manager = sync.lock().await;
-            manager.use_servers(address, fallbacks);
-            manager.use_vault(context.vault_id.clone());
-
-            // Uma vez por execução: o que sobrou dos esquemas anteriores é
-            // finito e não volta a aparecer, então varrer a cada rodada só
-            // gastaria chamadas de API.
-            if !LEGACY_PURGED.swap(true, Ordering::Relaxed) {
-                let _ = manager.purge_legacy(&reporter).await;
+            let outcome = run_round(&sync, &vault, &reporter, session, address, fallbacks).await;
+            if let Err(error) = outcome {
+                report_failure(&reporter, Some(error));
+            } else {
+                reporter.clear_progress();
             }
-
-            let fetched = manager
-                .fetch_remote(
-                    &reporter,
-                    &context.key,
-                    &context.vault_id,
-                    &context.seen,
-                    context.base_snapshot,
-                )
-                .await;
-
-            let fetched = match fetched {
-                Ok(value) => value,
-                Err(error) => return report_failure(&reporter, Some(error)),
-            };
-
-            // Aplicar antes de enviar: o que chegou pode alterar o que a fila
-            // local ainda vai publicar.
-            let pending = {
-                let Ok(mut vault) = vault.lock() else {
-                    return report_failure(&reporter, Some(anyhow!("vault_indisponivel")));
-                };
-                if let Err(error) = vault.ingest_remote(&fetched.batches, fetched.snapshot) {
-                    return report_failure(&reporter, Some(error));
-                }
-                let _ = vault.mark_files_seen(&fetched.unreadable);
-                match vault.pending_batches() {
-                    Ok(batches) => batches,
-                    Err(error) => return report_failure(&reporter, Some(error)),
-                }
-            };
-
-            if !pending.is_empty() {
-                match manager
-                    .push_batches(
-                        &reporter,
-                        &context.key,
-                        &context.vault_id,
-                        &context.header,
-                        &pending,
-                    )
-                    .await
-                {
-                    Ok(pushed) => {
-                        if let Ok(mut vault) = vault.lock() {
-                            for (mutation_id, file_id) in pushed {
-                                let _ = vault.confirm_pushed(mutation_id, &file_id);
-                            }
-                        }
-                    }
-                    Err(error) => return report_failure(&reporter, Some(error)),
-                }
-            }
-
-            let total_remote = fetched.remote_batch_count + pending.len();
-            if total_remote >= REMOTE_COMPACTION_THRESHOLD {
-                let snapshot = {
-                    let Ok(vault) = vault.lock() else { return };
-                    vault.snapshot_for_compaction()
-                };
-                if let Ok(snapshot) = snapshot {
-                    if let Ok(file_id) = manager
-                        .compact(&reporter, &context.key, &context.vault_id, &snapshot)
-                        .await
-                    {
-                        if let Ok(mut vault) = vault.lock() {
-                            let _ = vault.adopt_compaction(&snapshot, &file_id);
-                        }
-                    }
-                }
-            }
-
-            reporter.clear_progress();
+            SYNC_RUNNING.store(false, Ordering::SeqCst);
+            let _ = SYNC_RERUN.swap(false, Ordering::SeqCst);
         });
     }
 
@@ -176,16 +129,35 @@ impl Backend {
         self.sync_now();
     }
 
+    /// Token de login novo, cancelando o anterior se ainda estiver vivo.
+    ///
+    /// Guardado no `Backend` porque o login segura o mutex do `SyncManager`
+    /// ate o navegador responder: cancelar por dentro dele travaria.
+    fn reset_login_cancel(&self) -> CancelToken {
+        let fresh = CancelToken::new();
+        if let Ok(mut slot) = self.login_cancel.lock() {
+            slot.cancel();
+            *slot = fresh.clone();
+        }
+        fresh
+    }
+
+    /// Cancela a rodada em voo. A barra de progresso NAO e limpa aqui: quem
+    /// limpa e o fim da rodada, senao a interface soltaria os botoes com a
+    /// rodada ainda rodando.
     pub fn sync_cancel(&self) {
-        let state = request_sync_cancel();
-        self.sync_reporter.status(state);
-        self.sync_reporter.clear_progress();
+        if let Ok(mut vault) = self.vault.lock() {
+            vault.cancel_sync();
+        }
+        if let Ok(slot) = self.login_cancel.lock() {
+            slot.cancel();
+        }
+        self.sync_reporter
+            .status(crate::libs::sync::cancelled_sync_state());
     }
 
     pub fn sync_logout(&self) {
-        if let Ok(sync) = self.sync.try_lock() {
-            sync.clear_local_auth();
-        }
+        crate::libs::sync::clear_local_auth();
         self.sync_reporter.clear_progress();
     }
 
@@ -226,8 +198,9 @@ impl Backend {
         Ok((selected.address, fallbacks))
     }
 
-    fn sync_context(&self) -> Result<SyncContext> {
-        self.vault()?.sync_context()
+    /// Abre a sessao que prova posse do cofre destrancado nesta rodada.
+    fn begin_sync(&self) -> Result<SyncSession> {
+        self.vault()?.begin_sync()
     }
 }
 
@@ -236,4 +209,102 @@ fn report_failure(reporter: &Reporter, error: Option<anyhow::Error>) {
     if let Some(error) = error {
         reporter.progress(&format!("{error}"), 0, 0);
     }
+}
+
+/// Uma rodada, do começo ao fim.
+///
+/// Extraída de `sync_now` para que todo passo possa usar `?`: a versão
+/// anterior descartava o resultado de `mark_files_seen`, `confirm_pushed` e
+/// `adopt_compaction` com `let _`, e a rodada terminava "com sucesso" mesmo
+/// quando o diário não tinha sido gravado.
+async fn run_round(
+    sync: &tokio::sync::Mutex<SyncManager>,
+    vault: &std::sync::Mutex<crate::libs::vault::VaultManager>,
+    reporter: &Reporter,
+    session: SyncSession,
+    address: String,
+    fallbacks: Vec<String>,
+) -> Result<()> {
+    let mut manager = sync.lock().await;
+    manager.use_servers(address, fallbacks);
+    manager.use_vault(session.vault_id.clone());
+
+    // Uma vez por execução: o que sobrou dos esquemas anteriores é finito e
+    // não volta a aparecer, então varrer a cada rodada só gastaria API.
+    if !LEGACY_PURGED.swap(true, Ordering::Relaxed) {
+        let _ = manager.purge_legacy(reporter).await;
+    }
+
+    let cursor = with_vault(vault, |vault| vault.sync_cursor(&session))?;
+
+    let fetched = manager
+        .fetch_remote(
+            reporter,
+            &session.key,
+            &session.vault_id,
+            &session.cancel,
+            &cursor.seen,
+            cursor.base_snapshot,
+        )
+        .await?;
+
+    // Aplicar antes de enviar: o que chegou pode alterar o que a fila local
+    // ainda vai publicar. Tudo numa seção só, sob o cadeado, sem `await`.
+    let pending = with_vault(vault, |vault| {
+        vault.ingest_remote(&session, &fetched.batches, fetched.snapshot)?;
+        vault.mark_files_seen(&session, &fetched.unreadable)?;
+        vault.pending_batches(&session)
+    })?;
+
+    if !pending.is_empty() {
+        let pushed = manager
+            .push_batches(
+                reporter,
+                &session.key,
+                &session.vault_id,
+                &session.cancel,
+                &session.header,
+                &pending,
+            )
+            .await?;
+
+        with_vault(vault, |vault| {
+            for (mutation_id, file_id) in pushed {
+                vault.confirm_pushed(&session, mutation_id, &file_id)?;
+            }
+            Ok(())
+        })?;
+    }
+
+    let total_remote = fetched.remote_batch_count + pending.len();
+    if total_remote >= REMOTE_COMPACTION_THRESHOLD {
+        let snapshot = with_vault(vault, |vault| vault.snapshot_for_compaction(&session))?;
+        let file_id = manager
+            .compact(
+                reporter,
+                &session.key,
+                &session.vault_id,
+                &session.cancel,
+                &snapshot,
+            )
+            .await?;
+        with_vault(vault, |vault| {
+            vault.adopt_compaction(&session, &snapshot, &file_id)
+        })?;
+    }
+
+    Ok(())
+}
+
+/// Entra no cofre para uma operação curta e síncrona.
+///
+/// O cadeado nunca atravessa um `await`: a rede roda fora dele.
+fn with_vault<T>(
+    vault: &std::sync::Mutex<crate::libs::vault::VaultManager>,
+    apply: impl FnOnce(&mut crate::libs::vault::VaultManager) -> Result<T>,
+) -> Result<T> {
+    let mut guard = vault
+        .lock()
+        .map_err(|_| anyhow!("Estado do cofre ficou inconsistente"))?;
+    apply(&mut guard)
 }

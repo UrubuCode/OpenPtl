@@ -62,9 +62,12 @@ fn changing_the_master_password_keeps_every_file_readable() {
     );
 
     // O diário tem de continuar legível, senão todo persist seguinte falha.
-    vault
-        .sync_context()
+    let session = vault
+        .begin_sync()
         .expect("o diario precisa sobreviver a troca de senha");
+    vault
+        .sync_cursor(&session)
+        .expect("o cursor precisa sobreviver a troca de senha");
 
     assert!(
         vault.unlock("senha-antiga-longa".to_string()).is_err() || {
@@ -93,4 +96,84 @@ fn locking_removes_the_plaintext_known_hosts() {
         !vault.known_hosts_path().exists(),
         "o inventario de servidores ficou em claro no disco depois de trancar"
     );
+}
+
+/// Trancar derruba a sessão: uma rodada em voo nao escreve mais nada.
+#[test]
+fn locking_invalidates_an_open_sync_session() {
+    let temp_dir = tempdir().expect("temp dir");
+    let mut vault = test_vault_manager(&temp_dir.path().join("sessao"));
+    vault.init("senha-super-longa".to_string()).expect("init");
+
+    let session = vault.begin_sync().expect("sessao");
+    assert!(vault.sync_cursor(&session).is_ok());
+    assert!(!session.cancel.is_cancelled());
+
+    vault.lock();
+
+    assert!(
+        session.cancel.is_cancelled(),
+        "trancar precisa cancelar a rodada em voo"
+    );
+    assert!(
+        vault.mark_files_seen(&session, &["x".to_string()]).is_err(),
+        "sessao vencida nao pode escrever no diario"
+    );
+}
+
+/// O caso que motivou tudo: a sessao do cofre A nao pode escrever no cofre B.
+///
+/// Antes, trocar de cofre no meio de uma rodada materializava os lotes de A
+/// dentro de B e subia a fila de B para a pasta de A, cifrada com a chave de A.
+#[test]
+fn a_session_from_one_vault_cannot_write_to_another() {
+    let temp_dir = tempdir().expect("temp dir");
+
+    let mut primeiro = test_vault_manager(&temp_dir.path().join("pessoal"));
+    primeiro
+        .init("senha-do-pessoal-longa".to_string())
+        .expect("init");
+    let session_a = primeiro.begin_sync().expect("sessao de A");
+
+    let mut segundo = test_vault_manager(&temp_dir.path().join("trabalho"));
+    segundo
+        .init("senha-do-trabalho-longa".to_string())
+        .expect("init");
+
+    assert!(
+        segundo.sync_cursor(&session_a).is_err(),
+        "a sessao de A nao pode ler o cursor de B"
+    );
+    assert!(
+        segundo
+            .mark_files_seen(&session_a, &["x".to_string()])
+            .is_err(),
+        "a sessao de A nao pode escrever no diario de B"
+    );
+    assert!(
+        segundo.snapshot_for_compaction(&session_a).is_err(),
+        "a sessao de A nao pode tirar snapshot de B"
+    );
+}
+
+/// Reabrir o mesmo cofre gera sessao nova: a anterior nao vale mais.
+#[test]
+fn reopening_the_same_vault_invalidates_the_previous_session() {
+    let temp_dir = tempdir().expect("temp dir");
+    let storage = temp_dir.path().join("mesmo");
+    let mut vault = test_vault_manager(&storage);
+    vault.init("senha-super-longa".to_string()).expect("init");
+
+    let antiga = vault.begin_sync().expect("sessao");
+    vault.lock();
+    vault
+        .unlock("senha-super-longa".to_string())
+        .expect("unlock");
+
+    assert!(
+        vault.sync_cursor(&antiga).is_err(),
+        "a sessao anterior ao relock nao pode valer"
+    );
+    let nova = vault.begin_sync().expect("sessao nova");
+    assert!(vault.sync_cursor(&nova).is_ok());
 }

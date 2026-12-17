@@ -1,5 +1,6 @@
 //! Camada de domínio.
 
+pub mod cancel;
 pub mod deeplink;
 pub mod journal;
 pub mod known_hosts;

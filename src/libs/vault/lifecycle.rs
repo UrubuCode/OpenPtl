@@ -16,7 +16,7 @@ use super::*;
 /// O cabeçalho remoto dá a quem tem a pasta do Drive um alvo para dicionário
 /// offline. O Argon2id encarece cada tentativa, mas não salva uma senha curta:
 /// seis caracteres eram adivinháveis mesmo a 256 MiB por tentativa.
-const MIN_MASTER_PASSWORD: usize = 12;
+pub const MIN_MASTER_PASSWORD: usize = 12;
 
 impl VaultManager {
     pub fn init(&mut self, password: String) -> Result<VaultStatus> {
@@ -43,6 +43,7 @@ impl VaultManager {
             payload: Some(payload),
             created_at: Some(Utc::now().timestamp()),
             materializing: false,
+            session: Some(SessionGuard::new()),
         };
 
         self.write_header(&pass, &kdf)?;
@@ -82,6 +83,7 @@ impl VaultManager {
             payload: None,
             created_at: Some(header.created_at),
             materializing: false,
+            session: Some(SessionGuard::new()),
         };
 
         let mut payload = match self.read_payload_from_disk() {
@@ -135,6 +137,7 @@ impl VaultManager {
             // Nada de gerar mutações para o cofre vazio: elas apagariam no
             // Drive tudo o que ainda vai ser baixado.
             materializing: true,
+            session: Some(SessionGuard::new()),
         };
 
         // O cabeçalho local reaproveita o embrulho remoto: é o mesmo segredo,

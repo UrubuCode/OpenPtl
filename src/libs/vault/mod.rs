@@ -26,6 +26,7 @@ use crate::constants::{
     MUTATIONS_FILE_NAME, NOTES_FILE_NAME, OPENPTL_FILE_NAME, PROFILE_FILE_NAME,
     STORAGE_FILE_EXTENSION,
 };
+use crate::libs::cancel::{CancelOnDrop, CancelToken};
 use crate::libs::models::{
     AppSettings, AuthServer, ConnectionProfile, KeychainEntry, ManifestBinPayload, Note,
     NotesBinPayload, ProfileBinPayload, SyncMetadata, VaultPayload, VaultStatus, WindowState,
@@ -43,10 +44,37 @@ mod registry;
 
 pub(crate) use crypto::*;
 pub use crypto::{remote_aad, KdfParams, RemoteObjectKind};
-pub use mutations::SyncContext;
+
+/// Identidade da sessão aberta, com o token que a derruba.
+///
+/// O `Drop` cancela: trancar, trocar de cofre ou encerrar o aplicativo
+/// interrompe a rodada sem depender de alguém lembrar de cancelar.
+#[derive(Debug)]
+struct SessionGuard {
+    id: uuid::Uuid,
+    cancel: CancelOnDrop,
+}
+
+impl SessionGuard {
+    fn new() -> Self {
+        Self {
+            id: uuid::Uuid::new_v4(),
+            cancel: CancelOnDrop::new(CancelToken::new()),
+        }
+    }
+
+    fn token(&self) -> CancelToken {
+        self.cancel.token()
+    }
+}
+pub use lifecycle::MIN_MASTER_PASSWORD;
+pub use mutations::SyncSession;
+
 pub use registry::VaultRegistry;
 
-#[derive(Debug, Clone, Default)]
+// Sem `Clone`: a sessão é única por cofre aberto, e clonar o runtime
+// duplicaria a prova de posse.
+#[derive(Debug, Default)]
 struct VaultRuntime {
     unlocked: bool,
     /// Chave mestra em claro só enquanto o cofre está aberto.
@@ -58,6 +86,9 @@ struct VaultRuntime {
     /// sem ela, materializar geraria mutações descrevendo o que acabou de
     /// chegar de outro aparelho.
     materializing: bool,
+    /// Prova de que este cofre está destrancado. Trocar de cofre ou trancar
+    /// derruba a sessão, e com ela qualquer rodada de sincronia em voo.
+    session: Option<SessionGuard>,
 }
 
 pub struct VaultManager {

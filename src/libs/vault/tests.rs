@@ -151,9 +151,15 @@ fn a_second_device_receives_connections_through_the_log() {
     let mut second = paired_vault(&first, &storage.path().join("dois"), password);
     assert!(second.connections_list().expect("list").is_empty());
 
-    let batches = as_remote(first.pending_batches().expect("pending"));
+    let batches = as_remote(
+        first
+            .pending_batches(&first.begin_sync().expect("sessao"))
+            .expect("pending"),
+    );
     assert!(!batches.is_empty(), "a alteracao local vira lote");
-    second.ingest_remote(&batches, None).expect("ingest");
+    second
+        .ingest_remote(&second.begin_sync().expect("sessao"), &batches, None)
+        .expect("ingest");
 
     let received = second.connections_list().expect("list");
     assert_eq!(received.len(), 1);
@@ -180,11 +186,26 @@ fn edits_to_different_fields_of_the_same_host_both_survive() {
 
     let mut second = paired_vault(&first, &storage.path().join("dois"), password);
     second
-        .ingest_remote(&as_remote(first.pending_batches().expect("pending")), None)
+        .ingest_remote(
+            &second.begin_sync().expect("sessao"),
+            &as_remote(
+                first
+                    .pending_batches(&first.begin_sync().expect("sessao"))
+                    .expect("pending"),
+            ),
+            None,
+        )
         .expect("ingest");
-    for batch in first.pending_batches().expect("pending") {
+    for batch in first
+        .pending_batches(&first.begin_sync().expect("sessao"))
+        .expect("pending")
+    {
         first
-            .confirm_pushed(batch.mutation_id, &format!("drive-{}", batch.mutation_id))
+            .confirm_pushed(
+                &first.begin_sync().expect("sessao"),
+                batch.mutation_id,
+                &format!("drive-{}", batch.mutation_id),
+            )
             .expect("confirm");
     }
 
@@ -197,10 +218,22 @@ fn edits_to_different_fields_of_the_same_host_both_survive() {
     from_second.username = "deploy".into();
     second.connection_save(from_second).expect("save");
 
-    let first_batches = as_remote(first.pending_batches().expect("pending"));
-    let second_batches = as_remote(second.pending_batches().expect("pending"));
-    first.ingest_remote(&second_batches, None).expect("ingest");
-    second.ingest_remote(&first_batches, None).expect("ingest");
+    let first_batches = as_remote(
+        first
+            .pending_batches(&first.begin_sync().expect("sessao"))
+            .expect("pending"),
+    );
+    let second_batches = as_remote(
+        second
+            .pending_batches(&second.begin_sync().expect("sessao"))
+            .expect("pending"),
+    );
+    first
+        .ingest_remote(&first.begin_sync().expect("sessao"), &second_batches, None)
+        .expect("ingest");
+    second
+        .ingest_remote(&second.begin_sync().expect("sessao"), &first_batches, None)
+        .expect("ingest");
 
     for vault in [&first, &second] {
         let profile = vault.profile_by_id(&host.id).expect("host");
@@ -230,18 +263,41 @@ fn a_deleted_host_stays_deleted_on_both_devices() {
 
     let mut second = paired_vault(&first, &storage.path().join("dois"), password);
     second
-        .ingest_remote(&as_remote(first.pending_batches().expect("pending")), None)
+        .ingest_remote(
+            &second.begin_sync().expect("sessao"),
+            &as_remote(
+                first
+                    .pending_batches(&first.begin_sync().expect("sessao"))
+                    .expect("pending"),
+            ),
+            None,
+        )
         .expect("ingest");
-    for batch in first.pending_batches().expect("pending") {
+    for batch in first
+        .pending_batches(&first.begin_sync().expect("sessao"))
+        .expect("pending")
+    {
         first
-            .confirm_pushed(batch.mutation_id, &format!("drive-{}", batch.mutation_id))
+            .confirm_pushed(
+                &first.begin_sync().expect("sessao"),
+                batch.mutation_id,
+                &format!("drive-{}", batch.mutation_id),
+            )
             .expect("confirm");
     }
     assert_eq!(second.connections_list().expect("list").len(), 1);
 
     first.connection_delete(&host.id).expect("delete");
     second
-        .ingest_remote(&as_remote(first.pending_batches().expect("pending")), None)
+        .ingest_remote(
+            &second.begin_sync().expect("sessao"),
+            &as_remote(
+                first
+                    .pending_batches(&first.begin_sync().expect("sessao"))
+                    .expect("pending"),
+            ),
+            None,
+        )
         .expect("ingest");
 
     assert!(
@@ -267,8 +323,14 @@ fn the_same_batch_arriving_twice_changes_nothing() {
         .expect("save");
 
     let mut second = paired_vault(&first, &storage.path().join("dois"), password);
-    let batches = as_remote(first.pending_batches().expect("pending"));
-    assert!(second.ingest_remote(&batches, None).expect("ingest"));
+    let batches = as_remote(
+        first
+            .pending_batches(&first.begin_sync().expect("sessao"))
+            .expect("pending"),
+    );
+    assert!(second
+        .ingest_remote(&second.begin_sync().expect("sessao"), &batches, None)
+        .expect("ingest"));
 
     // Um reenvio depois de a resposta se perder cria outro arquivo no Drive
     // com o mesmo lote dentro; o id da mutação é o que impede a duplicata.
@@ -277,7 +339,9 @@ fn the_same_batch_arriving_twice_changes_nothing() {
         .map(|(_, batch)| (format!("drive-retry-{}", batch.mutation_id), batch.clone()))
         .collect();
     assert!(
-        !second.ingest_remote(&duplicated, None).expect("ingest"),
+        !second
+            .ingest_remote(&second.begin_sync().expect("sessao"), &duplicated, None)
+            .expect("ingest"),
         "o mesmo lote nao pode ser aplicado duas vezes"
     );
     assert_eq!(second.connections_list().expect("list").len(), 1);

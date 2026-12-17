@@ -16,6 +16,7 @@ use tokio::runtime::Runtime;
 use tokio::sync::Mutex as AsyncMutex;
 
 use crate::constants::DEFAULT_VAULT_LABEL;
+use crate::libs::cancel::CancelToken;
 use crate::libs::journal::Journal;
 use crate::libs::known_hosts::{known_hosts_list, known_hosts_remove};
 use crate::libs::models::{
@@ -30,6 +31,9 @@ pub struct Backend {
     runtime: Runtime,
     sync: Arc<AsyncMutex<SyncManager>>,
     sync_reporter: SyncReporter,
+    /// Cancela o login OAuth em voo. Fica fora do mutex do `SyncManager`
+    /// porque o login o segura até o navegador responder.
+    login_cancel: Arc<Mutex<CancelToken>>,
     journal: Journal,
 }
 
@@ -55,6 +59,7 @@ impl Backend {
             runtime: Runtime::new()?,
             sync: Arc::new(AsyncMutex::new(SyncManager::new())),
             sync_reporter: SyncReporter::new(),
+            login_cancel: Arc::new(Mutex::new(CancelToken::new())),
             journal: Journal::new(),
         })
     }
