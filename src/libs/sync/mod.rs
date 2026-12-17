@@ -44,11 +44,15 @@ use crate::{
 
 mod auth;
 mod drive;
+#[cfg(test)]
+mod memory;
 mod operations;
 mod remote;
 mod reporter;
 mod servers;
 mod steps;
+#[cfg(test)]
+mod steps_tests;
 mod store;
 
 pub use operations::{clear_local_auth, logged_user};
