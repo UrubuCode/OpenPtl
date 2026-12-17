@@ -58,7 +58,6 @@ pub(crate) use remote::*;
 
 static PENDING_AUTH_CLIENT_ID: OnceLock<StdMutex<Option<String>>> = OnceLock::new();
 static AUTH_ENDPOINTS: OnceLock<StdMutex<(String, Vec<String>)>> = OnceLock::new();
-static VAULT_SCOPE: OnceLock<StdMutex<String>> = OnceLock::new();
 
 fn pending_client_id_store() -> &'static StdMutex<Option<String>> {
     PENDING_AUTH_CLIENT_ID.get_or_init(|| StdMutex::new(None))
@@ -92,24 +91,6 @@ pub(crate) fn set_auth_endpoints(address: String, fallbacks: Vec<String>) {
 
 pub(crate) fn auth_endpoints() -> (String, Vec<String>) {
     auth_endpoints_store()
-        .lock()
-        .map(|guard| guard.clone())
-        .unwrap_or_default()
-}
-
-/// Cofre em uso. Toda operacao de Drive acontece dentro da pasta dele; sem
-/// isso dois cofres do mesmo usuario dividiriam o mesmo diretorio remoto e um
-/// tentaria aplicar lotes que a chave dele nao abre.
-pub(crate) fn set_vault_scope(vault_id: String) {
-    let store = VAULT_SCOPE.get_or_init(|| StdMutex::new(String::new()));
-    if let Ok(mut guard) = store.lock() {
-        *guard = vault_id;
-    }
-}
-
-pub(crate) fn vault_scope() -> String {
-    VAULT_SCOPE
-        .get_or_init(|| StdMutex::new(String::new()))
         .lock()
         .map(|guard| guard.clone())
         .unwrap_or_default()

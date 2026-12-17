@@ -227,12 +227,11 @@ async fn run_round(
 ) -> Result<()> {
     let mut manager = sync.lock().await;
     manager.use_servers(address, fallbacks);
-    manager.use_vault(session.vault_id.clone());
 
     // Uma vez por execução: o que sobrou dos esquemas anteriores é finito e
     // não volta a aparecer, então varrer a cada rodada só gastaria API.
     if !LEGACY_PURGED.swap(true, Ordering::Relaxed) {
-        let _ = manager.purge_legacy(reporter).await;
+        let _ = manager.purge_legacy(&session.vault_id, reporter).await;
     }
 
     let cursor = with_vault(vault, |vault| vault.sync_cursor(&session))?;
@@ -257,25 +256,32 @@ async fn run_round(
     })?;
 
     if !pending.is_empty() {
-        let pushed = manager
-            .push_batches(
-                reporter,
-                &session.key,
-                &session.vault_id,
-                &session.cancel,
-                &session.header,
-                &pending,
-            )
+        let target = manager
+            .begin_push(&session.vault_id, &session.header)
             .await?;
+        let total = pending.len();
+        report_upload_progress(reporter, 0, total);
 
-        with_vault(vault, |vault| {
-            for (mutation_id, file_id) in pushed {
-                vault.confirm_pushed(&session, mutation_id, &file_id)?;
-            }
-            Ok(())
-        })?;
+        // Um lote por vez, confirmando logo apos o upload. Confirmar todos no
+        // fim fazia uma falha no meio perder as confirmacoes dos anteriores,
+        // que subiam duplicados na rodada seguinte.
+        for (index, batch) in pending.iter().enumerate() {
+            let file_id = manager
+                .push_one(
+                    &target,
+                    &session.key,
+                    &session.vault_id,
+                    &session.cancel,
+                    batch,
+                )
+                .await?;
+            let mutation_id = batch.mutation_id;
+            with_vault(vault, |vault| {
+                vault.confirm_pushed(&session, mutation_id, &file_id)
+            })?;
+            report_upload_progress(reporter, index + 1, total);
+        }
     }
-
     let total_remote = fetched.remote_batch_count + pending.len();
     if total_remote >= REMOTE_COMPACTION_THRESHOLD {
         let snapshot = with_vault(vault, |vault| vault.snapshot_for_compaction(&session))?;
@@ -307,4 +313,10 @@ fn with_vault<T>(
         .lock()
         .map_err(|_| anyhow!("Estado do cofre ficou inconsistente"))?;
     apply(&mut guard)
+}
+
+/// Progresso do envio. A camada de sincronia tem o seu `report_progress`
+/// privado; aqui o laço de envio vive na fachada, então ele precisa do próprio.
+fn report_upload_progress(reporter: &Reporter, done: usize, total: usize) {
+    reporter.progress("uploading", done.min(total) as u32, total as u32);
 }

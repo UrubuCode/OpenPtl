@@ -9,13 +9,13 @@ impl SyncManager {
         &mut self,
         server_address: &str,
         fallback_addresses: &[String],
+        vault_id: &str,
     ) -> Result<()> {
         let access_token =
             access_token_from_refresh_with_fallback(server_address, fallback_addresses).await?;
         let client = Client::new();
 
-        let Some(folder_id) =
-            ensure_vault_folder(&client, &access_token, &vault_scope(), false).await?
+        let Some(folder_id) = ensure_vault_folder(&client, &access_token, vault_id, false).await?
         else {
             return Ok(());
         };
@@ -99,8 +99,7 @@ impl SyncManager {
         let client = Client::new();
         let access_token = self.access_token().await?;
 
-        let Some(folder_id) =
-            ensure_vault_folder(&client, &access_token, &vault_scope(), false).await?
+        let Some(folder_id) = ensure_vault_folder(&client, &access_token, vault_id, false).await?
         else {
             return Ok(RemoteFetch::default());
         };
@@ -192,19 +191,21 @@ impl SyncManager {
     ///
     /// Devolve, para cada lote, o id do arquivo criado — é o que o cofre grava
     /// para não baixar de volta o que ele mesmo acabou de publicar.
-    pub async fn push_batches(
+    /// Prepara o destino do envio: resolve a pasta e garante o cabeçalho.
+    ///
+    /// Separado do envio em si para que a fachada possa confirmar cada lote
+    /// logo depois de subi-lo. A versão anterior usava `?` dentro do laço: se
+    /// o quinto upload falhasse, os quatro anteriores não eram confirmados e
+    /// subiam duplicados na rodada seguinte.
+    pub async fn begin_push(
         &mut self,
-        reporter: &Reporter,
-        key: &[u8; 32],
         vault_id: &str,
-        cancel: &CancelToken,
         header: &RemoteHeader,
-        batches: &[MutationBatch],
-    ) -> Result<Vec<(Uuid, String)>> {
+    ) -> Result<PushTarget> {
         let client = Client::new();
         let access_token = self.access_token().await?;
 
-        let folder_id = ensure_vault_folder(&client, &access_token, &vault_scope(), true)
+        let folder_id = ensure_vault_folder(&client, &access_token, vault_id, true)
             .await?
             .ok_or_else(|| anyhow!("Falha ao preparar pasta OpenPtl no Google Drive"))?;
 
@@ -212,30 +213,36 @@ impl SyncManager {
             RemoteLayout::classify(list_drive_files(&client, &access_token, &folder_id).await?);
         ensure_remote_header(&client, &access_token, &folder_id, &layout, header).await?;
 
-        let total = batches.len();
-        report_progress(reporter, "uploading", None, 0, total);
+        Ok(PushTarget {
+            client,
+            access_token,
+            folder_id,
+        })
+    }
 
-        let mut pushed = Vec::new();
-        for (index, batch) in batches.iter().enumerate() {
-            if cancel.is_cancelled() {
-                return Err(anyhow!("sync_cancelled"));
-            }
-            let bytes =
-                encrypt_remote_blob(batch, key, &remote_aad(vault_id, RemoteObjectKind::Batch))?;
-            let created = create_drive_object(
-                &client,
-                &access_token,
-                &folder_id,
-                &batch.file_name(),
-                bytes,
-            )
-            .await?;
-            pushed.push((batch.mutation_id, created.id));
-            report_progress(reporter, "uploading", None, index + 1, total);
+    /// Envia um lote e devolve o id do arquivo criado.
+    pub async fn push_one(
+        &mut self,
+        target: &PushTarget,
+        key: &[u8; 32],
+        vault_id: &str,
+        cancel: &CancelToken,
+        batch: &MutationBatch,
+    ) -> Result<String> {
+        if cancel.is_cancelled() {
+            return Err(anyhow!("sync_cancelled"));
         }
-
-        report_progress(reporter, "complete", None, total, total);
-        Ok(pushed)
+        let bytes =
+            encrypt_remote_blob(batch, key, &remote_aad(vault_id, RemoteObjectKind::Batch))?;
+        let created = create_drive_object(
+            &target.client,
+            &target.access_token,
+            &target.folder_id,
+            &batch.file_name(),
+            bytes,
+        )
+        .await?;
+        Ok(created.id)
     }
 
     /// Publica um snapshot e apaga os lotes que ele resume.
@@ -254,7 +261,7 @@ impl SyncManager {
         let client = Client::new();
         let access_token = self.access_token().await?;
 
-        let folder_id = ensure_vault_folder(&client, &access_token, &vault_scope(), true)
+        let folder_id = ensure_vault_folder(&client, &access_token, vault_id, true)
             .await?
             .ok_or_else(|| anyhow!("Falha ao preparar pasta OpenPtl no Google Drive"))?;
 
@@ -306,12 +313,11 @@ impl SyncManager {
 
     /// Diz se há cofre no Drive e devolve o cabeçalho, que carrega o salt
     /// necessário para validar a senha mestre num aparelho novo.
-    pub async fn probe_remote(&mut self) -> Result<Option<RemoteHeader>> {
+    pub async fn probe_remote(&mut self, vault_id: &str) -> Result<Option<RemoteHeader>> {
         let client = Client::new();
         let access_token = self.access_token().await?;
 
-        let Some(folder_id) =
-            ensure_vault_folder(&client, &access_token, &vault_scope(), false).await?
+        let Some(folder_id) = ensure_vault_folder(&client, &access_token, vault_id, false).await?
         else {
             return Ok(None);
         };
@@ -337,7 +343,7 @@ impl SyncManager {
     /// Nada é apagado por não descriptografar: isso também aconteceria com um
     /// lote de outra chave mestre, e confundir os dois destruiria histórico
     /// válido.
-    pub async fn purge_legacy(&mut self, reporter: &Reporter) -> Result<usize> {
+    pub async fn purge_legacy(&mut self, vault_id: &str, reporter: &Reporter) -> Result<usize> {
         let client = Client::new();
         let access_token = self.access_token().await?;
 
@@ -356,7 +362,7 @@ impl SyncManager {
         let mut stale = list_drive_files(&client, &access_token, &root_id).await?;
 
         if let Some(folder_id) =
-            ensure_vault_folder(&client, &access_token, &vault_scope(), false).await?
+            ensure_vault_folder(&client, &access_token, vault_id, false).await?
         {
             let layout =
                 RemoteLayout::classify(list_drive_files(&client, &access_token, &folder_id).await?);
@@ -383,10 +389,6 @@ impl SyncManager {
     }
 
     /// Cofre sobre o qual as próximas operações agem.
-    pub fn use_vault(&mut self, vault_id: String) {
-        set_vault_scope(vault_id);
-    }
-
     async fn access_token(&self) -> Result<String> {
         let (address, fallbacks) = auth_endpoints();
         access_token_from_refresh_with_fallback(&address, &fallbacks).await
@@ -453,6 +455,16 @@ pub fn clear_local_auth() {
     delete_keyring_field(KEYRING_USER_NAME);
     delete_keyring_field(KEYRING_USER_PICTURE);
 }
+/// Destino de um envio: pasta ja resolvida e credencial ja obtida.
+///
+/// Existe para que a rodada resolva a pasta uma vez e confirme cada lote
+/// logo apos o upload, em vez de confirmar todos no fim.
+pub struct PushTarget {
+    client: Client,
+    access_token: String,
+    folder_id: String,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
