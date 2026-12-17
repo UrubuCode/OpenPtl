@@ -1,0 +1,24 @@
+import { ServerRow } from "../models/server.slint";
+
+/// Sincronização com o Drive e escolha do servidor de autenticação.
+///
+/// Escrito por `src/ui/sync_flow.rs`. Lido por três lugares: a barra de
+/// título, o painel de conta e a página de configurações — o que torna este
+/// o caso em que o repasse por property mais doía.
+export global SyncStore {
+    in property <bool> connected;
+    in property <bool> busy;
+    in property <string> account;
+    in property <string> message;
+    in property <int> progress;
+    in property <string> initials: "?";
+    in property <[ServerRow]> servers;
+    in property <string> selected-server;
+
+    callback login-requested();
+    callback logout-requested();
+    callback push-requested();
+    callback pull-requested();
+    callback cancel-requested();
+    callback server-selected(string);
+}

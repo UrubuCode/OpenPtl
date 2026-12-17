@@ -1,3 +1,5 @@
+import { LogStore } from "../state/logs.slint";
+import { LogRow } from "../models/log.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
@@ -5,17 +7,10 @@ import { UiButton, ButtonTone } from "../components/button.slint";
 import { UiIcon, Icons } from "../components/icon.slint";
 import { PageHeader } from "../patterns/page-header.slint";
 
-export struct LogRow {
-    time: string,
-    level: string,
-    message: string,
-}
 
 /// Registro do que o aplicativo fez nesta execução. Serve para entender uma
 /// falha de conexão sem precisar reproduzir o problema com o log ligado.
 export component LogsPage inherits VerticalLayout {
-    in property <[LogRow]> rows;
-    callback cleared();
 
     padding: Theme.space-lg;
     spacing: Theme.space-md;
@@ -30,11 +25,11 @@ export component LogsPage inherits VerticalLayout {
             label: "Limpar";
             tone: ButtonTone.ghost;
             icon: Icons.trash;
-            clicked => { root.cleared(); }
+            clicked => { LogStore.cleared(); }
         }
     }
 
-    if root.rows.length == 0: Rectangle {
+    if LogStore.rows.length == 0: Rectangle {
         vertical-stretch: 1;
         Text {
             text: "Nada registrado ainda.";
@@ -43,7 +38,7 @@ export component LogsPage inherits VerticalLayout {
         }
     }
 
-    if root.rows.length > 0: Rectangle {
+    if LogStore.rows.length > 0: Rectangle {
         vertical-stretch: 1;
         background: Theme.surface;
         border-radius: Theme.radius-lg;
@@ -55,7 +50,7 @@ export component LogsPage inherits VerticalLayout {
             VerticalLayout {
                 alignment: start;
 
-                for row in root.rows: Rectangle {
+                for row in LogStore.rows: Rectangle {
                     height: 30px;
                     background: line-touch.has-hover ? Theme.surface-inset : transparent;
                     animate background { duration: Theme.motion-fast; }

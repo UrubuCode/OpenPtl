@@ -1,0 +1,40 @@
+import { ConnectionRow, ConnectionDraft } from "../models/connection.slint";
+import { ConnectionGridRow } from "../models/connection-grid.slint";
+
+/// Perfis de conexão guardados no cofre.
+///
+/// Escrito por `src/ui/bridge.rs`. Os perfis são registros do cofre, não do
+/// transporte: o cadastro funciona por inteiro mesmo sem SSH, e sincroniza
+/// entre aparelhos pelo log de mutações.
+export global ConnectionStore {
+    in property <[ConnectionGridRow]> grid;
+    in property <bool> empty: true;
+    in property <int> total;
+    in property <int> ssh;
+    in property <int> sftp;
+    in-out property <string> query;
+    in-out property <string> filter;
+    in-out property <string> filter-label;
+
+    in property <bool> form-open;
+    in property <ConnectionDraft> form-draft;
+    in property <string> form-error;
+
+    in-out property <bool> detail-open;
+    in property <ConnectionRow> detail-row;
+
+    in property <[ConnectionRow]> picker-rows;
+    in-out property <bool> picker-open;
+    in-out property <string> picker-query;
+
+    callback create-requested();
+    callback opened(string);
+    callback query-changed(string);
+    callback filter-changed(string);
+    callback edit-requested(string);
+    callback delete-requested(string);
+    callback saved(ConnectionDraft);
+    callback form-dismissed();
+    callback picker-picked(string);
+    callback picker-query-changed(string);
+}

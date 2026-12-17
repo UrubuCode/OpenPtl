@@ -1,3 +1,7 @@
+import { SettingsStore } from "../state/settings.slint";
+import { KeychainStore } from "../state/keychain.slint";
+import { KnownHostsStore } from "../state/known-hosts.slint";
+import { UpdateStore } from "../state/update.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
@@ -11,25 +15,10 @@ import { TabBar } from "../patterns/tab-bar.slint";
 import { SectionCard, UiAlert, AlertTone } from "../patterns/section-card.slint";
 
 export component SettingsPage inherits VerticalLayout {
-    in property <SettingsDraft> settings;
-    in property <string> message;
     in property <string> version;
-    in property <bool> canary: false;
-    in property <string> update-status;
-    in property <bool> update-ready: false;
     in property <int> connection-count;
-    in property <int> keychain-count;
-    in property <int> known-host-count;
-    in property <string> password-message;
-    callback saved(SettingsDraft);
-    callback vault-lock-requested();
-    callback update-check-requested();
-    callback update-download-requested();
-    callback update-install-requested();
-    callback update-channel-changed(bool);
-    callback master-password-changed(string, string, string);
 
-    property <SettingsDraft> edited: root.settings;
+    property <SettingsDraft> edited: SettingsStore.draft;
     property <int> tab: 0;
     property <string> current-password;
     property <string> new-password;
@@ -104,11 +93,11 @@ export component SettingsPage inherits VerticalLayout {
                 }
                 UiToggle {
                     label: "Receber versões de teste (canary)";
-                    checked: root.canary;
-                    toggled => { root.update-channel-changed(!root.canary); }
+                    checked: UpdateStore.canary;
+                    toggled => { UpdateStore.channel-changed(!UpdateStore.canary); }
                 }
-                if root.update-status != "": Text {
-                    text: root.update-status;
+                if UpdateStore.status != "": Text {
+                    text: UpdateStore.status;
                     font-size: Type.caption;
                     color: Theme.text-muted;
                     wrap: word-wrap;
@@ -119,18 +108,18 @@ export component SettingsPage inherits VerticalLayout {
                     UiButton {
                         label: "Procurar atualização";
                         icon: Icons.reload;
-                        clicked => { root.update-check-requested(); }
+                        clicked => { UpdateStore.check-requested(); }
                     }
                     UiButton {
                         label: "Baixar";
                         tone: ButtonTone.primary;
                         icon: Icons.download;
-                        clicked => { root.update-download-requested(); }
+                        clicked => { UpdateStore.download-requested(); }
                     }
-                    if root.update-ready: UiButton {
+                    if UpdateStore.ready: UiButton {
                         label: "Abrir instalador";
                         tone: ButtonTone.primary;
-                        clicked => { root.update-install-requested(); }
+                        clicked => { UpdateStore.install-requested(); }
                     }
                 }
             }
@@ -182,8 +171,8 @@ export component SettingsPage inherits VerticalLayout {
                     }
                 }
 
-                if root.password-message != "": Text {
-                    text: root.password-message;
+                if SettingsStore.password-message != "": Text {
+                    text: SettingsStore.password-message;
                     font-size: Type.caption;
                     color: Theme.text-muted;
                     wrap: word-wrap;
@@ -196,7 +185,7 @@ export component SettingsPage inherits VerticalLayout {
                         icon: Icons.lock;
                         enabled: root.current-password != "" && root.new-password != "";
                         clicked => {
-                            root.master-password-changed(
+                            SettingsStore.master-password-changed(
                                 root.current-password,
                                 root.new-password,
                                 root.confirm-password
@@ -230,8 +219,8 @@ export component SettingsPage inherits VerticalLayout {
                     Text {
                         vertical-alignment: center;
                         text: "Conexões: " + root.connection-count
-                            + " · Keychain: " + root.keychain-count
-                            + " · Known hosts: " + root.known-host-count;
+                            + " · Keychain: " + KeychainStore.rows.length
+                            + " · Known hosts: " + KnownHostsStore.rows.length;
                         font-size: Type.caption;
                         color: Theme.text-muted;
                     }
@@ -242,7 +231,7 @@ export component SettingsPage inherits VerticalLayout {
                         label: "Bloquear agora";
                         tone: ButtonTone.danger;
                         icon: Icons.lock;
-                        clicked => { root.vault-lock-requested(); }
+                        clicked => { SettingsStore.lock-requested(); }
                     }
                 }
             }
@@ -254,8 +243,8 @@ export component SettingsPage inherits VerticalLayout {
         alignment: end;
         vertical-stretch: 0;
 
-        if root.message != "": Text {
-            text: root.message;
+        if SettingsStore.message != "": Text {
+            text: SettingsStore.message;
             vertical-alignment: center;
             font-size: Type.label;
             color: Theme.text-muted;
@@ -264,7 +253,7 @@ export component SettingsPage inherits VerticalLayout {
             label: "Salvar";
             tone: ButtonTone.primary;
             icon: Icons.save;
-            clicked => { root.saved(root.edited); }
+            clicked => { SettingsStore.saved(root.edited); }
         }
     }
 }

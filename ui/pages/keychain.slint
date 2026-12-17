@@ -1,3 +1,4 @@
+import { KeychainStore } from "../state/keychain.slint";
 import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
 import { KeychainRow } from "../models/keychain.slint";
@@ -52,10 +53,6 @@ component KeychainCard inherits UiCard {
 }
 
 export component KeychainPage inherits VerticalLayout {
-    in property <[KeychainRow]> rows;
-    callback create-requested();
-    callback edit-requested(string);
-    callback delete-requested(string);
 
     padding: Theme.space-lg;
     spacing: Theme.space-lg;
@@ -69,18 +66,18 @@ export component KeychainPage inherits VerticalLayout {
         UiButton {
             label: "Nova entrada";
             tone: ButtonTone.primary;
-            clicked => { root.create-requested(); }
+            clicked => { KeychainStore.create-requested(); }
         }
     }
 
     ListPanel {
-        empty: root.rows.length == 0;
+        empty: KeychainStore.rows.length == 0;
         empty-message: "Nenhuma entrada no chaveiro.";
 
-        for row in root.rows: KeychainCard {
+        for row in KeychainStore.rows: KeychainCard {
             data: row;
-            edit-requested(id) => { root.edit-requested(id); }
-            delete-requested(id) => { root.delete-requested(id); }
+            edit-requested(id) => { KeychainStore.edit-requested(id); }
+            delete-requested(id) => { KeychainStore.delete-requested(id); }
         }
     }
 }

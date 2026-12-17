@@ -1,0 +1,19 @@
+import { Section } from "../models/section.slint";
+
+/// Estado do invólucro da interface.
+///
+/// `section`, `sidebar-collapsed` e `account-open` são estado puro de
+/// apresentação: o Rust nunca os toca. Moram num global mesmo assim porque
+/// são lidos por mais de um arquivo — sidebar, barra de título e app-shell —
+/// e era o repasse entre eles que exigia binding de duas vias.
+///
+/// `version` e `storage-path` vêm do domínio, escritos no início por
+/// `src/ui/bridge.rs`.
+export global ShellStore {
+    in-out property <Section> section: Section.home;
+    in-out property <bool> sidebar-collapsed: false;
+    in-out property <bool> account-open: false;
+
+    in property <string> version;
+    in property <string> storage-path;
+}

@@ -1,41 +1,62 @@
+import { VaultStore } from "state/vault.slint";
+import { ConnectionStore } from "state/connections.slint";
+import { SessionStore } from "state/session.slint";
+import { FileStore } from "state/files.slint";
+import { WindowStore } from "state/window.slint";
+import { WorkspaceStore } from "state/workspace.slint";
+import { ShellStore } from "state/shell.slint";
+import { SettingsStore } from "state/settings.slint";
+import { SyncStore } from "state/sync.slint";
+import { NoteStore } from "state/notes.slint";
+import { KeychainStore } from "state/keychain.slint";
 import { Theme } from "theme/tokens.slint";
 import { Type } from "theme/typography.slint";
 import { VaultState, VaultRow } from "models/vault.slint";
 import { ConnectionRow, ConnectionDraft } from "models/connection.slint";
 import { ConnectionGridRow } from "models/connection-grid.slint";
 import { AppShell } from "layout/app-shell.slint";
-import { Sidebar, Section } from "layout/sidebar.slint";
+import { Overlays } from "layout/overlays.slint";
+import { Sidebar } from "layout/sidebar.slint";
+import { Section } from "models/section.slint";
 import { TitleBar } from "layout/titlebar.slint";
-import { ServerRow, AccountPanel } from "layout/account-menu.slint";
+import { ServerRow } from "models/server.slint";
 import { ResizeEdges } from "layout/resize-edges.slint";
 import { VaultPage } from "pages/vault.slint";
-import { ConnectionForm } from "pages/connection-form.slint";
-import { ConnectionPicker } from "pages/connection-picker.slint";
-import { ConnectionDetail } from "pages/connection-detail.slint";
 import { SelectOption } from "components/select.slint";
-import { HostChallengeDialog } from "pages/host-challenge.slint";
 import { HostChallenge, SessionRow } from "models/session.slint";
 import { TermLine } from "models/terminal.slint";
 import { KeychainRow, KeychainDraft } from "models/keychain.slint";
-import { KeychainForm } from "pages/keychain-form.slint";
 import { KnownHostRow } from "models/session.slint";
 import { SettingsDraft } from "models/settings.slint";
 import { NoteRow, NoteDraft } from "models/note.slint";
-import { LogRow } from "pages/logs.slint";
-import { NoteForm } from "pages/note-form.slint";
+import { LogRow } from "models/log.slint";
 import { FileRow } from "models/file.slint";
 import { TransferRow } from "models/transfer.slint";
 import { BlockRow, WorkspaceTab } from "models/workspace.slint";
 
-export { Section } from "layout/sidebar.slint";
+export { VaultStore } from "state/vault.slint";
+export { ConnectionStore } from "state/connections.slint";
+export { SessionStore } from "state/session.slint";
+export { FileStore } from "state/files.slint";
+export { WindowStore } from "state/window.slint";
+export { WorkspaceStore } from "state/workspace.slint";
+export { ShellStore } from "state/shell.slint";
+export { SettingsStore } from "state/settings.slint";
+export { SyncStore } from "state/sync.slint";
+export { NoteStore } from "state/notes.slint";
+export { KeychainStore } from "state/keychain.slint";
+export { LogStore } from "state/logs.slint";
+export { KnownHostsStore } from "state/known-hosts.slint";
+export { UpdateStore } from "state/update.slint";
+export { Section } from "models/section.slint";
 export { ConnectionRow, ConnectionDraft, VaultState, VaultRow, HostChallenge, SessionRow }
 export { ConnectionGridRow } from "models/connection-grid.slint";
 export { TermLine, TermSpan } from "models/terminal.slint";
 export { KeychainRow, KeychainDraft, KnownHostRow, SettingsDraft, NoteRow, NoteDraft, FileRow }
 export { TransferRow }
-export { ServerRow } from "layout/account-menu.slint";
+export { ServerRow } from "models/server.slint";
 export { SelectOption } from "components/select.slint";
-export { LogRow } from "pages/logs.slint";
+export { LogRow } from "models/log.slint";
 export { BlockRow, BlockKind, WorkspaceTab } from "models/workspace.slint";
 
 export component AppWindow inherits Window {
@@ -51,172 +72,20 @@ export component AppWindow inherits Window {
     // canto redondo precisa ser desenhado pela propria janela.
     background: transparent;
 
-    in-out property <Section> section: Section.home;
-    in property <bool> window-maximized: false;
-    in-out property <bool> sidebar-collapsed: false;
-    in property <[BlockRow]> blocks;
-    in property <[WorkspaceTab]> tabs;
-    in property <string> active-tab;
-    in property <string> workspace-hint;
-    in property <VaultState> vault;
-    in property <[VaultRow]> vaults;
-    in property <string> selected-vault;
-    in property <bool> vault-busy: false;
-    in property <string> vault-error;
-    in property <[ConnectionRow]> picker-rows;
-    in-out property <bool> connection-picker-open: false;
-    in-out property <bool> detail-open: false;
-    in property <ConnectionRow> detail-row;
-    in-out property <string> picker-query;
-    in property <[ConnectionGridRow]> connection-grid;
-    in property <bool> connection-empty: true;
-    in property <int> connection-total;
-    in property <int> connection-ssh;
-    in property <int> connection-sftp;
-    in-out property <string> connection-query;
-    in-out property <string> connection-filter;
-    in-out property <string> connection-filter-label;
-    in property <bool> form-open: false;
-    in property <ConnectionDraft> form-draft;
-    in property <string> form-error;
-    in property <[SelectOption]> keychain-options;
-    in property <HostChallenge> challenge;
-    in property <[SessionRow]> sessions;
-    in property <string> status-message;
-    in property <[TermLine]> terminal-lines;
-    in property <string> active-session;
-    in property <[KeychainRow]> keychain;
-    in property <bool> keychain-form-open: false;
-    in property <KeychainDraft> keychain-draft;
-    in property <string> keychain-error;
-    in property <[KnownHostRow]> known-hosts;
-    in property <string> known-hosts-path;
-    in property <SettingsDraft> settings;
-    in property <string> settings-message;
-    in property <string> password-message;
-    in property <bool> update-canary;
-    in property <string> update-status;
-    in property <bool> update-ready;
-    in property <string> version;
-    in property <string> storage-path;
-    in property <[NoteRow]> notes;
-    in property <[LogRow]> logs;
-    in property <bool> note-form-open: false;
-    in property <NoteDraft> note-draft;
-    in property <string> note-error;
-    in property <[FileRow]> files;
-    in property <string> files-path;
-    in property <string> files-message;
-    in property <[TransferRow]> transfers;
-    in property <string> editor-path;
-    in property <image> editor-surface;
-    in property <bool> editor-dirty;
-    in property <string> editor-message;
-    in property <bool> sync-connected;
-    in property <bool> sync-busy;
-    in property <string> sync-account;
-    in property <string> sync-message;
-    in property <int> sync-progress;
-    in property <string> sync-initials: "?";
-    in property <[ServerRow]> servers;
-    in property <string> selected-server;
-    property <bool> account-open: false;
 
-    callback window-drag-started();
-    callback window-dragged(length, length);
-    callback window-minimize();
-    callback window-maximize-toggle();
-    callback window-close();
-    callback window-resize-started();
-    callback window-resized(length, length, bool, bool);
-    callback tab-selected(string);
-    callback tab-closed(string);
-    callback tab-created();
-    callback block-moved(string, length, length);
-    callback block-resized(string, length, length);
-    callback block-raised(string);
-    callback block-settled();
-    callback canvas-resized(length, length);
-    callback terminal-resized(string, length, length, length, length);
-    callback block-minimize-toggled(string);
-    callback block-closed(string);
-    callback block-open-connection();
-    callback vault-submitted(string, string);
-    callback vault-selected(string);
-    callback vault-created(string);
-    callback connection-create-requested();
-    callback connection-opened(string);
-    callback connection-query-changed(string);
-    callback connection-filter-changed(string);
-    callback picker-picked(string);
-    callback picker-query-changed(string);
-    callback connection-connect-requested(string);
-    callback connection-edit-requested(string);
-    callback connection-delete-requested(string);
-    callback connection-saved(ConnectionDraft);
-    callback connection-form-dismissed();
-    callback challenge-accepted();
-    callback challenge-rejected();
-    callback session-selected(string);
-    callback session-closed(string);
-    callback terminal-input-sent(string, bool, bool);
-    callback keychain-create-requested();
-    callback keychain-edit-requested(string);
-    callback keychain-delete-requested(string);
-    callback keychain-saved(KeychainDraft);
-    callback keychain-form-dismissed();
-    callback known-host-remove-requested(string);
-    callback settings-saved(SettingsDraft);
-    callback vault-lock-requested();
-    callback master-password-changed(string, string, string);
-    callback update-check-requested();
-    callback update-download-requested();
-    callback update-install-requested();
-    callback update-channel-changed(bool);
-    callback note-create-requested();
-    callback note-edit-requested(string);
-    callback note-pin-toggled(string);
-    callback note-delete-requested(string);
-    callback note-saved(NoteDraft);
-    callback note-form-dismissed();
-    callback logs-cleared();
-    callback file-path-requested(string);
-    callback file-parent-requested();
-    callback file-reload-requested();
-    callback file-folder-created(string);
-    callback file-delete-requested(string, bool);
-    callback download-requested(string);
-    callback upload-requested();
-    callback transfers-cleared();
-    callback editor-open-requested(string);
-    callback editor-key-pressed(string, bool, bool);
-    callback editor-clicked(int, int);
-    callback editor-resized(int, int);
-    callback editor-save-requested();
-    callback editor-close-requested();
-    callback sync-login-requested();
-    callback sync-logout-requested();
-    callback sync-push-requested();
-    callback sync-pull-requested();
-    callback sync-cancel-requested();
-    callback server-selected(string);
 
     // Sidebar e barra de titulo dividem o mesmo fundo, sem costura entre elas:
     // a sidebar vai do topo a base e a barra ocupa so a faixa do conteudo.
     shell := Rectangle {
         background: Theme.sidebar;
-        border-radius: root.window-maximized ? 0px : Theme.window-radius;
+        border-radius: WindowStore.maximized ? 0px : Theme.window-radius;
         clip: true;
         animate border-radius { duration: Theme.motion-fast; }
     }
 
     HorizontalLayout {
-        if root.vault.initialized && !root.vault.locked: Sidebar {
-            active: root.section;
-            collapsed: root.sidebar-collapsed;
-            version: root.version;
-            selected(next) => { root.section = next; }
-            create-requested => { root.connection-create-requested(); }
+        if VaultStore.state.initialized && !VaultStore.state.locked: Sidebar {
+            create-requested => { ConnectionStore.create-requested(); }
         }
 
         VerticalLayout {
@@ -224,235 +93,112 @@ export component AppWindow inherits Window {
 
             TitleBar {
                 title: "OpenPtl";
-                maximized: root.window-maximized;
-                drag-started => { root.window-drag-started(); }
-                dragged(dx, dy) => { root.window-dragged(dx, dy); }
-                minimize-requested => { root.window-minimize(); }
-                maximize-toggled => { root.window-maximize-toggle(); }
-                close-requested => { root.window-close(); }
-                sidebar-toggled => { root.sidebar-collapsed = !root.sidebar-collapsed; }
-                show-sidebar-toggle: root.vault.initialized && !root.vault.locked;
-                tabs: root.tabs;
-                active-tab: root.active-tab;
+                maximized: WindowStore.maximized;
+                drag-started => { WindowStore.drag-started(); }
+                dragged(dx, dy) => { WindowStore.dragged(dx, dy); }
+                minimize-requested => { WindowStore.minimize(); }
+                maximize-toggled => { WindowStore.maximize-toggle(); }
+                close-requested => { WindowStore.close(); }
+                sidebar-toggled => { ShellStore.sidebar-collapsed = !ShellStore.sidebar-collapsed; }
+                show-sidebar-toggle: VaultStore.state.initialized && !VaultStore.state.locked;
+                tabs: WorkspaceStore.tabs;
+                active-tab: WorkspaceStore.active-tab;
                 // Sempre visiveis: sem o item na sidebar, as abas sao o unico
                 // caminho de volta para a area de trabalho.
-                show-tabs: root.vault.initialized && !root.vault.locked;
-                sync-connected: root.sync-connected;
-                sync-busy: root.sync-busy;
-                sync-account: root.sync-account;
-                sync-initials: root.sync-initials;
-                sync-message: root.sync-message;
-                account-toggled => { root.account-open = !root.account-open; }
+                show-tabs: VaultStore.state.initialized && !VaultStore.state.locked;
+                account-toggled => { ShellStore.account-open = !ShellStore.account-open; }
                 tab-selected(id) => {
-                    root.section = Section.workspace;
-                    root.tab-selected(id);
+                    ShellStore.section = Section.workspace;
+                    WorkspaceStore.tab-selected(id);
                 }
-                tab-closed(id) => { root.tab-closed(id); }
+                tab-closed(id) => { WorkspaceStore.tab-closed(id); }
                 tab-created => {
-                    root.section = Section.workspace;
-                    root.tab-created();
+                    ShellStore.section = Section.workspace;
+                    WorkspaceStore.tab-created();
                 }
             }
 
             content := Rectangle {
                 vertical-stretch: 1;
                 background: transparent;
-            if root.vault.locked || !root.vault.initialized: VaultPage {
-                state: root.vault;
-                vaults: root.vaults;
-                selected-vault: root.selected-vault;
-                busy: root.vault-busy;
-                error: root.vault-error;
-                submitted(password, confirmation) => { root.vault-submitted(password, confirmation); }
-                vault-selected(id) => { root.vault-selected(id); }
-                vault-created(label) => { root.vault-created(label); }
+            if VaultStore.state.locked || !VaultStore.state.initialized: VaultPage {
+                state: VaultStore.state;
+                vaults: VaultStore.rows;
+                selected-vault: VaultStore.selected;
+                busy: VaultStore.busy;
+                error: VaultStore.error;
+                submitted(password, confirmation) => { VaultStore.submitted(password, confirmation); }
+                vault-selected(id) => { VaultStore.selected-requested(id); }
+                vault-created(label) => { VaultStore.created(label); }
             }
 
-            if root.vault.initialized && !root.vault.locked: AppShell {
-                sidebar-collapsed: root.sidebar-collapsed;
-                blocks: root.blocks;
-                workspace-hint: root.workspace-hint;
-                block-moved(id, dx, dy) => { root.block-moved(id, dx, dy); }
-                block-resized(id, dx, dy) => { root.block-resized(id, dx, dy); }
-                block-raised(id) => { root.block-raised(id); }
-                block-settled => { root.block-settled(); }
-                canvas-resized(w, h) => { root.canvas-resized(w, h); }
-                terminal-resized(id, w, h, cw, ch) => { root.terminal-resized(id, w, h, cw, ch); }
-                block-minimize-toggled(id) => { root.block-minimize-toggled(id); }
-                block-closed(id) => { root.block-closed(id); }
-                block-open-connection => { root.block-open-connection(); }
-                section <=> root.section;
-                connection-grid: root.connection-grid;
-                connection-empty: root.connection-empty;
-                connection-total: root.connection-total;
-                connection-ssh: root.connection-ssh;
-                connection-sftp: root.connection-sftp;
-                connection-query <=> root.connection-query;
-                connection-filter <=> root.connection-filter;
-                connection-filter-label <=> root.connection-filter-label;
-                connection-query-changed(text) => { root.connection-query-changed(text); }
-                connection-filter-changed(value) => { root.connection-filter-changed(value); }
-                sessions: root.sessions;
-                terminal-lines: root.terminal-lines;
-                active-session: root.active-session;
-                keychain: root.keychain;
-                known-hosts: root.known-hosts;
-                known-hosts-path: root.known-hosts-path;
-                settings: root.settings;
-                settings-message: root.settings-message;
-                password-message: root.password-message;
-                update-canary: root.update-canary;
-                update-status: root.update-status;
-                update-ready: root.update-ready;
-                version: root.version;
-                storage-path: root.storage-path;
-                notes: root.notes;
-                logs: root.logs;
-                files: root.files;
-                files-path: root.files-path;
-                files-message: root.files-message;
-                transfers: root.transfers;
-                editor-path: root.editor-path;
-                editor-surface: root.editor-surface;
-                editor-dirty: root.editor-dirty;
-                editor-message: root.editor-message;
-                sync-connected: root.sync-connected;
-                sync-busy: root.sync-busy;
-                sync-account: root.sync-account;
-                sync-message: root.sync-message;
-                sync-progress: root.sync-progress;
-                connection-create-requested => { root.connection-create-requested(); }
-                connection-opened(id) => { root.connection-opened(id); }
-                connection-connect-requested(id) => { root.connection-connect-requested(id); }
-                connection-edit-requested(id) => { root.connection-edit-requested(id); }
-                connection-delete-requested(id) => { root.connection-delete-requested(id); }
-                session-selected(id) => { root.session-selected(id); }
-                session-closed(id) => { root.session-closed(id); }
-                terminal-input-sent(text, ctrl, alt) => { root.terminal-input-sent(text, ctrl, alt); }
-                keychain-create-requested => { root.keychain-create-requested(); }
-                keychain-edit-requested(id) => { root.keychain-edit-requested(id); }
-                keychain-delete-requested(id) => { root.keychain-delete-requested(id); }
-                known-host-remove-requested(line) => { root.known-host-remove-requested(line); }
-                settings-saved(draft) => { root.settings-saved(draft); }
-                vault-lock-requested => { root.vault-lock-requested(); }
-                master-password-changed(old, fresh, confirm) => { root.master-password-changed(old, fresh, confirm); }
-                update-check-requested => { root.update-check-requested(); }
-                update-download-requested => { root.update-download-requested(); }
-                update-install-requested => { root.update-install-requested(); }
-                update-channel-changed(canary) => { root.update-channel-changed(canary); }
-                note-create-requested => { root.note-create-requested(); }
-                note-edit-requested(id) => { root.note-edit-requested(id); }
-                note-pin-toggled(id) => { root.note-pin-toggled(id); }
-                note-delete-requested(id) => { root.note-delete-requested(id); }
-                logs-cleared => { root.logs-cleared(); }
-                file-path-requested(path) => { root.file-path-requested(path); }
-                file-parent-requested => { root.file-parent-requested(); }
-                file-reload-requested => { root.file-reload-requested(); }
-                file-folder-created(name) => { root.file-folder-created(name); }
-                file-delete-requested(path, is-dir) => { root.file-delete-requested(path, is-dir); }
-                download-requested(path) => { root.download-requested(path); }
-                upload-requested => { root.upload-requested(); }
-                transfers-cleared => { root.transfers-cleared(); }
-                editor-open-requested(path) => { root.editor-open-requested(path); }
-                editor-key-pressed(text, ctrl, shift) => { root.editor-key-pressed(text, ctrl, shift); }
-                editor-clicked(x, y) => { root.editor-clicked(x, y); }
-                editor-resized(w, h) => { root.editor-resized(w, h); }
-                editor-save-requested => { root.editor-save-requested(); }
-                editor-close-requested => { root.editor-close-requested(); }
-                sync-login-requested => { root.sync-login-requested(); }
-                sync-logout-requested => { root.sync-logout-requested(); }
-                sync-push-requested => { root.sync-push-requested(); }
-                sync-pull-requested => { root.sync-pull-requested(); }
-                sync-cancel-requested => { root.sync-cancel-requested(); }
+            if VaultStore.state.initialized && !VaultStore.state.locked: AppShell {
+                blocks: WorkspaceStore.blocks;
+                workspace-hint: WorkspaceStore.hint;
+                block-moved(id, dx, dy) => { WorkspaceStore.block-moved(id, dx, dy); }
+                block-resized(id, dx, dy) => { WorkspaceStore.block-resized(id, dx, dy); }
+                block-raised(id) => { WorkspaceStore.block-raised(id); }
+                block-settled => { WorkspaceStore.block-settled(); }
+                canvas-resized(w, h) => { WorkspaceStore.canvas-resized(w, h); }
+                terminal-resized(id, w, h, cw, ch) => { SessionStore.terminal-resized(id, w, h, cw, ch); }
+                block-minimize-toggled(id) => { WorkspaceStore.block-minimize-toggled(id); }
+                block-closed(id) => { WorkspaceStore.block-closed(id); }
+                block-open-connection => { WorkspaceStore.block-open-connection(); }
+                connection-grid: ConnectionStore.grid;
+                connection-empty: ConnectionStore.empty;
+                connection-total: ConnectionStore.total;
+                connection-ssh: ConnectionStore.ssh;
+                connection-sftp: ConnectionStore.sftp;
+                connection-query <=> ConnectionStore.query;
+                connection-filter <=> ConnectionStore.filter;
+                connection-filter-label <=> ConnectionStore.filter-label;
+                connection-query-changed(text) => { ConnectionStore.query-changed(text); }
+                connection-filter-changed(value) => { ConnectionStore.filter-changed(value); }
+                sessions: SessionStore.rows;
+                terminal-lines: SessionStore.terminal-lines;
+                active-session: SessionStore.active;
+                files: FileStore.rows;
+                files-path: FileStore.path;
+                files-message: FileStore.message;
+                transfers: FileStore.transfers;
+                editor-path: FileStore.editor-path;
+                editor-surface: FileStore.editor-surface;
+                editor-dirty: FileStore.editor-dirty;
+                editor-message: FileStore.editor-message;
+                connection-create-requested => { ConnectionStore.create-requested(); }
+                connection-opened(id) => { ConnectionStore.opened(id); }
+                connection-connect-requested(id) => { SessionStore.connect-requested(id); }
+                connection-edit-requested(id) => { ConnectionStore.edit-requested(id); }
+                connection-delete-requested(id) => { ConnectionStore.delete-requested(id); }
+                session-selected(id) => { SessionStore.selected(id); }
+                session-closed(id) => { SessionStore.closed(id); }
+                terminal-input-sent(text, ctrl, alt) => { SessionStore.terminal-input-sent(text, ctrl, alt); }
+                file-path-requested(path) => { FileStore.path-requested(path); }
+                file-parent-requested => { FileStore.parent-requested(); }
+                file-reload-requested => { FileStore.reload-requested(); }
+                file-folder-created(name) => { FileStore.folder-created(name); }
+                file-delete-requested(path, is-dir) => { FileStore.delete-requested(path, is-dir); }
+                download-requested(path) => { FileStore.download-requested(path); }
+                upload-requested => { FileStore.upload-requested(); }
+                transfers-cleared => { FileStore.transfers-cleared(); }
+                editor-open-requested(path) => { FileStore.editor-open-requested(path); }
+                editor-key-pressed(text, ctrl, shift) => { FileStore.editor-key-pressed(text, ctrl, shift); }
+                editor-clicked(x, y) => { FileStore.editor-clicked(x, y); }
+                editor-resized(w, h) => { FileStore.editor-resized(w, h); }
+                editor-save-requested => { FileStore.editor-save-requested(); }
+                editor-close-requested => { FileStore.editor-close-requested(); }
             }
         }
     }
     }
-
-    ConnectionForm {
-        open: root.form-open;
-        draft: root.form-draft;
-        error: root.form-error;
-        keychain: root.keychain-options;
-        saved(draft) => { root.connection-saved(draft); }
-        cancelled => { root.connection-form-dismissed(); }
-    }
-
-    HostChallengeDialog {
-        challenge: root.challenge;
-        accepted => { root.challenge-accepted(); }
-        rejected => { root.challenge-rejected(); }
-    }
-    KeychainForm {
-        open: root.keychain-form-open;
-        draft: root.keychain-draft;
-        error: root.keychain-error;
-        saved(draft) => { root.keychain-saved(draft); }
-        cancelled => { root.keychain-form-dismissed(); }
-    }
-    NoteForm {
-        open: root.note-form-open;
-        draft: root.note-draft;
-        error: root.note-error;
-        saved(draft) => { root.note-saved(draft); }
-        cancelled => { root.note-form-dismissed(); }
-    }
-
-    // Por último na árvore: as alças ficam por cima de tudo, senão o conteúdo
-    // colado na borda roubaria o ponteiro delas.
-    // Depois do conteudo e antes das alcas: o menu precisa ser desenhado por
-    // cima das paginas, senao some atras delas.
-    AccountPanel {
-        open: root.account-open;
-        connected: root.sync-connected;
-        busy: root.sync-busy;
-        account: root.sync-account;
-        message: root.sync-message;
-        servers: root.servers;
-        selected-server: root.selected-server;
-        dismissed => { root.account-open = false; }
-        login-requested => { root.sync-login-requested(); }
-        logout-requested => { root.sync-logout-requested(); }
-        push-requested => { root.sync-push-requested(); }
-        pull-requested => { root.sync-pull-requested(); }
-        server-selected(id) => { root.server-selected(id); }
-    }
+    // As sobreposições vêm antes das alças: o comentário original já dizia que
+    // as alças ficam por cima de tudo, senão o conteúdo colado na borda rouba
+    // o ponteiro delas.
+    Overlays { }
 
     ResizeEdges {
-        enabled: !root.window-maximized;
-        resize-started => { root.window-resize-started(); }
-        resized(dx, dy, left, top) => { root.window-resized(dx, dy, left, top); }
-    }
-    ConnectionPicker {
-        open: root.connection-picker-open;
-        rows: root.picker-rows;
-        query <=> root.picker-query;
-        dismissed => { root.connection-picker-open = false; }
-        query-changed(text) => { root.picker-query-changed(text); }
-        picked(id) => {
-            root.connection-picker-open = false;
-            root.picker-picked(id);
-        }
-    }
-    ConnectionDetail {
-        open: root.detail-open;
-        data: root.detail-row;
-        dismissed => { root.detail-open = false; }
-        connect-requested(id) => {
-            root.detail-open = false;
-            root.connection-connect-requested(id);
-        }
-        open-files-requested(id) => {
-            root.detail-open = false;
-            root.connection-connect-requested(id);
-        }
-        edit-requested(id) => {
-            root.detail-open = false;
-            root.connection-edit-requested(id);
-        }
-        delete-requested(id) => {
-            root.detail-open = false;
-            root.connection-delete-requested(id);
-        }
+        enabled: !WindowStore.maximized;
+        resize-started => { WindowStore.resize-started(); }
+        resized(dx, dy, left, top) => { WindowStore.resized(dx, dy, left, top); }
     }
 }

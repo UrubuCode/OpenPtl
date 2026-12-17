@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use slint::{ComponentHandle, ModelRc, Timer, TimerMode, VecModel};
 
-use super::{AppWindow, LogRow};
+use super::{AppWindow, LogRow, LogStore};
 use crate::backend::Backend;
 use crate::libs::journal::Entry;
 
@@ -18,7 +18,7 @@ const REFRESH_INTERVAL: Duration = Duration::from_millis(1000);
 pub fn bind(window: &AppWindow, backend: Arc<Backend>) -> Timer {
     let handle = window.as_weak();
     let clearing = Arc::clone(&backend);
-    window.on_logs_cleared(move || {
+    window.global::<LogStore>().on_cleared(move || {
         clearing.journal().clear();
         if let Some(window) = handle.upgrade() {
             refresh(&window, &clearing);
@@ -42,7 +42,9 @@ fn refresh(window: &AppWindow, backend: &Backend) {
         .iter()
         .map(to_row)
         .collect::<Vec<_>>();
-    window.set_logs(ModelRc::new(VecModel::from(rows)));
+    window
+        .global::<LogStore>()
+        .set_rows(ModelRc::new(VecModel::from(rows)));
 }
 
 fn to_row(entry: &Entry) -> LogRow {

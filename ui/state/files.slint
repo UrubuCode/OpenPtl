@@ -1,0 +1,34 @@
+import { FileRow } from "../models/file.slint";
+import { TransferRow } from "../models/transfer.slint";
+
+/// Navegação remota, fila de transferências e o editor de arquivo.
+///
+/// SEM ESCRITOR: SFTP e editor foram removidos para serem reescritos. Separe
+/// um `EditorStore` daqui quando o editor voltar — enquanto é só uma imagem
+/// rasterizada e quatro campos, não compensa o arquivo a mais.
+export global FileStore {
+    in property <[FileRow]> rows;
+    in property <string> path;
+    in property <string> message;
+    in property <[TransferRow]> transfers;
+
+    in property <string> editor-path;
+    in property <image> editor-surface;
+    in property <bool> editor-dirty;
+    in property <string> editor-message;
+
+    callback path-requested(string);
+    callback parent-requested();
+    callback reload-requested();
+    callback folder-created(string);
+    callback delete-requested(string, bool);
+    callback download-requested(string);
+    callback upload-requested();
+    callback transfers-cleared();
+    callback editor-open-requested(string);
+    callback editor-key-pressed(string, bool, bool);
+    callback editor-clicked(int, int);
+    callback editor-resized(int, int);
+    callback editor-save-requested();
+    callback editor-close-requested();
+}

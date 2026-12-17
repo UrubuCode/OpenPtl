@@ -1,8 +1,13 @@
 //! Registro de eventos da execução.
 //!
+//! A escrita fica sem chamador enquanto o transporte não é reescrito: o diário
+//! é infraestrutura da interface, não do SSH, e volta a ser alimentado quando
+//! as sessões existirem de novo.
+//!
 //! Guarda o que o aplicativo fez para que uma falha possa ser entendida depois,
 //! sem precisar reproduzir o problema com o log ligado. Vive em memória: nada
 //! vai para disco, porque as mensagens podem citar host e usuário.
+#![allow(dead_code)]
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};

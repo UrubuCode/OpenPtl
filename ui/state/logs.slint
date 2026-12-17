@@ -1,0 +1,11 @@
+import { LogRow } from "../models/log.slint";
+
+/// Diário do que o aplicativo fez nesta execução.
+///
+/// Escrito por `src/ui/logs_flow.rs`. Vive em memória: nada vai para disco,
+/// porque as mensagens podem citar host e usuário.
+export global LogStore {
+    in property <[LogRow]> rows;
+
+    callback cleared();
+}

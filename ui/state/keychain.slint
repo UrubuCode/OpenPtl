@@ -1,0 +1,20 @@
+import { KeychainRow, KeychainDraft } from "../models/keychain.slint";
+import { SelectOption } from "../components/select.slint";
+
+/// Chaves e credenciais guardadas no cofre.
+///
+/// Escrito por `src/ui/keychain_flow.rs`. Vale a mesma regra das notas: a
+/// lista traz resumo, e o segredo só preenche `draft` ao abrir o formulário.
+export global KeychainStore {
+    in property <[KeychainRow]> rows;
+    in property <[SelectOption]> options;
+    in property <bool> form-open;
+    in property <KeychainDraft> draft;
+    in property <string> error;
+
+    callback create-requested();
+    callback edit-requested(string);
+    callback delete-requested(string);
+    callback saved(KeychainDraft);
+    callback form-dismissed();
+}

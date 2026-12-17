@@ -1,0 +1,20 @@
+import { NoteRow, NoteDraft } from "../models/note.slint";
+
+/// Notas guardadas no cofre.
+///
+/// Escrito por `src/ui/notes_flow.rs`. A lista carrega apenas resumo: o
+/// conteúdo completo só sai do cofre para preencher `draft`, e o draft é
+/// zerado ao fechar o formulário.
+export global NoteStore {
+    in property <[NoteRow]> rows;
+    in property <bool> form-open;
+    in property <NoteDraft> draft;
+    in property <string> error;
+
+    callback create-requested();
+    callback edit-requested(string);
+    callback pin-toggled(string);
+    callback delete-requested(string);
+    callback saved(NoteDraft);
+    callback form-dismissed();
+}

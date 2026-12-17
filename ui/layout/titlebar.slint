@@ -1,9 +1,11 @@
+import { SyncStore } from "../state/sync.slint";
 import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
 import { WorkspaceTab } from "../models/workspace.slint";
 import { WorkspaceTabs } from "workspace-tabs.slint";
 import { UiIcon, Icons } from "../components/icon.slint";
-import { AccountAvatar, ServerRow } from "account-menu.slint";
+import { AccountAvatar } from "account-menu.slint";
+import { ServerRow } from "../models/server.slint";
 
 component WindowControl inherits Rectangle {
     in property <image> icon;
@@ -44,11 +46,6 @@ export component TitleBar inherits Rectangle {
     in property <string> active-tab;
     in property <bool> show-tabs: false;
     in property <bool> show-sidebar-toggle: true;
-    in property <bool> sync-connected;
-    in property <bool> sync-busy;
-    in property <string> sync-account;
-    in property <string> sync-initials;
-    in property <string> sync-message;
     callback drag-started();
     callback dragged(length, length);
     callback minimize-requested();
@@ -123,9 +120,9 @@ export component TitleBar inherits Rectangle {
         }
 
         if root.show-sidebar-toggle: AccountAvatar {
-            connected: root.sync-connected;
-            busy: root.sync-busy;
-            initials: root.sync-initials;
+            connected: SyncStore.connected;
+            busy: SyncStore.busy;
+            initials: SyncStore.initials;
             toggled => { root.account-toggled(); }
         }
 

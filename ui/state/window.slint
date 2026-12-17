@@ -1,0 +1,16 @@
+/// Gestos da janela sem decoração do sistema.
+///
+/// Escrito por `src/ui/window_flow.rs`. Arrastar, redimensionar e os botões
+/// de minimizar, maximizar e fechar são desenhados pela aplicação, então
+/// precisam voltar ao Rust para mover a janela de verdade.
+export global WindowStore {
+    in property <bool> maximized;
+
+    callback drag-started();
+    callback dragged(length, length);
+    callback minimize();
+    callback maximize-toggle();
+    callback close();
+    callback resize-started();
+    callback resized(length, length, bool, bool);
+}

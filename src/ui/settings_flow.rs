@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use slint::ComponentHandle;
 
-use super::{AppWindow, SettingsDraft};
+use super::{AppWindow, SettingsDraft, SettingsStore};
 use crate::backend::Backend;
 use crate::libs::models::AppSettings;
 
@@ -16,7 +16,7 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
     bind_master_password(window, Arc::clone(&backend));
     let handle = window.as_weak();
     let saving = Arc::clone(&backend);
-    window.on_settings_saved(move |draft| {
+    window.global::<SettingsStore>().on_saved(move |draft| {
         let Some(window) = handle.upgrade() else {
             return;
         };
@@ -27,29 +27,39 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
 
         match outcome {
             Ok(saved) => {
-                window.set_settings(to_draft(&saved));
-                window.set_settings_message("Preferências salvas.".into());
+                window.global::<SettingsStore>().set_draft(to_draft(&saved));
+                window
+                    .global::<SettingsStore>()
+                    .set_message("Preferências salvas.".into());
             }
-            Err(error) => window.set_settings_message(format!("{error}").into()),
+            Err(error) => window
+                .global::<SettingsStore>()
+                .set_message(format!("{error}").into()),
         }
     });
 
     let handle = window.as_weak();
-    window.on_vault_lock_requested(move || {
+    window.global::<SettingsStore>().on_lock_requested(move || {
         let Some(window) = handle.upgrade() else {
             return;
         };
         match backend.lock() {
             Ok(status) => super::bridge::apply_vault_status(&window, status),
-            Err(error) => window.set_settings_message(format!("{error}").into()),
+            Err(error) => window
+                .global::<SettingsStore>()
+                .set_message(format!("{error}").into()),
         }
     });
 }
 
 pub fn refresh(window: &AppWindow, backend: &Backend) {
     match backend.settings() {
-        Ok(settings) => window.set_settings(to_draft(&settings)),
-        Err(error) => window.set_settings_message(format!("{error}").into()),
+        Ok(settings) => window
+            .global::<SettingsStore>()
+            .set_draft(to_draft(&settings)),
+        Err(error) => window
+            .global::<SettingsStore>()
+            .set_message(format!("{error}").into()),
     }
 }
 
@@ -91,14 +101,20 @@ fn parse_or_keep(value: &slint::SharedString, current: u32) -> u32 {
 /// não numa mensagem global: é ali que o usuário está olhando.
 fn bind_master_password(window: &AppWindow, backend: Arc<Backend>) {
     let handle = window.as_weak();
-    window.on_master_password_changed(move |current, next, confirmation| {
-        let Some(window) = handle.upgrade() else {
-            return;
-        };
+    window.global::<SettingsStore>().on_master_password_changed(
+        move |current, next, confirmation| {
+            let Some(window) = handle.upgrade() else {
+                return;
+            };
 
-        match backend.change_master_password(&current, &next, &confirmation) {
-            Ok(()) => window.set_password_message("Senha mestre atualizada.".into()),
-            Err(error) => window.set_password_message(format!("{error}").into()),
-        }
-    });
+            match backend.change_master_password(&current, &next, &confirmation) {
+                Ok(()) => window
+                    .global::<SettingsStore>()
+                    .set_password_message("Senha mestre atualizada.".into()),
+                Err(error) => window
+                    .global::<SettingsStore>()
+                    .set_password_message(format!("{error}").into()),
+            }
+        },
+    );
 }

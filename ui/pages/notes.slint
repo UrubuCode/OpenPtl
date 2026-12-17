@@ -1,3 +1,4 @@
+import { NoteStore } from "../state/notes.slint";
 import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
 import { Palette } from "../theme/palette.slint";
@@ -65,11 +66,6 @@ component NoteCard inherits UiCard {
 }
 
 export component NotesPage inherits VerticalLayout {
-    in property <[NoteRow]> rows;
-    callback create-requested();
-    callback edit-requested(string);
-    callback pin-toggled(string);
-    callback delete-requested(string);
 
     padding: Theme.space-lg;
     spacing: Theme.space-lg;
@@ -83,19 +79,19 @@ export component NotesPage inherits VerticalLayout {
         UiButton {
             label: "Nova nota";
             tone: ButtonTone.primary;
-            clicked => { root.create-requested(); }
+            clicked => { NoteStore.create-requested(); }
         }
     }
 
     ListPanel {
-        empty: root.rows.length == 0;
+        empty: NoteStore.rows.length == 0;
         empty-message: "Nenhuma nota ainda.";
 
-        for row in root.rows: NoteCard {
+        for row in NoteStore.rows: NoteCard {
             data: row;
-            edit-requested(id) => { root.edit-requested(id); }
-            pin-toggled(id) => { root.pin-toggled(id); }
-            delete-requested(id) => { root.delete-requested(id); }
+            edit-requested(id) => { NoteStore.edit-requested(id); }
+            pin-toggled(id) => { NoteStore.pin-toggled(id); }
+            delete-requested(id) => { NoteStore.delete-requested(id); }
         }
     }
 }

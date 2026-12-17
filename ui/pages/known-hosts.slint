@@ -1,3 +1,4 @@
+import { KnownHostsStore } from "../state/known-hosts.slint";
 import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
 import { KnownHostRow } from "../models/session.slint";
@@ -53,9 +54,6 @@ component KnownHostCard inherits UiCard {
 }
 
 export component KnownHostsPage inherits VerticalLayout {
-    in property <[KnownHostRow]> rows;
-    in property <string> path;
-    callback remove-requested(string);
 
     padding: Theme.space-lg;
     spacing: Theme.space-lg;
@@ -65,8 +63,15 @@ export component KnownHostsPage inherits VerticalLayout {
         subtitle: "Servidores cuja impressão digital você já confirmou. Revogar exige nova confirmação na próxima conexão.";
     }
 
-    if root.path != "": Text {
-        text: root.path;
+    if KnownHostsStore.message != "": Text {
+        text: KnownHostsStore.message;
+        font-size: Type.caption;
+        color: Theme.danger;
+        wrap: word-wrap;
+    }
+
+    if KnownHostsStore.path != "": Text {
+        text: KnownHostsStore.path;
         font-family: Type.mono-family;
         font-size: Type.caption;
         color: Theme.text-muted;
@@ -74,12 +79,12 @@ export component KnownHostsPage inherits VerticalLayout {
     }
 
     ListPanel {
-        empty: root.rows.length == 0;
+        empty: KnownHostsStore.rows.length == 0;
         empty-message: "Nenhum host confirmado ainda.";
 
-        for row in root.rows: KnownHostCard {
+        for row in KnownHostsStore.rows: KnownHostCard {
             data: row;
-            remove-requested(line) => { root.remove-requested(line); }
+            remove-requested(line) => { KnownHostsStore.remove-requested(line); }
         }
     }
 }

@@ -8,7 +8,7 @@ use std::cell::Cell;
 
 use slint::{ComponentHandle, LogicalPosition, LogicalSize};
 
-use super::AppWindow;
+use super::{AppWindow, WindowStore};
 
 /// Abaixo disto a barra de título e a sidebar deixam de caber.
 const MIN_WIDTH: f32 = 880.0;
@@ -41,14 +41,14 @@ pub fn bind(window: &AppWindow) {
 
 fn bind_move(window: &AppWindow) {
     let handle = window.as_weak();
-    window.on_window_drag_started(move || {
+    window.global::<WindowStore>().on_drag_started(move || {
         if let Some(window) = handle.upgrade() {
             GESTURE.with(|slot| slot.set(Some(frame_of(&window))));
         }
     });
 
     let handle = window.as_weak();
-    window.on_window_dragged(move |dx, dy| {
+    window.global::<WindowStore>().on_dragged(move |dx, dy| {
         let Some(window) = handle.upgrade() else {
             return;
         };
@@ -57,7 +57,7 @@ fn bind_move(window: &AppWindow) {
         // manda o comportamento habitual do sistema.
         if window.window().is_maximized() {
             window.window().set_maximized(false);
-            window.set_window_maximized(false);
+            window.global::<WindowStore>().set_maximized(false);
             GESTURE.with(|slot| slot.set(Some(frame_of(&window))));
             return;
         }
@@ -77,55 +77,57 @@ fn bind_move(window: &AppWindow) {
 
 fn bind_resize(window: &AppWindow) {
     let handle = window.as_weak();
-    window.on_window_resize_started(move || {
+    window.global::<WindowStore>().on_resize_started(move || {
         if let Some(window) = handle.upgrade() {
             GESTURE.with(|slot| slot.set(Some(frame_of(&window))));
         }
     });
 
     let handle = window.as_weak();
-    window.on_window_resized(move |dx, dy, from_left, from_top| {
-        let Some(window) = handle.upgrade() else {
-            return;
-        };
-        let Some(frame) = GESTURE.with(|slot| slot.get()) else {
-            return;
-        };
+    window
+        .global::<WindowStore>()
+        .on_resized(move |dx, dy, from_left, from_top| {
+            let Some(window) = handle.upgrade() else {
+                return;
+            };
+            let Some(frame) = GESTURE.with(|slot| slot.get()) else {
+                return;
+            };
 
-        let next = resize(frame, dx, dy, from_left, from_top);
+            let next = resize(frame, dx, dy, from_left, from_top);
 
-        window
-            .window()
-            .set_size(LogicalSize::new(next.width, next.height));
-        if from_left || from_top {
             window
                 .window()
-                .set_position(LogicalPosition::new(next.x, next.y));
-        }
-        GESTURE.with(|slot| slot.set(Some(next)));
-    });
+                .set_size(LogicalSize::new(next.width, next.height));
+            if from_left || from_top {
+                window
+                    .window()
+                    .set_position(LogicalPosition::new(next.x, next.y));
+            }
+            GESTURE.with(|slot| slot.set(Some(next)));
+        });
 }
 
 fn bind_buttons(window: &AppWindow) {
     let handle = window.as_weak();
-    window.on_window_minimize(move || {
+    window.global::<WindowStore>().on_minimize(move || {
         if let Some(window) = handle.upgrade() {
             window.window().set_minimized(true);
         }
     });
 
     let handle = window.as_weak();
-    window.on_window_maximize_toggle(move || {
+    window.global::<WindowStore>().on_maximize_toggle(move || {
         let Some(window) = handle.upgrade() else {
             return;
         };
         let next = !window.window().is_maximized();
         window.window().set_maximized(next);
-        window.set_window_maximized(next);
+        window.global::<WindowStore>().set_maximized(next);
     });
 
     let handle = window.as_weak();
-    window.on_window_close(move || {
+    window.global::<WindowStore>().on_close(move || {
         if let Some(window) = handle.upgrade() {
             let _ = window.hide();
         }

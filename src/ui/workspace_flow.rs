@@ -10,17 +10,13 @@ use std::sync::Arc;
 
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
-use super::{AppWindow, BlockKind, BlockRow, Section, WorkspaceTab};
+use super::{AppWindow, BlockKind, BlockRow, ConnectionStore, WorkspaceStore, WorkspaceTab};
 use crate::backend::Backend;
 
 /// Tamanho mínimo de um bloco. Abaixo disso o cabeçalho não cabe e a janelinha
 /// deixa de ser utilizável.
 const MIN_WIDTH: f32 = 260.0;
 const MIN_HEIGHT: f32 = 160.0;
-const DEFAULT_WIDTH: f32 = 480.0;
-const DEFAULT_HEIGHT: f32 = 320.0;
-/// Deslocamento em cascata para um bloco novo não cobrir o anterior.
-const CASCADE: f32 = 28.0;
 
 #[derive(Default)]
 struct Workspaces {
@@ -68,7 +64,7 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
 
 fn bind_tabs(window: &AppWindow) {
     let handle = window.as_weak();
-    window.on_tab_created(move || {
+    window.global::<WorkspaceStore>().on_tab_created(move || {
         if let Some(window) = handle.upgrade() {
             STATE.with(|state| {
                 let mut state = state.borrow_mut();
@@ -81,15 +77,17 @@ fn bind_tabs(window: &AppWindow) {
     });
 
     let handle = window.as_weak();
-    window.on_tab_selected(move |id| {
-        if let Some(window) = handle.upgrade() {
-            STATE.with(|state| state.borrow_mut().active = id.to_string());
-            publish(&window);
-        }
-    });
+    window
+        .global::<WorkspaceStore>()
+        .on_tab_selected(move |id| {
+            if let Some(window) = handle.upgrade() {
+                STATE.with(|state| state.borrow_mut().active = id.to_string());
+                publish(&window);
+            }
+        });
 
     let handle = window.as_weak();
-    window.on_tab_closed(move |id| {
+    window.global::<WorkspaceStore>().on_tab_closed(move |id| {
         let Some(window) = handle.upgrade() else {
             return;
         };
@@ -112,39 +110,45 @@ fn bind_tabs(window: &AppWindow) {
 
 fn bind_blocks(window: &AppWindow) {
     let handle = window.as_weak();
-    window.on_block_moved(move |id, dx, dy| {
-        let canvas = canvas_size();
-        with_block(&handle, &id, |block| {
-            block.x += dx;
-            block.y += dy;
-            contain(block, canvas);
+    window
+        .global::<WorkspaceStore>()
+        .on_block_moved(move |id, dx, dy| {
+            let canvas = canvas_size();
+            with_block(&handle, &id, |block| {
+                block.x += dx;
+                block.y += dy;
+                contain(block, canvas);
+            });
         });
-    });
 
     let handle = window.as_weak();
-    window.on_block_resized(move |id, dx, dy| {
-        let canvas = canvas_size();
-        with_block(&handle, &id, |block| {
-            block.width = (block.width + dx).max(MIN_WIDTH);
-            block.height = (block.height + dy).max(MIN_HEIGHT);
-            contain(block, canvas);
+    window
+        .global::<WorkspaceStore>()
+        .on_block_resized(move |id, dx, dy| {
+            let canvas = canvas_size();
+            with_block(&handle, &id, |block| {
+                block.width = (block.width + dx).max(MIN_WIDTH);
+                block.height = (block.height + dy).max(MIN_HEIGHT);
+                contain(block, canvas);
+            });
         });
-    });
 
     let handle = window.as_weak();
-    window.on_block_raised(move |id| {
-        let Some(window) = handle.upgrade() else {
-            return;
-        };
-        // Só marca o foco. Reordenar aqui trocaria o modelo no exato instante
-        // em que a TouchArea capturou o ponteiro: o elemento seria recriado e a
-        // captura se perderia, deixando arrastar e redimensionar sem efeito.
-        STATE.with(|state| state.borrow_mut().focused = Some(id.to_string()));
-        refresh_focus(&window);
-    });
+    window
+        .global::<WorkspaceStore>()
+        .on_block_raised(move |id| {
+            let Some(window) = handle.upgrade() else {
+                return;
+            };
+            // Só marca o foco. Reordenar aqui trocaria o modelo no exato instante
+            // em que a TouchArea capturou o ponteiro: o elemento seria recriado e a
+            // captura se perderia, deixando arrastar e redimensionar sem efeito.
+            STATE.with(|state| state.borrow_mut().focused = Some(id.to_string()));
+            refresh_focus(&window);
+        });
 
     let handle = window.as_weak();
-    window.on_block_settled(move || {
+    window.global::<WorkspaceStore>().on_block_settled(move || {
         let Some(window) = handle.upgrade() else {
             return;
         };
@@ -170,98 +174,38 @@ fn bind_blocks(window: &AppWindow) {
     });
 
     let handle = window.as_weak();
-    window.on_block_minimize_toggled(move |id| {
-        with_block(&handle, &id, |block| block.minimized = !block.minimized);
-    });
+    window
+        .global::<WorkspaceStore>()
+        .on_block_minimize_toggled(move |id| {
+            with_block(&handle, &id, |block| block.minimized = !block.minimized);
+        });
 
     let handle = window.as_weak();
-    window.on_block_closed(move |id| {
-        let Some(window) = handle.upgrade() else {
-            return;
-        };
-        STATE.with(|state| {
-            let mut state = state.borrow_mut();
-            if let Some(tab) = active_tab_mut(&mut state) {
-                tab.blocks.retain(|block| block.id != id.as_str());
+    window
+        .global::<WorkspaceStore>()
+        .on_block_closed(move |id| {
+            let Some(window) = handle.upgrade() else {
+                return;
+            };
+            STATE.with(|state| {
+                let mut state = state.borrow_mut();
+                if let Some(tab) = active_tab_mut(&mut state) {
+                    tab.blocks.retain(|block| block.id != id.as_str());
+                }
+            });
+            publish(&window);
+        });
+
+    let handle = window.as_weak();
+    window
+        .global::<WorkspaceStore>()
+        .on_block_open_connection(move || {
+            // No workspace não se abre um terminal solto: escolhe-se uma conexão
+            // salva, e dela nascem os blocos.
+            if let Some(window) = handle.upgrade() {
+                window.global::<ConnectionStore>().set_picker_open(true);
             }
         });
-        publish(&window);
-    });
-
-    let handle = window.as_weak();
-    window.on_block_open_connection(move || {
-        // No workspace não se abre um terminal solto: escolhe-se uma conexão
-        // salva, e dela nascem os blocos.
-        if let Some(window) = handle.upgrade() {
-            window.set_connection_picker_open(true);
-        }
-    });
-}
-
-/// Abre um bloco para a sessão recém-conectada e leva o usuário ao canvas.
-pub fn open_session_block(window: &AppWindow, session_id: &str, label: &str, has_shell: bool) {
-    ensure_tab_for_block();
-    let (kind, title) = if has_shell {
-        (BlockKind::Terminal, "Terminal")
-    } else {
-        (BlockKind::Files, "Arquivos")
-    };
-
-    STATE.with(|state| {
-        let mut state = state.borrow_mut();
-        let id = next_id(&mut state, "block");
-        let count = active_tab_mut(&mut state)
-            .map(|tab| tab.blocks.len())
-            .unwrap_or(0);
-        let offset = CASCADE * count as f32;
-
-        if let Some(tab) = active_tab_mut(&mut state) {
-            tab.blocks.push(Block {
-                id,
-                kind,
-                title: title.to_owned(),
-                subtitle: label.to_owned(),
-                session: session_id.to_owned(),
-                x: 32.0 + offset,
-                y: 24.0 + offset,
-                width: DEFAULT_WIDTH,
-                height: DEFAULT_HEIGHT,
-                minimized: false,
-            });
-        }
-    });
-
-    window.set_section(Section::Workspace);
-    publish(window);
-}
-
-/// Acrescenta um bloco a area corrente, em cascata para nao cobrir o anterior.
-fn push_block(window: &AppWindow, kind: BlockKind, title: &str, subtitle: &str) {
-    ensure_tab_for_block();
-    let session = window.get_active_session().to_string();
-    STATE.with(|state| {
-        let mut state = state.borrow_mut();
-        let id = next_id(&mut state, "block");
-        let count = active_tab_mut(&mut state)
-            .map(|tab| tab.blocks.len())
-            .unwrap_or(0);
-        let offset = CASCADE * count as f32;
-
-        if let Some(tab) = active_tab_mut(&mut state) {
-            tab.blocks.push(Block {
-                id,
-                kind,
-                title: title.to_owned(),
-                subtitle: subtitle.to_owned(),
-                session,
-                x: 32.0 + offset,
-                y: 24.0 + offset,
-                width: DEFAULT_WIDTH,
-                height: DEFAULT_HEIGHT,
-                minimized: false,
-            });
-        }
-    });
 }
 
 /// Altera um bloco e atualiza só a linha correspondente do modelo.
@@ -288,31 +232,16 @@ fn with_block(handle: &slint::Weak<AppWindow>, id: &str, apply: impl FnOnce(&mut
     let Some((index, row)) = updated else {
         return;
     };
-    window.get_blocks().set_row_data(index, row);
+    window
+        .global::<WorkspaceStore>()
+        .get_blocks()
+        .set_row_data(index, row);
 }
 
 fn active_tab_mut(state: &mut Workspaces) -> Option<&mut Tab> {
     let active = state.active.clone();
     state.tabs.iter_mut().find(|tab| tab.id == active)
 }
-
-/// Garante que exista uma área para receber o bloco.
-///
-/// Nenhuma área nasce junto com o aplicativo: uma aba aberta sem nada rodando
-/// sugere que há uma sessão ali. A primeira só aparece quando um bloco precisa
-/// de lugar.
-fn ensure_tab_for_block() {
-    STATE.with(|state| {
-        let mut state = state.borrow_mut();
-        if !state.tabs.is_empty() {
-            return;
-        }
-        let tab = new_tab(&mut state);
-        state.active = tab.id.clone();
-        state.tabs.push(tab);
-    });
-}
-
 fn new_tab(state: &mut Workspaces) -> Tab {
     let id = next_id(state, "tab");
     let name = format!("Área {}", state.tabs.len() + 1);
@@ -356,12 +285,18 @@ fn publish(window: &AppWindow) {
             })
             .unwrap_or_default();
 
-        window.set_tabs(ModelRc::new(VecModel::from(tabs)));
-        window.set_active_tab(active.as_str().into());
-        window.set_workspace_hint(
-            "Conecte um perfil ou abra um bloco para começar a montar esta área.".into(),
-        );
-        window.set_blocks(ModelRc::new(VecModel::from(blocks)));
+        window
+            .global::<WorkspaceStore>()
+            .set_tabs(ModelRc::new(VecModel::from(tabs)));
+        window
+            .global::<WorkspaceStore>()
+            .set_active_tab(active.as_str().into());
+        window
+            .global::<WorkspaceStore>()
+            .set_hint("Conecte um perfil ou abra um bloco para começar a montar esta área.".into());
+        window
+            .global::<WorkspaceStore>()
+            .set_blocks(ModelRc::new(VecModel::from(blocks)));
     });
 }
 
@@ -383,35 +318,9 @@ fn to_row(block: &Block, on_top: bool) -> BlockRow {
     }
 }
 
-/// Abre (ou traz para a frente) o bloco de editor da área corrente. Editar um
-/// arquivo deixa de ser uma seção separada e passa a ser mais um bloco.
-pub fn open_editor_block(window: &AppWindow, path: &str) {
-    let name = path.rsplit('/').next().unwrap_or(path).to_owned();
-
-    let existing = STATE.with(|state| {
-        let mut state = state.borrow_mut();
-        let tab = active_tab_mut(&mut state)?;
-        let index = tab
-            .blocks
-            .iter()
-            .position(|block| block.kind == BlockKind::Editor)?;
-        let mut block = tab.blocks.remove(index);
-        block.subtitle = name.clone();
-        tab.blocks.push(block);
-        Some(())
-    });
-
-    if existing.is_none() {
-        push_block(window, BlockKind::Editor, "Editor", &name);
-    }
-
-    window.set_section(Section::Workspace);
-    publish(window);
-}
-
 /// Atualiza só a marca de foco das linhas, sem trocar o modelo.
 fn refresh_focus(window: &AppWindow) {
-    let rows = window.get_blocks();
+    let rows = window.global::<WorkspaceStore>().get_blocks();
     STATE.with(|state| {
         let state = state.borrow();
         let Some(tab) = state.tabs.iter().find(|tab| tab.id == state.active) else {
@@ -448,32 +357,34 @@ fn contain(block: &mut Block, canvas: (f32, f32)) {
 /// A interface informa o tamanho do canvas; blocos que ficaram fora voltam.
 fn bind_canvas(window: &AppWindow) {
     let handle = window.as_weak();
-    window.on_canvas_resized(move |width, height| {
-        let Some(window) = handle.upgrade() else {
-            return;
-        };
-
-        let changed = STATE.with(|state| {
-            let mut state = state.borrow_mut();
-            if state.canvas == (width, height) {
-                return false;
-            }
-            state.canvas = (width, height);
-
-            let canvas = state.canvas;
-            let Some(tab) = active_tab_mut(&mut state) else {
-                return false;
+    window
+        .global::<WorkspaceStore>()
+        .on_canvas_resized(move |width, height| {
+            let Some(window) = handle.upgrade() else {
+                return;
             };
-            for block in tab.blocks.iter_mut() {
-                contain(block, canvas);
-            }
-            true
-        });
 
-        if changed {
-            publish(&window);
-        }
-    });
+            let changed = STATE.with(|state| {
+                let mut state = state.borrow_mut();
+                if state.canvas == (width, height) {
+                    return false;
+                }
+                state.canvas = (width, height);
+
+                let canvas = state.canvas;
+                let Some(tab) = active_tab_mut(&mut state) else {
+                    return false;
+                };
+                for block in tab.blocks.iter_mut() {
+                    contain(block, canvas);
+                }
+                true
+            });
+
+            if changed {
+                publish(&window);
+            }
+        });
 }
 
 #[cfg(test)]

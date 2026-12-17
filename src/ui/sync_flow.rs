@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use slint::{ComponentHandle, ModelRc, Timer, TimerMode, VecModel};
 
-use super::{AppWindow, ServerRow};
+use super::{AppWindow, ServerRow, SyncStore};
 use crate::backend::Backend;
 
 /// Cadência de leitura do andamento. O login espera ação do usuário no
@@ -19,39 +19,39 @@ const REFRESH_INTERVAL: Duration = Duration::from_millis(500);
 pub fn bind(window: &AppWindow, backend: Arc<Backend>) -> Timer {
     let handle = window.as_weak();
     let logging_in = Arc::clone(&backend);
-    window.on_sync_login_requested(move || {
+    window.global::<SyncStore>().on_login_requested(move || {
         if let Some(window) = handle.upgrade() {
-            window.set_sync_busy(true);
+            window.global::<SyncStore>().set_busy(true);
             logging_in.sync_login();
         }
     });
 
     let handle = window.as_weak();
     let pushing = Arc::clone(&backend);
-    window.on_sync_push_requested(move || {
+    window.global::<SyncStore>().on_push_requested(move || {
         if let Some(window) = handle.upgrade() {
-            window.set_sync_busy(true);
+            window.global::<SyncStore>().set_busy(true);
             pushing.sync_push();
         }
     });
 
     let handle = window.as_weak();
     let pulling = Arc::clone(&backend);
-    window.on_sync_pull_requested(move || {
+    window.global::<SyncStore>().on_pull_requested(move || {
         if let Some(window) = handle.upgrade() {
-            window.set_sync_busy(true);
+            window.global::<SyncStore>().set_busy(true);
             pulling.sync_pull();
         }
     });
 
     let cancelling = Arc::clone(&backend);
-    window.on_sync_cancel_requested(move || {
+    window.global::<SyncStore>().on_cancel_requested(move || {
         cancelling.sync_cancel();
     });
 
     let handle = window.as_weak();
     let leaving = Arc::clone(&backend);
-    window.on_sync_logout_requested(move || {
+    window.global::<SyncStore>().on_logout_requested(move || {
         leaving.sync_logout();
         if let Some(window) = handle.upgrade() {
             refresh(&window, &leaving);
@@ -60,13 +60,15 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) -> Timer {
 
     let handle = window.as_weak();
     let choosing = Arc::clone(&backend);
-    window.on_server_selected(move |id| {
+    window.global::<SyncStore>().on_server_selected(move |id| {
         let Some(window) = handle.upgrade() else {
             return;
         };
         match choosing.select_auth_server(&id) {
             Ok(()) => refresh_servers(&window, &choosing),
-            Err(error) => window.set_sync_message(format!("{error}").into()),
+            Err(error) => window
+                .global::<SyncStore>()
+                .set_message(format!("{error}").into()),
         }
     });
 
@@ -94,7 +96,9 @@ fn refresh_servers_from_repository(window: &AppWindow, backend: &Backend) {
                     address: server.address.as_str().into(),
                 })
                 .collect();
-            window.set_servers(ModelRc::new(VecModel::from(rows)));
+            window
+                .global::<SyncStore>()
+                .set_servers(ModelRc::new(VecModel::from(rows)));
         });
     });
 }
@@ -114,14 +118,20 @@ fn start_refresh(window: &AppWindow, backend: Arc<Backend>) -> Timer {
 
 pub fn refresh(window: &AppWindow, backend: &Backend) {
     let user = backend.sync_user();
-    window.set_sync_connected(user.is_some());
+    window.global::<SyncStore>().set_connected(user.is_some());
     let label = user.map(|user| account_label(&user)).unwrap_or_default();
-    window.set_sync_initials(initials_of(&label).as_str().into());
-    window.set_sync_account(label.as_str().into());
+    window
+        .global::<SyncStore>()
+        .set_initials(initials_of(&label).as_str().into());
+    window
+        .global::<SyncStore>()
+        .set_account(label.as_str().into());
 
     let reporter = backend.sync_reporter();
-    window.set_sync_message(reporter.message().message.as_str().into());
-    window.set_sync_progress(
+    window
+        .global::<SyncStore>()
+        .set_message(reporter.message().message.as_str().into());
+    window.global::<SyncStore>().set_progress(
         reporter
             .current_progress()
             .map(|progress| progress.percent() as i32)
@@ -130,7 +140,7 @@ pub fn refresh(window: &AppWindow, backend: &Backend) {
 
     // Uma etapa concluída solta os botões: o estado final chega sem progresso.
     if reporter.current_progress().is_none() {
-        window.set_sync_busy(false);
+        window.global::<SyncStore>().set_busy(false);
     }
 }
 
@@ -162,8 +172,12 @@ pub fn refresh_servers(window: &AppWindow, backend: &Backend) {
         })
         .collect();
 
-    window.set_servers(ModelRc::new(VecModel::from(rows)));
-    window.set_selected_server(selected.as_str().into());
+    window
+        .global::<SyncStore>()
+        .set_servers(ModelRc::new(VecModel::from(rows)));
+    window
+        .global::<SyncStore>()
+        .set_selected_server(selected.as_str().into());
 }
 
 /// Iniciais mostradas no avatar. O Slint não indexa string, então a montagem

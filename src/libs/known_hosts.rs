@@ -1,5 +1,21 @@
-use super::*;
+//! Leitura e revogação do arquivo `known_hosts`.
+//!
+//! O conteúdo pertence ao cofre, que o exporta para um caminho de trabalho e o
+//! recaptura depois. Aqui fica apenas o formato OpenSSH: ler, interpretar e
+//! remover linhas. A verificação da chave apresentada por um servidor é do
+//! transporte, não deste módulo.
 
+use std::env;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use anyhow::{anyhow, Context, Result};
+use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
+use sha2::{Digest, Sha256};
+
+use crate::libs::models::KnownHostEntry;
+
+/// Lista as entradas do arquivo, ignorando linhas vazias e comentários.
 pub fn known_hosts_list(path_override: Option<&str>) -> Result<Vec<KnownHostEntry>> {
     let path = resolve_known_hosts_path(path_override)?;
     ensure_known_hosts_file(&path)?;
@@ -16,12 +32,8 @@ pub fn known_hosts_list(path_override: Option<&str>) -> Result<Vec<KnownHostEntr
     Ok(entries)
 }
 
-pub fn known_hosts_ensure(path_override: Option<&str>) -> Result<String> {
-    let path = resolve_known_hosts_path(path_override)?;
-    ensure_known_hosts_file(&path)?;
-    Ok(path.to_string_lossy().to_string())
-}
-
+/// Remove uma linha exata. Falha se ela não existir, para que a interface não
+/// informe uma revogação que não aconteceu.
 pub fn known_hosts_remove(path_override: Option<&str>, line_raw: &str) -> Result<()> {
     let path = resolve_known_hosts_path(path_override)?;
     ensure_known_hosts_file(&path)?;
@@ -52,74 +64,7 @@ pub fn known_hosts_remove(path_override: Option<&str>, line_raw: &str) -> Result
         .with_context(|| format!("Falha ao escrever known_hosts em {}", path.display()))
 }
 
-pub fn known_hosts_add(
-    path_override: Option<&str>,
-    host: &str,
-    port: u16,
-    key_type: &str,
-    key_base64: &str,
-) -> Result<KnownHostEntry> {
-    let path = resolve_known_hosts_path(path_override)?;
-    ensure_known_hosts_file(&path)?;
-
-    let host_token = known_host_token(host, port);
-    let line = format!("{} {} {}", host_token, key_type.trim(), key_base64.trim());
-
-    let mut current = fs::read_to_string(&path)
-        .with_context(|| format!("Falha ao ler known_hosts em {}", path.display()))?;
-    if !current.ends_with('\n') && !current.is_empty() {
-        current.push('\n');
-    }
-    current.push_str(&line);
-    current.push('\n');
-    fs::write(&path, current)
-        .with_context(|| format!("Falha ao escrever known_hosts em {}", path.display()))?;
-
-    parse_known_host_line(&line, &path)
-        .ok_or_else(|| anyhow!("Falha ao montar entrada de known host"))
-}
-
-pub(crate) fn verify_known_host(
-    server_key: &keys::PublicKey,
-    profile: &ConnectionProfile,
-    known_hosts_path: &Path,
-    accept_unknown_host: bool,
-) -> Result<Option<SshConnectResult>> {
-    let key_type_label = server_key.algorithm().to_string();
-    let fingerprint = host_fingerprint(&server_key.public_key_bytes());
-
-    match check_known_hosts_path(&profile.host, profile.port, server_key, known_hosts_path) {
-        Ok(true) => Ok(None),
-        Ok(false) => {
-            if !accept_unknown_host {
-                return Ok(Some(SshConnectResult::UnknownHostChallenge {
-                    host: profile.host.clone(),
-                    port: profile.port,
-                    key_type: key_type_label,
-                    fingerprint,
-                    known_hosts_path: known_hosts_path.to_string_lossy().to_string(),
-                    message: BackendMessage::key("ssh_unknown_host_challenge"),
-                }));
-            }
-
-            learn_known_hosts_path(&profile.host, profile.port, server_key, known_hosts_path)
-                .context("Falha ao adicionar host ao known_hosts")?;
-            Ok(None)
-        }
-        Err(keys::Error::KeyChanged { .. }) => Ok(Some(SshConnectResult::Error {
-            message: BackendMessage::key("ssh_host_key_mismatch"),
-        })),
-        Err(error) => {
-            let mut params = HashMap::new();
-            params.insert("reason".to_string(), error.to_string());
-            Ok(Some(SshConnectResult::Error {
-                message: BackendMessage::with_params("ssh_known_hosts_validation_failed", params),
-            }))
-        }
-    }
-}
-
-pub(crate) fn parse_known_host_line(line: &str, source_path: &Path) -> Option<KnownHostEntry> {
+fn parse_known_host_line(line: &str, source_path: &Path) -> Option<KnownHostEntry> {
     let trimmed = line.trim();
     if trimmed.is_empty() || trimmed.starts_with('#') {
         return None;
@@ -145,7 +90,7 @@ pub(crate) fn parse_known_host_line(line: &str, source_path: &Path) -> Option<Kn
     })
 }
 
-pub(crate) fn parse_host_port(host_token: &str) -> (String, u16) {
+fn parse_host_port(host_token: &str) -> (String, u16) {
     if host_token.starts_with('[') {
         if let Some(close_idx) = host_token.find(']') {
             let host = host_token[1..close_idx].to_string();
@@ -160,28 +105,20 @@ pub(crate) fn parse_host_port(host_token: &str) -> (String, u16) {
     (host_token.to_string(), 22)
 }
 
-pub(crate) fn decode_known_host_fingerprint(base64_key: &str) -> String {
+fn decode_known_host_fingerprint(base64_key: &str) -> String {
     match BASE64.decode(base64_key) {
         Ok(bytes) => host_fingerprint(&bytes),
         Err(_) => "-".to_string(),
     }
 }
 
-pub(crate) fn host_fingerprint(host_key: &[u8]) -> String {
+fn host_fingerprint(host_key: &[u8]) -> String {
     let mut hasher = Sha256::new();
     hasher.update(host_key);
     format!("SHA256:{}", BASE64.encode(hasher.finalize()))
 }
 
-pub(crate) fn known_host_token(host: &str, port: u16) -> String {
-    if port == 22 {
-        host.to_string()
-    } else {
-        format!("[{}]:{}", host, port)
-    }
-}
-
-pub(crate) fn ensure_known_hosts_file(path: &Path) -> Result<()> {
+fn ensure_known_hosts_file(path: &Path) -> Result<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).with_context(|| {
             format!(
@@ -197,7 +134,7 @@ pub(crate) fn ensure_known_hosts_file(path: &Path) -> Result<()> {
     Ok(())
 }
 
-pub(crate) fn resolve_known_hosts_path(configured: Option<&str>) -> Result<PathBuf> {
+fn resolve_known_hosts_path(configured: Option<&str>) -> Result<PathBuf> {
     let from_settings = configured
         .map(|value| value.trim().to_string())
         .filter(|value| !value.is_empty());
@@ -217,7 +154,7 @@ pub(crate) fn resolve_known_hosts_path(configured: Option<&str>) -> Result<PathB
     }
 }
 
-pub(crate) fn default_known_hosts_path() -> Result<PathBuf> {
+fn default_known_hosts_path() -> Result<PathBuf> {
     if let Some(home) = env::var_os("HOME") {
         return Ok(PathBuf::from(home).join(".ssh").join("known_hosts"));
     }

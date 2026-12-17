@@ -1,0 +1,27 @@
+import { HostChallenge, SessionRow } from "../models/session.slint";
+import { TermLine } from "../models/terminal.slint";
+
+/// Sessões abertas, confirmação de host e grade do terminal.
+///
+/// SEM ESCRITOR: o transporte SSH foi removido para ser reescrito. As páginas
+/// continuam compilando e renderizando vazias; quando `session_flow.rs`
+/// existir de novo, basta escrevê-lo contra este global, sem tocar em
+/// `main.slint`.
+///
+/// A conexão bloqueia host desconhecido até o usuário confirmar a impressão
+/// digital: `connect-requested` nunca deve aceitar um host em silêncio.
+export global SessionStore {
+    in property <HostChallenge> challenge;
+    in property <[SessionRow]> rows;
+    in property <string> active;
+    in property <[TermLine]> terminal-lines;
+    in property <string> status-message;
+
+    callback connect-requested(string);
+    callback challenge-accepted();
+    callback challenge-rejected();
+    callback selected(string);
+    callback closed(string);
+    callback terminal-input-sent(string, bool, bool);
+    callback terminal-resized(string, length, length, length, length);
+}

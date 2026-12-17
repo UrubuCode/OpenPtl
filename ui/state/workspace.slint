@@ -1,0 +1,24 @@
+import { BlockRow, WorkspaceTab } from "../models/workspace.slint";
+
+/// Áreas de trabalho e os blocos flutuantes dentro delas.
+///
+/// Escrito por `src/ui/workspace_flow.rs`. Os blocos só voltam a nascer
+/// quando o transporte for reescrito: hoje a área existe e fica vazia.
+export global WorkspaceStore {
+    in property <[BlockRow]> blocks;
+    in property <[WorkspaceTab]> tabs;
+    in property <string> hint;
+    in property <string> active-tab;
+
+    callback tab-selected(string);
+    callback tab-closed(string);
+    callback tab-created();
+    callback block-moved(string, length, length);
+    callback block-resized(string, length, length);
+    callback block-raised(string);
+    callback block-settled();
+    callback block-minimize-toggled(string);
+    callback block-closed(string);
+    callback block-open-connection();
+    callback canvas-resized(length, length);
+}

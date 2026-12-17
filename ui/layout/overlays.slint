@@ -1,0 +1,90 @@
+import { AccountPanel } from "account-menu.slint";
+import { ConnectionForm } from "../pages/connection-form.slint";
+import { ConnectionPicker } from "../pages/connection-picker.slint";
+import { ConnectionDetail } from "../pages/connection-detail.slint";
+import { HostChallengeDialog } from "../pages/host-challenge.slint";
+import { KeychainForm } from "../pages/keychain-form.slint";
+import { NoteForm } from "../pages/note-form.slint";
+import { ConnectionStore } from "../state/connections.slint";
+import { KeychainStore } from "../state/keychain.slint";
+import { NoteStore } from "../state/notes.slint";
+import { SessionStore } from "../state/session.slint";
+import { ShellStore } from "../state/shell.slint";
+
+/// Tudo que é desenhado por cima das páginas: formulários, diálogos e o menu
+/// de conta.
+///
+/// Fica num arquivo só para que `main.slint` seja apenas composição. A ordem
+/// aqui é a ordem de desenho, e o último ganha o ponteiro.
+export component Overlays {
+    ConnectionForm {
+        open: ConnectionStore.form-open;
+        draft: ConnectionStore.form-draft;
+        error: ConnectionStore.form-error;
+        keychain: KeychainStore.options;
+        saved(draft) => { ConnectionStore.saved(draft); }
+        cancelled => { ConnectionStore.form-dismissed(); }
+    }
+
+    HostChallengeDialog {
+        challenge: SessionStore.challenge;
+        accepted => { SessionStore.challenge-accepted(); }
+        rejected => { SessionStore.challenge-rejected(); }
+    }
+
+    KeychainForm {
+        open: KeychainStore.form-open;
+        draft: KeychainStore.draft;
+        error: KeychainStore.error;
+        saved(draft) => { KeychainStore.saved(draft); }
+        cancelled => { KeychainStore.form-dismissed(); }
+    }
+
+    NoteForm {
+        open: NoteStore.form-open;
+        draft: NoteStore.draft;
+        error: NoteStore.error;
+        saved(draft) => { NoteStore.saved(draft); }
+        cancelled => { NoteStore.form-dismissed(); }
+    }
+
+    ConnectionPicker {
+        open: ConnectionStore.picker-open;
+        rows: ConnectionStore.picker-rows;
+        query <=> ConnectionStore.picker-query;
+        dismissed => { ConnectionStore.picker-open = false; }
+        query-changed(text) => { ConnectionStore.picker-query-changed(text); }
+        picked(id) => {
+            ConnectionStore.picker-open = false;
+            ConnectionStore.picker-picked(id);
+        }
+    }
+
+    ConnectionDetail {
+        open: ConnectionStore.detail-open;
+        data: ConnectionStore.detail-row;
+        dismissed => { ConnectionStore.detail-open = false; }
+        connect-requested(id) => {
+            ConnectionStore.detail-open = false;
+            SessionStore.connect-requested(id);
+        }
+        open-files-requested(id) => {
+            ConnectionStore.detail-open = false;
+            SessionStore.connect-requested(id);
+        }
+        edit-requested(id) => {
+            ConnectionStore.detail-open = false;
+            ConnectionStore.edit-requested(id);
+        }
+        delete-requested(id) => {
+            ConnectionStore.detail-open = false;
+            ConnectionStore.delete-requested(id);
+        }
+    }
+
+    // O menu de conta é desenhado por cima das páginas, senão some atrás delas.
+    AccountPanel {
+        open: ShellStore.account-open;
+        dismissed => { ShellStore.account-open = false; }
+    }
+}

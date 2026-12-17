@@ -1,0 +1,15 @@
+/// Estado da verificação e instalação de atualizações.
+///
+/// Escrito por `src/ui/update_flow.rs`. A instalação é sempre um clique
+/// explícito: `ready` só fica verdadeiro depois de a assinatura minisign
+/// conferir, e nenhum callback daqui baixa nada sozinho.
+export global UpdateStore {
+    in-out property <bool> canary;
+    in property <string> status;
+    in property <bool> ready;
+
+    callback check-requested();
+    callback download-requested();
+    callback install-requested();
+    callback channel-changed(bool);
+}

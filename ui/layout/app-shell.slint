@@ -1,5 +1,13 @@
+import { ConnectionStore } from "../state/connections.slint";
+import { SessionStore } from "../state/session.slint";
+import { FileStore } from "../state/files.slint";
+import { WorkspaceStore } from "../state/workspace.slint";
+import { ShellStore } from "../state/shell.slint";
+import { KeychainStore } from "../state/keychain.slint";
+import { KnownHostsStore } from "../state/known-hosts.slint";
 import { Theme } from "../theme/tokens.slint";
-import { Sidebar, Section } from "sidebar.slint";
+import { Sidebar } from "sidebar.slint";
+import { Section } from "../models/section.slint";
 import { ConnectionRow } from "../models/connection.slint";
 import { ConnectionGridRow } from "../models/connection-grid.slint";
 import { PageTransition } from "../patterns/page-transition.slint";
@@ -15,7 +23,8 @@ import { KnownHostsPage } from "../pages/known-hosts.slint";
 import { SettingsDraft } from "../models/settings.slint";
 import { SettingsPage } from "../pages/settings.slint";
 import { AboutPage } from "../pages/about.slint";
-import { LogsPage, LogRow } from "../pages/logs.slint";
+import { LogsPage } from "../pages/logs.slint";
+import { LogRow } from "../models/log.slint";
 import { NoteRow } from "../models/note.slint";
 import { NotesPage } from "../pages/notes.slint";
 import { FileRow } from "../models/file.slint";
@@ -24,7 +33,6 @@ import { TransferRow } from "../models/transfer.slint";
 export { Section }
 
 export component AppShell inherits Rectangle {
-    in property <bool> sidebar-collapsed: false;
     in property <[BlockRow]> blocks;
     in property <string> workspace-hint;
     in property <[ConnectionGridRow]> connection-grid;
@@ -38,19 +46,6 @@ export component AppShell inherits Rectangle {
     in property <[SessionRow]> sessions;
     in property <[TermLine]> terminal-lines;
     in property <string> active-session;
-    in property <[KeychainRow]> keychain;
-    in property <[KnownHostRow]> known-hosts;
-    in property <string> known-hosts-path;
-    in property <SettingsDraft> settings;
-    in property <string> settings-message;
-    in property <string> password-message;
-    in property <bool> update-canary;
-    in property <string> update-status;
-    in property <bool> update-ready;
-    in property <string> version;
-    in property <string> storage-path;
-    in property <[NoteRow]> notes;
-    in property <[LogRow]> logs;
     in property <[FileRow]> files;
     in property <string> files-path;
     in property <string> files-message;
@@ -59,12 +54,6 @@ export component AppShell inherits Rectangle {
     in property <image> editor-surface;
     in property <bool> editor-dirty;
     in property <string> editor-message;
-    in property <bool> sync-connected;
-    in property <bool> sync-busy;
-    in property <string> sync-account;
-    in property <string> sync-message;
-    in property <int> sync-progress;
-    in-out property <Section> section: Section.home;
 
     callback connection-create-requested();
     callback connection-opened(string);
@@ -85,22 +74,6 @@ export component AppShell inherits Rectangle {
     callback session-selected(string);
     callback session-closed(string);
     callback terminal-input-sent(string, bool, bool);
-    callback keychain-create-requested();
-    callback keychain-edit-requested(string);
-    callback keychain-delete-requested(string);
-    callback known-host-remove-requested(string);
-    callback settings-saved(SettingsDraft);
-    callback vault-lock-requested();
-    callback master-password-changed(string, string, string);
-    callback update-check-requested();
-    callback update-download-requested();
-    callback update-install-requested();
-    callback update-channel-changed(bool);
-    callback note-create-requested();
-    callback note-edit-requested(string);
-    callback note-pin-toggled(string);
-    callback note-delete-requested(string);
-    callback logs-cleared();
     callback file-path-requested(string);
     callback file-parent-requested();
     callback file-reload-requested();
@@ -115,11 +88,6 @@ export component AppShell inherits Rectangle {
     callback editor-resized(int, int);
     callback editor-save-requested();
     callback editor-close-requested();
-    callback sync-login-requested();
-    callback sync-logout-requested();
-    callback sync-push-requested();
-    callback sync-pull-requested();
-    callback sync-cancel-requested();
 
     // O canto arredondado a esquerda faz o conteudo flutuar sobre o fundo
     // comum da sidebar e da barra de titulo.
@@ -135,84 +103,52 @@ export component AppShell inherits Rectangle {
 
         // Trocar de seção troca o modelo deste for, o elemento e recriado e a
         // transicao de entrada toca de novo.
-        for key in [root.section]: PageTransition {
+        for key in [ShellStore.section]: PageTransition {
 
-            if root.section == Section.workspace: WorkspacePage {
+            if ShellStore.section == Section.workspace: WorkspacePage {
                 blocks: root.blocks;
-                terminal-lines: root.terminal-lines;
-                files: root.files;
-                editor-surface: root.editor-surface;
+                terminal-lines: SessionStore.terminal-lines;
+                files: FileStore.rows;
+                editor-surface: FileStore.editor-surface;
                 hint: root.workspace-hint;
                 block-moved(id, dx, dy) => { root.block-moved(id, dx, dy); }
                 block-resized(id, dx, dy) => { root.block-resized(id, dx, dy); }
                 block-raised(id) => { root.block-raised(id); }
                 block-settled => { root.block-settled(); }
                 canvas-resized(w, h) => { root.canvas-resized(w, h); }
-                terminal-resized(id, w, h, cw, ch) => { root.terminal-resized(id, w, h, cw, ch); }
+                terminal-resized(id, w, h, cw, ch) => { SessionStore.terminal-resized(id, w, h, cw, ch); }
                 block-minimize-toggled(id) => { root.block-minimize-toggled(id); }
                 block-closed(id) => { root.block-closed(id); }
-                terminal-input(text, ctrl, alt) => { root.terminal-input-sent(text, ctrl, alt); }
-                file-opened(path) => { root.file-path-requested(path); }
+                terminal-input(text, ctrl, alt) => { SessionStore.terminal-input-sent(text, ctrl, alt); }
+                file-opened(path) => { FileStore.path-requested(path); }
                 open-connection => { root.block-open-connection(); }
             }
-            if root.section == Section.home: ConnectionsPage {
-                grid: root.connection-grid;
-                empty: root.connection-empty;
-                total: root.connection-total;
-                ssh-count: root.connection-ssh;
-                sftp-count: root.connection-sftp;
-                query <=> root.connection-query;
-                filter <=> root.connection-filter;
-                filter-label <=> root.connection-filter-label;
-                query-changed(text) => { root.connection-query-changed(text); }
-                filter-changed(value) => { root.connection-filter-changed(value); }
-                create-requested => { root.connection-create-requested(); }
-                opened(id) => { root.connection-opened(id); }
+            if ShellStore.section == Section.home: ConnectionsPage {
+                grid: ConnectionStore.grid;
+                empty: ConnectionStore.empty;
+                total: ConnectionStore.total;
+                ssh-count: ConnectionStore.ssh;
+                sftp-count: ConnectionStore.sftp;
+                query <=> ConnectionStore.query;
+                filter <=> ConnectionStore.filter;
+                filter-label <=> ConnectionStore.filter-label;
+                query-changed(text) => { ConnectionStore.query-changed(text); }
+                filter-changed(value) => { ConnectionStore.filter-changed(value); }
+                create-requested => { ConnectionStore.create-requested(); }
+                opened(id) => { ConnectionStore.opened(id); }
             }
-            if root.section == Section.keychain: KeychainPage {
-                rows: root.keychain;
-                create-requested => { root.keychain-create-requested(); }
-                edit-requested(id) => { root.keychain-edit-requested(id); }
-                delete-requested(id) => { root.keychain-delete-requested(id); }
+            if ShellStore.section == Section.keychain: KeychainPage {
             }
-            if root.section == Section.known-hosts: KnownHostsPage {
-                rows: root.known-hosts;
-                path: root.known-hosts-path;
-                remove-requested(line) => { root.known-host-remove-requested(line); }
+            if ShellStore.section == Section.known-hosts: KnownHostsPage {
             }
-            if root.section == Section.notes: NotesPage {
-                rows: root.notes;
-                create-requested => { root.note-create-requested(); }
-                edit-requested(id) => { root.note-edit-requested(id); }
-                pin-toggled(id) => { root.note-pin-toggled(id); }
-                delete-requested(id) => { root.note-delete-requested(id); }
+            if ShellStore.section == Section.notes: NotesPage {
             }
-            if root.section == Section.settings: SettingsPage {
-                connection-count: root.connection-total;
-                keychain-count: root.keychain.length;
-                known-host-count: root.known-hosts.length;
-                password-message: root.password-message;
-                master-password-changed(old, fresh, confirm) => { root.master-password-changed(old, fresh, confirm); }
-                settings: root.settings;
-                message: root.settings-message;
-                version: root.version;
-                canary: root.update-canary;
-                update-status: root.update-status;
-                update-ready: root.update-ready;
-                saved(draft) => { root.settings-saved(draft); }
-                vault-lock-requested => { root.vault-lock-requested(); }
-                update-check-requested => { root.update-check-requested(); }
-                update-download-requested => { root.update-download-requested(); }
-                update-install-requested => { root.update-install-requested(); }
-                update-channel-changed(canary) => { root.update-channel-changed(canary); }
+            if ShellStore.section == Section.settings: SettingsPage {
+                connection-count: ConnectionStore.total;
             }
-            if root.section == Section.logs: LogsPage {
-                rows: root.logs;
-                cleared => { root.logs-cleared(); }
+            if ShellStore.section == Section.logs: LogsPage {
             }
-            if root.section == Section.about: AboutPage {
-                version: root.version;
-                storage-path: root.storage-path;
+            if ShellStore.section == Section.about: AboutPage {
             }
         }
     }

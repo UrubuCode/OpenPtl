@@ -1,0 +1,14 @@
+import { KnownHostRow } from "../models/session.slint";
+
+/// Hosts confiáveis materializados a partir do cofre.
+///
+/// Escrito por `src/ui/known_hosts_flow.rs`. A revogação precisa sobreviver ao
+/// próximo desbloqueio, então o flow recaptura o arquivo para o cofre depois
+/// de remover uma linha.
+export global KnownHostsStore {
+    in property <[KnownHostRow]> rows;
+    in property <string> path;
+    in property <string> message;
+
+    callback remove-requested(string);
+}

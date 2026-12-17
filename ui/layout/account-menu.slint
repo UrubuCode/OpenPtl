@@ -1,13 +1,10 @@
+import { SyncStore } from "../state/sync.slint";
+import { ServerRow } from "../models/server.slint";
 import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
 import { UiIcon, Icons } from "../components/icon.slint";
 import { UiButton, ButtonTone } from "../components/button.slint";
 
-export struct ServerRow {
-    id: string,
-    label: string,
-    address: string,
-}
 
 component MenuRow inherits Rectangle {
     in property <string> label;
@@ -115,19 +112,8 @@ export component AccountAvatar inherits Rectangle {
 /// a área de conteúdo é desenhada depois e cobriria o menu.
 export component AccountPanel inherits Rectangle {
     in property <bool> open: false;
-    in property <bool> connected: false;
-    in property <bool> busy: false;
-    in property <string> account;
-    in property <string> message;
-    in property <[ServerRow]> servers;
-    in property <string> selected-server;
 
     callback dismissed();
-    callback login-requested();
-    callback logout-requested();
-    callback push-requested();
-    callback pull-requested();
-    callback server-selected(string);
 
     visible: root.open;
 
@@ -155,15 +141,15 @@ export component AccountPanel inherits Rectangle {
             spacing: Theme.space-sm;
 
             Text {
-                text: root.connected ? root.account : "Nenhuma conta conectada";
+                text: SyncStore.connected ? SyncStore.account : "Nenhuma conta conectada";
                 font-size: Type.label;
                 font-weight: Type.weight-medium;
                 color: Theme.text-primary;
                 overflow: elide;
             }
 
-            if root.message != "": Text {
-                text: root.message;
+            if SyncStore.message != "": Text {
+                text: SyncStore.message;
                 font-size: Type.caption;
                 color: Theme.text-muted;
                 wrap: word-wrap;
@@ -177,53 +163,53 @@ export component AccountPanel inherits Rectangle {
                 color: Theme.text-muted;
             }
 
-            for server in root.servers: MenuRow {
+            for server in SyncStore.servers: MenuRow {
                 label: server.label;
                 detail: server.address;
-                selected: server.id == root.selected-server;
-                clicked => { root.server-selected(server.id); }
+                selected: server.id == SyncStore.selected-server;
+                clicked => { SyncStore.server-selected(server.id); }
             }
 
             Rectangle { height: 1px; background: Theme.border; }
 
-            if !root.connected: UiButton {
+            if !SyncStore.connected: UiButton {
                 label: "Conectar conta";
                 tone: ButtonTone.primary;
                 wide: true;
-                enabled: !root.busy;
+                enabled: !SyncStore.busy;
                 clicked => {
                     root.dismissed();
-                    root.login-requested();
+                    SyncStore.login-requested();
                 }
             }
 
-            if root.connected: HorizontalLayout {
+            if SyncStore.connected: HorizontalLayout {
                 spacing: Theme.space-sm;
 
                 UiButton {
                     label: "Enviar";
                     tone: ButtonTone.primary;
-                    enabled: !root.busy;
+                    enabled: !SyncStore.busy;
                     clicked => {
                         root.dismissed();
-                        root.push-requested();
+                        SyncStore.push-requested();
                     }
                 }
                 UiButton {
                     label: "Baixar";
-                    enabled: !root.busy;
+                    enabled: !SyncStore.busy;
                     clicked => {
                         root.dismissed();
-                        root.pull-requested();
+                        SyncStore.pull-requested();
                     }
                 }
                 UiButton {
                     label: "Sair";
                     tone: ButtonTone.danger;
-                    enabled: !root.busy;
+                    enabled: !SyncStore.busy;
                     clicked => {
                         root.dismissed();
-                        root.logout-requested();
+                        SyncStore.logout-requested();
                     }
                 }
             }

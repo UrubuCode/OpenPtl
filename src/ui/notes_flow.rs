@@ -8,7 +8,7 @@ use std::sync::Arc;
 use chrono::{Local, TimeZone};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
-use super::{AppWindow, NoteDraft, NoteRow};
+use super::{AppWindow, NoteDraft, NoteRow, NoteStore};
 use crate::backend::Backend;
 use crate::libs::models::{Note, NoteColor};
 
@@ -17,7 +17,7 @@ const PREVIEW_LIMIT: usize = 90;
 
 pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
     let handle = window.as_weak();
-    window.on_note_create_requested(move || {
+    window.global::<NoteStore>().on_create_requested(move || {
         if let Some(window) = handle.upgrade() {
             open_form(&window, NoteDraft::default());
         }
@@ -25,19 +25,21 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
 
     let handle = window.as_weak();
     let editing = Arc::clone(&backend);
-    window.on_note_edit_requested(move |id| {
+    window.global::<NoteStore>().on_edit_requested(move |id| {
         let Some(window) = handle.upgrade() else {
             return;
         };
         match editing.note(&id) {
             Ok(note) => open_form(&window, to_draft(&note)),
-            Err(error) => window.set_note_error(format!("{error}").into()),
+            Err(error) => window
+                .global::<NoteStore>()
+                .set_error(format!("{error}").into()),
         }
     });
 
     let handle = window.as_weak();
     let pinning = Arc::clone(&backend);
-    window.on_note_pin_toggled(move |id| {
+    window.global::<NoteStore>().on_pin_toggled(move |id| {
         let Some(window) = handle.upgrade() else {
             return;
         };
@@ -47,31 +49,35 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
         });
         match outcome {
             Ok(_) => refresh(&window, &pinning),
-            Err(error) => window.set_note_error(format!("{error}").into()),
+            Err(error) => window
+                .global::<NoteStore>()
+                .set_error(format!("{error}").into()),
         }
     });
 
     let handle = window.as_weak();
     let deleting = Arc::clone(&backend);
-    window.on_note_delete_requested(move |id| {
+    window.global::<NoteStore>().on_delete_requested(move |id| {
         let Some(window) = handle.upgrade() else {
             return;
         };
         match deleting.note_delete(&id) {
             Ok(()) => refresh(&window, &deleting),
-            Err(error) => window.set_note_error(format!("{error}").into()),
+            Err(error) => window
+                .global::<NoteStore>()
+                .set_error(format!("{error}").into()),
         }
     });
 
     let handle = window.as_weak();
-    window.on_note_form_dismissed(move || {
+    window.global::<NoteStore>().on_form_dismissed(move || {
         if let Some(window) = handle.upgrade() {
             close_form(&window);
         }
     });
 
     let handle = window.as_weak();
-    window.on_note_saved(move |draft| {
+    window.global::<NoteStore>().on_saved(move |draft| {
         let Some(window) = handle.upgrade() else {
             return;
         };
@@ -80,7 +86,9 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
                 close_form(&window);
                 refresh(&window, &backend);
             }
-            Err(error) => window.set_note_error(format!("{error}").into()),
+            Err(error) => window
+                .global::<NoteStore>()
+                .set_error(format!("{error}").into()),
         }
     });
 }
@@ -89,22 +97,26 @@ pub fn refresh(window: &AppWindow, backend: &Backend) {
     match backend.notes() {
         Ok(notes) => {
             let rows = notes.iter().map(to_row).collect::<Vec<_>>();
-            window.set_notes(ModelRc::new(VecModel::from(rows)));
+            window
+                .global::<NoteStore>()
+                .set_rows(ModelRc::new(VecModel::from(rows)));
         }
-        Err(error) => window.set_note_error(format!("{error}").into()),
+        Err(error) => window
+            .global::<NoteStore>()
+            .set_error(format!("{error}").into()),
     }
 }
 
 fn open_form(window: &AppWindow, draft: NoteDraft) {
-    window.set_note_draft(draft);
-    window.set_note_error(SharedString::new());
-    window.set_note_form_open(true);
+    window.global::<NoteStore>().set_draft(draft);
+    window.global::<NoteStore>().set_error(SharedString::new());
+    window.global::<NoteStore>().set_form_open(true);
 }
 
 fn close_form(window: &AppWindow) {
-    window.set_note_form_open(false);
-    window.set_note_draft(NoteDraft::default());
-    window.set_note_error(SharedString::new());
+    window.global::<NoteStore>().set_form_open(false);
+    window.global::<NoteStore>().set_draft(NoteDraft::default());
+    window.global::<NoteStore>().set_error(SharedString::new());
 }
 
 fn to_row(note: &Note) -> NoteRow {

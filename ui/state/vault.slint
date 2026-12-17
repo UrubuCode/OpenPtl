@@ -1,0 +1,18 @@
+import { VaultState, VaultRow } from "../models/vault.slint";
+
+/// Cofres do usuário e ciclo de vida do que está aberto.
+///
+/// Escrito por `src/ui/bridge.rs`. O nome é `VaultStore`, e não `VaultState`,
+/// porque `VaultState` já é a struct que descreve o cofre — um global com o
+/// mesmo nome não compila.
+export global VaultStore {
+    in property <VaultState> state;
+    in property <[VaultRow]> rows;
+    in property <string> selected;
+    in property <bool> busy;
+    in property <string> error;
+
+    callback submitted(string, string);
+    callback selected-requested(string);
+    callback created(string);
+}

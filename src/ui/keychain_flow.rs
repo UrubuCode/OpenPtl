@@ -8,7 +8,7 @@ use std::sync::Arc;
 use chrono::{TimeZone, Utc};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
-use super::{AppWindow, KeychainDraft, KeychainRow, SelectOption};
+use super::{AppWindow, KeychainDraft, KeychainRow, KeychainStore, SelectOption};
 use crate::backend::Backend;
 use crate::libs::models::{KeychainEntry, KeychainEntryType};
 
@@ -18,45 +18,55 @@ const KIND_SECRET: &str = "secret";
 
 pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
     let handle = window.as_weak();
-    window.on_keychain_create_requested(move || {
-        if let Some(window) = handle.upgrade() {
-            open_form(&window, empty_draft());
-        }
-    });
+    window
+        .global::<KeychainStore>()
+        .on_create_requested(move || {
+            if let Some(window) = handle.upgrade() {
+                open_form(&window, empty_draft());
+            }
+        });
 
     let handle = window.as_weak();
     let editing = Arc::clone(&backend);
-    window.on_keychain_edit_requested(move |id| {
-        let Some(window) = handle.upgrade() else {
-            return;
-        };
-        match editing.keychain_entry(&id) {
-            Ok(entry) => open_form(&window, to_draft(&entry)),
-            Err(error) => window.set_keychain_error(format!("{error}").into()),
-        }
-    });
+    window
+        .global::<KeychainStore>()
+        .on_edit_requested(move |id| {
+            let Some(window) = handle.upgrade() else {
+                return;
+            };
+            match editing.keychain_entry(&id) {
+                Ok(entry) => open_form(&window, to_draft(&entry)),
+                Err(error) => window
+                    .global::<KeychainStore>()
+                    .set_error(format!("{error}").into()),
+            }
+        });
 
     let handle = window.as_weak();
     let deleting = Arc::clone(&backend);
-    window.on_keychain_delete_requested(move |id| {
-        let Some(window) = handle.upgrade() else {
-            return;
-        };
-        match deleting.keychain_delete(&id) {
-            Ok(()) => refresh(&window, &deleting),
-            Err(error) => window.set_keychain_error(format!("{error}").into()),
-        }
-    });
+    window
+        .global::<KeychainStore>()
+        .on_delete_requested(move |id| {
+            let Some(window) = handle.upgrade() else {
+                return;
+            };
+            match deleting.keychain_delete(&id) {
+                Ok(()) => refresh(&window, &deleting),
+                Err(error) => window
+                    .global::<KeychainStore>()
+                    .set_error(format!("{error}").into()),
+            }
+        });
 
     let handle = window.as_weak();
-    window.on_keychain_form_dismissed(move || {
+    window.global::<KeychainStore>().on_form_dismissed(move || {
         if let Some(window) = handle.upgrade() {
             close_form(&window);
         }
     });
 
     let handle = window.as_weak();
-    window.on_keychain_saved(move |draft| {
+    window.global::<KeychainStore>().on_saved(move |draft| {
         let Some(window) = handle.upgrade() else {
             return;
         };
@@ -65,7 +75,9 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
                 close_form(&window);
                 refresh(&window, &backend);
             }
-            Err(error) => window.set_keychain_error(format!("{error}").into()),
+            Err(error) => window
+                .global::<KeychainStore>()
+                .set_error(format!("{error}").into()),
         }
     });
 }
@@ -74,7 +86,9 @@ pub fn refresh(window: &AppWindow, backend: &Backend) {
     match backend.keychain() {
         Ok(entries) => {
             let rows = entries.iter().map(to_row).collect::<Vec<_>>();
-            window.set_keychain(ModelRc::new(VecModel::from(rows)));
+            window
+                .global::<KeychainStore>()
+                .set_rows(ModelRc::new(VecModel::from(rows)));
 
             // A mesma lista alimenta a escolha de chave no formulario de
             // conexao, para o usuario escolher pelo nome em vez de digitar um
@@ -86,22 +100,30 @@ pub fn refresh(window: &AppWindow, backend: &Backend) {
                     label: entry.name.as_str().into(),
                 })
                 .collect::<Vec<_>>();
-            window.set_keychain_options(ModelRc::new(VecModel::from(options)));
+            window
+                .global::<KeychainStore>()
+                .set_options(ModelRc::new(VecModel::from(options)));
         }
-        Err(error) => window.set_keychain_error(format!("{error}").into()),
+        Err(error) => window
+            .global::<KeychainStore>()
+            .set_error(format!("{error}").into()),
     }
 }
 
 fn open_form(window: &AppWindow, draft: KeychainDraft) {
-    window.set_keychain_draft(draft);
-    window.set_keychain_error(SharedString::new());
-    window.set_keychain_form_open(true);
+    window.global::<KeychainStore>().set_draft(draft);
+    window
+        .global::<KeychainStore>()
+        .set_error(SharedString::new());
+    window.global::<KeychainStore>().set_form_open(true);
 }
 
 fn close_form(window: &AppWindow) {
-    window.set_keychain_form_open(false);
-    window.set_keychain_draft(empty_draft());
-    window.set_keychain_error(SharedString::new());
+    window.global::<KeychainStore>().set_form_open(false);
+    window.global::<KeychainStore>().set_draft(empty_draft());
+    window
+        .global::<KeychainStore>()
+        .set_error(SharedString::new());
 }
 
 fn to_row(entry: &KeychainEntry) -> KeychainRow {

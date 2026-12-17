@@ -1,0 +1,16 @@
+import { SettingsDraft } from "../models/settings.slint";
+
+/// Preferências do aplicativo e troca da senha mestre.
+///
+/// Escrito por `src/ui/settings_flow.rs`, que é o dono destes campos — daí
+/// `lock-requested` morar aqui e não em `VaultStore`: o critério de corte é
+/// quem escreve, e o botão de trancar vive nesta página.
+export global SettingsStore {
+    in property <SettingsDraft> draft;
+    in property <string> message;
+    in property <string> password-message;
+
+    callback saved(SettingsDraft);
+    callback master-password-changed(string, string, string);
+    callback lock-requested();
+}
