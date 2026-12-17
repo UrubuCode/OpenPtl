@@ -1,99 +1,27 @@
-import { ConnectionStore } from "../state/connections.slint";
-import { SessionStore } from "../state/session.slint";
-import { FileStore } from "../state/files.slint";
-import { WorkspaceStore } from "../state/workspace.slint";
-import { ShellStore } from "../state/shell.slint";
-import { KeychainStore } from "../state/keychain.slint";
-import { KnownHostsStore } from "../state/known-hosts.slint";
 import { Theme } from "../theme/tokens.slint";
-import { Sidebar } from "sidebar.slint";
 import { Section } from "../models/section.slint";
-import { ConnectionRow } from "../models/connection.slint";
-import { ConnectionGridRow } from "../models/connection-grid.slint";
+import { ShellStore } from "../state/shell.slint";
 import { PageTransition } from "../patterns/page-transition.slint";
-import { BlockRow } from "../models/workspace.slint";
 import { WorkspacePage } from "../pages/workspace.slint";
 import { ConnectionsPage } from "../pages/connections.slint";
-import { SessionRow } from "../models/session.slint";
-import { TermLine } from "../models/terminal.slint";
-import { KeychainRow } from "../models/keychain.slint";
 import { KeychainPage } from "../pages/keychain.slint";
-import { KnownHostRow } from "../models/session.slint";
 import { KnownHostsPage } from "../pages/known-hosts.slint";
-import { SettingsDraft } from "../models/settings.slint";
-import { SettingsPage } from "../pages/settings.slint";
-import { AboutPage } from "../pages/about.slint";
-import { LogsPage } from "../pages/logs.slint";
-import { LogRow } from "../models/log.slint";
-import { NoteRow } from "../models/note.slint";
 import { NotesPage } from "../pages/notes.slint";
-import { FileRow } from "../models/file.slint";
-import { TransferRow } from "../models/transfer.slint";
+import { SettingsPage } from "../pages/settings.slint";
+import { LogsPage } from "../pages/logs.slint";
+import { AboutPage } from "../pages/about.slint";
 
-export { Section }
-
+/// Área de conteúdo: escolhe a página pela seção ativa.
+///
+/// Não declara nenhuma property nem callback. Cada página lê o seu próprio
+/// global em `ui/state/`, então não há nada para repassar por aqui — era esse
+/// repasse que fazia todo campo novo ser declarado três vezes.
 export component AppShell inherits Rectangle {
-    in property <[BlockRow]> blocks;
-    in property <string> workspace-hint;
-    in property <[ConnectionGridRow]> connection-grid;
-    in property <bool> connection-empty: true;
-    in property <int> connection-total;
-    in property <int> connection-ssh;
-    in property <int> connection-sftp;
-    in-out property <string> connection-query;
-    in-out property <string> connection-filter;
-    in-out property <string> connection-filter-label;
-    in property <[SessionRow]> sessions;
-    in property <[TermLine]> terminal-lines;
-    in property <string> active-session;
-    in property <[FileRow]> files;
-    in property <string> files-path;
-    in property <string> files-message;
-    in property <[TransferRow]> transfers;
-    in property <string> editor-path;
-    in property <image> editor-surface;
-    in property <bool> editor-dirty;
-    in property <string> editor-message;
-
-    callback connection-create-requested();
-    callback connection-opened(string);
-    callback connection-query-changed(string);
-    callback connection-filter-changed(string);
-    callback connection-connect-requested(string);
-    callback connection-edit-requested(string);
-    callback connection-delete-requested(string);
-    callback block-moved(string, length, length);
-    callback block-resized(string, length, length);
-    callback block-raised(string);
-    callback block-settled();
-    callback canvas-resized(length, length);
-    callback terminal-resized(string, length, length, length, length);
-    callback block-minimize-toggled(string);
-    callback block-closed(string);
-    callback block-open-connection();
-    callback session-selected(string);
-    callback session-closed(string);
-    callback terminal-input-sent(string, bool, bool);
-    callback file-path-requested(string);
-    callback file-parent-requested();
-    callback file-reload-requested();
-    callback file-folder-created(string);
-    callback file-delete-requested(string, bool);
-    callback download-requested(string);
-    callback upload-requested();
-    callback transfers-cleared();
-    callback editor-open-requested(string);
-    callback editor-key-pressed(string, bool, bool);
-    callback editor-clicked(int, int);
-    callback editor-resized(int, int);
-    callback editor-save-requested();
-    callback editor-close-requested();
-
-    // O canto arredondado a esquerda faz o conteudo flutuar sobre o fundo
-    // comum da sidebar e da barra de titulo.
+    // O canto arredondado à esquerda faz o conteúdo flutuar sobre o fundo
+    // comum da sidebar e da barra de título.
     background: Theme.canvas;
     border-top-left-radius: Theme.radius-lg;
-    // O canto inferior direito e o da janela: sem isto o conteudo pintava por
+    // O canto inferior direito é o da janela: sem isto o conteúdo pintava por
     // cima do arredondamento e deixava o canto quadrado.
     border-bottom-right-radius: Theme.window-radius;
     clip: true;
@@ -101,55 +29,17 @@ export component AppShell inherits Rectangle {
     Rectangle {
         background: transparent;
 
-        // Trocar de seção troca o modelo deste for, o elemento e recriado e a
-        // transicao de entrada toca de novo.
+        // Trocar de seção troca o modelo deste for: o elemento é recriado e a
+        // transição de entrada toca de novo.
         for key in [ShellStore.section]: PageTransition {
-
-            if ShellStore.section == Section.workspace: WorkspacePage {
-                blocks: root.blocks;
-                terminal-lines: SessionStore.terminal-lines;
-                files: FileStore.rows;
-                editor-surface: FileStore.editor-surface;
-                hint: root.workspace-hint;
-                block-moved(id, dx, dy) => { root.block-moved(id, dx, dy); }
-                block-resized(id, dx, dy) => { root.block-resized(id, dx, dy); }
-                block-raised(id) => { root.block-raised(id); }
-                block-settled => { root.block-settled(); }
-                canvas-resized(w, h) => { root.canvas-resized(w, h); }
-                terminal-resized(id, w, h, cw, ch) => { SessionStore.terminal-resized(id, w, h, cw, ch); }
-                block-minimize-toggled(id) => { root.block-minimize-toggled(id); }
-                block-closed(id) => { root.block-closed(id); }
-                terminal-input(text, ctrl, alt) => { SessionStore.terminal-input-sent(text, ctrl, alt); }
-                file-opened(path) => { FileStore.path-requested(path); }
-                open-connection => { root.block-open-connection(); }
-            }
-            if ShellStore.section == Section.home: ConnectionsPage {
-                grid: ConnectionStore.grid;
-                empty: ConnectionStore.empty;
-                total: ConnectionStore.total;
-                ssh-count: ConnectionStore.ssh;
-                sftp-count: ConnectionStore.sftp;
-                query <=> ConnectionStore.query;
-                filter <=> ConnectionStore.filter;
-                filter-label <=> ConnectionStore.filter-label;
-                query-changed(text) => { ConnectionStore.query-changed(text); }
-                filter-changed(value) => { ConnectionStore.filter-changed(value); }
-                create-requested => { ConnectionStore.create-requested(); }
-                opened(id) => { ConnectionStore.opened(id); }
-            }
-            if ShellStore.section == Section.keychain: KeychainPage {
-            }
-            if ShellStore.section == Section.known-hosts: KnownHostsPage {
-            }
-            if ShellStore.section == Section.notes: NotesPage {
-            }
-            if ShellStore.section == Section.settings: SettingsPage {
-                connection-count: ConnectionStore.total;
-            }
-            if ShellStore.section == Section.logs: LogsPage {
-            }
-            if ShellStore.section == Section.about: AboutPage {
-            }
+            if ShellStore.section == Section.workspace: WorkspacePage { }
+            if ShellStore.section == Section.home: ConnectionsPage { }
+            if ShellStore.section == Section.keychain: KeychainPage { }
+            if ShellStore.section == Section.known-hosts: KnownHostsPage { }
+            if ShellStore.section == Section.notes: NotesPage { }
+            if ShellStore.section == Section.settings: SettingsPage { }
+            if ShellStore.section == Section.logs: LogsPage { }
+            if ShellStore.section == Section.about: AboutPage { }
         }
     }
 }

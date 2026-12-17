@@ -1,3 +1,4 @@
+import { UiTextInput } from "text-input.slint";
 import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
 import { UiIcon, Icons } from "./icon.slint";
@@ -42,33 +43,12 @@ export component UiField inherits VerticalLayout {
             padding-left: Theme.space-md;
             padding-right: Theme.space-md;
 
-            Rectangle {
-                clip: true;
-
-                if root.value == "" && !input.has-focus: Text {
-                    x: 0;
-                    text: root.placeholder;
-                    vertical-alignment: center;
-                    font-family: Type.family;
-                    font-size: Type.body;
-                    color: Theme.text-muted;
-                }
-
-                input := TextInput {
-                    x: 0;
-                    width: max(parent.width, self.preferred-width);
-                    enabled: root.enabled;
-                    single-line: true;
-                    vertical-alignment: center;
-                    font-family: Type.family;
-                    font-size: Type.body;
-                    color: root.enabled ? Theme.text-primary : Theme.text-muted;
-                    selection-background-color: Theme.accent;
-                    selection-foreground-color: Theme.text-on-accent;
-                    input-type: root.secret && !root.revealed ? InputType.password : InputType.text;
-                    text <=> root.value;
-                    accepted => { root.accepted(); }
-                }
+            input := UiTextInput {
+                placeholder: root.placeholder;
+                enabled: root.enabled;
+                secret: root.secret && !root.revealed;
+                text <=> root.value;
+                accepted => { root.accepted(); }
             }
 
             if root.revealable: Rectangle {

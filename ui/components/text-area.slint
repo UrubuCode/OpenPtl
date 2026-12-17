@@ -1,0 +1,56 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+
+/// Entrada de texto de várias linhas, com rolagem.
+///
+/// Separada de `UiTextInput` porque quebra de linha, rolagem vertical e
+/// altura elástica não cabem no primitivo de uma linha sem enchê-lo de
+/// condicionais.
+///
+/// Não é editor de código: não há estilo por trecho nem numeração. Quando o
+/// editor voltar, ele continua sendo superfície rasterizada à parte.
+export component UiTextArea inherits Rectangle {
+    in property <string> placeholder;
+    in property <bool> enabled: true;
+    in property <length> font-size: Type.body;
+    in-out property <string> text;
+
+    out property <bool> has-focus: input.has-focus;
+
+    callback edited(string);
+
+    background: transparent;
+    horizontal-stretch: 1;
+    vertical-stretch: 1;
+
+    if root.text == "" && !input.has-focus: Text {
+        x: Theme.space-xs;
+        y: 0;
+        width: parent.width - 2 * Theme.space-xs;
+        text: root.placeholder;
+        font-family: Type.family;
+        font-size: root.font-size;
+        color: Theme.text-muted;
+        wrap: word-wrap;
+    }
+
+    ScrollView {
+        width: parent.width;
+        height: parent.height;
+
+        input := TextInput {
+            width: parent.width;
+            enabled: root.enabled;
+            single-line: false;
+            wrap: word-wrap;
+            font-family: Type.family;
+            font-size: root.font-size;
+            color: root.enabled ? Theme.text-primary : Theme.text-muted;
+            selection-background-color: Theme.accent;
+            selection-foreground-color: Theme.text-on-accent;
+            text <=> root.text;
+            edited => { root.edited(self.text); }
+        }
+    }
+}

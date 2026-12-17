@@ -1,0 +1,62 @@
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+
+/// Entrada de texto de uma linha, sem moldura.
+///
+/// É o primitivo por trás de `UiField` e `UiSearchField`: eles desenham
+/// rótulo, borda e ícone em volta, e delegam o texto para cá. O placeholder
+/// mora aqui para que os três não o reimplementem cada um do seu jeito.
+///
+/// O `TextInput` interno é mais largo que o recorte de propósito: é isso que
+/// deixa o texto rolar na horizontal enquanto se digita, em vez de truncar.
+export component UiTextInput inherits Rectangle {
+    in property <string> placeholder;
+    in property <bool> enabled: true;
+    in property <bool> secret: false;
+    in property <length> font-size: Type.body;
+    in property <int> font-weight: Type.weight-regular;
+    in-out property <string> text;
+
+    /// Quem desenha a moldura precisa disto para acender a borda no foco.
+    out property <bool> has-focus: input.has-focus;
+
+    callback accepted();
+    callback edited(string);
+
+    clip: true;
+    background: transparent;
+    horizontal-stretch: 1;
+    min-height: input.preferred-height;
+
+    if root.text == "" && !input.has-focus: Text {
+        x: 0;
+        width: parent.width;
+        height: parent.height;
+        text: root.placeholder;
+        vertical-alignment: center;
+        font-family: Type.family;
+        font-size: root.font-size;
+        font-weight: root.font-weight;
+        color: Theme.text-muted;
+        overflow: elide;
+    }
+
+    input := TextInput {
+        x: 0;
+        width: max(parent.width, self.preferred-width);
+        height: parent.height;
+        enabled: root.enabled;
+        single-line: true;
+        vertical-alignment: center;
+        font-family: Type.family;
+        font-size: root.font-size;
+        font-weight: root.font-weight;
+        color: root.enabled ? Theme.text-primary : Theme.text-muted;
+        selection-background-color: Theme.accent;
+        selection-foreground-color: Theme.text-on-accent;
+        input-type: root.secret ? InputType.password : InputType.text;
+        text <=> root.text;
+        accepted => { root.accepted(); }
+        edited => { root.edited(self.text); }
+    }
+}

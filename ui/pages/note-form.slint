@@ -1,4 +1,5 @@
-import { ScrollView } from "std-widgets.slint";
+import { UiTextInput } from "../components/text-input.slint";
+import { UiTextArea } from "../components/text-area.slint";
 import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
 import { Palette } from "../theme/palette.slint";
@@ -77,29 +78,12 @@ export component NoteForm inherits Rectangle {
                     padding-right: Theme.space-sm;
                     spacing: Theme.space-md;
 
-                    Rectangle {
+                    UiTextInput {
                         horizontal-stretch: 1;
-                        clip: true;
-
-                        if root.edited.title == "": Text {
-                            x: 0;
-                            text: "Título da nota…";
-                            vertical-alignment: center;
-                            font-size: Type.title;
-                            color: Theme.text-muted;
-                        }
-
-                        TextInput {
-                            x: 0;
-                            width: parent.width;
-                            single-line: true;
-                            vertical-alignment: center;
-                            font-size: Type.title;
-                            font-weight: Type.weight-semibold;
-                            color: Theme.text-primary;
-                            selection-background-color: Theme.accent;
-                            text <=> root.edited.title;
-                        }
+                        placeholder: "Título da nota…";
+                        font-size: Type.title;
+                        font-weight: Type.weight-semibold;
+                        text <=> root.edited.title;
                     }
 
                     HorizontalLayout {
@@ -147,22 +131,13 @@ export component NoteForm inherits Rectangle {
                 vertical-stretch: 1;
                 background: Theme.canvas;
 
-                ScrollView {
+                UiTextArea {
                     x: Theme.space-lg;
                     y: Theme.space-md;
                     width: parent.width - 2 * Theme.space-lg;
                     height: parent.height - 2 * Theme.space-md;
-
-                    TextInput {
-                        width: parent.width;
-                        single-line: false;
-                        wrap: word-wrap;
-                        font-size: Type.body;
-                        color: Theme.text-primary;
-                        selection-background-color: Theme.accent;
-                        selection-foreground-color: Theme.text-on-accent;
-                        text <=> root.edited.content;
-                    }
+                    placeholder: "Escreva a nota…";
+                    text <=> root.edited.content;
                 }
             }
 

@@ -1,3 +1,5 @@
+import { MasterPasswordForm } from "../patterns/master-password.slint";
+import { ConnectionStore } from "../state/connections.slint";
 import { SettingsStore } from "../state/settings.slint";
 import { KeychainStore } from "../state/keychain.slint";
 import { KnownHostsStore } from "../state/known-hosts.slint";
@@ -16,13 +18,9 @@ import { SectionCard, UiAlert, AlertTone } from "../patterns/section-card.slint"
 
 export component SettingsPage inherits VerticalLayout {
     in property <string> version;
-    in property <int> connection-count;
 
     property <SettingsDraft> edited: SettingsStore.draft;
     property <int> tab: 0;
-    property <string> current-password;
-    property <string> new-password;
-    property <string> confirm-password;
 
     padding: Theme.space-lg;
     spacing: Theme.space-md;
@@ -148,54 +146,7 @@ export component SettingsPage inherits VerticalLayout {
                     wrap: word-wrap;
                 }
 
-                HorizontalLayout {
-                    spacing: Theme.space-md;
-                    UiField {
-                        horizontal-stretch: 1;
-                        placeholder: "Senha atual";
-                        secret: true;
-                        value <=> root.current-password;
-                    }
-                    UiField {
-                        horizontal-stretch: 1;
-                        placeholder: "Nova senha";
-                        secret: true;
-                        revealable: true;
-                        value <=> root.new-password;
-                    }
-                    UiField {
-                        horizontal-stretch: 1;
-                        placeholder: "Confirmar";
-                        secret: true;
-                        value <=> root.confirm-password;
-                    }
-                }
-
-                if SettingsStore.password-message != "": Text {
-                    text: SettingsStore.password-message;
-                    font-size: Type.caption;
-                    color: Theme.text-muted;
-                    wrap: word-wrap;
-                }
-
-                HorizontalLayout {
-                    alignment: end;
-                    UiButton {
-                        label: "Atualizar senha";
-                        icon: Icons.lock;
-                        enabled: root.current-password != "" && root.new-password != "";
-                        clicked => {
-                            SettingsStore.master-password-changed(
-                                root.current-password,
-                                root.new-password,
-                                root.confirm-password
-                            );
-                            root.current-password = "";
-                            root.new-password = "";
-                            root.confirm-password = "";
-                        }
-                    }
-                }
+                MasterPasswordForm { }
 
                 Rectangle { height: 1px; background: Theme.border; }
 
@@ -218,7 +169,7 @@ export component SettingsPage inherits VerticalLayout {
 
                     Text {
                         vertical-alignment: center;
-                        text: "Conexões: " + root.connection-count
+                        text: "Conexões: " + ConnectionStore.total
                             + " · Keychain: " + KeychainStore.rows.length
                             + " · Known hosts: " + KnownHostsStore.rows.length;
                         font-size: Type.caption;

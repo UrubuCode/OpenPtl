@@ -1,0 +1,94 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+import { UiIcon, Icons } from "./icon.slint";
+import { BlockFrame } from "./block-frame.slint";
+import { TerminalView } from "./terminal-view.slint";
+import { BlockKind } from "../models/workspace.slint";
+import { FileRow } from "../models/file.slint";
+import { SessionStore } from "../state/session.slint";
+import { FileStore } from "../state/files.slint";
+
+/// Uma linha da listagem remota dentro de um bloco de arquivos.
+component FileLine inherits Rectangle {
+    in property <FileRow> data;
+    callback opened(FileRow);
+
+    height: 24px;
+    background: touch.has-hover ? Theme.surface-inset : transparent;
+    animate background { duration: Theme.motion-fast; }
+
+    HorizontalLayout {
+        padding-left: Theme.space-sm;
+        padding-right: Theme.space-sm;
+        spacing: Theme.space-sm;
+
+        UiIcon {
+            y: (parent.height - self.height) / 2;
+            source: root.data.is-dir ? Icons.folder : Icons.file;
+            tint: root.data.is-dir ? Theme.accent : Theme.text-muted;
+        }
+        Text {
+            horizontal-stretch: 1;
+            text: root.data.name;
+            vertical-alignment: center;
+            font-size: Type.caption;
+            color: Theme.text-secondary;
+            overflow: elide;
+        }
+        Text {
+            text: root.data.size;
+            vertical-alignment: center;
+            font-size: Type.caption;
+            color: Theme.text-muted;
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: root.data.is-dir ? MouseCursor.pointer : MouseCursor.default;
+        clicked => {
+            if (root.data.is-dir) {
+                root.opened(root.data);
+            }
+        }
+    }
+}
+
+/// Bloco do workspace: a moldura do `BlockFrame` mais o corpo que corresponde
+/// ao tipo.
+///
+/// Existe como componente, e não inline na página, porque o mesmo bloco
+/// precisa renderizar em dois lugares: no canvas do workspace e numa janela
+/// própria, quando for arrastado para fora. Slint não reparenta componente
+/// vivo, então destacar é recriar este componente na janela nova.
+///
+/// Por isso o corpo lê os globais de sessão e de arquivo diretamente: cada
+/// janela tem a sua instância deles, alimentada pelo Rust. Já os gestos da
+/// moldura seguem como callbacks herdados do `BlockFrame`, porque arrastar
+/// significa coisas diferentes nos dois hosts — mover o bloco no canvas, ou
+/// mover a janela no sistema.
+export component WorkspaceBlock inherits BlockFrame {
+    if root.data.kind == BlockKind.terminal: TerminalView {
+        lines: SessionStore.terminal-lines;
+        focused: root.data.active;
+        key-pressed(text, ctrl, alt) => { SessionStore.terminal-input-sent(text, ctrl, alt); }
+        surface-resized(w, h, cw, ch) => {
+            SessionStore.terminal-resized(root.data.session, w, h, cw, ch);
+        }
+    }
+
+    if root.data.kind == BlockKind.files: ScrollView {
+        VerticalLayout {
+            alignment: start;
+            for entry in FileStore.rows: FileLine {
+                data: entry;
+                opened(row) => { FileStore.path-requested(row.path); }
+            }
+        }
+    }
+
+    if root.data.kind == BlockKind.editor: Image {
+        source: FileStore.editor-surface;
+        image-rendering: pixelated;
+    }
+}

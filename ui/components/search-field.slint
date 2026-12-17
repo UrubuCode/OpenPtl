@@ -1,3 +1,4 @@
+import { UiTextInput } from "text-input.slint";
 import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
 import { UiIcon, Icons } from "./icon.slint";
@@ -29,29 +30,10 @@ export component UiSearchField inherits Rectangle {
             tint: Theme.text-muted;
         }
 
-        Rectangle {
-            clip: true;
-
-            if root.value == "" && !input.has-focus: Text {
-                x: 0;
-                text: root.placeholder;
-                vertical-alignment: center;
-                font-size: Type.body;
-                color: Theme.text-muted;
-            }
-
-            input := TextInput {
-                x: 0;
-                width: max(parent.width, self.preferred-width);
-                single-line: true;
-                vertical-alignment: center;
-                font-size: Type.body;
-                color: Theme.text-primary;
-                selection-background-color: Theme.accent;
-                selection-foreground-color: Theme.text-on-accent;
-                text <=> root.value;
-                edited => { root.changed(self.text); }
-            }
+        input := UiTextInput {
+            placeholder: root.placeholder;
+            text <=> root.value;
+            edited(text) => { root.changed(text); }
         }
     }
 }

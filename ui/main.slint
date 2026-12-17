@@ -133,60 +133,6 @@ export component AppWindow inherits Window {
             }
 
             if VaultStore.state.initialized && !VaultStore.state.locked: AppShell {
-                blocks: WorkspaceStore.blocks;
-                workspace-hint: WorkspaceStore.hint;
-                block-moved(id, dx, dy) => { WorkspaceStore.block-moved(id, dx, dy); }
-                block-resized(id, dx, dy) => { WorkspaceStore.block-resized(id, dx, dy); }
-                block-raised(id) => { WorkspaceStore.block-raised(id); }
-                block-settled => { WorkspaceStore.block-settled(); }
-                canvas-resized(w, h) => { WorkspaceStore.canvas-resized(w, h); }
-                terminal-resized(id, w, h, cw, ch) => { SessionStore.terminal-resized(id, w, h, cw, ch); }
-                block-minimize-toggled(id) => { WorkspaceStore.block-minimize-toggled(id); }
-                block-closed(id) => { WorkspaceStore.block-closed(id); }
-                block-open-connection => { WorkspaceStore.block-open-connection(); }
-                connection-grid: ConnectionStore.grid;
-                connection-empty: ConnectionStore.empty;
-                connection-total: ConnectionStore.total;
-                connection-ssh: ConnectionStore.ssh;
-                connection-sftp: ConnectionStore.sftp;
-                connection-query <=> ConnectionStore.query;
-                connection-filter <=> ConnectionStore.filter;
-                connection-filter-label <=> ConnectionStore.filter-label;
-                connection-query-changed(text) => { ConnectionStore.query-changed(text); }
-                connection-filter-changed(value) => { ConnectionStore.filter-changed(value); }
-                sessions: SessionStore.rows;
-                terminal-lines: SessionStore.terminal-lines;
-                active-session: SessionStore.active;
-                files: FileStore.rows;
-                files-path: FileStore.path;
-                files-message: FileStore.message;
-                transfers: FileStore.transfers;
-                editor-path: FileStore.editor-path;
-                editor-surface: FileStore.editor-surface;
-                editor-dirty: FileStore.editor-dirty;
-                editor-message: FileStore.editor-message;
-                connection-create-requested => { ConnectionStore.create-requested(); }
-                connection-opened(id) => { ConnectionStore.opened(id); }
-                connection-connect-requested(id) => { SessionStore.connect-requested(id); }
-                connection-edit-requested(id) => { ConnectionStore.edit-requested(id); }
-                connection-delete-requested(id) => { ConnectionStore.delete-requested(id); }
-                session-selected(id) => { SessionStore.selected(id); }
-                session-closed(id) => { SessionStore.closed(id); }
-                terminal-input-sent(text, ctrl, alt) => { SessionStore.terminal-input-sent(text, ctrl, alt); }
-                file-path-requested(path) => { FileStore.path-requested(path); }
-                file-parent-requested => { FileStore.parent-requested(); }
-                file-reload-requested => { FileStore.reload-requested(); }
-                file-folder-created(name) => { FileStore.folder-created(name); }
-                file-delete-requested(path, is-dir) => { FileStore.delete-requested(path, is-dir); }
-                download-requested(path) => { FileStore.download-requested(path); }
-                upload-requested => { FileStore.upload-requested(); }
-                transfers-cleared => { FileStore.transfers-cleared(); }
-                editor-open-requested(path) => { FileStore.editor-open-requested(path); }
-                editor-key-pressed(text, ctrl, shift) => { FileStore.editor-key-pressed(text, ctrl, shift); }
-                editor-clicked(x, y) => { FileStore.editor-clicked(x, y); }
-                editor-resized(w, h) => { FileStore.editor-resized(w, h); }
-                editor-save-requested => { FileStore.editor-save-requested(); }
-                editor-close-requested => { FileStore.editor-close-requested(); }
             }
         }
     }

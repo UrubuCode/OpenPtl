@@ -1,85 +1,17 @@
-import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme/tokens.slint";
-import { UiIcon, Icons } from "../components/icon.slint";
 import { Type } from "../theme/typography.slint";
-import { BlockRow, BlockKind } from "../models/workspace.slint";
-import { TermLine } from "../models/terminal.slint";
-import { FileRow } from "../models/file.slint";
-import { BlockFrame } from "../components/block-frame.slint";
-import { TerminalView } from "../components/terminal-view.slint";
-import { UiButton, ButtonTone } from "../components/button.slint";
 import { UiIcon, Icons } from "../components/icon.slint";
-
-component FileLine inherits Rectangle {
-    in property <FileRow> data;
-    callback opened(FileRow);
-
-    height: 24px;
-    background: touch.has-hover ? Theme.surface-inset : transparent;
-    animate background { duration: Theme.motion-fast; }
-
-    HorizontalLayout {
-        padding-left: Theme.space-sm;
-        padding-right: Theme.space-sm;
-        spacing: Theme.space-sm;
-
-        UiIcon {
-            y: (parent.height - self.height) / 2;
-            source: root.data.is-dir ? Icons.folder : Icons.file;
-            tint: root.data.is-dir ? Theme.accent : Theme.text-muted;
-        }
-        Text {
-            horizontal-stretch: 1;
-            text: root.data.name;
-            vertical-alignment: center;
-            font-size: Type.caption;
-            color: Theme.text-secondary;
-            overflow: elide;
-        }
-        Text {
-            text: root.data.size;
-            vertical-alignment: center;
-            font-size: Type.caption;
-            color: Theme.text-muted;
-        }
-    }
-
-    touch := TouchArea {
-        mouse-cursor: root.data.is-dir ? MouseCursor.pointer : MouseCursor.default;
-        clicked => {
-            if (root.data.is-dir) {
-                root.opened(root.data);
-            }
-        }
-    }
-}
+import { UiButton, ButtonTone } from "../components/button.slint";
+import { WorkspaceBlock } from "../components/workspace-block.slint";
+import { WorkspaceStore } from "../state/workspace.slint";
 
 export component WorkspacePage inherits Rectangle {
-    in property <[BlockRow]> blocks;
-    in property <[TermLine]> terminal-lines;
-    in property <[FileRow]> files;
-    in property <image> editor-surface;
-    in property <string> hint;
-
-    callback block-moved(string, length, length);
-    callback block-resized(string, length, length);
-    callback block-raised(string);
-    callback block-settled();
-    callback block-minimize-toggled(string);
-    callback block-closed(string);
-    callback terminal-input(string, bool, bool);
-    callback terminal-resized(string, length, length, length, length);
-    callback file-opened(string);
-    callback open-connection();
-    /// O canvas informa seu tamanho para que o Rust possa manter os blocos
-    /// dentro dele.
-    callback canvas-resized(length, length);
 
     background: Theme.canvas;
 
-    changed width => { root.canvas-resized(self.width, self.height); }
-    changed height => { root.canvas-resized(self.width, self.height); }
-    init => { root.canvas-resized(self.width, self.height); }
+    changed width => { WorkspaceStore.canvas-resized(self.width, self.height); }
+    changed height => { WorkspaceStore.canvas-resized(self.width, self.height); }
+    init => { WorkspaceStore.canvas-resized(self.width, self.height); }
 
     // Malha de pontos: dá noção de superfície e de deslocamento ao arrastar,
     // sem competir com o conteúdo dos blocos.
@@ -92,7 +24,7 @@ export component WorkspacePage inherits Rectangle {
 
     // Cartao central de convite. No workspace nao existe terminal solto: o
     // que se abre e um bloco, e ele nasce de uma conexao salva.
-    if root.blocks.length == 0: Rectangle {
+    if WorkspaceStore.blocks.length == 0: Rectangle {
         width: 450px;
         height: 200px;
         background: Theme.surface;
@@ -139,41 +71,19 @@ export component WorkspacePage inherits Rectangle {
                 UiButton {
                     label: "Acessar Conexão";
                     icon: Icons.connections;
-                    clicked => { root.open-connection(); }
+                    clicked => { WorkspaceStore.block-open-connection(); }
                 }
             }
         }
     }
 
-    for block in root.blocks: BlockFrame {
+    for block in WorkspaceStore.blocks: WorkspaceBlock {
         data: block;
-        moved(dx, dy) => { root.block-moved(block.id, dx, dy); }
-        resized(dx, dy) => { root.block-resized(block.id, dx, dy); }
-        raised => { root.block-raised(block.id); }
-        settled => { root.block-settled(); }
-        minimize-toggled => { root.block-minimize-toggled(block.id); }
-        closed => { root.block-closed(block.id); }
-
-        if block.kind == BlockKind.terminal: TerminalView {
-            lines: root.terminal-lines;
-            focused: block.active;
-            key-pressed(text, ctrl, alt) => { root.terminal-input(text, ctrl, alt); }
-            surface-resized(w, h, cw, ch) => { root.terminal-resized(block.session, w, h, cw, ch); }
-        }
-
-        if block.kind == BlockKind.files: ScrollView {
-            VerticalLayout {
-                alignment: start;
-                for entry in root.files: FileLine {
-                    data: entry;
-                    opened(row) => { root.file-opened(row.path); }
-                }
-            }
-        }
-
-        if block.kind == BlockKind.editor: Image {
-            source: root.editor-surface;
-            image-rendering: pixelated;
-        }
+        moved(dx, dy) => { WorkspaceStore.block-moved(block.id, dx, dy); }
+        resized(dx, dy) => { WorkspaceStore.block-resized(block.id, dx, dy); }
+        raised => { WorkspaceStore.block-raised(block.id); }
+        settled => { WorkspaceStore.block-settled(); }
+        minimize-toggled => { WorkspaceStore.block-minimize-toggled(block.id); }
+        closed => { WorkspaceStore.block-closed(block.id); }
     }
 }

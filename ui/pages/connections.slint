@@ -1,3 +1,4 @@
+import { ConnectionStore } from "../state/connections.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
@@ -109,18 +110,6 @@ component ConnectionCard inherits UiCard {
 }
 
 export component ConnectionsPage inherits VerticalLayout {
-    in property <[ConnectionGridRow]> grid;
-    in property <bool> empty: true;
-    in property <int> total;
-    in property <int> ssh-count;
-    in property <int> sftp-count;
-    in-out property <string> query;
-    in-out property <string> filter;
-    in-out property <string> filter-label;
-    callback create-requested();
-    callback opened(string);
-    callback query-changed(string);
-    callback filter-changed(string);
 
     padding: Theme.space-lg;
     spacing: Theme.space-lg;
@@ -135,7 +124,7 @@ export component ConnectionsPage inherits VerticalLayout {
             label: "Nova conexão";
             tone: ButtonTone.primary;
             icon: Icons.plus;
-            clicked => { root.create-requested(); }
+            clicked => { ConnectionStore.create-requested(); }
         }
     }
 
@@ -146,8 +135,8 @@ export component ConnectionsPage inherits VerticalLayout {
         UiSearchField {
             horizontal-stretch: 1;
             placeholder: "Buscar conexões…";
-            value <=> root.query;
-            changed(text) => { root.query-changed(text); }
+            value <=> ConnectionStore.query;
+            changed(text) => { ConnectionStore.query-changed(text); }
         }
 
         // Lista suspensa e não abas: o produto vai ganhar mais protocolos e uma
@@ -159,9 +148,9 @@ export component ConnectionsPage inherits VerticalLayout {
                 { id: "ssh", label: "SSH" },
                 { id: "sftp", label: "SFTP" },
             ];
-            current <=> root.filter;
-            current-label <=> root.filter-label;
-            selected(id) => { root.filter-changed(id); }
+            current <=> ConnectionStore.filter;
+            current-label <=> ConnectionStore.filter-label;
+            selected(id) => { ConnectionStore.filter-changed(id); }
         }
     }
 
@@ -169,16 +158,16 @@ export component ConnectionsPage inherits VerticalLayout {
         spacing: Theme.space-md;
         vertical-stretch: 0;
 
-        UiStatCard { label: "TOTAL"; value: root.total; }
-        UiStatCard { label: "SSH"; value: root.ssh-count; tone: StatTone.accent; }
-        UiStatCard { label: "SFTP"; value: root.sftp-count; tone: StatTone.accent; }
+        UiStatCard { label: "TOTAL"; value: ConnectionStore.total; }
+        UiStatCard { label: "SSH"; value: ConnectionStore.ssh; tone: StatTone.accent; }
+        UiStatCard { label: "SFTP"; value: ConnectionStore.sftp; tone: StatTone.accent; }
         UiStatCard { label: "PROTOCOLOS"; value: 2; tone: StatTone.warning; }
     }
 
-    if root.empty: Rectangle {
+    if ConnectionStore.empty: Rectangle {
         vertical-stretch: 1;
         Text {
-            text: root.query == ""
+            text: ConnectionStore.query == ""
                 ? "Nenhuma conexão cadastrada. Crie a primeira."
                 : "Nenhuma conexão encontrada para esta busca.";
             font-size: Type.body;
@@ -186,7 +175,7 @@ export component ConnectionsPage inherits VerticalLayout {
         }
     }
 
-    if !root.empty: ScrollView {
+    if !ConnectionStore.empty: ScrollView {
         vertical-stretch: 1;
         // A grade acompanha a largura visivel; sem isto ela adota a largura
         // minima dos cartoes e as tres colunas viram duas largas.
@@ -196,13 +185,13 @@ export component ConnectionsPage inherits VerticalLayout {
             spacing: Theme.space-md;
             alignment: start;
 
-            for line in root.grid: HorizontalLayout {
+            for line in ConnectionStore.grid: HorizontalLayout {
                 spacing: Theme.space-md;
                 height: 124px;
 
                 for cell in line.cells: ConnectionCard {
                     data: cell;
-                    opened(id) => { root.opened(id); }
+                    opened(id) => { ConnectionStore.opened(id); }
                 }
 
                 // Preenche o resto da linha para o ultimo cartao nao esticar
