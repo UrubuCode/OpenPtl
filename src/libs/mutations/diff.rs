@@ -60,6 +60,21 @@ pub fn diff_snapshot(
         let Some((entity, id)) = split_key(key, &snapshot.kinds) else {
             continue;
         };
+        let existing = state.records.get(key);
+        let live = existing.map(|record| record.is_live()).unwrap_or(false);
+
+        // Registro que o cofre tem mas o log considera removido precisa de um
+        // `Create` declarando a lápide: é assim que a ressurreição fica causal,
+        // em vez de acontecer de lado por um `Set` solto.
+        if !live {
+            ops.push(Op::Create {
+                entity,
+                id: id.clone(),
+                stamp: Stamp::new(clock.tick(now), device),
+                over: existing.and_then(|record| record.deleted),
+            });
+        }
+
         let current = state
             .records
             .get(key)

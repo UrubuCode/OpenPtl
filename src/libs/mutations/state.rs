@@ -21,6 +21,12 @@ pub struct FieldValue {
 /// último, mais a lápide de remoção, se houver.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct RecordState {
+    /// Maior marca de criação vista. Sem ela o registro nunca existiu.
+    #[serde(default)]
+    pub created: Option<Stamp>,
+    /// Maior lápide que alguma criação declarou conhecer.
+    #[serde(default)]
+    pub acked: Option<Stamp>,
     #[serde(default)]
     pub fields: BTreeMap<String, FieldValue>,
     #[serde(default)]
@@ -31,11 +37,16 @@ impl RecordState {
     /// Um registro existe enquanto algum campo for mais novo que a lápide.
     /// Isso dá semântica de "reescrever vence a remoção": editar um host que o
     /// outro aparelho apagou o traz de volta, em vez de perder a edição.
+    /// Vive o que foi criado e cuja lapide ja foi reconhecida por alguma
+    /// criacao posterior.
+    ///
+    /// Antes bastava um campo ser mais novo que a lapide. Isso ressuscitava o
+    /// registro por uma edicao de quem nunca soube da remocao -- e `to_object`
+    /// descarta os campos anteriores a lapide, entao a credencial voltava com
+    /// o nome novo e o segredo VAZIO. Num gerenciador de segredos isso e pior
+    /// que perder a edicao: o usuario ve uma entrada que parece valida e nao e.
     pub fn is_live(&self) -> bool {
-        match self.deleted {
-            None => !self.fields.is_empty(),
-            Some(tomb) => self.fields.values().any(|field| field.stamp > tomb),
-        }
+        self.created.is_some() && self.deleted <= self.acked
     }
 
     /// Reconstrói o objeto, descartando campos anteriores à lápide.
@@ -68,6 +79,18 @@ impl MutationState {
         let record = self.records.entry(key).or_default();
 
         match op {
+            Op::Create { stamp, over, .. } => {
+                // Registros de máximo: aplicar em qualquer ordem leva ao mesmo
+                // estado, que é o que o CRDT exige.
+                if root_is_newer(record.created, *stamp) {
+                    record.created = Some(*stamp);
+                }
+                if let Some(tomb) = over {
+                    if root_is_newer(record.acked, *tomb) {
+                        record.acked = Some(*tomb);
+                    }
+                }
+            }
             Op::Set {
                 field,
                 value,
@@ -131,6 +154,19 @@ impl MutationState {
                 }
             }
 
+            // `created` e `acked` também são registros de máximo: sem fundi-los,
+            // adotar um snapshot faria o registro parecer nunca criado.
+            if let Some(created) = incoming.created {
+                if root_is_newer(record.created, created) {
+                    record.created = Some(created);
+                }
+            }
+            if let Some(acked) = incoming.acked {
+                if root_is_newer(record.acked, acked) {
+                    record.acked = Some(acked);
+                }
+            }
+
             if let Some(tomb) = incoming.deleted {
                 let replace = record.deleted.map(|current| tomb > current).unwrap_or(true);
                 if replace {
@@ -179,6 +215,10 @@ impl MutationState {
     }
 }
 
+/// `true` quando `candidate` deve substituir `current` num registro de máximo.
+fn root_is_newer(current: Option<Stamp>, candidate: Stamp) -> bool {
+    current.map(|value| candidate > value).unwrap_or(true)
+}
 #[cfg(test)]
 mod tests {
     use super::super::hlc::Hlc;
@@ -248,8 +288,19 @@ mod tests {
     }
 
     #[test]
-    fn editing_after_a_delete_brings_the_record_back() {
+    /// Editar depois de uma remocao NAO traz o registro de volta.
+    ///
+    /// Era o contrato anterior, e ele ressuscitava a credencial com o nome novo
+    /// e o segredo vazio -- `to_object` descarta os campos anteriores a lapide.
+    /// Num gerenciador de segredos isso e pior que perder a edicao.
+    fn editing_after_a_delete_does_not_bring_the_record_back() {
         let mut state = MutationState::default();
+        state.apply(&Op::Create {
+            entity: EntityKind::Connection,
+            id: "a".into(),
+            stamp: stamp(1, 0, 1),
+            over: None,
+        });
         state.apply(&Op::Delete {
             entity: EntityKind::Connection,
             id: "a".into(),
@@ -257,10 +308,41 @@ mod tests {
         });
         state.apply(&set("a", "host", "srv", stamp(9, 0, 2)));
 
+        assert!(
+            !state.records["connection/a"].is_live(),
+            "uma edicao de quem nunca viu a remocao nao pode ressuscitar"
+        );
+    }
+
+    /// Recriar reconhecendo a lapide traz o registro de volta, inteiro.
+    #[test]
+    fn recreating_over_a_known_tombstone_brings_the_record_back() {
+        let mut state = MutationState::default();
+        let tomb = stamp(5, 0, 1);
+        state.apply(&Op::Create {
+            entity: EntityKind::Connection,
+            id: "a".into(),
+            stamp: stamp(1, 0, 1),
+            over: None,
+        });
+        state.apply(&Op::Delete {
+            entity: EntityKind::Connection,
+            id: "a".into(),
+            stamp: tomb,
+        });
+        state.apply(&Op::Create {
+            entity: EntityKind::Connection,
+            id: "a".into(),
+            stamp: stamp(9, 0, 2),
+            over: Some(tomb),
+        });
+        state.apply(&set("a", "host", "srv", stamp(10, 0, 2)));
+
         assert!(state.records["connection/a"].is_live());
-        let object = state.records["connection/a"].to_object();
-        assert_eq!(object.len(), 1);
-        assert_eq!(object["host"], Value::String("srv".into()));
+        assert_eq!(
+            state.records["connection/a"].to_object()["host"],
+            Value::String("srv".into())
+        );
     }
 
     #[test]

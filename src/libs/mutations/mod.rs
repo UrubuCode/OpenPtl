@@ -56,6 +56,19 @@ impl EntityKind {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
 pub enum Op {
+    /// Cria (ou recria) o registro, declarando a lápide que o autor conhecia.
+    ///
+    /// É o que torna a ressurreição causal: um registro removido só volta se
+    /// quem o recriou já tinha visto a remoção. Sem isso, um aparelho que nunca
+    /// soube da remoção desfazia uma revogação só por editar um campo, e o
+    /// registro voltava com os demais campos vazios.
+    Create {
+        entity: EntityKind,
+        id: String,
+        stamp: Stamp,
+        /// Lápide reconhecida, se havia uma.
+        over: Option<Stamp>,
+    },
     Set {
         entity: EntityKind,
         id: String,
@@ -73,13 +86,15 @@ pub enum Op {
 impl Op {
     pub fn entity(&self) -> EntityKind {
         match self {
-            Op::Set { entity, .. } | Op::Delete { entity, .. } => *entity,
+            Op::Create { entity, .. } | Op::Set { entity, .. } | Op::Delete { entity, .. } => {
+                *entity
+            }
         }
     }
 
     pub fn id(&self) -> &str {
         match self {
-            Op::Set { id, .. } | Op::Delete { id, .. } => id,
+            Op::Create { id, .. } | Op::Set { id, .. } | Op::Delete { id, .. } => id,
         }
     }
 }

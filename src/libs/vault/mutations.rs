@@ -109,8 +109,21 @@ impl VaultManager {
             return Ok(());
         }
 
-        let snapshot = self.logical_snapshot()?;
         let mut store = self.read_mutation_store()?;
+
+        // Materialização pendente significa que o diário está à frente do
+        // cofre. Capturar aqui compararia o cofre ANTIGO contra o estado NOVO
+        // do diário e emitiria o retrocesso como edição local, desfazendo o
+        // que acabou de chegar dos outros aparelhos. Refaz antes de capturar.
+        //
+        // A marca de runtime não cobre este caso: ela volta a `false` quando a
+        // materialização falha com erro, e não só quando o processo cai.
+        if store.needs_materialize {
+            self.materialize_from_store(&store)?;
+            store = self.read_mutation_store()?;
+        }
+
+        let snapshot = self.logical_snapshot()?;
         if store.record_local(&self.vault_id(), &snapshot).is_none() {
             return Ok(());
         }
