@@ -11,7 +11,7 @@ Revisões feitas só por leitura do código, pelo Claude Fable 5.2, comparando o
 - [x] Troca de senha recifrava só parte do cofre: a chave mestra é embrulhada e a troca só reembrulha 32 bytes.
 - [x] Argon2id em 19 MiB: agora 256 MiB, com piso de 64 MiB e parâmetros no AAD.
 - [x] AEAD sem AAD: AAD por cofre, tipo e id, com subchaves HKDF por domínio.
-- [~] OAuth: open redirect fechado, `state` gerado pelo aplicativo e conferido, chave de callback por login, caminho em texto puro removido e `error` escapado. Seguem abertos PKCE entre worker e Google, e o envio do refresh token aos servidores de reserva. **O worker precisa ser publicado antes de atualizar clientes.**
+- [x] OAuth: open redirect fechado, `state` gerado pelo aplicativo e conferido, chave de callback por login, caminho em texto puro removido, `error` escapado, PKCE entre worker e Google, e o refresh token so vai ao servidor escolhido (reserva so em falha de alcance, e `http://` recusado). **O worker precisa ser publicado antes de atualizar clientes.**
 - [~] `known_hosts` em claro: apagado ao trancar; segue em claro enquanto o cofre está aberto.
 - [x] Lotes ilegíveis ignorados em silêncio: agora vão para quarentena e são tentados três vezes antes de serem dados como perdidos; abrir finalmente zera a contagem.
 - [x] Anti-rollback: snapshot fundido, nome conferido com o `snapshot_id` de dentro do payload, base que só avança, e detecção de lote apagado por `seq` e corrente encadeada.
@@ -33,7 +33,7 @@ Revisões feitas só por leitura do código, pelo Claude Fable 5.2, comparando o
 - [x] Senha em `Zeroizing` do início ao fim do ciclo de vida.
 - [x] Trancamento por inatividade, usando `inactivity_lock_minutes` das configurações.
 - [n/a] Limpar a área de transferência: o app não copia segredo. Volta a valer quando copiar.
-- [~] Conteúdo decifrado na memória: `Debug` não imprime mais segredo, e a interface nunca recebe senha nem chave (`ConnectionRow` não tem esses campos). O `VaultPayload` ainda os mantém enquanto o cofre está aberto; tirá-los exige que `persist` saiba mesclar o segredo do disco para registro não tocado, senão salvar destrói a credencial. Fica para a reescrita do transporte, junto com a leitura por registro.
+- [~] Conteúdo decifrado na memória: `SecretString` zera o buffer no descarte, `Debug` não imprime segredo, e a interface nunca recebe senha nem chave. Falta tirá-los do `VaultPayload` enquanto o cofre está aberto, o que exige o `persist` mesclar o segredo do disco para registro não tocado — senão salvar destrói a credencial. Fica para a reescrita do transporte.
 
 ## Revisão 3 — 2026-12-17, desenho da sincronização
 
