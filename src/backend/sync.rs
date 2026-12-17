@@ -17,9 +17,6 @@ use crate::libs::models::{AuthServer, SyncLoggedUser};
 use crate::libs::sync::{fetch_official_servers, Reporter, SyncManager};
 use crate::libs::vault::SyncSession;
 
-/// Guarda que a varredura de restos antigos ja aconteceu nesta execucao.
-static LEGACY_PURGED: AtomicBool = AtomicBool::new(false);
-
 /// Uma rodada por vez. Um pedido durante uma rodada liga `SYNC_RERUN` em vez
 /// de criar outra tarefa com contexto que pode envelhecer.
 static SYNC_RUNNING: AtomicBool = AtomicBool::new(false);
@@ -227,12 +224,6 @@ async fn run_round(
 ) -> Result<()> {
     let mut manager = sync.lock().await;
     manager.use_servers(address, fallbacks);
-
-    // Uma vez por execução: o que sobrou dos esquemas anteriores é finito e
-    // não volta a aparecer, então varrer a cada rodada só gastaria API.
-    if !LEGACY_PURGED.swap(true, Ordering::Relaxed) {
-        let _ = manager.purge_legacy(&session.vault_id, reporter).await;
-    }
 
     let cursor = with_vault(vault, |vault| vault.sync_cursor(&session))?;
 
