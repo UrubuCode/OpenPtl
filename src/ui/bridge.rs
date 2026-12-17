@@ -13,6 +13,7 @@ use super::dev_unlock;
 use super::inactivity_flow;
 use super::keychain_flow;
 use super::known_hosts_flow;
+use super::ledger_flow;
 use super::logs_flow;
 use super::mappers::{draft_from_link, empty_draft, from_draft, to_draft, to_row};
 use super::notes_flow;
@@ -53,6 +54,7 @@ pub fn run() -> Result<()> {
     let _logs_refresh = logs_flow::bind(&window, Arc::clone(&backend));
     settings_flow::bind(&window, Arc::clone(&backend));
     notes_flow::bind(&window, Arc::clone(&backend));
+    ledger_flow::bind(&window, Arc::clone(&backend));
     let _sync_refresh = sync_flow::bind(&window, Arc::clone(&backend));
     update_flow::bind(&window, Arc::clone(&backend));
     let _idle_check = inactivity_flow::bind(&window, Arc::clone(&backend));
@@ -90,6 +92,8 @@ pub fn refresh_vaults(window: &AppWindow, backend: &Backend) {
     window
         .global::<VaultStore>()
         .set_selected(selected.as_str().into());
+    // O Ledger é por cofre: trocar de cofre muda se o botão aparece.
+    ledger_flow::refresh(window, backend);
 }
 
 /// Aplica a troca de cofre: a tela volta para o formulário de senha, agora
@@ -155,20 +159,24 @@ fn bind_vault(window: &AppWindow, backend: Arc<Backend>) {
             window.global::<VaultStore>().set_busy(false);
 
             match outcome {
-                Ok(status) => {
-                    apply_vault_status(&window, status);
-                    refresh_vaults(&window, &backend);
-                    refresh_connections(&window, &backend);
-                    refresh_picker(&window, &backend);
-                    keychain_flow::refresh(&window, &backend);
-                    known_hosts_flow::refresh(&window, &backend);
-                    settings_flow::refresh(&window, &backend);
-                    notes_flow::refresh(&window, &backend);
-                    apply_startup_link(&window);
-                }
+                Ok(status) => after_unlock(&window, &backend, status),
                 Err(error) => window.global::<VaultStore>().set_error(report(&error)),
             }
         });
+}
+
+/// Tudo o que a interface recarrega quando o cofre abre, pela senha ou pelo
+/// Ledger.
+pub fn after_unlock(window: &AppWindow, backend: &Backend, status: VaultStatus) {
+    apply_vault_status(window, status);
+    refresh_vaults(window, backend);
+    refresh_connections(window, backend);
+    refresh_picker(window, backend);
+    keychain_flow::refresh(window, backend);
+    known_hosts_flow::refresh(window, backend);
+    settings_flow::refresh(window, backend);
+    notes_flow::refresh(window, backend);
+    apply_startup_link(window);
 }
 
 fn bind_connections(window: &AppWindow, backend: Arc<Backend>) {
@@ -389,13 +397,7 @@ fn apply_startup_link(window: &AppWindow) {
         return;
     };
 
-    window
-        .global::<ConnectionStore>()
-        .set_form_draft(draft_from_link(&link));
-    window
-        .global::<ConnectionStore>()
-        .set_form_error(SharedString::new());
-    window.global::<ConnectionStore>().set_form_open(true);
+    open_form(window, draft_from_link(&link));
 }
 
 /// Abre o cofre sozinho quando há senha de desenvolvimento configurada. Em

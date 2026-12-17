@@ -1,0 +1,74 @@
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+import { UiField } from "../components/field.slint";
+import { UiButton, ButtonTone } from "../components/button.slint";
+import { Icons } from "../components/icon.slint";
+import { LedgerStore } from "../state/ledger.slint";
+
+/// Ativar e desativar o desbloqueio por Ledger.
+///
+/// A senha fica local a este componente, pelo mesmo motivo do formulário de
+/// troca de senha: não entra em global e é zerada assim que o pedido sai.
+export component LedgerSection inherits VerticalLayout {
+    property <string> password;
+
+    spacing: Theme.space-md;
+
+    Text {
+        text: "Abrir com Ledger";
+        font-size: Type.body;
+        font-weight: Type.weight-semibold;
+        color: Theme.text-primary;
+    }
+
+    Text {
+        text: !LedgerStore.supported
+                ? "Ledger indisponível nesta plataforma."
+            : LedgerStore.enabled
+                ? "Ativo para a carteira " + LedgerStore.address + ". A senha mestre continua abrindo o cofre."
+                : "O app Ethereum do Ledger assina uma mensagem que não move fundos, e a assinatura abre o cofre. A senha mestre continua valendo.";
+        font-size: Type.caption;
+        color: Theme.text-muted;
+        wrap: word-wrap;
+    }
+
+    if LedgerStore.supported && !LedgerStore.enabled: HorizontalLayout {
+        spacing: Theme.space-md;
+
+        UiField {
+            horizontal-stretch: 1;
+            placeholder: "Senha mestre, para confirmar";
+            secret: true;
+            enabled: !LedgerStore.waiting;
+            value <=> root.password;
+        }
+
+        UiButton {
+            label: "Ativar Ledger";
+            icon: Icons.key;
+            enabled: !LedgerStore.waiting && root.password != "";
+            clicked => {
+                LedgerStore.enable-requested(root.password);
+                root.password = "";
+            }
+        }
+    }
+
+    if LedgerStore.supported && LedgerStore.enabled: HorizontalLayout {
+        alignment: start;
+
+        UiButton {
+            label: "Desativar Ledger";
+            tone: ButtonTone.danger;
+            enabled: !LedgerStore.waiting;
+            clicked => { LedgerStore.disable-requested(); }
+        }
+    }
+
+    if LedgerStore.message != "": Text {
+        text: LedgerStore.message;
+        font-size: Type.caption;
+        color: Theme.text-muted;
+        wrap: word-wrap;
+    }
+}

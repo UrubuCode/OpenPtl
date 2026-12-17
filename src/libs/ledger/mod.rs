@@ -11,6 +11,8 @@
 
 mod apdu;
 mod eth;
+// No celular não há quem fatie pacotes: só o transporte HID usa isto.
+#[cfg_attr(any(target_os = "android", target_os = "ios"), allow(dead_code))]
 mod frame;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod hid;
