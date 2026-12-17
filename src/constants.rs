@@ -126,13 +126,12 @@ pub const GITHUB_REQUEST_ATTEMPTS: u32 = 4;
 pub const GITHUB_RATE_LIMIT_MAX_WAIT: std::time::Duration = std::time::Duration::from_secs(60);
 
 /// `client_id` do GitHub App "OpenPtl". É público: o fluxo de dispositivo não
-/// usa `client_secret`. Vazio enquanto o aplicativo não for registrado em
-/// github.com/settings/apps — e, vazio, o login pelo GitHub é recusado.
-pub const GITHUB_APP_CLIENT_ID: &str = "";
+/// usa `client_secret`. Registrado em github.com/settings/apps; vazio, o login
+/// pelo GitHub é recusado.
+pub const GITHUB_APP_CLIENT_ID: &str = "Iv23li2umd9mFpLj33Ai";
 /// Página onde o usuário instala o aplicativo no repositório do cofre, no
-/// formato `https://github.com/apps/<slug>/installations/new`. Vazia pelo
-/// mesmo motivo do `client_id`.
-pub const GITHUB_APP_INSTALL_URL: &str = "";
+/// formato `https://github.com/apps/<slug>/installations/new`.
+pub const GITHUB_APP_INSTALL_URL: &str = "https://github.com/apps/openptl/installations/new";
 /// Endpoints do fluxo de dispositivo. Ficam em github.com, não na API.
 pub const GITHUB_DEVICE_CODE_URL: &str = "https://github.com/login/device/code";
 pub const GITHUB_TOKEN_URL: &str = "https://github.com/login/oauth/access_token";
