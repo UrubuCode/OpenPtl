@@ -161,27 +161,51 @@ pub(crate) async fn wait_for_callback(
     Ok(auth_data)
 }
 
+/// Renova o access token, caindo para os servidores de reserva se preciso.
+///
+/// Cada tentativa ENVIA o refresh token ao servidor. A lista de reserva inclui
+/// endereços que vêm do repositório oficial, então mandar o token para todos
+/// até um responder entrega a credencial do Drive a cada operador da lista —
+/// não só ao que o usuário escolheu.
+///
+/// Duas regras fecham isso: só `https`, e a reserva só é tentada quando a falha
+/// foi de ALCANCE (rede, DNS, tempo esgotado). Resposta de um servidor vivo
+/// significa que ele recebeu o token; cair para o próximo ali seria espalhar a
+/// credencial por nada.
 pub(crate) async fn access_token_from_refresh_with_fallback(
     primary: &str,
     fallbacks: &[String],
 ) -> Result<String> {
-    match try_refresh_token(primary).await {
-        Ok(token) => Ok(token),
-        Err(e) => {
-            if e.to_string().contains("401") || e.to_string().contains("Execute login") {
-                return Err(e);
-            }
-            for fallback in fallbacks {
-                if fallback == primary {
-                    continue;
-                }
-                if let Ok(token) = try_refresh_token(fallback).await {
-                    return Ok(token);
-                }
-            }
-            Err(e)
+    let first = try_refresh_token(primary).await;
+    let Err(error) = first else {
+        return first;
+    };
+
+    if !is_unreachable(&error) {
+        return Err(error);
+    }
+
+    for fallback in fallbacks {
+        if fallback == primary || !fallback.starts_with("https://") {
+            continue;
+        }
+        if let Ok(token) = try_refresh_token(fallback).await {
+            return Ok(token);
         }
     }
+    Err(error)
+}
+
+/// A falha foi de alcançar o servidor, não de resposta dele?
+///
+/// Um servidor que respondeu — ainda que com erro — já recebeu o token.
+fn is_unreachable(error: &anyhow::Error) -> bool {
+    error
+        .chain()
+        .any(|cause| match cause.downcast_ref::<reqwest::Error>() {
+            Some(request) => request.is_connect() || request.is_timeout() || request.is_request(),
+            None => false,
+        })
 }
 
 pub(crate) async fn try_refresh_token(server_address: &str) -> Result<String> {

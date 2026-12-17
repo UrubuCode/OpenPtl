@@ -43,7 +43,10 @@ fn normalize(mut server: AuthServer) -> Option<AuthServer> {
     if server.id.is_empty() || server.label.is_empty() {
         return None;
     }
-    if !server.address.starts_with("https://") && !server.address.starts_with("http://") {
+    // Só `https`. O endereço recebe o refresh token do Drive; aceitar `http`
+    // entregava a credencial a quem estivesse no caminho, e a lista de
+    // servidores vem em parte do repositório oficial.
+    if !server.address.starts_with("https://") {
         return None;
     }
 
@@ -82,6 +85,9 @@ mod tests {
     #[test]
     fn an_entry_without_a_usable_address_is_dropped() {
         assert!(normalize(server("default", "ftp://auth")).is_none());
+        // `http` tambem cai: o endereco recebe o refresh token do Drive, e a
+        // lista vem em parte do repositorio oficial.
+        assert!(normalize(server("default", "http://auth.exemplo")).is_none());
         assert!(normalize(server("", "https://auth")).is_none());
     }
 }

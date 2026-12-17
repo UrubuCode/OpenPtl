@@ -370,7 +370,13 @@ async function handleGoogleAuth(request, env) {
     return new Response('Pedido de login invalido', { status: 400 });
   }
 
-  const state = JSON.stringify({ s: clientState, c: localCallback, k: callbackKey });
+  const verifier = freshCodeVerifier();
+  const state = JSON.stringify({
+    s: clientState,
+    c: localCallback,
+    k: callbackKey,
+    v: verifier,
+  });
 
   const params = new URLSearchParams({
     client_id:     GOOGLE_CLIENT_ID,
@@ -380,6 +386,8 @@ async function handleGoogleAuth(request, env) {
     access_type:   'offline',
     prompt:        'consent',
     state,
+    code_challenge:        await codeChallengeOf(verifier),
+    code_challenge_method: 'S256',
   });
 
   return Response.redirect(`${GOOGLE_AUTH_URL}?${params}`, 302);
@@ -399,6 +407,22 @@ async function handleGoogleCallback(request, env) {
     });
   }
 
+  // O `state` carrega o que o aplicativo mandou: o proprio state dele, o
+  // endereco de retorno e a chave do callback.
+  let session;
+  try {
+    session = JSON.parse(url.searchParams.get('state') || '');
+  } catch {
+    return new Response('Retorno de login invalido', { status: 400 });
+  }
+  const localCallback = typeof session?.c === 'string' ? session.c : '';
+  const clientState   = typeof session?.s === 'string' ? session.s : '';
+  const callbackKey   = typeof session?.k === 'string' ? session.k : '';
+  const codeVerifier  = typeof session?.v === 'string' ? session.v : '';
+
+  if (!codeVerifier) {
+    return new Response('Retorno de login sem verifier', { status: 400 });
+  }
   const tokenRes = await fetch(GOOGLE_TOKEN_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -408,6 +432,7 @@ async function handleGoogleCallback(request, env) {
       client_secret: GOOGLE_CLIENT_SECRET,
       redirect_uri:  `${url.origin}/auth/google/callback`,
       grant_type:    'authorization_code',
+      code_verifier: codeVerifier,
     }),
   });
 
@@ -437,19 +462,6 @@ async function handleGoogleCallback(request, env) {
       headers: { 'Content-Type': 'text/html' },
     });
   }
-
-  // Extrai local_callback do state (formato: "nonce|http://localhost:...")
-  // O `state` carrega o que o aplicativo mandou: o proprio state dele, o
-  // endereco de retorno e a chave do callback.
-  let session;
-  try {
-    session = JSON.parse(url.searchParams.get('state') || '');
-  } catch {
-    return new Response('Retorno de login invalido', { status: 400 });
-  }
-  const localCallback = typeof session?.c === 'string' ? session.c : '';
-  const clientState   = typeof session?.s === 'string' ? session.s : '';
-  const callbackKey   = typeof session?.k === 'string' ? session.k : '';
 
   const callbackPayload = {
     refresh_token: tokens.refresh_token || '',
@@ -705,4 +717,25 @@ function isLoopbackCallback(value) {
     || url.hostname === '127.0.0.1'
     || url.hostname === '[::1]'
     || url.hostname === '::1';
+}
+
+/**
+ * PKCE entre o worker e o Google (RFC 7636).
+ *
+ * O worker é o cliente do Google, e guarda o `client_secret` — então PKCE aqui
+ * não substitui o segredo, ele cobre o intervalo entre o Google redirecionar
+ * com o `code` e o worker trocá-lo: um `code` interceptado nesse caminho não
+ * serve sem o `code_verifier`.
+ *
+ * O worker não tem estado, então o verifier viaja dentro do `state`, que o
+ * Google devolve intacto. O `state` nunca sai do canal TLS com o Google e do
+ * redirect para o loopback desta máquina.
+ */
+function freshCodeVerifier() {
+  return bytesToBase64Url(crypto.getRandomValues(new Uint8Array(32)));
+}
+
+async function codeChallengeOf(verifier) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
+  return bytesToBase64Url(new Uint8Array(digest));
 }
