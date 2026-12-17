@@ -336,7 +336,8 @@ impl SyncManager {
 
         let layout =
             RemoteLayout::classify(list_drive_files(&client, &access_token, &folder_id).await?);
-        let Some(file) = layout.header.as_ref() else {
+        // Do mais novo para o mais antigo: a senha corrente abre o mais novo.
+        let Some(file) = layout.headers.last() else {
             return Ok(None);
         };
 
@@ -431,7 +432,7 @@ pub struct PushTarget {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::constants::REMOTE_HEADER_FILE_NAME;
+    use crate::constants::REMOTE_HEADER_PREFIX;
 
     #[test]
     fn a_batch_file_name_round_trips_through_its_id() {
@@ -449,8 +450,14 @@ mod tests {
 
     #[test]
     fn the_header_is_neither_a_batch_nor_a_snapshot() {
-        assert_eq!(batch_id_from_name(REMOTE_HEADER_FILE_NAME), None);
-        assert_eq!(snapshot_id_from_name(REMOTE_HEADER_FILE_NAME), None);
+        assert_eq!(
+            batch_id_from_name(&format!("{}x.bin", REMOTE_HEADER_PREFIX)),
+            None
+        );
+        assert_eq!(
+            snapshot_id_from_name(&format!("{}x.bin", REMOTE_HEADER_PREFIX)),
+            None
+        );
     }
     /// O nome do snapshot tem de bater com o id de dentro do payload.
     #[test]

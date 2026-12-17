@@ -61,7 +61,13 @@ pub const DRIVE_TOP_PARENT_ID: &str = "root";
 
 /// Cabeçalho do cofre remoto: salt e verificador da chave mestre. Não guarda
 /// segredo, mas é o que permite um dispositivo novo derivar a mesma chave.
-pub const REMOTE_HEADER_FILE_NAME: &str = "header.bin";
+/// Prefixo do cabecalho remoto, versionado por UUIDv7.
+///
+/// Versionado porque o Drive nao tem compare-and-swap: trocar a senha mestre
+/// publica um cabecalho NOVO em vez de reescrever o antigo. Com nome fixo, o
+/// `ensure_remote_header` via que ja existia um e nunca o atualizava, entao um
+/// aparelho novo precisava da senha ANTIGA para sempre.
+pub const REMOTE_HEADER_PREFIX: &str = "header-";
 /// Prefixo dos snapshots remotos. É o único metadado de nome que expomos ao
 /// Drive: sem ele, descobrir o snapshot exigiria baixar a pasta inteira.
 pub const REMOTE_SNAPSHOT_PREFIX: &str = "snapshot-";

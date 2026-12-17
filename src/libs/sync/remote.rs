@@ -5,7 +5,7 @@ use super::drive::{
     create_drive_object, download_file_bytes, ensure_named_folder, DriveFileMetadata,
 };
 use crate::constants::{
-    DRIVE_ROOT_FOLDER_NAME, DRIVE_TOP_PARENT_ID, REMOTE_HEADER_FILE_NAME, REMOTE_SNAPSHOT_PREFIX,
+    DRIVE_ROOT_FOLDER_NAME, DRIVE_TOP_PARENT_ID, REMOTE_HEADER_PREFIX, REMOTE_SNAPSHOT_PREFIX,
 };
 use crate::libs::mutations::RemoteHeader;
 
@@ -29,7 +29,8 @@ use crate::libs::mutations::RemoteHeader;
 
 #[derive(Debug, Default)]
 pub(crate) struct RemoteLayout {
-    pub(crate) header: Option<DriveFileMetadata>,
+    /// Cabecalhos publicados, do mais antigo ao mais novo pelo nome.
+    pub(crate) headers: Vec<DriveFileMetadata>,
     pub(crate) snapshots: Vec<DriveFileMetadata>,
     pub(crate) batches: Vec<DriveFileMetadata>,
 }
@@ -40,8 +41,8 @@ impl RemoteLayout {
 
         for file in files {
             let name = file.file_name().to_string();
-            if name == REMOTE_HEADER_FILE_NAME {
-                layout.header = Some(file);
+            if name.starts_with(REMOTE_HEADER_PREFIX) {
+                layout.headers.push(file);
             } else if name.starts_with(REMOTE_SNAPSHOT_PREFIX) {
                 layout.snapshots.push(file);
             } else {
@@ -102,8 +103,18 @@ pub(crate) async fn ensure_remote_header(
     layout: &RemoteLayout,
     header: &RemoteHeader,
 ) -> Result<()> {
-    if layout.header.is_some() {
-        return Ok(());
+    // Publica quando nao ha cabecalho OU quando o mais recente ja nao
+    // corresponde ao local. E assim que uma troca de senha chega aos outros
+    // aparelhos: sem isso o cabecalho do Drive ficava com o embrulho antigo,
+    // e um aparelho novo precisava da senha anterior para sempre.
+    if let Some(newest) = layout.headers.last() {
+        if let Ok(remote) = read_remote_header(client, access_token, newest).await {
+            if remote.wrapped_key.ciphertext == header.wrapped_key.ciphertext
+                && remote.kdf == header.kdf
+            {
+                return Ok(());
+            }
+        }
     }
 
     let bytes = serde_json::to_vec(header).context("Falha ao serializar cabeçalho remoto")?;
@@ -111,7 +122,7 @@ pub(crate) async fn ensure_remote_header(
         client,
         access_token,
         folder_id,
-        REMOTE_HEADER_FILE_NAME,
+        &format!("{}{}.bin", REMOTE_HEADER_PREFIX, uuid::Uuid::now_v7()),
         bytes,
     )
     .await?;
