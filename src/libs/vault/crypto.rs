@@ -3,6 +3,11 @@ use super::*;
 /// Android/iOS have no such file, so this is desktop-only.
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub(crate) fn legacy_known_hosts_content() -> Option<String> {
+    // Teste nunca lê o ~/.ssh de quem roda a suíte: o resultado dependeria da
+    // máquina e os hosts reais vazariam para a saída do teste.
+    if cfg!(test) {
+        return None;
+    }
     let base = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"))?;
     let path = PathBuf::from(base).join(".ssh").join("known_hosts");
     fs::read_to_string(path)
@@ -119,7 +124,13 @@ impl KdfParams {
 /// Trocar a senha reembrulha 32 bytes no cabeçalho; antes, era preciso
 /// recifrar o cofre inteiro, e recifrar pela metade foi o que corrompia o
 /// cofre.
+///
+/// A senha entra em NFC: o mesmo "ç" pode chegar composto ou decomposto
+/// conforme o sistema e o teclado, e sem normalizar o cofre criado num
+/// aparelho não abriria no outro.
 pub(crate) fn derive_wrapping_key(password: &str, kdf: &KdfParams) -> Result<Zeroizing<[u8; 32]>> {
+    use unicode_normalization::UnicodeNormalization;
+    let password = Zeroizing::new(password.nfc().collect::<String>());
     let argon = Argon2::new(Algorithm::Argon2id, Version::V0x13, kdf.validated()?);
 
     let mut key = Zeroizing::new([0u8; 32]);

@@ -63,7 +63,7 @@ fn a_vault_never_opens_with_the_password_of_another() {
 fn notes_round_trip_through_encrypted_store() {
     let storage = tempdir().expect("temp dir");
     let mut vault = test_vault_manager(storage.path());
-    vault.init("senha-mestra".into()).expect("init");
+    vault.init("senha-mestra-longa".into()).expect("init");
 
     let saved = vault
         .note_save(Note {
@@ -79,7 +79,7 @@ fn notes_round_trip_through_encrypted_store() {
     assert!(saved.created_at > 0);
 
     vault.lock();
-    vault.unlock("senha-mestra".into()).expect("unlock");
+    vault.unlock("senha-mestra-longa".into()).expect("unlock");
 
     let notes = vault.notes_list().expect("list");
     assert_eq!(notes.len(), 1);
@@ -92,7 +92,7 @@ fn notes_round_trip_through_encrypted_store() {
 fn notes_file_never_stores_content_in_clear() {
     let storage = tempdir().expect("temp dir");
     let mut vault = test_vault_manager(storage.path());
-    vault.init("senha-mestra".into()).expect("init");
+    vault.init("senha-mestra-longa".into()).expect("init");
 
     vault
         .note_save(Note {
@@ -112,7 +112,7 @@ fn notes_file_never_stores_content_in_clear() {
 fn pinned_notes_come_first() {
     let storage = tempdir().expect("temp dir");
     let mut vault = test_vault_manager(storage.path());
-    vault.init("senha-mestra".into()).expect("init");
+    vault.init("senha-mestra-longa".into()).expect("init");
 
     vault
         .note_save(Note {

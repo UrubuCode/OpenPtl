@@ -21,6 +21,7 @@ pub const MIN_MASTER_PASSWORD: usize = 8;
 
 impl VaultManager {
     pub fn init(&mut self, password: String) -> Result<VaultStatus> {
+        let password = Zeroizing::new(password);
         if self.vault_initialized() {
             return Err(anyhow!("Vault ja foi inicializado"));
         }
@@ -55,6 +56,7 @@ impl VaultManager {
     }
 
     pub fn unlock(&mut self, password: String) -> Result<VaultStatus> {
+        let password = Zeroizing::new(password);
         if !self.vault_initialized() {
             return Err(anyhow!("Vault ainda nao foi inicializado"));
         }
@@ -202,6 +204,8 @@ impl VaultManager {
         old_password: String,
         new_password: String,
     ) -> Result<VaultStatus> {
+        let old_password = Zeroizing::new(old_password);
+        let new_password = Zeroizing::new(new_password);
         self.assert_unlocked()?;
         self.verify_master_password(&old_password)?;
 
@@ -244,7 +248,7 @@ impl VaultManager {
     }
 }
 
-fn normalized_password(password: &str) -> Result<String> {
+fn normalized_password(password: &str) -> Result<Zeroizing<String>> {
     let pass = password.trim();
     if pass.chars().count() < MIN_MASTER_PASSWORD {
         return Err(anyhow!(
@@ -252,5 +256,5 @@ fn normalized_password(password: &str) -> Result<String> {
             MIN_MASTER_PASSWORD
         ));
     }
-    Ok(pass.to_string())
+    Ok(Zeroizing::new(pass.to_string()))
 }

@@ -1,5 +1,6 @@
 mod bridge;
 mod dev_unlock;
+mod inactivity_flow;
 mod keychain_flow;
 mod known_hosts_flow;
 mod logs_flow;

@@ -72,7 +72,18 @@ export component AppWindow inherits Window {
     // canto redondo precisa ser desenhado pela propria janela.
     background: transparent;
 
-
+    // Sensor de atividade para o trancamento por inatividade. Envolve tudo
+    // porque o TouchArea vê o movimento antes dos filhos e o FocusScope captura
+    // a tecla antes do campo focado; nenhum dos dois consome o evento.
+    activity := TouchArea {
+    changed mouse-x => { ShellStore.activity(); }
+    changed mouse-y => { ShellStore.activity(); }
+    FocusScope {
+    focus-on-click: false;
+    capture-key-pressed(event) => {
+        ShellStore.activity();
+        reject
+    }
 
     // Sidebar e barra de titulo dividem o mesmo fundo, sem costura entre elas:
     // a sidebar vai do topo a base e a barra ocupa so a faixa do conteudo.
@@ -146,5 +157,7 @@ export component AppWindow inherits Window {
         enabled: !WindowStore.maximized;
         resize-started => { WindowStore.resize-started(); }
         resized(dx, dy, left, top) => { WindowStore.resized(dx, dy, left, top); }
+    }
+    }
     }
 }

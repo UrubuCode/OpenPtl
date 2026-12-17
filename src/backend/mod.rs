@@ -5,6 +5,7 @@
 //! recebe de volta apenas modelos de domínio.
 #![allow(dead_code)]
 
+mod idle;
 mod sync;
 mod update;
 mod vaults;
@@ -35,6 +36,7 @@ pub struct Backend {
     /// porque o login o segura até o navegador responder.
     login_cancel: Arc<Mutex<CancelToken>>,
     journal: Journal,
+    idle: idle::IdleClock,
 }
 
 impl Backend {
@@ -61,6 +63,7 @@ impl Backend {
             sync_reporter: SyncReporter::new(),
             login_cancel: Arc::new(Mutex::new(CancelToken::new())),
             journal: Journal::new(),
+            idle: idle::IdleClock::new(),
         })
     }
 

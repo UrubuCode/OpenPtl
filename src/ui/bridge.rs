@@ -10,6 +10,7 @@ use anyhow::Result;
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 use super::dev_unlock;
+use super::inactivity_flow;
 use super::keychain_flow;
 use super::known_hosts_flow;
 use super::logs_flow;
@@ -28,7 +29,7 @@ use crate::backend::Backend;
 use crate::libs::deeplink;
 use crate::libs::models::{ConnectionProfile, ConnectionProtocol, VaultStatus};
 
-const MIN_PASSWORD_LEN: usize = 6;
+use crate::libs::vault::MIN_MASTER_PASSWORD as MIN_PASSWORD_LEN;
 
 pub fn run() -> Result<()> {
     let backend = Arc::new(Backend::new()?);
@@ -54,6 +55,7 @@ pub fn run() -> Result<()> {
     notes_flow::bind(&window, Arc::clone(&backend));
     let _sync_refresh = sync_flow::bind(&window, Arc::clone(&backend));
     update_flow::bind(&window, Arc::clone(&backend));
+    let _idle_check = inactivity_flow::bind(&window, Arc::clone(&backend));
 
     try_dev_unlock(&window);
 

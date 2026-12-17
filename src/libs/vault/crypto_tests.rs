@@ -181,3 +181,14 @@ fn an_atomic_write_replaces_the_file_whole() {
         .collect();
     assert!(sobras.is_empty(), "sobraram temporarios: {:?}", sobras);
 }
+
+/// O mesmo "ç" chega composto (U+00E7) num sistema e decomposto (c + U+0327)
+/// noutro. Sem NFC, o cofre criado num aparelho não abriria no outro.
+#[test]
+fn composed_and_decomposed_passwords_derive_the_same_key() {
+    let kdf = KdfParams::recommended([9u8; 16]);
+    let composed = derive_wrapping_key("cora\u{e7}\u{e3}o-de-le\u{e3}o", &kdf).expect("kdf");
+    let decomposed =
+        derive_wrapping_key("corac\u{327}a\u{303}o-de-lea\u{303}o", &kdf).expect("kdf");
+    assert_eq!(*composed, *decomposed);
+}

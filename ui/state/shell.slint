@@ -16,4 +16,8 @@ export global ShellStore {
 
     in property <string> version;
     in property <string> storage-path;
+
+    /// Movimento do ponteiro ou tecla em qualquer ponto da janela. Alimenta
+    /// o trancamento por inatividade; escrito por `inactivity_flow.rs`.
+    callback activity();
 }
