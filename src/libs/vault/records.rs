@@ -32,8 +32,8 @@ impl VaultManager {
             profile.name = profile.name.trim().to_string();
         }
 
-        profile.password = normalize_option(profile.password);
-        profile.private_key = normalize_option(profile.private_key);
+        profile.password = normalize_secret(profile.password.take());
+        profile.private_key = normalize_secret(profile.private_key.take());
         profile.keychain_id = normalize_option(profile.keychain_id);
         profile.remote_path = normalize_option(profile.remote_path);
         profile.normalize_protocols();
@@ -94,8 +94,8 @@ impl VaultManager {
         }
 
         entry.name = entry.name.trim().to_string();
-        entry.password = normalize_option(entry.password);
-        entry.private_key = normalize_option(entry.private_key);
+        entry.password = normalize_secret(entry.password.take());
+        entry.private_key = normalize_secret(entry.private_key.take());
         entry.public_key = normalize_option(entry.public_key);
         entry.passphrase = normalize_option(entry.passphrase);
 

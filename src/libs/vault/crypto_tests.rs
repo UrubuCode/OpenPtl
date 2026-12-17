@@ -12,7 +12,7 @@ pub(super) fn should_encrypt_and_decrypt_record() {
         host: "127.0.0.1".to_string(),
         port: 22,
         username: "root".to_string(),
-        password: Some("secret".to_string()),
+        password: Some("secret".into()),
         private_key: None,
         keychain_id: None,
         remote_path: Some("/".to_string()),

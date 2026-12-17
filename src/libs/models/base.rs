@@ -1,3 +1,4 @@
+use super::secret::SecretString;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -76,8 +77,8 @@ pub struct ConnectionProfile {
     #[serde(default = "default_ssh_port")]
     pub port: u16,
     pub username: String,
-    pub password: Option<String>,
-    pub private_key: Option<String>,
+    pub password: Option<SecretString>,
+    pub private_key: Option<SecretString>,
     pub keychain_id: Option<String>,
     pub remote_path: Option<String>,
     #[serde(default = "default_connection_protocols")]
@@ -111,8 +112,8 @@ pub struct KeychainEntry {
     pub name: String,
     #[serde(default = "default_keychain_entry_type")]
     pub entry_type: KeychainEntryType,
-    pub password: Option<String>,
-    pub private_key: Option<String>,
+    pub password: Option<SecretString>,
+    pub private_key: Option<SecretString>,
     pub public_key: Option<String>,
     pub passphrase: Option<String>,
     pub created_at: i64,

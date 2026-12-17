@@ -30,7 +30,8 @@ use crate::constants::{
 use crate::libs::cancel::{CancelOnDrop, CancelToken};
 use crate::libs::models::{
     AppSettings, AuthServer, ConnectionProfile, KeychainEntry, ManifestBinPayload, Note,
-    NotesBinPayload, ProfileBinPayload, SyncMetadata, VaultPayload, VaultStatus, WindowState,
+    NotesBinPayload, ProfileBinPayload, SecretString, SyncMetadata, VaultPayload, VaultStatus,
+    WindowState,
 };
 
 mod crypto;

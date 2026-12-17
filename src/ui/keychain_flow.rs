@@ -10,7 +10,7 @@ use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 use super::{AppWindow, KeychainDraft, KeychainRow, KeychainStore, SelectOption};
 use crate::backend::Backend;
-use crate::libs::models::{KeychainEntry, KeychainEntryType};
+use crate::libs::models::{KeychainEntry, KeychainEntryType, SecretString};
 
 const KIND_PASSWORD: &str = "password";
 const KIND_SSH_KEY: &str = "ssh_key";
@@ -140,8 +140,18 @@ fn to_draft(entry: &KeychainEntry) -> KeychainDraft {
         id: entry.id.as_str().into(),
         name: entry.name.as_str().into(),
         kind: kind_of(&entry.entry_type).into(),
-        password: entry.password.clone().unwrap_or_default().into(),
-        private_key: entry.private_key.clone().unwrap_or_default().into(),
+        password: entry
+            .password
+            .as_ref()
+            .map(|v| v.expose())
+            .unwrap_or_default()
+            .into(),
+        private_key: entry
+            .private_key
+            .as_ref()
+            .map(|v| v.expose())
+            .unwrap_or_default()
+            .into(),
         public_key: entry.public_key.clone().unwrap_or_default().into(),
         passphrase: entry.passphrase.clone().unwrap_or_default().into(),
     }
@@ -165,8 +175,8 @@ fn from_draft(draft: &KeychainDraft) -> KeychainEntry {
         id: draft.id.to_string(),
         name: draft.name.trim().to_string(),
         entry_type,
-        password: optional(&draft.password),
-        private_key: optional(&draft.private_key),
+        password: optional(&draft.password).map(SecretString::from),
+        private_key: optional(&draft.private_key).map(SecretString::from),
         public_key: optional(&draft.public_key),
         passphrase: optional(&draft.passphrase),
         created_at: 0,

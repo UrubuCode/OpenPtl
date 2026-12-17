@@ -67,8 +67,8 @@ fn debug_output_never_contains_secrets() {
         host: "127.0.0.1".to_string(),
         port: 22,
         username: "root".to_string(),
-        password: Some("SENHA-SECRETA".to_string()),
-        private_key: Some("-----BEGIN OPENSSH PRIVATE KEY-----".to_string()),
+        password: Some("SENHA-SECRETA".into()),
+        private_key: Some("-----BEGIN OPENSSH PRIVATE KEY-----".into()),
         keychain_id: None,
         remote_path: None,
         protocols: vec![ConnectionProtocol::Ssh],
@@ -86,8 +86,8 @@ fn debug_output_never_contains_secrets() {
     let entry = KeychainEntry {
         id: "id-2".to_string(),
         name: "chave".to_string(),
-        password: Some("OUTRA-SENHA".to_string()),
-        private_key: Some("MATERIAL".to_string()),
+        password: Some("OUTRA-SENHA".into()),
+        private_key: Some("MATERIAL".into()),
         ..KeychainEntry::default()
     };
     let saida = format!("{:?}", entry);
