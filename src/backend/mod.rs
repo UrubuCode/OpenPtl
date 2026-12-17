@@ -6,6 +6,7 @@
 #![allow(dead_code)]
 
 mod idle;
+mod ledger;
 mod sync;
 mod update;
 mod vaults;

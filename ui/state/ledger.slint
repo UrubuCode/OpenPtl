@@ -1,0 +1,21 @@
+/// Desbloqueio do cofre por Ledger.
+///
+/// Escrito por `src/ui/ledger_flow.rs`. Aqui só mora estado de apresentação:
+/// a assinatura do aparelho nunca chega à interface, e a senha pedida para
+/// ativar viaja no callback, sem ficar guardada em propriedade.
+export global LedgerStore {
+    /// Há como falar com um Ledger nesta plataforma. Falso no celular.
+    in property <bool> supported;
+    /// O cofre selecionado abre pelo Ledger.
+    in property <bool> enabled;
+    /// Endereço da carteira que abre o cofre.
+    in property <string> address;
+    /// Esperando o dono confirmar no aparelho.
+    in property <bool> waiting;
+    /// Resultado de ativar ou desativar, mostrado nas Configurações.
+    in property <string> message;
+
+    callback unlock-requested();
+    callback enable-requested(string);
+    callback disable-requested();
+}

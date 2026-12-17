@@ -1,4 +1,5 @@
 import { MasterPasswordForm } from "../patterns/master-password.slint";
+import { LedgerSection } from "../patterns/ledger-section.slint";
 import { ConnectionStore } from "../state/connections.slint";
 import { SettingsStore } from "../state/settings.slint";
 import { KeychainStore } from "../state/keychain.slint";
@@ -147,6 +148,10 @@ export component SettingsPage inherits VerticalLayout {
                 }
 
                 MasterPasswordForm { }
+
+                Rectangle { height: 1px; background: Theme.border; }
+
+                LedgerSection { }
 
                 Rectangle { height: 1px; background: Theme.border; }
 
