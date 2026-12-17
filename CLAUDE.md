@@ -40,11 +40,12 @@ src/
     mutations/                # Mutation log: HLC, operations, CRDT state
     vault/                    # Encrypted persistence and lifecycle
     sync/                     # OAuth, Drive, remote layout, official servers
-    known_hosts.rs            # OpenSSH known_hosts format: read and revoke
-    journal.rs                # In-memory run log (no writer while the transport is gone)
+    known_hosts.rs            # OpenSSH known_hosts: parse, identify, render
+    journal.rs                # In-memory run log; sync writes gap warnings to it
     deeplink.rs               # Addresses that open the application
     updater.rs                # Manifest and minisign verification
-    secret_store.rs           # System keychain
+    secret_store.rs           # System keychain (OAuth token only)
+    cancel.rs                 # Cancel token shared by the vault and sync
   ui/
     bridge.rs                 # Wires the Slint globals
     mappers.rs                # Domain <-> Slint translation
@@ -175,7 +176,19 @@ The XChaCha20-Poly1305 nonce is always random. Deriving it from the content reve
 
 A vault this build cannot open is **moved aside** to `<id>.incompatible-<epoch>`, never deleted. The version sits in a plaintext, unauthenticated field: deleting on its word meant one corrupted byte destroyed the vault.
 
-`known_hosts` is materialized in plaintext at `vaults/<id>/known_hosts` while the vault is open, because the transport needs a file. `lock()` deletes it — it is the complete inventory of servers. Reading it back never uses `unwrap_or_default`: a decryption failure became empty content, and the system's `~/.ssh/known_hosts` was then imported over the top, silently discarding confirmed hosts.
+### Known hosts
+
+One record per (host pattern, public key), with a deterministic id of `SHA-256(host_token \n key_type \n key)`, so two devices that accept the same key converge on the same record without coordinating. It used to be a single record holding the whole file in one field: LWW over the entire file meant a host accepted from stale content silently undid another device's revocation.
+
+The key is part of the identity on purpose. ed25519 and rsa for one server coexist, and rotation becomes a tombstone plus a new record. If the key were merely a field of (host, port), two devices accepting *different* keys — one of them possibly a man in the middle — would be reconciled silently by LWW.
+
+**Revocation is a tombstone**, not a `revoked` field: a boolean would reopen LWW over the revocation and force every consumer to remember to filter.
+
+**Capture is additive only** and never infers removal from a missing line. Reading the working file once used `unwrap_or_default`, so a failure became empty content — with one record per host that would be permanent mass revocation. Removing is an explicit vault operation that regenerates the file.
+
+The system's `~/.ssh/known_hosts` is imported **once, at vault creation**. Doing it on every unlock with an empty vault meant revoking the last host brought the whole system file back on the next open.
+
+The file is materialized in plaintext at `vaults/<id>/known_hosts` while the vault is open, because the transport needs a file. `lock()` deletes it — it is the complete inventory of servers. Rendering is explicitly ordered, not by `live_records`, which sorts by id and therefore by hash.
 
 ## Synchronization
 
@@ -184,6 +197,18 @@ Drive offers no compare-and-swap, so **nothing shared is ever rewritten**. Each 
 The remote folder holds three things: `header.bin` with the KDF parameters and the wrapped master key — no secret derived from the key, but it is what lets a new device reach the same key; `snapshot-<uuidv7>.bin` with the complete state, published on compaction; and the batches. Batch names are opaque on purpose: prefixing them with the device would tell Google how many devices exist and which one changes most.
 
 **Nothing from the remote folder is trusted by its filename.** Whoever can write there controls every name. `MutationStore::adopt` therefore **merges** the snapshot field by field, highest stamp winning — it never assigns `self.state`. Assigning was what let an attacker roll every device back permanently by re-uploading an old snapshot under a larger name: batches after it were already in `applied_mutations` and never replayed, so a rotated credential came back and a revoked host came back. The base snapshot only ever moves forward, and a snapshot whose internal `snapshot_id` does not match its filename is discarded. Two tests cover this; `an_old_snapshot_cannot_roll_the_device_back` fails if `adopt` goes back to assigning, and it only does so because the later batches are marked pushed — a version of that test with the batches still queued passes even against the bug, because `adopt` replays the local queue.
+
+**A round proves it owns the vault.** `VaultManager::begin_sync` hands out a `SyncSession` — session id, `vault_id`, key, cancel token — and every sync method calls `authorize` under the lock before touching disk. Locking or switching vaults drops the session guard, whose `Drop` cancels the round. Without this, switching to vault B mid-round materialized A's batches into B, uploaded B's queue into A's folder encrypted with A's key, and published B's snapshot where A's other devices would merge it. Rounds are single-flight: a request during a round schedules the next one instead of queueing a task whose context can go stale.
+
+**Every object is read and written with the `vault_id` passed in**, never from ambient state. The old `VAULT_SCOPE` global meant `delete_remote_backup` and `probe_remote` read a scope nobody had set for that call.
+
+**Batches carry `seq`, `prev`, `chain` and `seen`; snapshots carry `frontier`.** The chain includes the `vault_id`, so a batch cannot be presented as belonging to another vault, and `ingest` refuses one whose chain does not verify — a forked history, which happens when someone copies a vault directory. `open_gaps` finds a hole in a device's sequence and the round records it in the journal. A gap never blocks: the LWW merge is commutative, so an out-of-order batch applies immediately and sits in `beyond` until the missing one arrives.
+
+**Compaction deletes only what this device absorbed** — Drive file ids present in `applied_files` — and the round merges *every* unseen snapshot, not just the newest. Two devices cross the global compaction threshold together, so this is the common case, not the rare one: reading only the newest snapshot meant the other device's snapshot was never read by anyone and the next compaction deleted it, taking with it the only copy of a batch it covered.
+
+**Removal wins, with causal resurrection.** `Op::Create` declares the tombstone its author knew about, and `is_live` is `created.is_some() && deleted <= acked`. An edit from a device that never learned of the deletion does not bring the record back. The old rule — any field newer than the tombstone revives it — resurrected credentials with the new name and an *empty secret*, because `to_object` drops fields older than the tombstone; the next capture then wrote those empties out as first-class `Set`s with fresh stamps.
+
+**Uploads are one request** (`uploadType=multipart`). With create-then-PATCH, another device listing in between downloaded zero bytes and marked the file unreadable forever. Unreadable files now go to quarantine and are retried three times before being given up, and a batch whose `schema_version` is newer than this build stops the round with `sync_requires_update` instead of being marked.
 
 The flow is **local-first**: a change takes effect on this device before any network call and joins the upload queue. Uploading first would make the application unusable offline while gaining no security. Mutations are per-field, and removal is a tombstone; a real delete would let a late mutation resurrect the record.
 
@@ -229,21 +254,26 @@ An update reaches disk only after the minisign signature checks out, and install
 
 Detaching a block into its own window is designed for but not implemented: there is no `BlockWindow`, no `detach_flow.rs`, and `Block` has no field saying which window it belongs to.
 
+Joining a vault that already exists on Drive works in the backend — `Backend::remote_vaults` and `Backend::vault_join_remote` — but has no screen. Until it does, a second device cannot be set up through the interface.
+
 ### Open security findings
 
-These come from an audit of the vault and are not yet fixed. They are ordered by severity.
+Everything else from the vault and sync audits is fixed. What remains:
 
-**Batch retention.** Drive silently retaining or deleting batches is still undetectable. Detecting it needs a per-device sequence number and a hash of the previous batch in each one, plus a version vector in the snapshot.
+**The OAuth callback.** No `state` and no PKCE on the client, so anything that hits the loopback port inside the five-minute window injects an attacker's refresh token and the vault starts syncing to their Drive. The worker accepts `http://localhost.evil.com` as a redirect. The AES key is `SHA256(client_id)` and `client_id` is public, so that encryption protects nothing; the plaintext `refresh_token=` query path still exists, and the token is POSTed to every fallback server, `http://` included. Fixing it means changing `server/` too, so the worker has to ship first, accepting both shapes for one version.
 
-**The sync round is not bound to its vault.** `sync_now` captures the key and `vault_id` from vault A, then re-locks `self.vault` several times while `reopen_vault` can swap the manager underneath. Switching vaults mid-round can materialize A's batches inside B and upload B's queue to A's folder — mixing the contexts vaults exist to separate. Check `vault.vault_id() == context.vault_id` after every re-lock and cancel on switch or lock. `VAULT_SCOPE` being a global is part of this.
-
-**The OAuth callback.** No `state` and no PKCE on the client, so anything that hits the loopback port inside the five-minute window injects an attacker's refresh token and the vault starts syncing to their Drive. The worker accepts `http://localhost.evil.com` as a redirect. The AES key is `SHA256(client_id)` and `client_id` is public, so that encryption protects nothing; the plaintext `refresh_token=` query path still exists, and the token is POSTed to every fallback server, `http://` included.
-
-**`known_hosts` while unlocked.** Another process of the same user can append a line during the session; the connection then accepts that host without asking, and `capture_known_hosts` carries it into the vault and to every device. Verifying the host key in the russh handler against the decrypted list, with no file at all, is the real fix and belongs to the transport rewrite.
-
-**Writes are not atomic.** `fs::write` straight to the target in `persistence.rs`, `crypto.rs` and `vault/mutations.rs`. A crash mid-write leaves the manifest and the files inconsistent. Use a temporary file, `fsync`, then `rename`.
+**`known_hosts` while unlocked.** Another process of the same user can append a line to the working file during the session; the connection then accepts that host without asking. Capture is additive, so it reaches the vault and every device. Verifying the host key in the russh handler against the decrypted list, with no file at all, is the real fix and belongs to the transport rewrite.
 
 **Remote metadata.** Batch filenames are `<uuidv7>.bin`, and UUIDv7 carries the millisecond the edit happened locally — more than Drive's own `createdTime` would reveal, and contrary to the intent of an opaque name. There is no size padding, so "edited a field" is distinguishable from "added a private key". Use UUIDv4 for the filename, keep the v7 inside the payload, and pad in bands.
+
+**No single-instance lock.** Two processes of the app on one machine read, modify and rewrite `mutations.bin` with no file lock. A lockfile per vault directory would settle it.
+
+**Drive query interpolation.** `ensure_named_folder` builds `name='{}'` without escaping. Harmless while `vault_id` is a locally generated UUID; stops being harmless when vaults of remote origin exist.
+
+**Clock skew.** `HlcClock::observe` accepts any remote `wall`. A device whose clock reads 2099 drags everyone with it. Causality survives, but `wall` stops meaning time. Quarantining batches more than a day ahead would cap it.
+
+**A coherent stale view of the whole folder** is undetectable from inside: every per-batch check passes. Showing "last change received from each device" is the mitigation, not a fix.
+
 
 ## Before delivering
 
