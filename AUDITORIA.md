@@ -11,7 +11,7 @@ Revisões feitas só por leitura do código, pelo Claude Fable 5.2, comparando o
 - [x] Troca de senha recifrava só parte do cofre: a chave mestra é embrulhada e a troca só reembrulha 32 bytes.
 - [x] Argon2id em 19 MiB: agora 256 MiB, com piso de 64 MiB e parâmetros no AAD.
 - [x] AEAD sem AAD: AAD por cofre, tipo e id, com subchaves HKDF por domínio.
-- [ ] OAuth: callback sem `state`, `refresh_token` aceito na query, "cifra" com SHA-256 do `client_id`, `http://` aceito e `error` refletido sem escape (`sync/auth.rs`, `sync/servers.rs`).
+- [~] OAuth: o open redirect do worker foi fechado (hostname exato, não prefixo); seguem abertos no cliente o `state`, `refresh_token` aceito na query, "cifra" com SHA-256 do `client_id`, `http://` aceito e `error` refletido sem escape (`sync/auth.rs`, `sync/servers.rs`).
 - [~] `known_hosts` em claro: apagado ao trancar; segue em claro enquanto o cofre está aberto.
 - [x] Lotes ilegíveis ignorados em silêncio: agora vão para quarentena e são tentados três vezes antes de serem dados como perdidos; abrir finalmente zera a contagem.
 - [x] Anti-rollback: snapshot fundido, nome conferido com o `snapshot_id` de dentro do payload, base que só avança, e detecção de lote apagado por `seq` e corrente encadeada.
@@ -53,7 +53,7 @@ Revisão do desenho, não só de defeitos pontuais. Tudo aplicado nesta branch.
 - [x] Entrada em segundo aparelho: `registry.create` sempre sorteava um id novo, então a sincronização era backup de um aparelho só. `adopt_remote` e `vault_join_remote` existem — falta a tela.
 - [x] Embrulho da chave mestra não incluía o `vault_id`: o cabeçalho de um cofre abria em outro.
 - [ ] Retenção de uma visão antiga porém coerente da pasta inteira: indetectável de dentro. Mitigação seria mostrar "última alteração recebida de cada aparelho".
-- [ ] Sem trava de instância única: dois processos na mesma máquina reescrevem `mutations.bin` sem trava de arquivo.
-- [ ] Nome dos lotes em UUIDv7 vaza o milissegundo da edição local, e não há padding de tamanho.
-- [ ] Interpolação sem escape na consulta de pasta do Drive (`drive.rs`). Inofensivo enquanto o `vault_id` é UUID local.
-- [ ] `HlcClock::observe` aceita qualquer `wall` remoto: um aparelho com relógio adiantado arrasta todos.
+- [x] Trava de instância única por diretório de dados, com adoção de trava órfã.
+- [x] Nome do lote virou resumo do id, sem relógio, e os objetos remotos são preenchidos em faixas de 4 KiB.
+- [x] Valores interpolados na consulta do Drive agora são escapados.
+- [x] `wall` remoto limitado a 24 h à frente: um relógio em 2099 não arrasta mais os outros.
