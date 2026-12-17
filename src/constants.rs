@@ -96,3 +96,24 @@ pub const RELEASE_PUBLIC_KEY: &str =
 
 /// Identificação enviada ao consultar as releases.
 pub const RELEASE_USER_AGENT: &str = "OpenPtl-Updater";
+
+/// Nome sugerido para o repositório privado que guarda os cofres no GitHub.
+/// Quando a instalação do aplicativo libera mais de um repositório e nenhum
+/// foi escolhido, é este o procurado.
+pub const GITHUB_DEFAULT_REPOSITORY_NAME: &str = "openptl-vault";
+/// Versão da API REST do GitHub pedida em toda requisição.
+pub const GITHUB_API_VERSION: &str = "2022-11-28";
+/// Identificação enviada ao GitHub, que recusa requisições sem ela.
+pub const GITHUB_USER_AGENT: &str = "OpenPtl";
+/// Mensagem de todo commit gerado pela sincronização. Fixa de propósito: o
+/// histórico do repositório não pode contar o que mudou nem em qual aparelho.
+pub const GITHUB_COMMIT_MESSAGE: &str = "sync";
+/// Maior objeto aceito no envio. A API de conteúdo recebe o arquivo em base64
+/// dentro de um JSON; acima disto o envio é recusado aqui, com erro claro.
+pub const GITHUB_MAX_OBJECT_BYTES: usize = 50 * 1024 * 1024;
+/// Tentativas de uma chamada ao GitHub antes de desistir, contando esperas por
+/// limite de requisições e disputas de escrita no mesmo ramo.
+pub const GITHUB_REQUEST_ATTEMPTS: u32 = 4;
+/// Espera máxima por um limite de requisições. Acima disto a rodada falha com
+/// o motivo, em vez de parecer travada.
+pub const GITHUB_RATE_LIMIT_MAX_WAIT: std::time::Duration = std::time::Duration::from_secs(60);
