@@ -74,6 +74,16 @@ impl SyncManager {
         Ok(result)
     }
 
+    /// Login no GitHub pelo fluxo de dispositivo. O código e o endereço de
+    /// confirmação chegam à interface pelo `reporter`.
+    pub async fn github_login(
+        &mut self,
+        cancel: &CancelToken,
+        reporter: &Reporter,
+    ) -> Result<SyncState> {
+        github_auth::device_login(cancel, reporter).await
+    }
+
     /// Baixa o que ainda não foi visto e devolve para o cofre aplicar.
     pub async fn fetch_remote(
         &mut self,

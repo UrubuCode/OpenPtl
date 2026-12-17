@@ -45,6 +45,9 @@ use crate::{
 mod auth;
 mod drive;
 mod github;
+mod github_auth;
+#[cfg(test)]
+mod github_auth_tests;
 mod github_model;
 #[cfg(test)]
 mod github_tests;

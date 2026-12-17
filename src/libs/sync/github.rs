@@ -289,6 +289,20 @@ async fn granted_repositories(api: &Octocrab) -> Result<Vec<RepositoryInfo>> {
     Ok(granted)
 }
 
+#[derive(serde::Deserialize)]
+struct Account {
+    login: String,
+}
+
+/// Nome da conta dona do token, para a interface mostrar quem está conectado.
+pub(crate) async fn account_login(access_token: &str) -> Result<String> {
+    let api = build_client(access_token, None)?;
+    call(|| api.get::<Account, _, ()>("/user", None))
+        .await
+        .map(|account| account.login)
+        .map_err(|error| explain(error, "consultar a conta"))
+}
+
 fn status_of(error: &octocrab::Error) -> Option<u16> {
     match error {
         octocrab::Error::GitHub { source, .. } => Some(source.status_code.as_u16()),

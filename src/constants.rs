@@ -117,3 +117,33 @@ pub const GITHUB_REQUEST_ATTEMPTS: u32 = 4;
 /// Espera máxima por um limite de requisições. Acima disto a rodada falha com
 /// o motivo, em vez de parecer travada.
 pub const GITHUB_RATE_LIMIT_MAX_WAIT: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// `client_id` do GitHub App "OpenPtl". É público: o fluxo de dispositivo não
+/// usa `client_secret`. Vazio enquanto o aplicativo não for registrado em
+/// github.com/settings/apps — e, vazio, o login pelo GitHub é recusado.
+pub const GITHUB_APP_CLIENT_ID: &str = "";
+/// Página onde o usuário instala o aplicativo no repositório do cofre, no
+/// formato `https://github.com/apps/<slug>/installations/new`. Vazia pelo
+/// mesmo motivo do `client_id`.
+pub const GITHUB_APP_INSTALL_URL: &str = "";
+/// Endpoints do fluxo de dispositivo. Ficam em github.com, não na API.
+pub const GITHUB_DEVICE_CODE_URL: &str = "https://github.com/login/device/code";
+pub const GITHUB_TOKEN_URL: &str = "https://github.com/login/oauth/access_token";
+/// Só endereços daqui são abertos no navegador durante o login.
+pub const GITHUB_VERIFICATION_PREFIX: &str = "https://github.com/";
+/// Token de renovação do GitHub no keychain. Chave própria: a do Drive
+/// continua sendo `KEYRING_REFRESH_TOKEN`, e uma sessão não apaga a outra.
+pub const KEYRING_GITHUB_REFRESH_TOKEN: &str = "github-refresh-token";
+pub const KEYRING_GITHUB_USER_LOGIN: &str = "github-user-login";
+/// Intervalo entre consultas quando o GitHub não informa um.
+pub const GITHUB_DEVICE_DEFAULT_INTERVAL: std::time::Duration = std::time::Duration::from_secs(5);
+/// Quanto o intervalo cresce a cada `slow_down`, como manda a RFC 8628.
+pub const GITHUB_DEVICE_SLOW_DOWN_STEP: std::time::Duration = std::time::Duration::from_secs(5);
+/// Validade do código quando o GitHub não informa uma.
+pub const GITHUB_DEVICE_DEFAULT_EXPIRY: std::time::Duration = std::time::Duration::from_secs(900);
+/// Falhas de rede seguidas toleradas enquanto se espera a confirmação.
+pub const GITHUB_DEVICE_MAX_NETWORK_FAILURES: u32 = 3;
+/// Folga antes do vencimento em que o token de acesso já é renovado.
+pub const GITHUB_TOKEN_REFRESH_MARGIN: std::time::Duration = std::time::Duration::from_secs(300);
+/// Tempo máximo de cada requisição do login.
+pub const GITHUB_AUTH_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15);
