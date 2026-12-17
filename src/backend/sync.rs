@@ -105,17 +105,40 @@ impl Backend {
         let journal = self.journal();
 
         self.runtime.spawn(async move {
-            let outcome = run_round(
-                &sync, &vault, &reporter, &journal, session, address, fallbacks,
-            )
-            .await;
-            if let Err(error) = outcome {
-                report_failure(&reporter, Some(error));
-            } else {
-                reporter.clear_progress();
+            let mut session = session;
+            loop {
+                let outcome = run_round(
+                    &sync,
+                    &vault,
+                    &reporter,
+                    &journal,
+                    session,
+                    address.clone(),
+                    fallbacks.clone(),
+                )
+                .await;
+                if let Err(error) = outcome {
+                    report_failure(&reporter, Some(error));
+                } else {
+                    reporter.clear_progress();
+                }
+
+                // O pedido feito DURANTE a rodada precisa rodar agora. Antes a
+                // bandeira era apagada e descartada: o clique do usuário no meio
+                // de uma sincronia simplesmente não acontecia.
+                if !SYNC_RERUN.swap(false, Ordering::SeqCst) {
+                    break;
+                }
+
+                // Sessão nova: a anterior foi consumida, e o cofre pode ter sido
+                // trancado ou trocado enquanto a rodada corria.
+                let next = vault.lock().ok().and_then(|vault| vault.begin_sync().ok());
+                match next {
+                    Some(value) => session = value,
+                    None => break,
+                }
             }
             SYNC_RUNNING.store(false, Ordering::SeqCst);
-            let _ = SYNC_RERUN.swap(false, Ordering::SeqCst);
         });
     }
 

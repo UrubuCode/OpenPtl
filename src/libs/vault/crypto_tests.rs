@@ -129,17 +129,41 @@ fn tampering_with_kdf_params_breaks_the_wrapper() {
     assert!(unwrap_master_key(&wrapping, &wrapped, "cofre-x", &weakened).is_err());
 }
 
-/// O piso de parâmetros vale em produção, onde `check_floor` não é dispensado.
+/// Parametros fora dos limites sao recusados nos DOIS sentidos.
+///
+/// Em teste o piso e menor, para a suite nao pagar 256 MiB por `init`, entao
+/// o caso de piso usa um valor abaixo ate do piso de teste. O teto vale igual
+/// em teste e em producao: um cabecalho pedindo gigabytes derruba o aplicativo.
 #[test]
-fn rejects_weakened_kdf_params() {
-    let weak = KdfParams {
-        m_cost: 8,
-        t_cost: 1,
+fn rejects_kdf_params_outside_the_accepted_range() {
+    let fraco = KdfParams {
+        m_cost: 1,
+        t_cost: 0,
         p_cost: 1,
         salt: [0u8; 16],
     };
-    assert!(weak.enforce_floor().is_err());
-    assert!(KdfParams::recommended([1u8; 16]).salt == [1u8; 16]);
+    assert!(fraco.enforce_bounds().is_err(), "piso precisa ser aplicado");
+
+    let absurdo = KdfParams {
+        m_cost: 4 * 1024 * 1024,
+        t_cost: 3,
+        p_cost: 1,
+        salt: [0u8; 16],
+    };
+    assert!(
+        absurdo.enforce_bounds().is_err(),
+        "4 GiB e negacao de servico, nao endurecimento"
+    );
+
+    let lanes_demais = KdfParams {
+        m_cost: 64 * 1024,
+        t_cost: 3,
+        p_cost: 999,
+        salt: [0u8; 16],
+    };
+    assert!(lanes_demais.enforce_bounds().is_err());
+
+    assert!(KdfParams::recommended([1u8; 16]).enforce_bounds().is_ok());
 }
 
 /// Cada domínio recebe uma subchave distinta: nenhuma chave cifra dois tipos de

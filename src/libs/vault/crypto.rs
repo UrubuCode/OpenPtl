@@ -86,26 +86,37 @@ impl KdfParams {
     /// poderia baixar o custo para 8 KiB e tornar o dicionário trivial — e o
     /// cabeçalho remoto fica numa pasta do Drive que não controlamos.
     fn validated(&self) -> Result<Params> {
-        self.check_floor()?;
+        self.enforce_bounds()?;
         Params::new(self.m_cost, self.t_cost, self.p_cost, Some(32))
             .map_err(|error| anyhow!("Parametros Argon2id invalidos: {}", error))
     }
 
-    /// Piso aceito pelo cliente. Em teste o piso é dispensado, mas a regra
-    /// continua coberta por `rejects_weakened_kdf_params`.
-    #[cfg(not(test))]
-    fn check_floor(&self) -> Result<()> {
-        self.enforce_floor()
-    }
-
-    #[cfg(test)]
-    fn check_floor(&self) -> Result<()> {
-        Ok(())
-    }
-
-    pub(crate) fn enforce_floor(&self) -> Result<()> {
+    /// Limites aceitos para os parâmetros vindos do cabeçalho.
+    ///
+    /// O piso impede que quem escreve no cabeçalho — e o cabeçalho remoto fica
+    /// numa pasta do Drive que não controlamos — baixe o custo para 8 KiB e
+    /// torne o dicionário trivial.
+    ///
+    /// O TETO impede o contrário: um cabeçalho hostil pedindo gigabytes ao
+    /// Argon2id derruba o aplicativo por falta de memória. Ele vale sempre,
+    /// inclusive em teste.
+    pub(crate) fn enforce_bounds(&self) -> Result<()> {
+        // Em teste o piso é menor, para que a suíte não pague 256 MiB por
+        // `init`. A regra continua sendo aplicada: ela não é desligada, só
+        // aceita um perfil barato.
+        #[cfg(not(test))]
         const MIN_M_COST: u32 = 64 * 1024;
+        #[cfg(test)]
+        const MIN_M_COST: u32 = 8;
+        #[cfg(not(test))]
         const MIN_T_COST: u32 = 2;
+        #[cfg(test)]
+        const MIN_T_COST: u32 = 1;
+
+        /// 1 GiB. Acima disso é negação de serviço, não endurecimento.
+        const MAX_M_COST: u32 = 1024 * 1024;
+        const MAX_T_COST: u32 = 16;
+        const MAX_P_COST: u32 = 8;
 
         if self.m_cost < MIN_M_COST || self.t_cost < MIN_T_COST {
             return Err(anyhow!(
@@ -114,6 +125,16 @@ impl KdfParams {
                 self.t_cost
             ));
         }
+
+        if self.m_cost > MAX_M_COST || self.t_cost > MAX_T_COST || self.p_cost > MAX_P_COST {
+            return Err(anyhow!(
+                "Parametros de KDF acima do maximo aceito (m={} KiB, t={}, p={})",
+                self.m_cost,
+                self.t_cost,
+                self.p_cost
+            ));
+        }
+
         Ok(())
     }
 }
