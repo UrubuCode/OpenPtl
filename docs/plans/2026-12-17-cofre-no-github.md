@@ -5,7 +5,7 @@ Objetivo: o GitHub vira um destino de sincronização ao lado do Google Drive. C
 ## Decisões
 
 - **Um destino por cofre.** Drive ou GitHub, escolhido ao ligar a sincronização. Os dois ao mesmo tempo funcionariam pelo CRDT, mas dobram os casos de erro; fica para depois.
-- **Repositório privado criado pelo usuário**, `openptl-vault` sugerido, com o mesmo layout da pasta do Drive: `<vault-id>/header-*.bin`, `<vault-id>/snapshot-<uuidv7>.bin` e `<vault-id>/<uuidv7>.bin`.
+- **Repositório privado criado pelo app no primeiro login** quando a instalação não libera nenhum (`POST /user/repos`, `openptl-vault`, com commit inicial). Se o repositório criado não entrar na instalação, a tela pede para acrescentá-lo. Um cofre que já escolheu repositório nunca ganha outro. Mesmo layout com o mesmo layout da pasta do Drive: `<vault-id>/header-*.bin`, `<vault-id>/snapshot-<uuidv7>.bin` e `<vault-id>/<uuidv7>.bin`.
 - **API de conteúdo do GitHub, sem `git` local.** Cada arquivo enviado vira um commit pela API (`PUT /repos/{owner}/{repo}/contents/{path}`). Arquivo só é criado, nunca atualizado, então não há SHA para disputar nem conflito de merge.
 - **GitHub App, não OAuth App.** Um GitHub App "OpenPtl" com uma única permissão de repositório: `Contents: Read and write`. O usuário instala o app escolhendo **só** o repositório do cofre. O token alcança apenas esse repositório; com o escopo `repo` de um OAuth App alcançaria todo o código do usuário.
 - **Login pelo fluxo de dispositivo do GitHub App** (`POST /login/device/code`, depois `POST /login/oauth/access_token`): o app mostra um código, o usuário confirma em github.com/login/device. Só o `client_id`, que é público, vai no binário: sem `client_secret` e sem o broker do `server/`, que continua sendo só do Google.
@@ -17,7 +17,7 @@ Objetivo: o GitHub vira um destino de sincronização ao lado do Google Drive. C
 
 Registrar o GitHub App em github.com/settings/apps/new:
 - Nome "OpenPtl", sem webhook.
-- Permissão de repositório `Contents: Read and write` e nenhuma outra.
+- Permissões de repositório `Contents: Read and write` e `Administration: Read and write` (esta só para criar o repositório do cofre), e nenhuma outra.
 - "Enable Device Flow" ligado.
 - Instalação permitida em qualquer conta.
 
