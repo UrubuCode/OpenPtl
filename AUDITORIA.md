@@ -33,7 +33,7 @@ Revisões feitas só por leitura do código, pelo Claude Fable 5.2, comparando o
 - [x] Senha em `Zeroizing` do início ao fim do ciclo de vida.
 - [x] Trancamento por inatividade, usando `inactivity_lock_minutes` das configurações.
 - [n/a] Limpar a área de transferência: o app não copia segredo. Volta a valer quando copiar.
-- [~] Conteúdo decifrado na memória: `SecretString` zera o buffer no descarte, `Debug` não imprime segredo, e a interface nunca recebe senha nem chave. Falta tirá-los do `VaultPayload` enquanto o cofre está aberto, o que exige o `persist` mesclar o segredo do disco para registro não tocado — senão salvar destrói a credencial. Fica para a reescrita do transporte.
+- [~] Conteúdo decifrado na memória: `SecretString` zera o buffer no descarte, `Debug` não imprime segredo, listar não carrega mais senha nem chave, e a interface nunca as recebe. Falta tirá-las do próprio `VaultPayload` enquanto o cofre está aberto, o que exige o `persist` mesclar o segredo do disco para registro não tocado — senão salvar destrói a credencial. Fica para a reescrita do transporte, junto com a leitura por registro.
 
 ## Revisão 3 — 2026-12-17, desenho da sincronização
 
