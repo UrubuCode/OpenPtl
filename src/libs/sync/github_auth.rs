@@ -393,7 +393,12 @@ pub(crate) async fn device_login(cancel: &CancelToken, reporter: &Reporter) -> R
     let state = match run_device_login(cancel, reporter).await {
         Ok(Some(state)) => state,
         Ok(None) => super::cancelled_state(),
-        Err(error) => login_error(&error),
+        // O erro sobe: virar só estado o escondia do diário e deixava na tela
+        // a chave `sync_login_error`, sem o motivo.
+        Err(error) => {
+            reporter.status(login_error(&error));
+            return Err(error);
+        }
     };
     reporter.status(state.clone());
     Ok(state)
