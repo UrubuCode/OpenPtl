@@ -11,7 +11,7 @@ Revisões feitas só por leitura do código, pelo Claude Fable 5.2, comparando o
 - [x] Troca de senha recifrava só parte do cofre: a chave mestra é embrulhada e a troca só reembrulha 32 bytes.
 - [x] Argon2id em 19 MiB: agora 256 MiB, com piso de 64 MiB e parâmetros no AAD.
 - [x] AEAD sem AAD: AAD por cofre, tipo e id, com subchaves HKDF por domínio.
-- [~] OAuth: o open redirect do worker foi fechado (hostname exato, não prefixo); seguem abertos no cliente o `state`, `refresh_token` aceito na query, "cifra" com SHA-256 do `client_id`, `http://` aceito e `error` refletido sem escape (`sync/auth.rs`, `sync/servers.rs`).
+- [~] OAuth: open redirect fechado, `state` gerado pelo aplicativo e conferido, chave de callback por login, caminho em texto puro removido e `error` escapado. Seguem abertos PKCE entre worker e Google, e o envio do refresh token aos servidores de reserva. **O worker precisa ser publicado antes de atualizar clientes.**
 - [~] `known_hosts` em claro: apagado ao trancar; segue em claro enquanto o cofre está aberto.
 - [x] Lotes ilegíveis ignorados em silêncio: agora vão para quarentena e são tentados três vezes antes de serem dados como perdidos; abrir finalmente zera a contagem.
 - [x] Anti-rollback: snapshot fundido, nome conferido com o `snapshot_id` de dentro do payload, base que só avança, e detecção de lote apagado por `seq` e corrente encadeada.
@@ -23,7 +23,7 @@ Revisões feitas só por leitura do código, pelo Claude Fable 5.2, comparando o
 - [x] Teto para o KDF: 1 GiB, t=16 e p=8, aplicado inclusive em teste.
 - [x] `SYNC_RERUN` descartado: a tarefa roda em laço e abre sessão nova para a rodada adiada.
 - [x] Piso do KDF não é mais desligado em teste, só aceita um perfil barato pelo mesmo caminho de produção.
-- [ ] `auth.rs` sem testes.
+- [x] `auth.rs` ganhou testes: segredos por login, ida e volta do payload cifrado com recusa de chave alheia, e escape do `error`.
 - [x] Falha ao decifrar o `known_hosts` virava conteúdo vazio e saía como mutação, podendo apagar os hosts em todos os aparelhos (`vault/mutations.rs`).
 - Decisão: a versão do formato voltou a 1 sem migração de propósito; nenhum cofre do formato anterior precisa ser lido (`constants.rs`).
 
@@ -32,8 +32,8 @@ Revisões feitas só por leitura do código, pelo Claude Fable 5.2, comparando o
 - [x] Senha normalizada em NFC antes de derivar a chave.
 - [x] Senha em `Zeroizing` do início ao fim do ciclo de vida.
 - [x] Trancamento por inatividade, usando `inactivity_lock_minutes` das configurações.
-- [ ] Limpar a área de transferência depois de copiar um segredo: o app ainda não copia segredos.
-- [~] Conteúdo decifrado apagado da memória: hoje só é descartado ao trancar.
+- [n/a] Limpar a área de transferência: o app não copia segredo. Volta a valer quando copiar.
+- [~] Conteúdo decifrado na memória: `Debug` não imprime mais segredo, e a interface nunca recebe senha nem chave (`ConnectionRow` não tem esses campos). O `VaultPayload` ainda os mantém enquanto o cofre está aberto; tirá-los exige que `persist` saiba mesclar o segredo do disco para registro não tocado, senão salvar destrói a credencial. Fica para a reescrita do transporte, junto com a leitura por registro.
 
 ## Revisão 3 — 2026-12-17, desenho da sincronização
 
