@@ -321,3 +321,35 @@ impl DriveFileMetadata {
             .ends_with(&format!(".{STORAGE_FILE_EXTENSION}"))
     }
 }
+
+/// Subpastas de um diretório do Drive.
+///
+/// `list_drive_files` exclui pastas de propósito, porque dentro do cofre só há
+/// arquivos. Aqui é o contrário: a raiz `OpenPtl/` só tem pastas, uma por
+/// cofre.
+pub(crate) async fn list_drive_folders(
+    client: &Client,
+    access_token: &str,
+    parent_id: &str,
+) -> Result<Vec<DriveFileMetadata>> {
+    let query = format!(
+        "trashed=false and '{}' in parents and mimeType='{}'",
+        parent_id, DRIVE_FOLDER_MIME_TYPE
+    );
+
+    let response = client
+        .get("https://www.googleapis.com/drive/v3/files")
+        .bearer_auth(access_token)
+        .query(&[
+            ("q", query.as_str()),
+            ("spaces", "drive"),
+            ("fields", "files(id,name,mimeType,modifiedTime)"),
+            ("pageSize", "100"),
+        ])
+        .send()
+        .await
+        .context("Falha ao listar cofres no Google Drive")?;
+
+    let list: DriveFileListResponse = read_json(response, "listar cofres").await?;
+    Ok(list.files)
+}

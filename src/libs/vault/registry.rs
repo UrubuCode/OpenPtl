@@ -13,6 +13,7 @@ use chrono::Utc;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 use directories::ProjectDirs;
 
+use super::crypto::ensure_uuid;
 use super::storage::{is_bin_file_name, read_bin_file, write_bin_file};
 use crate::constants::{
     CURRENT_PAYLOAD_VERSION, CURRENT_STORAGE_VERSION, DEFAULT_VAULT_LABEL, LEGACY_PROFILE_DIR_NAME,
@@ -254,6 +255,60 @@ impl VaultRegistry {
         fs::create_dir_all(&path)
             .with_context(|| format!("Falha ao criar diretorio {}", path.display()))?;
         Ok(path)
+    }
+
+    /// Adota um cofre que ja existe no Drive, com o id DELE.
+    ///
+    /// `create` sorteia um id novo, entao um segundo aparelho nunca apontava
+    /// para a mesma pasta remota: na pratica a sincronizacao era backup de um
+    /// aparelho so. O id e o nome do diretorio local e o da pasta remota, e e
+    /// o que mantem os dois lados alinhados.
+    pub fn adopt_remote(&mut self, id: &str, label: &str) -> Result<VaultEntry> {
+        ensure_uuid(id, "cofre")?;
+        if self.payload.vaults.iter().any(|entry| entry.id == id) {
+            return Err(anyhow!("Este cofre ja esta neste aparelho"));
+        }
+
+        let label = self.unique_label(label);
+        let entry = VaultEntry {
+            id: id.to_string(),
+            label,
+            created_at: Utc::now().timestamp(),
+            // Ainda nao: so depois de `init_from_remote_header` abrir com a
+            // senha mestre.
+            initialized: false,
+        };
+
+        fs::create_dir_all(self.vaults_root.join(&entry.id))
+            .with_context(|| format!("Falha ao criar diretorio do cofre {}", entry.id))?;
+
+        self.payload.selected = Some(entry.id.clone());
+        self.payload.vaults.push(entry.clone());
+        self.persist()?;
+        Ok(entry)
+    }
+
+    /// Rotulo livre: o do cofre remoto pode colidir com um local.
+    fn unique_label(&self, label: &str) -> String {
+        let base = normalize_label(label);
+        let base = if base.is_empty() {
+            DEFAULT_VAULT_LABEL.to_string()
+        } else {
+            base
+        };
+
+        let mut candidate = base.clone();
+        let mut suffix = 2;
+        while self
+            .payload
+            .vaults
+            .iter()
+            .any(|entry| entry.label.eq_ignore_ascii_case(&candidate))
+        {
+            candidate = normalize_label(&format!("{base} ({suffix})"));
+            suffix += 1;
+        }
+        candidate
     }
 
     pub fn create(&mut self, label: &str) -> Result<VaultEntry> {

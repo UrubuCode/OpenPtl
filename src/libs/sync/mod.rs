@@ -49,6 +49,7 @@ mod reporter;
 mod servers;
 
 pub use operations::{clear_local_auth, logged_user};
+pub(crate) use remote::list_remote_vaults;
 pub use reporter::Reporter;
 pub use servers::fetch_official_servers;
 

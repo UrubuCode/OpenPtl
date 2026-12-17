@@ -429,6 +429,15 @@ pub struct PushTarget {
     folder_id: String,
 }
 
+impl SyncManager {
+    /// Cofres que existem na pasta do Drive deste usuario.
+    pub async fn remote_vaults(&mut self) -> Result<Vec<String>> {
+        let client = Client::new();
+        let access_token = self.access_token().await?;
+        list_remote_vaults(&client, &access_token).await
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

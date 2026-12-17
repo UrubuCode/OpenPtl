@@ -200,3 +200,52 @@ fn a_vault_whose_directory_vanished_leaves_the_index() {
     assert_eq!(reopened.list().len(), 1);
     assert!(reopened.list().iter().all(|entry| entry.id != orphan));
 }
+
+/// Adotar um cofre remoto usa o id DELE, nao um novo.
+///
+/// `create` sorteia um id, entao um segundo aparelho nunca apontava para a
+/// mesma pasta do Drive: a sincronizacao era backup de um aparelho so.
+#[test]
+fn adopting_a_remote_vault_keeps_the_remote_id() {
+    let temp = tempdir().expect("temp");
+    let mut registry = registry(temp.path());
+
+    let remote_id = uuid::Uuid::now_v7().to_string();
+    let entry = registry
+        .adopt_remote(&remote_id, "Trabalho")
+        .expect("adotar");
+
+    assert_eq!(entry.id, remote_id, "o id remoto precisa ser preservado");
+    assert!(
+        !entry.initialized,
+        "so fica inicializado depois de abrir com a senha mestre"
+    );
+    assert!(registry.vaults_root.join(&remote_id).is_dir());
+}
+
+/// Adotar duas vezes o mesmo cofre e recusado.
+#[test]
+fn adopting_the_same_remote_vault_twice_is_refused() {
+    let temp = tempdir().expect("temp");
+    let mut registry = registry(temp.path());
+
+    let remote_id = uuid::Uuid::now_v7().to_string();
+    registry
+        .adopt_remote(&remote_id, "Trabalho")
+        .expect("adotar");
+    assert!(registry.adopt_remote(&remote_id, "Outro").is_err());
+}
+
+/// O rotulo do cofre remoto pode colidir com um local; o indice desempata.
+#[test]
+fn a_colliding_label_gets_a_suffix() {
+    let temp = tempdir().expect("temp");
+    let mut registry = registry(temp.path());
+    registry.create("Trabalho").expect("criar local");
+
+    let entry = registry
+        .adopt_remote(&uuid::Uuid::now_v7().to_string(), "Trabalho")
+        .expect("adotar");
+    assert_ne!(entry.label, "Trabalho");
+    assert!(entry.label.starts_with("Trabalho"));
+}

@@ -7,6 +7,7 @@
 //! misturaria contextos que existem justamente para ficar separados.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::sync::MutexGuard;
 
 use anyhow::{anyhow, Result};
@@ -35,6 +36,56 @@ impl Backend {
             registry.selected_path()?
         };
         self.reopen_vault(path)
+    }
+
+    /// Cofres que existem no Drive deste usuario e ainda nao estao aqui.
+    ///
+    /// Sem isto nao havia como um segundo aparelho apontar para a mesma pasta:
+    /// `vault_create` sorteia um id novo, e a sincronizacao virava backup de um
+    /// aparelho so.
+    pub fn remote_vaults(&self) -> Result<Vec<String>> {
+        let known: std::collections::BTreeSet<String> = self
+            .registry()?
+            .list()
+            .into_iter()
+            .map(|entry| entry.id)
+            .collect();
+
+        let sync = Arc::clone(&self.sync);
+        let found = self
+            .runtime
+            .block_on(async move { sync.lock().await.remote_vaults().await })?;
+
+        Ok(found.into_iter().filter(|id| !known.contains(id)).collect())
+    }
+
+    /// Entra num cofre que ja existe no Drive, adotando o id DELE.
+    ///
+    /// O conteudo nao vem junto: chega depois, pelo log. Aqui so nasce o cofre
+    /// local alinhado com o remoto.
+    pub fn vault_join_remote(&self, id: &str, label: &str, password: &str) -> Result<VaultStatus> {
+        let header = {
+            let vault_id = id.to_string();
+            let sync = Arc::clone(&self.sync);
+            self.runtime
+                .block_on(async move { sync.lock().await.probe_remote(&vault_id).await })?
+                .ok_or_else(|| anyhow!("Nao ha cofre com esse id no Drive"))?
+        };
+
+        // A senha e conferida ANTES de criar qualquer coisa no disco: senha
+        // errada nao pode deixar um cofre meio criado no indice.
+        if !VaultManager::password_matches_header(&header, password)? {
+            return Err(anyhow!("Senha mestre invalida para este cofre"));
+        }
+
+        let path = {
+            let mut registry = self.registry()?;
+            registry.adopt_remote(id, label)?;
+            registry.path_of(id)?
+        };
+
+        self.reopen_vault(path)?;
+        self.vault()?.init_from_remote_header(password, &header)
     }
 
     /// Troca o cofre em uso. O anterior é trancado antes: manter a chave de um

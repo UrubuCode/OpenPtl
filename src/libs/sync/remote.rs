@@ -2,7 +2,8 @@ use anyhow::{anyhow, Context, Result};
 use reqwest::Client;
 
 use super::drive::{
-    create_drive_object, download_file_bytes, ensure_named_folder, DriveFileMetadata,
+    create_drive_object, download_file_bytes, ensure_named_folder, list_drive_folders,
+    DriveFileMetadata,
 };
 use crate::constants::{
     DRIVE_ROOT_FOLDER_NAME, DRIVE_TOP_PARENT_ID, REMOTE_HEADER_PREFIX, REMOTE_SNAPSHOT_PREFIX,
@@ -136,4 +137,30 @@ pub(crate) async fn read_remote_header(
 ) -> Result<RemoteHeader> {
     let bytes = download_file_bytes(client, access_token, &file.id).await?;
     serde_json::from_slice(&bytes).context("Cabeçalho remoto inválido")
+}
+
+/// Cofres que existem na pasta `OpenPtl/` do Drive.
+///
+/// Cada subpasta é um cofre, e o nome dela é o `vault_id`. É isto que um
+/// segundo aparelho precisa para adotar o MESMO id: sem a lista, `create`
+/// sorteava um id novo e a sincronização virava backup de um aparelho só.
+pub(crate) async fn list_remote_vaults(client: &Client, access_token: &str) -> Result<Vec<String>> {
+    let Some(root_id) = ensure_named_folder(
+        client,
+        access_token,
+        DRIVE_ROOT_FOLDER_NAME,
+        DRIVE_TOP_PARENT_ID,
+        false,
+    )
+    .await?
+    else {
+        return Ok(Vec::new());
+    };
+
+    Ok(list_drive_folders(client, access_token, &root_id)
+        .await?
+        .into_iter()
+        .map(|folder| folder.file_name().to_string())
+        .filter(|name| uuid::Uuid::parse_str(name).is_ok())
+        .collect())
 }
