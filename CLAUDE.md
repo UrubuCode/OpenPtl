@@ -181,7 +181,9 @@ A vault this build cannot open is **moved aside** to `<id>.incompatible-<epoch>`
 
 Drive offers no compare-and-swap, so **nothing shared is ever rewritten**. Each local change becomes an immutable batch of mutations in a `<uuidv7>.bin` file; convergence comes from the logical clock inside the payload, never from upload order or `createdTime`, which record when the file was uploaded and not when the change happened.
 
-The remote folder holds three things: `header.bin` with the salt and the master key verifier — no secret, but it is what lets a new device derive the same key; `snapshot-<uuidv7>.bin` with the complete state, published on compaction; and the batches. Batch names are opaque on purpose: prefixing them with the device would tell Google how many devices exist and which one changes most.
+The remote folder holds three things: `header.bin` with the KDF parameters and the wrapped master key — no secret derived from the key, but it is what lets a new device reach the same key; `snapshot-<uuidv7>.bin` with the complete state, published on compaction; and the batches. Batch names are opaque on purpose: prefixing them with the device would tell Google how many devices exist and which one changes most.
+
+**Nothing from the remote folder is trusted by its filename.** Whoever can write there controls every name. `MutationStore::adopt` therefore **merges** the snapshot field by field, highest stamp winning — it never assigns `self.state`. Assigning was what let an attacker roll every device back permanently by re-uploading an old snapshot under a larger name: batches after it were already in `applied_mutations` and never replayed, so a rotated credential came back and a revoked host came back. The base snapshot only ever moves forward, and a snapshot whose internal `snapshot_id` does not match its filename is discarded. Two tests cover this; `an_old_snapshot_cannot_roll_the_device_back` fails if `adopt` goes back to assigning, and it only does so because the later batches are marked pushed — a version of that test with the batches still queued passes even against the bug, because `adopt` replays the local queue.
 
 The flow is **local-first**: a change takes effect on this device before any network call and joins the upload queue. Uploading first would make the application unusable offline while gaining no security. Mutations are per-field, and removal is a tombstone; a real delete would let a late mutation resurrect the record.
 
@@ -231,7 +233,7 @@ Detaching a block into its own window is designed for but not implemented: there
 
 These come from an audit of the vault and are not yet fixed. They are ordered by severity.
 
-**Drive rollback.** `MutationStore::adopt` does `self.state = snapshot.state.clone()` — it replaces instead of merging, and picks the newest snapshot by filename, which anyone who can write to the Drive folder controls. Re-uploading an old snapshot under a larger name rolls every device back permanently: a rotated credential returns, a revoked host returns. `adopt` must do the CRDT join and pick the snapshot by data inside the payload. Retention or deletion of batches by Drive stays undetectable until batches carry a per-device sequence and a hash of the previous one.
+**Batch retention.** Drive silently retaining or deleting batches is still undetectable. Detecting it needs a per-device sequence number and a hash of the previous batch in each one, plus a version vector in the snapshot.
 
 **The sync round is not bound to its vault.** `sync_now` captures the key and `vault_id` from vault A, then re-locks `self.vault` several times while `reopen_vault` can swap the manager underneath. Switching vaults mid-round can materialize A's batches inside B and upload B's queue to A's folder — mixing the contexts vaults exist to separate. Check `vault.vault_id() == context.vault_id` after every re-lock and cancel on switch or lock. `VAULT_SCOPE` being a global is part of this.
 

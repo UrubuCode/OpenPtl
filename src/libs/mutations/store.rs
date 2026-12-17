@@ -89,11 +89,25 @@ impl MutationStore {
         true
     }
 
-    /// Adota um snapshot remoto como base. Usado por um aparelho novo ou por
-    /// um que ficou atrás do ponto de compactação.
+    /// Adota um snapshot remoto FUNDINDO, nunca substituindo.
+    ///
+    /// Ver `MutationState::merge`: substituir era o que permitia reverter o
+    /// cofre inteiro republicando um snapshot antigo.
     pub fn adopt(&mut self, snapshot: &RemoteSnapshot) {
-        self.state = snapshot.state.clone();
-        self.base_snapshot = Some(snapshot.snapshot_id);
+        self.state.merge(&snapshot.state);
+        // A base só avança: adotar um snapshot mais antigo não pode fazer o
+        // aparelho esquecer a base que ele já tinha.
+        let newer = match self.base_snapshot {
+            None => true,
+            // UUIDv7 guarda o timestamp nos bits mais significativos, então
+            // comparar numericamente ordena por tempo. Empate no mesmo
+            // milissegundo cai nos bits aleatórios, o que é arbitrário mas
+            // determinístico.
+            Some(current) => snapshot.snapshot_id.as_u128() >= current.as_u128(),
+        };
+        if newer {
+            self.base_snapshot = Some(snapshot.snapshot_id);
+        }
         self.applied_mutations.extend(snapshot.covered.iter());
         if let Some(stamp) = self.state.max_stamp() {
             self.clock.observe(stamp.hlc, Utc::now().timestamp());
@@ -235,5 +249,74 @@ mod tests {
         assert!(ids.contains(&"a".to_string()));
         assert!(ids.contains(&"b".to_string()));
         assert_eq!(target.pending.len(), 1);
+    }
+    /// Republicar um snapshot antigo nao pode reverter o aparelho.
+    ///
+    /// Era o ataque mais grave do lado do Drive: quem escreve na pasta
+    /// reenviava um snapshot anterior, com cifra valida, sob um nome maior.
+    /// Como `adopt` substituia o estado e os lotes posteriores ja estavam em
+    /// `applied_mutations`, a reversao era permanente em todos os aparelhos.
+    #[test]
+    fn an_old_snapshot_cannot_roll_the_device_back() {
+        let mut store = MutationStore::new();
+
+        // Estado antigo, publicado como snapshot.
+        store.record_local(&snapshot_of(&[("a", "valor-antigo")]));
+        let old_snapshot = store.snapshot_now();
+
+        // A credencial e rotacionada e um host novo aparece depois dele.
+        store.record_local(&snapshot_of(&[
+            ("a", "valor-rotacionado"),
+            ("b", "host-novo"),
+        ]));
+
+        // Esses lotes SAO ENVIADOS: saem da fila e passam a existir so em
+        // `applied_mutations`. E isso que tornava a reversao permanente, porque
+        // `adopt` reaplica a fila local mas nunca os lotes ja aplicados.
+        let pushed: Vec<_> = store
+            .pending
+            .iter()
+            .map(|batch| batch.mutation_id)
+            .collect();
+        for (index, mutation_id) in pushed.into_iter().enumerate() {
+            store.mark_pushed(mutation_id, &format!("file-{index}"));
+        }
+        assert!(store.pending.is_empty(), "a fila precisa estar vazia");
+
+        // O atacante reenvia o snapshot antigo.
+        store.adopt(&old_snapshot);
+
+        let records = store.state.live_records(EntityKind::Connection);
+        let by_id: std::collections::BTreeMap<String, _> = records.into_iter().collect();
+
+        assert_eq!(
+            by_id.get("a").and_then(|fields| fields.get("name")),
+            Some(&serde_json::json!("valor-rotacionado")),
+            "o snapshot antigo reverteu a credencial rotacionada"
+        );
+        assert!(
+            by_id.contains_key("b"),
+            "o snapshot antigo apagou o host criado depois dele"
+        );
+    }
+
+    /// Adotar um snapshot antigo nao pode recuar a base de compactacao.
+    #[test]
+    fn adopting_an_older_snapshot_keeps_the_newer_base() {
+        let mut store = MutationStore::new();
+        store.record_local(&snapshot_of(&[("a", "um")]));
+        let older = store.snapshot_now();
+
+        store.record_local(&snapshot_of(&[("a", "dois")]));
+        let newer = store.snapshot_now();
+
+        store.adopt(&newer);
+        let base_after_newer = store.base_snapshot;
+        store.adopt(&older);
+
+        assert_eq!(
+            store.base_snapshot, base_after_newer,
+            "a base recuou ao adotar um snapshot mais antigo"
+        );
     }
 }

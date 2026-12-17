@@ -104,6 +104,42 @@ impl MutationState {
         }
     }
 
+    /// Funde outro estado neste, campo a campo, pela marca mais alta.
+    ///
+    /// É o que torna adotar um snapshot seguro. Substituir o estado — que era o
+    /// que `adopt` fazia — deixava qualquer um com escrita na pasta do Drive
+    /// reverter todos os aparelhos: bastava republicar um snapshot antigo, com
+    /// cifra válida, sob um nome maior. Os lotes posteriores já estavam em
+    /// `applied_mutations` e nunca eram reaplicados, então a reversão era
+    /// permanente: credencial rotacionada voltava, host revogado voltava.
+    ///
+    /// Com a fusão, um snapshot antigo é inofensivo: todas as marcas dele
+    /// perdem para as que já estão aqui. O mesmo conserta a divergência sem
+    /// atacante, quando um aparelho aplicou um lote fora do `covered`.
+    pub fn merge(&mut self, other: &MutationState) {
+        for (key, incoming) in &other.records {
+            let record = self.records.entry(key.clone()).or_default();
+
+            for (field, value) in &incoming.fields {
+                let replace = record
+                    .fields
+                    .get(field)
+                    .map(|existing| value.stamp > existing.stamp)
+                    .unwrap_or(true);
+                if replace {
+                    record.fields.insert(field.clone(), value.clone());
+                }
+            }
+
+            if let Some(tomb) = incoming.deleted {
+                let replace = record.deleted.map(|current| tomb > current).unwrap_or(true);
+                if replace {
+                    record.deleted = Some(tomb);
+                }
+            }
+        }
+    }
+
     /// Registros vivos de um domínio, em ordem estável por id.
     pub fn live_records(&self, entity: EntityKind) -> Vec<(String, Map<String, Value>)> {
         let prefix = format!("{}/", entity.as_str());

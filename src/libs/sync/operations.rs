@@ -157,7 +157,21 @@ impl SyncManager {
                     key,
                     &remote_aad(vault_id, RemoteObjectKind::Snapshot),
                 )?;
-                fetch.snapshot = Some((meta.id.clone(), snapshot));
+
+                // O nome do arquivo é escolhido por quem escreve na pasta; o
+                // `snapshot_id` vem de dentro do payload, autenticado pelo AEAD.
+                // Exigir que batam é o que impede republicar um snapshot antigo
+                // sob um nome maior para que ele pareça o mais recente.
+                match snapshot_id_from_name(meta.file_name()) {
+                    Some(named) if named == snapshot.snapshot_id => {
+                        fetch.snapshot = Some((meta.id.clone(), snapshot));
+                    }
+                    _ => {
+                        // Ignorado e marcado como visto: insistir nele a cada
+                        // rodada só gastaria chamada de API.
+                        fetch.unreadable.push(meta.id.clone());
+                    }
+                }
             }
         }
 
@@ -438,5 +452,23 @@ mod tests {
     fn the_header_is_neither_a_batch_nor_a_snapshot() {
         assert_eq!(batch_id_from_name(REMOTE_HEADER_FILE_NAME), None);
         assert_eq!(snapshot_id_from_name(REMOTE_HEADER_FILE_NAME), None);
+    }
+    /// O nome do snapshot tem de bater com o id de dentro do payload.
+    #[test]
+    fn snapshot_name_must_match_the_id_inside() {
+        let id = Uuid::now_v7();
+        let name = format!("{}{}.bin", REMOTE_SNAPSHOT_PREFIX, id);
+        assert_eq!(snapshot_id_from_name(&name), Some(id));
+
+        let other = Uuid::now_v7();
+        let renamed = format!("{}{}.bin", REMOTE_SNAPSHOT_PREFIX, other);
+        assert_ne!(
+            snapshot_id_from_name(&renamed),
+            Some(id),
+            "renomear o arquivo nao pode passar pela validacao"
+        );
+
+        assert_eq!(snapshot_id_from_name("snapshot-nao-uuid.bin"), None);
+        assert_eq!(snapshot_id_from_name(&format!("{}.bin", id)), None);
     }
 }
