@@ -34,6 +34,8 @@ unicode-normalization = "0.1"
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 keyring = "2.3"
+# USB-HID do Ledger. Só no computador: no celular o transporte não existe.
+hidapi = "2"
 
 [profile.release]
 opt-level = "s"
