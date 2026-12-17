@@ -14,6 +14,13 @@ export global SyncStore {
     in property <string> initials: "?";
     in property <[ServerRow]> servers;
     in property <string> selected-server;
+    /// O cofre aberto sincroniza com o GitHub, não com o Drive.
+    in property <bool> github;
+    /// Código do fluxo de dispositivo do GitHub, enquanto o login espera.
+    in property <string> device-code;
+    in property <string> device-url;
+    /// Página de instalação do app do GitHub; vazia enquanto não registrado.
+    in property <string> install-url;
 
     callback login-requested();
     callback logout-requested();
@@ -21,4 +28,8 @@ export global SyncStore {
     callback pull-requested();
     callback cancel-requested();
     callback server-selected(string);
+    /// `true` escolhe o GitHub, `false` o Google Drive.
+    callback destination-selected(bool);
+    /// Abre uma página do GitHub: `new-repository`, `install` ou `device`.
+    callback github-page-requested(string);
 }

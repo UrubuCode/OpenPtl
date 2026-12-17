@@ -1,0 +1,84 @@
+import { SyncStore } from "../state/sync.slint";
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+import { UiButton, ButtonTone } from "../components/button.slint";
+
+/// Escolha do destino da sincronização e os passos do GitHub.
+///
+/// Mora em `layout/` porque lê `SyncStore` direto: é parte do painel da conta,
+/// não um primitivo reutilizável.
+export component SyncDestination inherits VerticalLayout {
+    spacing: Theme.space-sm;
+
+    Text {
+        text: "Sincronizar com";
+        font-size: Type.caption;
+        color: Theme.text-muted;
+    }
+
+    HorizontalLayout {
+        spacing: Theme.space-sm;
+
+        UiButton {
+            label: "Google Drive";
+            tone: SyncStore.github ? ButtonTone.neutral : ButtonTone.primary;
+            enabled: !SyncStore.busy;
+            clicked => { SyncStore.destination-selected(false); }
+        }
+        UiButton {
+            label: "GitHub";
+            tone: SyncStore.github ? ButtonTone.primary : ButtonTone.neutral;
+            enabled: !SyncStore.busy;
+            clicked => { SyncStore.destination-selected(true); }
+        }
+    }
+
+    if SyncStore.github && !SyncStore.connected && SyncStore.device-code == "": VerticalLayout {
+        spacing: Theme.space-sm;
+
+        Text {
+            text: "1. Crie um repositório privado. 2. Instale o app OpenPtl só nele. 3. Conecte a conta.";
+            font-size: Type.caption;
+            color: Theme.text-muted;
+            wrap: word-wrap;
+        }
+
+        HorizontalLayout {
+            spacing: Theme.space-sm;
+
+            UiButton {
+                label: "Criar repositório";
+                compact: true;
+                clicked => { SyncStore.github-page-requested("new-repository"); }
+            }
+            UiButton {
+                label: "Instalar app";
+                compact: true;
+                enabled: SyncStore.install-url != "";
+                clicked => { SyncStore.github-page-requested("install"); }
+            }
+        }
+    }
+
+    if SyncStore.device-code != "": VerticalLayout {
+        spacing: Theme.space-xs;
+
+        Text {
+            text: "Digite este código em " + SyncStore.device-url + ":";
+            font-size: Type.caption;
+            color: Theme.text-muted;
+            wrap: word-wrap;
+        }
+        Text {
+            text: SyncStore.device-code;
+            font-size: Type.display;
+            font-weight: Type.weight-semibold;
+            color: Theme.text-primary;
+        }
+        UiButton {
+            label: "Abrir o GitHub";
+            compact: true;
+            clicked => { SyncStore.github-page-requested("device"); }
+        }
+    }
+}

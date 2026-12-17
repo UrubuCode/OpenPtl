@@ -5,6 +5,12 @@
 //! que faz a chamada, nunca dentro da tarefa assíncrona, para não segurar o
 //! cadeado durante a rede.
 
+/// Repositório privado sugerido para o cofre.
+const GITHUB_NEW_REPOSITORY_URL: &str =
+    "https://github.com/new?name=openptl-vault&visibility=private";
+/// Onde o usuário digita o código do fluxo de dispositivo.
+const GITHUB_DEVICE_URL: &str = "https://github.com/login/device";
+
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
@@ -50,6 +56,29 @@ impl Backend {
     /// `None` enquanto o aplicativo não tiver sido registrado.
     pub fn github_install_url(&self) -> Option<&'static str> {
         crate::libs::sync::github_install_url()
+    }
+
+    /// Abre no navegador uma página do GitHub ligada à sincronização.
+    ///
+    /// `kind` é `new-repository` (criar o repositório privado), `install`
+    /// (instalar o app nele) ou `device` (confirmar o código do login). Só
+    /// endereços do próprio GitHub saem daqui.
+    pub fn open_github_page(&self, kind: &str) -> Result<()> {
+        let url = match kind {
+            "new-repository" => GITHUB_NEW_REPOSITORY_URL.to_owned(),
+            "install" => self
+                .github_install_url()
+                .ok_or_else(|| anyhow!("O app do GitHub ainda não foi registrado"))?
+                .to_owned(),
+            "device" => self
+                .sync_reporter
+                .state()
+                .and_then(|state| state.verification_url)
+                .filter(|url| url.starts_with("https://github.com/"))
+                .unwrap_or_else(|| GITHUB_DEVICE_URL.to_owned()),
+            other => return Err(anyhow!("Página do GitHub desconhecida: {other}")),
+        };
+        crate::libs::sync::open_login_url(&url)
     }
 
     /// Busca a lista oficial de servidores, mescla com a local e abre o
