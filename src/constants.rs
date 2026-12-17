@@ -34,6 +34,10 @@ pub const NOTES_FILE_NAME: &str = "notes.bin";
 /// Nunca vai para o Drive: é o diário local do dispositivo.
 pub const MUTATIONS_FILE_NAME: &str = "mutations.bin";
 
+/// Embrulho da chave mestra aberto pela assinatura de um Ledger. Opcional e
+/// só local: nunca vai para o Drive.
+pub const LEDGER_FILE_NAME: &str = "ledger.bin";
+
 /// Extensão esperada nos arquivos de payload criptografado.
 pub const STORAGE_FILE_EXTENSION: &str = "bin";
 

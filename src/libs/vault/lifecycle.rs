@@ -61,14 +61,7 @@ impl VaultManager {
             return Err(anyhow!("Vault ainda nao foi inicializado"));
         }
 
-        let header = self.read_openptl_file()?;
-        if header.version != CURRENT_STORAGE_VERSION {
-            return Err(anyhow!(
-                "Versao de openptl.bin nao suportada. Atual: {}, encontrada: {}",
-                CURRENT_STORAGE_VERSION,
-                header.version
-            ));
-        }
+        let header = self.read_supported_header()?;
 
         let pass = password.trim();
         if pass.is_empty() {
@@ -78,6 +71,28 @@ impl VaultManager {
         let wrapping = derive_wrapping_key(pass, &header.kdf)?;
         let master = unwrap_master_key(&wrapping, &header.wrapped_key, &header.kdf)?;
 
+        self.open_with_master(master, &header)
+    }
+
+    pub(super) fn read_supported_header(&self) -> Result<OpenPtlBin> {
+        let header = self.read_openptl_file()?;
+        if header.version != CURRENT_STORAGE_VERSION {
+            return Err(anyhow!(
+                "Versao de openptl.bin nao suportada. Atual: {}, encontrada: {}",
+                CURRENT_STORAGE_VERSION,
+                header.version
+            ));
+        }
+        Ok(header)
+    }
+
+    /// Abre o cofre com a chave mestra já desembrulhada, venha ela da senha ou
+    /// do Ledger.
+    pub(super) fn open_with_master(
+        &mut self,
+        master: Zeroizing<[u8; 32]>,
+        header: &OpenPtlBin,
+    ) -> Result<VaultStatus> {
         // O desembrulho já autenticou a senha: o AEAD falha se ela estiver
         // errada ou se o cabeçalho tiver sido adulterado.
         self.runtime = VaultRuntime {

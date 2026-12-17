@@ -36,6 +36,7 @@ use crate::libs::models::{
 mod crypto;
 mod files;
 mod known_hosts;
+mod ledger;
 mod lifecycle;
 mod mutations;
 mod notes;
@@ -177,6 +178,8 @@ impl VaultManager {
 mod crypto_tests;
 #[cfg(test)]
 mod isolation_tests;
+#[cfg(test)]
+mod ledger_tests;
 #[cfg(test)]
 mod lifecycle_tests;
 #[cfg(test)]

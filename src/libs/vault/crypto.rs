@@ -199,19 +199,7 @@ pub(crate) fn wrap_master_key(
     master: &[u8; 32],
     kdf: &KdfParams,
 ) -> Result<WrappedKey> {
-    let nonce = random_nonce();
-    let cipher = XChaCha20Poly1305::new(wrapping_key.into());
-    let ciphertext = cipher
-        .encrypt(
-            XNonce::from_slice(&nonce),
-            Payload {
-                msg: master.as_ref(),
-                aad: &kdf_aad(kdf),
-            },
-        )
-        .map_err(|_| anyhow!("Falha ao embrulhar a chave mestra"))?;
-
-    Ok(WrappedKey { nonce, ciphertext })
+    seal_master_key(wrapping_key, master, &kdf_aad(kdf))
 }
 
 /// Desembrulha a chave mestra. O AEAD falhando É a verificação da senha: não há
@@ -222,16 +210,38 @@ pub(crate) fn unwrap_master_key(
     wrapped: &WrappedKey,
     kdf: &KdfParams,
 ) -> Result<Zeroizing<[u8; 32]>> {
+    open_master_key(wrapping_key, wrapped, &kdf_aad(kdf))
+        .map_err(|_| anyhow!("Senha mestre invalida"))
+}
+
+/// O AEAD de todo embrulho da chave mestra, seja pela senha ou pelo Ledger:
+/// XChaCha20-Poly1305 com nonce aleatório. Só o AAD muda de um para o outro.
+pub(crate) fn seal_master_key(
+    wrapping_key: &[u8; 32],
+    master: &[u8; 32],
+    aad: &[u8],
+) -> Result<WrappedKey> {
+    let nonce = random_nonce();
     let cipher = XChaCha20Poly1305::new(wrapping_key.into());
+    let msg = master.as_ref();
+    let ciphertext = cipher
+        .encrypt(XNonce::from_slice(&nonce), Payload { msg, aad })
+        .map_err(|_| anyhow!("Falha ao embrulhar a chave mestra"))?;
+
+    Ok(WrappedKey { nonce, ciphertext })
+}
+
+pub(crate) fn open_master_key(
+    wrapping_key: &[u8; 32],
+    wrapped: &WrappedKey,
+    aad: &[u8],
+) -> Result<Zeroizing<[u8; 32]>> {
+    let cipher = XChaCha20Poly1305::new(wrapping_key.into());
+    let msg = wrapped.ciphertext.as_ref();
     let plaintext = cipher
-        .decrypt(
-            XNonce::from_slice(&wrapped.nonce),
-            Payload {
-                msg: wrapped.ciphertext.as_ref(),
-                aad: &kdf_aad(kdf),
-            },
-        )
-        .map_err(|_| anyhow!("Senha mestre invalida"))?;
+        .decrypt(XNonce::from_slice(&wrapped.nonce), Payload { msg, aad })
+        .map(Zeroizing::new)
+        .map_err(|_| anyhow!("Embrulho da chave mestra invalido"))?;
 
     if plaintext.len() != 32 {
         return Err(anyhow!("Chave mestra com tamanho invalido"));
