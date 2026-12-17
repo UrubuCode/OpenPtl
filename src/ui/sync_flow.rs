@@ -11,6 +11,7 @@ use slint::{ComponentHandle, ModelRc, Timer, TimerMode, VecModel};
 
 use super::{AppWindow, ServerRow, SyncStore};
 use crate::backend::Backend;
+use crate::libs::models::{SyncDestination, SyncTarget};
 
 /// Cadência de leitura do andamento. O login espera ação do usuário no
 /// navegador, então uma atualização por segundo basta.
@@ -72,9 +73,51 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) -> Timer {
         }
     });
 
+    bind_github(window, Arc::clone(&backend));
     refresh_servers(window, &backend);
     refresh_servers_from_repository(window, &backend);
     start_refresh(window, backend)
+}
+
+/// Escolha do destino e páginas do GitHub.
+fn bind_github(window: &AppWindow, backend: Arc<Backend>) {
+    let handle = window.as_weak();
+    let choosing = Arc::clone(&backend);
+    window
+        .global::<SyncStore>()
+        .on_destination_selected(move |github| {
+            let Some(window) = handle.upgrade() else {
+                return;
+            };
+            let destination = if github {
+                SyncDestination::GitHub
+            } else {
+                SyncDestination::Drive
+            };
+            let target = SyncTarget {
+                destination,
+                repository: None,
+            };
+            if let Err(error) = choosing.set_sync_target(target) {
+                window
+                    .global::<SyncStore>()
+                    .set_message(format!("{error}").into());
+            }
+            refresh(&window, &choosing);
+        });
+
+    let handle = window.as_weak();
+    window
+        .global::<SyncStore>()
+        .on_github_page_requested(move |kind| {
+            if let Err(error) = backend.open_github_page(&kind) {
+                if let Some(window) = handle.upgrade() {
+                    window
+                        .global::<SyncStore>()
+                        .set_message(format!("{error}").into());
+                }
+            }
+        });
 }
 
 /// Busca a lista oficial no repositório e mescla com os servidores locais.
@@ -128,9 +171,28 @@ pub fn refresh(window: &AppWindow, backend: &Backend) {
         .set_account(label.as_str().into());
 
     let reporter = backend.sync_reporter();
-    window
-        .global::<SyncStore>()
-        .set_message(reporter.message().message.as_str().into());
+    let github = backend.sync_target().destination == SyncDestination::GitHub;
+    let store = window.global::<SyncStore>();
+    store.set_github(github);
+    store.set_install_url(backend.github_install_url().unwrap_or_default().into());
+
+    // O código só vale enquanto o login espera: conectado, ele some.
+    let state = reporter.state().filter(|state| github && !state.connected);
+    let waiting = state.as_ref().filter(|state| state.status == "running");
+    let code = waiting.and_then(|state| state.pending_user_code.clone());
+    let url = waiting.and_then(|state| state.verification_url.clone());
+    store.set_device_code(code.unwrap_or_default().into());
+    store.set_device_url(url.unwrap_or_default().into());
+
+    // A chave da mensagem do código não é texto para o usuário: o painel já
+    // mostra o código e o endereço.
+    let message = reporter.message().message;
+    let message = if message == "sync_login_github_code" {
+        String::new()
+    } else {
+        message
+    };
+    store.set_message(message.as_str().into());
     window.global::<SyncStore>().set_progress(
         reporter
             .current_progress()

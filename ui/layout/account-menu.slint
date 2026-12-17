@@ -4,6 +4,7 @@ import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
 import { UiIcon, Icons } from "../components/icon.slint";
 import { UiButton, ButtonTone } from "../components/button.slint";
+import { SyncDestination } from "sync-destination.slint";
 
 
 component MenuRow inherits Rectangle {
@@ -157,17 +158,26 @@ export component AccountPanel inherits Rectangle {
 
             Rectangle { height: 1px; background: Theme.border; }
 
-            Text {
+            SyncDestination { }
+
+            Rectangle { height: 1px; background: Theme.border; }
+
+            // O servidor de autenticação é só do Google: o GitHub não usa
+            // intermediário, o login é o fluxo de dispositivo.
+            if !SyncStore.github: Text {
                 text: "Servidor de autenticação";
                 font-size: Type.caption;
                 color: Theme.text-muted;
             }
 
-            for server in SyncStore.servers: MenuRow {
-                label: server.label;
-                detail: server.address;
-                selected: server.id == SyncStore.selected-server;
-                clicked => { SyncStore.server-selected(server.id); }
+            if !SyncStore.github: VerticalLayout {
+                spacing: Theme.space-sm;
+                for server in SyncStore.servers: MenuRow {
+                    label: server.label;
+                    detail: server.address;
+                    selected: server.id == SyncStore.selected-server;
+                    clicked => { SyncStore.server-selected(server.id); }
+                }
             }
 
             Rectangle { height: 1px; background: Theme.border; }
@@ -178,7 +188,11 @@ export component AccountPanel inherits Rectangle {
                 wide: true;
                 enabled: !SyncStore.busy;
                 clicked => {
-                    root.dismissed();
+                    // No GitHub o painel fica aberto: é nele que aparece o
+                    // código a digitar no navegador.
+                    if !SyncStore.github {
+                        root.dismissed();
+                    }
                     SyncStore.login-requested();
                 }
             }
