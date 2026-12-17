@@ -14,7 +14,7 @@ use anyhow::{anyhow, Result};
 
 use super::Backend;
 use crate::constants::DEFAULT_VAULT_LABEL;
-use crate::libs::models::{VaultEntry, VaultStatus};
+use crate::libs::models::{SyncTarget, VaultEntry, VaultStatus};
 use crate::libs::vault::{VaultManager, VaultRegistry, MIN_MASTER_PASSWORD};
 
 impl Backend {
@@ -44,6 +44,12 @@ impl Backend {
     /// `vault_create` sorteia um id novo, e a sincronizacao virava backup de um
     /// aparelho so.
     pub fn remote_vaults(&self) -> Result<Vec<String>> {
+        self.remote_vaults_at(SyncTarget::default())
+    }
+
+    /// O mesmo, olhando o destino dado: e como um aparelho novo acha um cofre
+    /// que mora no GitHub, antes de existir cofre local para guardar a escolha.
+    pub fn remote_vaults_at(&self, target: SyncTarget) -> Result<Vec<String>> {
         let known: std::collections::BTreeSet<String> = self
             .registry()?
             .list()
@@ -52,9 +58,11 @@ impl Backend {
             .collect();
 
         let sync = Arc::clone(&self.sync);
-        let found = self
-            .runtime
-            .block_on(async move { sync.lock().await.remote_vaults().await })?;
+        let found = self.runtime.block_on(async move {
+            let mut manager = sync.lock().await;
+            manager.use_target(target);
+            manager.remote_vaults().await
+        })?;
 
         Ok(found.into_iter().filter(|id| !known.contains(id)).collect())
     }
@@ -64,12 +72,28 @@ impl Backend {
     /// O conteudo nao vem junto: chega depois, pelo log. Aqui so nasce o cofre
     /// local alinhado com o remoto.
     pub fn vault_join_remote(&self, id: &str, label: &str, password: &str) -> Result<VaultStatus> {
+        self.vault_join_remote_at(SyncTarget::default(), id, label, password)
+    }
+
+    /// Entra num cofre que mora no destino dado, e grava nele essa escolha.
+    pub fn vault_join_remote_at(
+        &self,
+        target: SyncTarget,
+        id: &str,
+        label: &str,
+        password: &str,
+    ) -> Result<VaultStatus> {
         let header = {
             let vault_id = id.to_string();
             let sync = Arc::clone(&self.sync);
+            let target = target.clone();
             self.runtime
-                .block_on(async move { sync.lock().await.probe_remote(&vault_id).await })?
-                .ok_or_else(|| anyhow!("Nao ha cofre com esse id no Drive"))?
+                .block_on(async move {
+                    let mut manager = sync.lock().await;
+                    manager.use_target(target);
+                    manager.probe_remote(&vault_id).await
+                })?
+                .ok_or_else(|| anyhow!("Nao ha cofre com esse id no destino remoto"))?
         };
 
         // A senha e conferida ANTES de criar qualquer coisa no disco: senha
@@ -85,7 +109,15 @@ impl Backend {
         };
 
         self.reopen_vault(path)?;
-        self.vault()?.init_from_remote_header(password, &header)
+        let mut vault = self.vault()?;
+        let status = vault.init_from_remote_header(password, &header)?;
+        // O cofre nasce apontando para onde foi achado. O conteudo vem de la,
+        // entao nao ha o que semear.
+        if target != SyncTarget::default() {
+            vault.set_sync_target(target)?;
+            vault.mark_sync_seeded()?;
+        }
+        Ok(status)
     }
 
     /// Troca o cofre em uso. O anterior é trancado antes: manter a chave de um

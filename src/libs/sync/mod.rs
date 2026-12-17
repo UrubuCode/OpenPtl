@@ -1,4 +1,5 @@
-//! Sincronização do cofre com o Google Drive por log de mutações.
+//! Sincronização do cofre por log de mutações, com o Google Drive ou o
+//! GitHub como destino.
 //!
 //! O Drive não oferece compare-and-swap, então nada compartilhado é
 //! reescrito: cada alteração vira um arquivo imutável e a convergência sai do
@@ -37,7 +38,9 @@ use crate::{
         KEYRING_USER_EMAIL, KEYRING_USER_NAME, KEYRING_USER_PICTURE, MUTATION_SCHEMA_VERSION,
         RELEASE_USER_AGENT, STORAGE_FILE_EXTENSION,
     },
-    libs::models::{AuthServer, BackendMessage, SyncLoggedUser, SyncState},
+    libs::models::{
+        AuthServer, BackendMessage, SyncDestination, SyncLoggedUser, SyncState, SyncTarget,
+    },
     libs::mutations::{MutationBatch, RemoteHeader, RemoteSnapshot, SchemaProbe},
     libs::vault::{decrypt_remote_blob, encrypt_remote_blob, remote_aad, RemoteObjectKind},
 };
@@ -62,12 +65,14 @@ mod steps;
 mod steps_tests;
 mod store;
 
-pub use operations::{clear_local_auth, logged_user};
+pub use github_auth::install_url as github_install_url;
+pub use operations::{clear_local_auth_at, logged_user_at};
 pub use reporter::Reporter;
 pub use servers::fetch_official_servers;
 
 pub(crate) use auth::*;
 pub(crate) use drive::*;
+pub(crate) use github::GitHubStore;
 pub(crate) use remote::*;
 pub use steps::RemoteFetch;
 pub(crate) use store::{RemoteFile, RemoteStore};
@@ -122,7 +127,11 @@ pub fn cancelled_sync_state() -> SyncState {
 }
 
 #[derive(Default)]
-pub struct SyncManager;
+pub struct SyncManager {
+    /// Destino das próximas operações. Quem escolhe é o cofre aberto; o
+    /// padrão é o Drive.
+    target: SyncTarget,
+}
 
 /// Publica o andamento de uma etapa longa. O rótulo já vem pronto para
 /// exibição.

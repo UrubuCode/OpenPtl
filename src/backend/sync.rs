@@ -13,7 +13,7 @@ use anyhow::{anyhow, Result};
 use super::Backend;
 use crate::constants::REMOTE_COMPACTION_THRESHOLD;
 use crate::libs::cancel::CancelToken;
-use crate::libs::models::{AuthServer, SyncLoggedUser};
+use crate::libs::models::{AuthServer, SyncDestination, SyncLoggedUser, SyncTarget};
 use crate::libs::sync::{fetch_official_servers, Reporter, SyncManager};
 use crate::libs::vault::SyncSession;
 
@@ -27,8 +27,29 @@ impl Backend {
         self.sync_reporter.clone()
     }
 
+    /// Conta conectada no destino que o cofre aberto usa.
     pub fn sync_user(&self) -> Option<SyncLoggedUser> {
-        crate::libs::sync::logged_user()
+        crate::libs::sync::logged_user_at(self.sync_target().destination)
+    }
+
+    /// Destino de sincronização do cofre aberto. Trancado ou sem escolha
+    /// gravada, vale o Drive.
+    pub fn sync_target(&self) -> SyncTarget {
+        self.vault()
+            .and_then(|vault| vault.sync_target())
+            .unwrap_or_default()
+    }
+
+    /// Escolhe o destino do cofre aberto: Drive ou GitHub e, no GitHub, qual
+    /// repositório quando a instalação libera mais de um.
+    pub fn set_sync_target(&self, target: SyncTarget) -> Result<()> {
+        self.vault()?.set_sync_target(target)
+    }
+
+    /// Página de instalação do aplicativo do GitHub no repositório do cofre.
+    /// `None` enquanto o aplicativo não tiver sido registrado.
+    pub fn github_install_url(&self) -> Option<&'static str> {
+        crate::libs::sync::github_install_url()
     }
 
     /// Busca a lista oficial de servidores, mescla com a local e abre o
@@ -37,7 +58,14 @@ impl Backend {
     /// A consulta acontece a cada login para que uma troca de endereço ou de
     /// `client_id` chegue sem exigir atualização do aplicativo. Falhar nela
     /// não impede o login: seguimos com o que o cofre já conhece.
+    ///
+    /// No GitHub não há servidor intermediário: o login é o fluxo de
+    /// dispositivo, e o código a confirmar chega à interface pelo `reporter`.
     pub fn sync_login(&self) {
+        if self.sync_target().destination == SyncDestination::GitHub {
+            return self.github_login();
+        }
+
         let sync = Arc::clone(&self.sync);
         let vault = Arc::clone(&self.vault);
         let reporter = self.sync_reporter.clone();
@@ -76,6 +104,21 @@ impl Backend {
         });
     }
 
+    fn github_login(&self) {
+        let sync = Arc::clone(&self.sync);
+        let reporter = self.sync_reporter.clone();
+        let login_cancel = self.reset_login_cancel();
+
+        self.runtime.spawn(async move {
+            let outcome = sync
+                .lock()
+                .await
+                .github_login(&login_cancel, &reporter)
+                .await;
+            report_failure(&reporter, outcome.err());
+        });
+    }
+
     /// Rodada completa: recebe, aplica, envia e compacta.
     ///
     /// Single-flight: uma rodada por vez, e um pedido que chegue durante uma
@@ -88,9 +131,20 @@ impl Backend {
             return;
         }
 
-        let Ok((address, fallbacks)) = self.sync_servers() else {
+        // Só o Drive passa pelo servidor de auth; o GitHub renova sozinho.
+        let target = self.sync_target();
+        let servers = match target.destination {
+            SyncDestination::Drive => self.sync_servers(),
+            SyncDestination::GitHub => Ok((String::new(), Vec::new())),
+        };
+        let Ok((address, fallbacks)) = servers else {
             SYNC_RUNNING.store(false, Ordering::SeqCst);
             return;
+        };
+        let route = Route {
+            target,
+            address,
+            fallbacks,
         };
         // A sessão prova posse deste cofre destrancado. Toda volta ao cofre
         // durante a rodada é conferida contra ela.
@@ -107,16 +161,8 @@ impl Backend {
         self.runtime.spawn(async move {
             let mut session = session;
             loop {
-                let outcome = run_round(
-                    &sync,
-                    &vault,
-                    &reporter,
-                    &journal,
-                    session,
-                    address.clone(),
-                    fallbacks.clone(),
-                )
-                .await;
+                let outcome =
+                    run_round(&sync, &vault, &reporter, &journal, session, route.clone()).await;
                 if let Err(error) = outcome {
                     report_failure(&reporter, Some(error));
                 } else {
@@ -131,11 +177,16 @@ impl Backend {
                 }
 
                 // Sessão nova: a anterior foi consumida, e o cofre pode ter sido
-                // trancado ou trocado enquanto a rodada corria.
-                let next = vault.lock().ok().and_then(|vault| vault.begin_sync().ok());
+                // trancado ou trocado enquanto a rodada corria. O destino é
+                // relido junto: se o cofre de agora usa outro, esta tarefa
+                // para, em vez de levar um cofre ao destino do anterior.
+                let next = vault.lock().ok().and_then(|vault| {
+                    let target = vault.sync_target().ok()?;
+                    Some((vault.begin_sync().ok()?, target))
+                });
                 match next {
-                    Some(value) => session = value,
-                    None => break,
+                    Some((value, target)) if target == route.target => session = value,
+                    _ => break,
                 }
             }
             SYNC_RUNNING.store(false, Ordering::SeqCst);
@@ -180,8 +231,10 @@ impl Backend {
             .status(crate::libs::sync::cancelled_sync_state());
     }
 
+    /// Sai da conta do destino em uso. A sessão do outro destino fica: outro
+    /// cofre pode depender dela.
     pub fn sync_logout(&self) {
-        crate::libs::sync::clear_local_auth();
+        crate::libs::sync::clear_local_auth_at(self.sync_target().destination);
         self.sync_reporter.clear_progress();
     }
 
@@ -235,6 +288,15 @@ fn report_failure(reporter: &Reporter, error: Option<anyhow::Error>) {
     }
 }
 
+/// Por onde a rodada passa: o destino do cofre e, no Drive, os servidores de
+/// auth que renovam o token.
+#[derive(Clone)]
+struct Route {
+    target: SyncTarget,
+    address: String,
+    fallbacks: Vec<String>,
+}
+
 /// Uma rodada, do começo ao fim.
 ///
 /// Extraída de `sync_now` para que todo passo possa usar `?`: a versão
@@ -247,11 +309,11 @@ async fn run_round(
     reporter: &Reporter,
     journal: &crate::libs::journal::Journal,
     session: SyncSession,
-    address: String,
-    fallbacks: Vec<String>,
+    route: Route,
 ) -> Result<()> {
     let mut manager = sync.lock().await;
-    manager.use_servers(address, fallbacks);
+    manager.use_target(route.target);
+    manager.use_servers(route.address, route.fallbacks);
 
     let cursor = with_vault(vault, |vault| vault.sync_cursor(&session))?;
 
@@ -274,12 +336,12 @@ async fn run_round(
     })?;
 
     // Lacuna nao bloqueia: o CRDT e comutativo e o que chegou fora de ordem ja
-    // foi aplicado. Mas o usuario precisa saber que o Drive deixou de entregar
+    // foi aplicado. Mas o usuario precisa saber que o destino deixou de entregar
     // alteracoes de algum aparelho -- em silencio, isso parece convergencia.
     let gaps = with_vault(vault, |vault| vault.sync_gaps(&session))?;
     for (device, missing_from) in gaps {
         journal.warning(format!(
-            "O Drive nao entregou a alteracao {} do aparelho {}",
+            "O destino remoto nao entregou a alteracao {} do aparelho {}",
             missing_from, device
         ));
     }
@@ -311,8 +373,14 @@ async fn run_round(
             report_upload_progress(reporter, index + 1, total);
         }
     }
+    // Destino recem-trocado: os lotes ja confirmados no anterior sairam da
+    // fila, entao so um snapshot leva a ele o que este aparelho tem.
+    let needs_seed = with_vault(vault, |vault| {
+        vault.authorize(&session)?;
+        vault.sync_needs_seed()
+    })?;
     let total_remote = fetched.remote_batch_count + pending.len();
-    if total_remote >= REMOTE_COMPACTION_THRESHOLD {
+    if needs_seed || total_remote >= REMOTE_COMPACTION_THRESHOLD {
         // Cursor relido DEPOIS de aplicar: `seen` e a lista de arquivos do
         // Drive que este aparelho absorveu, e e so isso que a compactacao pode
         // apagar.
@@ -332,7 +400,8 @@ async fn run_round(
             )
             .await?;
         with_vault(vault, |vault| {
-            vault.adopt_compaction(&session, &snapshot, &file_id)
+            vault.adopt_compaction(&session, &snapshot, &file_id)?;
+            vault.mark_sync_seeded()
         })?;
     }
 

@@ -44,6 +44,7 @@ mod records;
 mod registry;
 mod session;
 mod storage;
+mod sync_target;
 
 pub(crate) use crypto::*;
 pub use crypto::{remote_aad, KdfParams, RemoteObjectKind};
@@ -180,5 +181,7 @@ mod crypto_tests;
 mod isolation_tests;
 #[cfg(test)]
 mod lifecycle_tests;
+#[cfg(test)]
+mod sync_target_tests;
 #[cfg(test)]
 mod tests;

@@ -186,6 +186,7 @@ impl VaultManager {
                 || name == KNOWN_HOSTS_FILE_NAME
                 || name == NOTES_FILE_NAME
                 || name == MUTATIONS_FILE_NAME
+                || name == crate::constants::SYNC_TARGET_FILE_NAME
             {
                 continue;
             }

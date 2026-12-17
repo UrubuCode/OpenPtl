@@ -33,13 +33,13 @@ src/
   backend/                    # The UI's single facade onto the domain
     mod.rs                    # Vault, connections, settings, keychain, notes, known hosts
     vaults.rs                 # Vault index and lifecycle of the open one
-    sync.rs                   # Drive synchronization
+    sync.rs                   # Synchronization with the vault's destination (Drive or GitHub)
     update.rs                 # Update check and download
   libs/
     models/                   # Serialized models, by domain
     mutations/                # Mutation log: HLC, operations, CRDT state
     vault/                    # Encrypted persistence and lifecycle
-    sync/                     # OAuth, Drive, remote layout, official servers
+    sync/                     # Storage trait, Drive, GitHub, logins, remote layout, official servers
     known_hosts.rs            # OpenSSH known_hosts: parse, identify, render
     journal.rs                # In-memory run log; sync writes gap warnings to it
     deeplink.rs               # Addresses that open the application
@@ -210,6 +210,10 @@ The remote folder holds three things: `header.bin` with the KDF parameters and t
 
 **Uploads are one request** (`uploadType=multipart`). With create-then-PATCH, another device listing in between downloaded zero bytes and marked the file unreadable forever. Unreadable files now go to quarantine and are retried three times before being given up, and a batch whose `schema_version` is newer than this build stops the round with `sync_requires_update` instead of being marked.
 
+**Transport sits behind the `RemoteStore` trait** (`libs/sync/store.rs`). The round, in `steps.rs`, does not know whether it talks to Drive, to GitHub or to the in-memory store the tests use; `SyncManager` only resolves the store and calls the steps. Each vault picks **one** destination, kept in `sync_target.bin` - its own file, local to the device, outside the log. With no file the destination is Drive. Changing the destination flags a seed: the next round publishes a snapshot, because batches already confirmed at the previous destination have left the queue.
+
+**On GitHub the vault lives in a private repository**, one directory per vault, with the same layout. Files go up through the contents API (one commit each, fixed message) and are never updated; a file's id is its blob SHA, listing uses the trees API and download uses the blob endpoint. Access comes from a GitHub App installed on that repository alone, and login is the device flow: no `client_secret`, no `server/` broker. The access token stays in memory and the refresh token, which GitHub rotates on every use, goes to the keychain. A public repository is refused - the remote header is an offline dictionary target. Compaction deletes batches from the directory but git history keeps them: the repository only grows.
+
 The flow is **local-first**: a change takes effect on this device before any network call and joins the upload queue. Uploading first would make the application unusable offline while gaining no security. Mutations are per-field, and removal is a tombstone; a real delete would let a late mutation resurrect the record.
 
 The list of authentication servers is fetched from `auth-servers.json` in the repository on each login and merged with the one the user registered. The official list adds and updates; it never deletes local entries, and servers marked `from_remote` do not enter the log — they have their own origin.
@@ -223,7 +227,8 @@ Initialization requires password confirmation. SSH connection blocks unknown hos
 | Area | Library | Why |
 | --- | --- | --- |
 | Update | `minisign-verify` | same key that signed the Tauri releases |
-| Drive and HTTP | `reqwest` + `rustls` | |
+| Drive and HTTP | `reqwest` + `rustls` | also the GitHub device flow, which lives on github.com and not on the API |
+| GitHub API | `octocrab` | contents, trees and blobs with no `git` installed; built with `rustls` + `ring` only, no JWT and no tracing |
 | Vault crypto | `argon2` + `chacha20poly1305` | Argon2id wraps the master key; XChaCha20-Poly1305 encrypts, with a 192-bit random nonce |
 | Key separation | `hkdf` | one subkey per domain, so no key encrypts two kinds of thing |
 | Memory hygiene | `zeroize` | master key and password live in `Zeroizing`, cleared on drop |
@@ -255,6 +260,8 @@ An update reaches disk only after the minisign signature checks out, and install
 Detaching a block into its own window is designed for but not implemented: there is no `BlockWindow`, no `detach_flow.rs`, and `Block` has no field saying which window it belongs to.
 
 Joining a vault that already exists on Drive works in the backend — `Backend::remote_vaults` and `Backend::vault_join_remote` — but has no screen. Until it does, a second device cannot be set up through the interface.
+
+Storing a vault on GitHub works in the backend - `Backend::set_sync_target`, the device-flow login, `Backend::remote_vaults_at` and `Backend::vault_join_remote_at` - but has no screen, and the GitHub App is not registered yet: `GITHUB_APP_CLIENT_ID` and `GITHUB_APP_INSTALL_URL` in `constants.rs` are empty, and while they are the login refuses with the reason. The plan is in `docs/plans/2026-12-17-cofre-no-github.md`.
 
 ### Open security findings
 

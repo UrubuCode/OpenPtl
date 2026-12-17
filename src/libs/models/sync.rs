@@ -22,6 +22,39 @@ pub struct SyncLoggedUser {
     pub picture_url: Option<String>,
 }
 
+/// Para onde um cofre sincroniza.
+///
+/// A ordem das variantes é o formato de `sync_target.bin`: variante nova
+/// entra no fim.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum SyncDestination {
+    #[default]
+    Drive,
+    GitHub,
+}
+
+/// Destino de sincronização escolhido para um cofre.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct SyncTarget {
+    pub destination: SyncDestination,
+    /// `dono/nome` do repositório, quando o destino é o GitHub e a
+    /// instalação do aplicativo libera mais de um.
+    pub repository: Option<String>,
+}
+
+/// Conteúdo de `sync_target.bin`. Arquivo próprio porque o formato local é
+/// posicional: um campo a mais em `AppSettings` invalidaria os cofres que já
+/// existem.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SyncTargetBinPayload {
+    pub version: u32,
+    pub target: SyncTarget,
+    /// O destino foi trocado e ainda não recebeu o estado completo. Os lotes
+    /// já confirmados no destino anterior saíram da fila, então só um
+    /// snapshot leva ao novo o que este aparelho tem.
+    pub needs_seed: bool,
+}
+
 impl SyncState {
     pub fn idle(message: impl Into<BackendMessage>) -> Self {
         Self {

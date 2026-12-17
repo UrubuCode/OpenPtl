@@ -5,7 +5,12 @@ use crate::constants::REMOTE_SNAPSHOT_PREFIX;
 
 impl SyncManager {
     pub fn new() -> Self {
-        Self
+        Self::default()
+    }
+
+    /// Destino sobre o qual as próximas operações agem.
+    pub fn use_target(&mut self, target: SyncTarget) {
+        self.target = target;
     }
 
     pub async fn delete_remote_backup(
@@ -172,9 +177,36 @@ impl SyncManager {
     /// Armazenamento sobre o qual as próximas operações agem, já com a
     /// credencial renovada.
     async fn store(&self) -> Result<Box<dyn RemoteStore>> {
-        let (address, fallbacks) = auth_endpoints();
-        let access_token = access_token_from_refresh_with_fallback(&address, &fallbacks).await?;
-        Ok(Box::new(DriveStore::with_token(access_token)))
+        match self.target.destination {
+            SyncDestination::Drive => {
+                let (address, fallbacks) = auth_endpoints();
+                let access_token =
+                    access_token_from_refresh_with_fallback(&address, &fallbacks).await?;
+                Ok(Box::new(DriveStore::with_token(access_token)))
+            }
+            SyncDestination::GitHub => {
+                let access_token = github_auth::access_token().await?;
+                let store =
+                    GitHubStore::connect(&access_token, self.target.repository.as_deref()).await?;
+                Ok(Box::new(store))
+            }
+        }
+    }
+}
+
+/// Quem está logado no destino dado.
+pub fn logged_user_at(destination: SyncDestination) -> Option<SyncLoggedUser> {
+    match destination {
+        SyncDestination::Drive => logged_user(),
+        SyncDestination::GitHub => github_auth::logged_user(),
+    }
+}
+
+/// Apaga a sessão guardada do destino dado. A do outro destino fica.
+pub fn clear_local_auth_at(destination: SyncDestination) {
+    match destination {
+        SyncDestination::Drive => clear_local_auth(),
+        SyncDestination::GitHub => github_auth::clear_session(),
     }
 }
 
