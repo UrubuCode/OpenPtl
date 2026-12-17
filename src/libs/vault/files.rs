@@ -1,16 +1,43 @@
 use super::*;
 
 impl VaultManager {
-    pub fn current_key(&self) -> Result<[u8; 32]> {
+    /// Chave mestra em claro. Só existe enquanto o cofre está destrancado.
+    pub(crate) fn current_master(&self) -> Result<Zeroizing<[u8; 32]>> {
         self.runtime
-            .key
+            .master
+            .clone()
             .ok_or_else(|| anyhow!("Chave do vault indisponivel"))
     }
 
+    /// Subchave dos arquivos `.bin` locais.
+    pub(crate) fn local_file_key(&self) -> Result<Zeroizing<[u8; 32]>> {
+        Ok(subkey(&*self.current_master()?, KeyDomain::LocalFile))
+    }
+
+    /// Subchave do diário local (`mutations.bin`).
+    pub(crate) fn journal_key(&self) -> Result<Zeroizing<[u8; 32]>> {
+        Ok(subkey(&*self.current_master()?, KeyDomain::Journal))
+    }
+
+    /// Subchave dos lotes e snapshots publicados no Drive.
+    pub fn remote_object_key(&self) -> Result<Zeroizing<[u8; 32]>> {
+        Ok(subkey(&*self.current_master()?, KeyDomain::RemoteObject))
+    }
+
+    /// AAD de um arquivo deste cofre.
+    pub(crate) fn aad_for(&self, kind: &str, record_id: &str) -> Vec<u8> {
+        file_aad(&self.vault_id(), kind, record_id)
+    }
+
     pub fn decrypt_manifest_bytes(&self, encrypted_bytes: &[u8]) -> Result<ManifestBinPayload> {
-        let key = self.current_key()?;
+        let key = self.local_file_key()?;
         let encrypted: EncryptedBin = decode_bin(encrypted_bytes, "manifest.bin invalido")?;
-        decrypt_bin_payload(&encrypted, &key, "manifest.bin")
+        decrypt_bin_payload(
+            &encrypted,
+            &key,
+            &self.aad_for(MANIFEST_FILE_NAME, ""),
+            "manifest.bin",
+        )
     }
 
     pub fn read_local_bin_file(&self, name: &str) -> Result<Option<Vec<u8>>> {
@@ -111,30 +138,27 @@ impl VaultManager {
         Ok(())
     }
 
+    /// Confere a senha contra um `openptl.bin` vindo do backup, sem abrir o
+    /// cofre. Desembrulhar a chave mestra É a verificação.
     pub fn validate_password_for_openptl_bytes(
         &self,
         openptl_bytes: &[u8],
         password: &str,
     ) -> Result<bool> {
-        let openptl: OpenPtlBin = decode_bin(openptl_bytes, "openptl.bin invalido")?;
-        match openptl.key_mode {
-            KeyMode::Password => {
-                let salt = openptl
-                    .salt
-                    .ok_or_else(|| anyhow!("Salt ausente no openptl.bin"))?;
-                let key = derive_key(password.trim(), &salt)?;
-                Ok(compute_key_check(&key) == openptl.key_check)
-            }
-            KeyMode::Keychain => Err(anyhow!(
-                "Backup usa keychain do sistema. Recuperacao remota exige senha mestre"
-            )),
-        }
+        let header: OpenPtlBin = decode_bin(openptl_bytes, "openptl.bin invalido")?;
+        let wrapping = derive_wrapping_key(password.trim(), &header.kdf)?;
+        Ok(unwrap_master_key(&wrapping, &header.wrapped_key, &header.kdf).is_ok())
     }
 
     pub fn local_manifest_snapshot(&self) -> Result<ManifestBinPayload> {
-        let key = self.current_key()?;
+        let key = self.local_file_key()?;
         let encrypted: EncryptedBin = read_bin_file(&self.manifest_path)?;
-        decrypt_bin_payload(&encrypted, &key, "manifest.bin")
+        decrypt_bin_payload(
+            &encrypted,
+            &key,
+            &self.aad_for(MANIFEST_FILE_NAME, ""),
+            "manifest.bin",
+        )
     }
 
     pub fn reload_unlocked_from_disk_and_persist(&mut self) -> Result<()> {

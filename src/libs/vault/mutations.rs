@@ -50,15 +50,16 @@ impl VaultManager {
         if !self.mutations_path.exists() {
             return Ok(MutationStore::new());
         }
-        let key = self.current_key()?;
+        let key = self.journal_key()?;
         let bytes = fs::read(&self.mutations_path)
             .with_context(|| format!("Falha ao ler arquivo {}", self.mutations_path.display()))?;
-        decrypt_remote_blob(&bytes, &key).context("Falha ao decodificar mutations.bin")
+        decrypt_remote_blob(&bytes, &key, &self.aad_for(MUTATIONS_FILE_NAME, ""))
+            .context("Falha ao decodificar mutations.bin")
     }
 
     pub(super) fn write_mutation_store(&self, store: &MutationStore) -> Result<()> {
-        let key = self.current_key()?;
-        let bytes = encrypt_remote_blob(store, &key)?;
+        let key = self.journal_key()?;
+        let bytes = encrypt_remote_blob(store, &key, &self.aad_for(MUTATIONS_FILE_NAME, ""))?;
         if let Some(parent) = self.mutations_path.parent() {
             fs::create_dir_all(parent)
                 .with_context(|| format!("Falha ao criar diretorio {}", parent.display()))?;
@@ -295,7 +296,7 @@ impl VaultManager {
         let store = self.read_mutation_store()?;
         Ok(SyncContext {
             vault_id: self.vault_id(),
-            key: self.current_key()?,
+            key: *self.remote_object_key()?,
             seen: store.applied_files.clone(),
             base_snapshot: store.base_snapshot,
             pending: store.pending.clone(),
@@ -303,29 +304,26 @@ impl VaultManager {
         })
     }
 
-    /// Cabeçalho publicado no Drive. Não carrega segredo — salt e verificador
-    /// da chave — mas sem ele um aparelho novo não deriva a mesma chave.
+    /// Cabeçalho publicado no Drive.
+    ///
+    /// Carrega os parâmetros do KDF e a chave mestra embrulhada: sem eles um
+    /// aparelho novo não chega à mesma chave. O embrulho é o mesmo que está no
+    /// cabeçalho local, então o Drive não ganha nada que o disco já não desse.
     pub fn remote_header(&self) -> Result<RemoteHeader> {
-        let key = self.current_key()?;
+        let local = self.read_openptl_file()?;
         Ok(RemoteHeader {
             schema_version: crate::constants::MUTATION_SCHEMA_VERSION,
-            salt: self.runtime.salt,
-            key_check: compute_key_check(&key),
-            created_at: self
-                .runtime
-                .created_at
-                .unwrap_or_else(|| Utc::now().timestamp()),
+            kdf: local.kdf,
+            wrapped_key: local.wrapped_key,
+            created_at: local.created_at,
         })
     }
 
     /// Confere a senha mestre contra o cabeçalho remoto, antes de baixar
-    /// qualquer coisa.
+    /// qualquer coisa. Desembrulhar a chave mestra É a verificação.
     pub fn password_matches_header(header: &RemoteHeader, password: &str) -> Result<bool> {
-        let salt = header
-            .salt
-            .ok_or_else(|| anyhow!("Cofre remoto usa chave do sistema e exige senha mestre"))?;
-        let key = derive_key(password.trim(), &salt)?;
-        Ok(compute_key_check(&key) == header.key_check)
+        let wrapping = derive_wrapping_key(password.trim(), &header.kdf)?;
+        Ok(unwrap_master_key(&wrapping, &header.wrapped_key, &header.kdf).is_ok())
     }
 }
 

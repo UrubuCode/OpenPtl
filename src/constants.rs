@@ -2,8 +2,6 @@
 
 /// Serviço usado como namespace no keychain do sistema operacional.
 pub const APP_KEYRING_SERVICE: &str = "com.urubucode.openptl";
-/// Chave que guarda o material criptográfico do vault no keychain.
-pub const KEYRING_VAULT_KEY: &str = "vault-key";
 
 /// Pasta raiz do armazenamento criptografado local.
 pub const STORAGE_DIR_NAME: &str = "OpenPtl";
@@ -39,10 +37,14 @@ pub const MUTATIONS_FILE_NAME: &str = "mutations.bin";
 /// Extensão esperada nos arquivos de payload criptografado.
 pub const STORAGE_FILE_EXTENSION: &str = "bin";
 
-/// Versão atual do arquivo de metadados do vault.
-pub const CURRENT_STORAGE_VERSION: u32 = 2;
-/// Versão atual do esquema do payload criptografado.
-pub const CURRENT_PAYLOAD_VERSION: u32 = 2;
+/// Versão do cabeçalho e dos arquivos do cofre.
+///
+/// Reiniciada em 1 com o formato de chave embrulhada: o anterior derivava a
+/// chave de cifra direto da senha, não tinha AAD nem separação de domínio, e
+/// nenhum cofre daquele formato precisa ser lido — o projeto não estava em uso.
+pub const CURRENT_STORAGE_VERSION: u32 = 1;
+/// Versão do esquema do payload cifrado.
+pub const CURRENT_PAYLOAD_VERSION: u32 = 1;
 /// Versão do formato de lote de mutações trafegado entre dispositivos.
 pub const MUTATION_SCHEMA_VERSION: u32 = 1;
 

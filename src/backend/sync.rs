@@ -94,6 +94,7 @@ impl Backend {
                 .fetch_remote(
                     &reporter,
                     &context.key,
+                    &context.vault_id,
                     &context.seen,
                     context.base_snapshot,
                 )
@@ -122,7 +123,13 @@ impl Backend {
 
             if !pending.is_empty() {
                 match manager
-                    .push_batches(&reporter, &context.key, &context.header, &pending)
+                    .push_batches(
+                        &reporter,
+                        &context.key,
+                        &context.vault_id,
+                        &context.header,
+                        &pending,
+                    )
                     .await
                 {
                     Ok(pushed) => {
@@ -143,7 +150,10 @@ impl Backend {
                     vault.snapshot_for_compaction()
                 };
                 if let Ok(snapshot) = snapshot {
-                    if let Ok(file_id) = manager.compact(&reporter, &context.key, &snapshot).await {
+                    if let Ok(file_id) = manager
+                        .compact(&reporter, &context.key, &context.vault_id, &snapshot)
+                        .await
+                    {
                         if let Ok(mut vault) = vault.lock() {
                             let _ = vault.adopt_compaction(&snapshot, &file_id);
                         }

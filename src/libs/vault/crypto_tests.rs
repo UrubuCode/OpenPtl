@@ -1,0 +1,158 @@
+//! Testes das primitivas criptográficas do cofre: AAD, embrulho da chave
+//! mestra e separação de domínio por subchave.
+
+use super::*;
+use crate::libs::models::ConnectionProtocol;
+
+#[test]
+pub(super) fn should_encrypt_and_decrypt_record() {
+    let profile = ConnectionProfile {
+        id: "6ec2a7db-c0af-4435-b38c-228f0cc9ec31".to_string(),
+        name: "srv".to_string(),
+        host: "127.0.0.1".to_string(),
+        port: 22,
+        username: "root".to_string(),
+        password: Some("secret".to_string()),
+        private_key: None,
+        keychain_id: None,
+        remote_path: Some("/".to_string()),
+        protocols: vec![ConnectionProtocol::Ssh, ConnectionProtocol::Sftp],
+    };
+
+    let key = [9u8; 32];
+    let aad = file_aad("vault-a", "host", &profile.id);
+    let encrypted = encrypt_bin_payload(&profile, &key, &aad, 1_700_000_000).expect("encrypt");
+    let decrypted: ConnectionProfile =
+        decrypt_bin_payload(&encrypted, &key, &aad, "decrypt test").expect("decrypt");
+    assert_eq!(decrypted.host, "127.0.0.1");
+}
+
+#[test]
+fn the_same_content_never_reuses_a_nonce() {
+    let key = [3u8; 32];
+    let aad = file_aad("vault-a", "test", "");
+    let value = "conteudo identico".to_string();
+
+    let first = encrypt_bin_payload(&value, &key, &aad, 1_700_000_000).expect("encrypt");
+    let second = encrypt_bin_payload(&value, &key, &aad, 1_700_000_000).expect("encrypt");
+
+    assert_ne!(
+        first.nonce, second.nonce,
+        "o nonce derivado do conteudo revelava arquivos iguais"
+    );
+    assert_ne!(first.ciphertext, second.ciphertext);
+}
+
+#[test]
+pub(super) fn should_fail_on_wrong_key() {
+    let value = ManifestBinPayload {
+        version: 1,
+        hosts: BTreeSet::new(),
+        keychain: BTreeSet::new(),
+    };
+
+    let aad = file_aad("vault-a", "manifest.bin", "");
+    let encrypted = encrypt_bin_payload(&value, &[1u8; 32], &aad, 1_700_000_000).expect("encrypt");
+
+    let decrypted = decrypt_bin_payload::<ManifestBinPayload>(&encrypted, &[2u8; 32], &aad, "x");
+    assert!(decrypted.is_err());
+}
+
+/// O AAD é o que impede trocar um arquivo por outro do mesmo cofre: antes, o
+/// conteúdo era aceito e ainda rebatizado com o id do nome do arquivo.
+#[test]
+fn a_record_file_does_not_decrypt_under_another_id() {
+    let value = "conteudo".to_string();
+    let key = [5u8; 32];
+
+    let encrypted = encrypt_bin_payload(
+        &value,
+        &key,
+        &file_aad("vault-a", "host", "id-um"),
+        1_700_000_000,
+    )
+    .expect("encrypt");
+
+    let decrypted = decrypt_bin_payload::<String>(
+        &encrypted,
+        &key,
+        &file_aad("vault-a", "host", "id-dois"),
+        "troca de id",
+    );
+    assert!(decrypted.is_err(), "arquivo aceito sob outro id");
+
+    let other_vault = decrypt_bin_payload::<String>(
+        &encrypted,
+        &key,
+        &file_aad("vault-b", "host", "id-um"),
+        "troca de cofre",
+    );
+    assert!(other_vault.is_err(), "arquivo aceito em outro cofre");
+}
+
+/// Desembrulhar a chave mestra É a verificação da senha.
+#[test]
+fn the_master_key_only_unwraps_with_the_right_password() {
+    let kdf = KdfParams::recommended([7u8; 16]);
+    let master = [42u8; 32];
+
+    let right = derive_wrapping_key("senha-correta-longa", &kdf).expect("kdf");
+    let wrapped = wrap_master_key(&right, &master, &kdf).expect("wrap");
+
+    let recovered = unwrap_master_key(&right, &wrapped, &kdf).expect("unwrap");
+    assert_eq!(*recovered, master);
+
+    let wrong = derive_wrapping_key("senha-errada-longa", &kdf).expect("kdf");
+    assert!(unwrap_master_key(&wrong, &wrapped, &kdf).is_err());
+}
+
+/// Baixar o custo do KDF no cabeçalho invalida o embrulho em vez de baratear o
+/// ataque de dicionário de quem controla a pasta do Drive.
+#[test]
+fn tampering_with_kdf_params_breaks_the_wrapper() {
+    // Parâmetros explícitos: em modo de teste `recommended()` devolve o perfil
+    // barato, e usá-lo aqui faria o "enfraquecido" ser igual ao original.
+    let kdf = KdfParams {
+        m_cost: 32,
+        t_cost: 2,
+        p_cost: 1,
+        salt: [7u8; 16],
+    };
+    let master = [42u8; 32];
+    let wrapping = derive_wrapping_key("senha-correta-longa", &kdf).expect("kdf");
+    let wrapped = wrap_master_key(&wrapping, &master, &kdf).expect("wrap");
+
+    let weakened = KdfParams {
+        m_cost: 8,
+        ..kdf.clone()
+    };
+    assert!(unwrap_master_key(&wrapping, &wrapped, &weakened).is_err());
+}
+
+/// O piso de parâmetros vale em produção, onde `check_floor` não é dispensado.
+#[test]
+fn rejects_weakened_kdf_params() {
+    let weak = KdfParams {
+        m_cost: 8,
+        t_cost: 1,
+        p_cost: 1,
+        salt: [0u8; 16],
+    };
+    assert!(weak.enforce_floor().is_err());
+    assert!(KdfParams::recommended([1u8; 16]).salt == [1u8; 16]);
+}
+
+/// Cada domínio recebe uma subchave distinta: nenhuma chave cifra dois tipos de
+/// coisa.
+#[test]
+fn each_domain_gets_its_own_subkey() {
+    let master = [11u8; 32];
+    let local = subkey(&master, KeyDomain::LocalFile);
+    let journal = subkey(&master, KeyDomain::Journal);
+    let remote = subkey(&master, KeyDomain::RemoteObject);
+
+    assert_ne!(*local, *journal);
+    assert_ne!(*local, *remote);
+    assert_ne!(*journal, *remote);
+    assert_ne!(*local, master);
+}

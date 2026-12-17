@@ -1,6 +1,6 @@
 use super::*;
 use crate::constants::{MUTATIONS_FILE_NAME, NOTES_FILE_NAME};
-use crate::libs::models::{ConnectionKind, ConnectionProtocol, Note, NoteColor};
+use crate::libs::models::{Note, NoteColor};
 use crate::libs::mutations::MutationBatch;
 use std::path::Path;
 use tempfile::tempdir;
@@ -29,69 +29,12 @@ pub(super) fn snapshot_files(vault: &VaultManager) -> HashMap<String, Vec<u8>> {
 }
 
 #[test]
-pub(super) fn should_encrypt_and_decrypt_record() {
-    let profile = ConnectionProfile {
-        id: "6ec2a7db-c0af-4435-b38c-228f0cc9ec31".to_string(),
-        name: "srv".to_string(),
-        host: "127.0.0.1".to_string(),
-        port: 22,
-        username: "root".to_string(),
-        password: Some("secret".to_string()),
-        private_key: None,
-        keychain_id: None,
-        remote_path: Some("/".to_string()),
-        protocols: vec![ConnectionProtocol::Ssh, ConnectionProtocol::Sftp],
-        kind: Some(ConnectionKind::Both),
-    };
-
-    let salt = [7u8; 16];
-    let key = derive_key("master-password", &salt).expect("kdf should work");
-    let encrypted = encrypt_bin_payload(&profile, &key, 1_700_000_000).expect("encrypt");
-    let decrypted: ConnectionProfile =
-        decrypt_bin_payload(&encrypted, &key, "decrypt test").expect("decrypt");
-    assert_eq!(decrypted.host, "127.0.0.1");
-}
-
-#[test]
-fn the_same_content_never_reuses_a_nonce() {
-    let salt = [3u8; 16];
-    let key = derive_key("master-password", &salt).expect("kdf should work");
-    let value = "conteudo identico".to_string();
-
-    let first = encrypt_bin_payload(&value, &key, 1_700_000_000).expect("encrypt");
-    let second = encrypt_bin_payload(&value, &key, 1_700_000_000).expect("encrypt");
-
-    assert_ne!(
-        first.nonce, second.nonce,
-        "o nonce derivado do conteudo revelava arquivos iguais"
-    );
-    assert_ne!(first.ciphertext, second.ciphertext);
-}
-
-#[test]
-pub(super) fn should_fail_on_wrong_key() {
-    let value = ManifestBinPayload {
-        version: 1,
-        hosts: BTreeSet::new(),
-        keychain: BTreeSet::new(),
-    };
-
-    let salt = [1u8; 16];
-    let key = derive_key("correct", &salt).expect("kdf should work");
-    let encrypted = encrypt_bin_payload(&value, &key, 1_700_000_000).expect("encrypt");
-
-    let wrong_key = derive_key("wrong", &salt).expect("kdf should work");
-    let decrypted = decrypt_bin_payload::<ManifestBinPayload>(&encrypted, &wrong_key, "decrypt");
-    assert!(decrypted.is_err());
-}
-
-#[test]
 pub(super) fn known_hosts_round_trip_through_encrypted_store() {
     let temp_dir = tempdir().expect("temp dir should be created");
     let storage_root = temp_dir.path().join("kh-test");
     let mut vault = test_vault_manager(&storage_root);
     vault
-        .init(Some("senha-super-segura".to_string()))
+        .init("senha-super-segura".to_string())
         .expect("vault should initialize");
 
     // Simulate a host learned during a session: written to the working file,
@@ -109,7 +52,7 @@ pub(super) fn known_hosts_round_trip_through_encrypted_store() {
     vault.lock();
     fs::remove_file(vault.known_hosts_path()).ok();
     vault
-        .unlock(Some("senha-super-segura".to_string()))
+        .unlock("senha-super-segura".to_string())
         .expect("vault should unlock");
 
     let materialized =
@@ -128,7 +71,7 @@ pub(super) fn should_keep_password_valid_for_snapshot_x_even_after_snapshot_y_ch
     let password = "senha-super-segura";
 
     vault
-        .init(Some(password.to_string()))
+        .init(password.to_string())
         .expect("vault should initialize");
 
     // Versao X: estado inicial sincronizado.
@@ -165,13 +108,13 @@ pub(super) fn should_keep_password_valid_for_snapshot_x_even_after_snapshot_y_ch
         .expect("replacing with snapshot X should succeed");
     vault.lock();
     let status = vault
-        .unlock(Some(password.to_string()))
+        .unlock(password.to_string())
         .expect("unlock with same password should succeed for snapshot X");
     assert!(!status.locked, "vault should be unlocked after restoring X");
 }
 
-/// Um segundo aparelho, com a mesma senha mestre, nasce vazio e recebe o
-/// conteúdo pelo log — nenhum arquivo do cofre trafega.
+/// Um segundo aparelho, com a mesma senha, nasce vazio e recebe o conteúdo
+/// pelo log: nenhum arquivo do cofre trafega.
 fn paired_vault(source: &VaultManager, storage: &Path, password: &str) -> VaultManager {
     let header = source.remote_header().expect("header");
     let mut other = test_vault_manager(storage);
@@ -194,7 +137,7 @@ fn a_second_device_receives_connections_through_the_log() {
     let password = "senha-super-segura";
 
     let mut first = test_vault_manager(&storage.path().join("um"));
-    first.init(Some(password.to_string())).expect("init");
+    first.init(password.to_string()).expect("init");
     first
         .connection_save(ConnectionProfile {
             name: "producao".into(),
@@ -224,7 +167,7 @@ fn edits_to_different_fields_of_the_same_host_both_survive() {
     let password = "senha-super-segura";
 
     let mut first = test_vault_manager(&storage.path().join("um"));
-    first.init(Some(password.to_string())).expect("init");
+    first.init(password.to_string()).expect("init");
     let host = first
         .connection_save(ConnectionProfile {
             name: "producao".into(),
@@ -275,7 +218,7 @@ fn a_deleted_host_stays_deleted_on_both_devices() {
     let password = "senha-super-segura";
 
     let mut first = test_vault_manager(&storage.path().join("um"));
-    first.init(Some(password.to_string())).expect("init");
+    first.init(password.to_string()).expect("init");
     let host = first
         .connection_save(ConnectionProfile {
             name: "temporario".into(),
@@ -313,7 +256,7 @@ fn the_same_batch_arriving_twice_changes_nothing() {
     let password = "senha-super-segura";
 
     let mut first = test_vault_manager(&storage.path().join("um"));
-    first.init(Some(password.to_string())).expect("init");
+    first.init(password.to_string()).expect("init");
     first
         .connection_save(ConnectionProfile {
             name: "producao".into(),
@@ -349,7 +292,7 @@ fn two_vaults_of_the_same_user_never_see_each_other() {
 
     let mut first =
         VaultManager::open_at(registry.path_of(&pessoal.id).expect("path")).expect("open");
-    first.init(Some("senha-do-pessoal".into())).expect("init");
+    first.init("senha-do-pessoal".into()).expect("init");
     first
         .connection_save(ConnectionProfile {
             name: "casa".into(),
@@ -362,7 +305,7 @@ fn two_vaults_of_the_same_user_never_see_each_other() {
     let mut second =
         VaultManager::open_at(registry.path_of(&empresa.id).expect("path")).expect("open");
     // Senha mestre propria: um cofre nao herda a chave do outro.
-    second.init(Some("senha-da-empresa".into())).expect("init");
+    second.init("senha-da-empresa".into()).expect("init");
 
     assert!(
         second.connections_list().expect("list").is_empty(),
@@ -384,21 +327,21 @@ fn a_vault_never_opens_with_the_password_of_another() {
 
     let path = registry.path_of(&empresa.id).expect("path");
     let mut vault = VaultManager::open_at(path.clone()).expect("open");
-    vault.init(Some("senha-da-empresa".into())).expect("init");
+    vault.init("senha-da-empresa".into()).expect("init");
     vault.lock();
 
     assert!(
-        vault.unlock(Some("senha-do-pessoal".into())).is_err(),
+        vault.unlock("senha-do-pessoal".into()).is_err(),
         "a senha de outro cofre nao pode abrir este"
     );
-    assert!(vault.unlock(Some("senha-da-empresa".into())).is_ok());
+    assert!(vault.unlock("senha-da-empresa".into()).is_ok());
 }
 
 #[test]
 fn notes_round_trip_through_encrypted_store() {
     let storage = tempdir().expect("temp dir");
     let mut vault = test_vault_manager(storage.path());
-    vault.init(Some("senha-mestra".into())).expect("init");
+    vault.init("senha-mestra".into()).expect("init");
 
     let saved = vault
         .note_save(Note {
@@ -414,7 +357,7 @@ fn notes_round_trip_through_encrypted_store() {
     assert!(saved.created_at > 0);
 
     vault.lock();
-    vault.unlock(Some("senha-mestra".into())).expect("unlock");
+    vault.unlock("senha-mestra".into()).expect("unlock");
 
     let notes = vault.notes_list().expect("list");
     assert_eq!(notes.len(), 1);
@@ -427,7 +370,7 @@ fn notes_round_trip_through_encrypted_store() {
 fn notes_file_never_stores_content_in_clear() {
     let storage = tempdir().expect("temp dir");
     let mut vault = test_vault_manager(storage.path());
-    vault.init(Some("senha-mestra".into())).expect("init");
+    vault.init("senha-mestra".into()).expect("init");
 
     vault
         .note_save(Note {
@@ -447,7 +390,7 @@ fn notes_file_never_stores_content_in_clear() {
 fn pinned_notes_come_first() {
     let storage = tempdir().expect("temp dir");
     let mut vault = test_vault_manager(storage.path());
-    vault.init(Some("senha-mestra".into())).expect("init");
+    vault.init("senha-mestra".into()).expect("init");
 
     vault
         .note_save(Note {

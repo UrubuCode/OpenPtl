@@ -104,13 +104,13 @@ impl Backend {
     }
 
     pub fn initialize(&self, password: &str) -> Result<VaultStatus> {
-        let status = self.vault()?.init(Some(password.to_owned()))?;
+        let status = self.vault()?.init(password.to_owned())?;
         self.sync_registry_flag(&status);
         Ok(status)
     }
 
     pub fn unlock(&self, password: &str) -> Result<VaultStatus> {
-        let status = self.vault()?.unlock(Some(password.to_owned()))?;
+        let status = self.vault()?.unlock(password.to_owned())?;
         self.sync_registry_flag(&status);
         Ok(status)
     }
@@ -137,7 +137,7 @@ impl Backend {
 
         let mut vault = self.vault()?;
         vault.verify_master_password(current)?;
-        vault.change_master_password(Some(current.to_owned()), next.to_owned())?;
+        vault.change_master_password(current.to_owned(), next.to_owned())?;
         Ok(())
     }
 }

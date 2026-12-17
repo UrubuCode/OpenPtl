@@ -39,7 +39,7 @@ use crate::{
     },
     libs::models::{AuthServer, BackendMessage, SyncLoggedUser, SyncState},
     libs::mutations::{MutationBatch, RemoteHeader, RemoteSnapshot},
-    libs::vault::{decrypt_remote_blob, encrypt_remote_blob},
+    libs::vault::{decrypt_remote_blob, encrypt_remote_blob, remote_aad, RemoteObjectKind},
 };
 
 mod auth;

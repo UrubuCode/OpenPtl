@@ -120,6 +120,7 @@ impl SyncManager {
         &mut self,
         reporter: &Reporter,
         key: &[u8; 32],
+        vault_id: &str,
         seen: &BTreeSet<String>,
         base_snapshot: Option<Uuid>,
     ) -> Result<RemoteFetch> {
@@ -151,7 +152,11 @@ impl SyncManager {
 
             if !already_current && !seen.contains(&meta.id) {
                 let bytes = download_file_bytes(&client, &access_token, &meta.id).await?;
-                let snapshot: RemoteSnapshot = decrypt_remote_blob(&bytes, key)?;
+                let snapshot: RemoteSnapshot = decrypt_remote_blob(
+                    &bytes,
+                    key,
+                    &remote_aad(vault_id, RemoteObjectKind::Snapshot),
+                )?;
                 fetch.snapshot = Some((meta.id.clone(), snapshot));
             }
         }
@@ -169,7 +174,11 @@ impl SyncManager {
                 return Err(anyhow!("sync_cancelled"));
             }
             let bytes = download_file_bytes(&client, &access_token, &file.id).await?;
-            match decrypt_remote_blob::<MutationBatch>(&bytes, key) {
+            match decrypt_remote_blob::<MutationBatch>(
+                &bytes,
+                key,
+                &remote_aad(vault_id, RemoteObjectKind::Batch),
+            ) {
                 Ok(batch) => fetch.batches.push((file.id.clone(), batch)),
                 // Um lote ilegível pertence a outra chave mestre ou está
                 // corrompido. Ignorar é melhor que travar a sincronia inteira:
@@ -193,6 +202,7 @@ impl SyncManager {
         &mut self,
         reporter: &Reporter,
         key: &[u8; 32],
+        vault_id: &str,
         header: &RemoteHeader,
         batches: &[MutationBatch],
     ) -> Result<Vec<(Uuid, String)>> {
@@ -216,7 +226,8 @@ impl SyncManager {
             if is_sync_cancelled() {
                 return Err(anyhow!("sync_cancelled"));
             }
-            let bytes = encrypt_remote_blob(batch, key)?;
+            let bytes =
+                encrypt_remote_blob(batch, key, &remote_aad(vault_id, RemoteObjectKind::Batch))?;
             let created = create_drive_object(
                 &client,
                 &access_token,
@@ -242,6 +253,7 @@ impl SyncManager {
         &mut self,
         reporter: &Reporter,
         key: &[u8; 32],
+        vault_id: &str,
         snapshot: &RemoteSnapshot,
     ) -> Result<String> {
         let client = Client::new();
@@ -254,7 +266,11 @@ impl SyncManager {
         let layout =
             RemoteLayout::classify(list_drive_files(&client, &access_token, &folder_id).await?);
 
-        let bytes = encrypt_remote_blob(snapshot, key)?;
+        let bytes = encrypt_remote_blob(
+            snapshot,
+            key,
+            &remote_aad(vault_id, RemoteObjectKind::Snapshot),
+        )?;
         let created = create_drive_object(
             &client,
             &access_token,

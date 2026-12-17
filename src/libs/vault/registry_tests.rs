@@ -105,9 +105,11 @@ fn write_metadata(dir: &Path, version: u32) {
     fs::create_dir_all(dir).expect("dir");
     let file = super::super::OpenPtlBin {
         version,
-        key_mode: crate::libs::models::KeyMode::Password,
-        salt: Some([1u8; 16]),
-        key_check: [2u8; 32],
+        kdf: super::super::KdfParams::recommended([1u8; 16]),
+        wrapped_key: super::super::WrappedKey {
+            nonce: [2u8; 24],
+            ciphertext: vec![3u8; 48],
+        },
         created_at: 1,
         updated_at: 1,
     };

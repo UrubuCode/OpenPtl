@@ -145,13 +145,16 @@ impl RemoteSnapshot {
     }
 }
 
-/// Cabeçalho do cofre remoto. Guarda o salt e o verificador da chave mestre —
-/// nenhum segredo — porque sem eles um dispositivo novo não consegue derivar a
-/// mesma chave e portanto não abriria nenhum lote.
+/// Cabeçalho do cofre remoto.
+///
+/// Carrega os parâmetros do KDF e a chave mestra embrulhada, porque sem eles um
+/// aparelho novo não chega à mesma chave e não abriria nenhum lote. Não há
+/// verificador separado: desembrulhar É a verificação, e assim o cabeçalho não
+/// expõe nada derivado da chave a quem tem a pasta do Drive.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RemoteHeader {
     pub schema_version: u32,
-    pub salt: Option<[u8; 16]>,
-    pub key_check: [u8; 32],
+    pub kdf: crate::libs::vault::KdfParams,
+    pub wrapped_key: crate::libs::vault::WrappedKey,
     pub created_at: i64,
 }

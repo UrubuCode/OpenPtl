@@ -16,6 +16,8 @@ anyhow = "1"
 argon2 = "0.5"
 base64 = "0.22"
 chacha20poly1305 = "0.10"
+hkdf = "0.12"
+zeroize = { version = "1", features = ["derive"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }
 directories = "6"
 rand = "0.8"
@@ -46,3 +48,16 @@ tempfile = "3"
 inherits = "release"
 opt-level = 3
 debug-assertions = false
+
+# O Argon2 é o único ponto onde o tamanho do binário não vale o custo: com
+# `opt-level = "s"` no release ele fica lento o bastante para que endurecer os
+# parâmetros castigue o usuário em vez do atacante. Em debug, sem isto, um
+# desbloqueio levaria dezenas de segundos.
+[profile.release.package.argon2]
+opt-level = 3
+[profile.release.package.blake2]
+opt-level = 3
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.blake2]
+opt-level = 3

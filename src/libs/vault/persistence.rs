@@ -4,24 +4,19 @@ impl VaultManager {
     pub(super) fn reload_unlocked_from_disk(&mut self) -> Result<()> {
         self.assert_unlocked()?;
 
-        let key = self
-            .runtime
-            .key
-            .ok_or_else(|| anyhow!("Chave do vault indisponivel"))?;
-        let openptl = self.read_openptl_file()?;
+        let header = self.read_openptl_file()?;
 
-        if compute_key_check(&key) != openptl.key_check {
-            return Err(anyhow!("openptl.bin local pertence a outra chave mestre"));
-        }
-
-        let mut payload = self.read_payload_from_disk(&key)?;
+        // A chave mestra do disco precisa ser a mesma que está aberta: se o
+        // cabeçalho pertence a outro cofre, recarregar misturaria contextos.
+        let master = self.current_master()?;
+        let mut payload = self.read_payload_from_disk()?;
         payload.version = CURRENT_PAYLOAD_VERSION;
         ensure_default_server(&mut payload.auth_servers);
+        drop(master);
 
         self.runtime.payload = Some(payload);
-        self.runtime.key_mode = Some(openptl.key_mode);
-        self.runtime.salt = openptl.salt;
-        self.runtime.created_at = Some(openptl.created_at);
+        self.runtime.kdf = Some(header.kdf.clone());
+        self.runtime.created_at = Some(header.created_at);
 
         self.apply_known_hosts_after_load()?;
         Ok(())
@@ -53,15 +48,10 @@ impl VaultManager {
     pub(super) fn persist(&mut self) -> Result<()> {
         self.assert_unlocked()?;
 
-        let key_mode = self
-            .runtime
-            .key_mode
-            .clone()
-            .ok_or_else(|| anyhow!("Modo de chave nao definido"))?;
-        let key = self
-            .runtime
-            .key
-            .ok_or_else(|| anyhow!("Chave do vault indisponivel"))?;
+        let key = self.local_file_key()?;
+        // Capturado antes do empréstimo mutável do payload: o AAD precisa do id
+        // do cofre dentro dos laços.
+        let vault_id = self.vault_id();
 
         fs::create_dir_all(&self.storage_root)
             .with_context(|| format!("Falha ao criar {}", self.storage_root.display()))?;
@@ -110,7 +100,12 @@ impl VaultManager {
         for profile in &payload.connections {
             let file_name = format!("{}.bin", profile.id);
             let path = self.storage_root.join(&file_name);
-            let encrypted = encrypt_bin_payload(profile, &key, now)?;
+            let encrypted = encrypt_bin_payload(
+                profile,
+                &key,
+                &file_aad(&vault_id, "host", &profile.id),
+                now,
+            )?;
             let encoded = encode_bin(&encrypted)?;
             fs::write(&path, &encoded)
                 .with_context(|| format!("Falha ao escrever arquivo {}", path.display()))?;
@@ -121,7 +116,12 @@ impl VaultManager {
         for entry in &payload.keychain {
             let file_name = format!("{}.bin", entry.id);
             let path = self.storage_root.join(&file_name);
-            let encrypted = encrypt_bin_payload(entry, &key, now)?;
+            let encrypted = encrypt_bin_payload(
+                entry,
+                &key,
+                &file_aad(&vault_id, "keychain", &entry.id),
+                now,
+            )?;
             let encoded = encode_bin(&encrypted)?;
             fs::write(&path, &encoded)
                 .with_context(|| format!("Falha ao escrever arquivo {}", path.display()))?;
@@ -134,21 +134,26 @@ impl VaultManager {
             hosts,
             keychain,
         };
-        let manifest_encrypted = encrypt_bin_payload(&manifest_payload, &key, now)?;
+        let manifest_encrypted = encrypt_bin_payload(
+            &manifest_payload,
+            &key,
+            &file_aad(&vault_id, MANIFEST_FILE_NAME, ""),
+            now,
+        )?;
         write_bin_file(&self.manifest_path, &manifest_encrypted)?;
 
-        let profile_encrypted = encrypt_bin_payload(&profile_payload, &key, now)?;
+        let profile_encrypted = encrypt_bin_payload(
+            &profile_payload,
+            &key,
+            &file_aad(&vault_id, PROFILE_FILE_NAME, ""),
+            now,
+        )?;
         write_bin_file(&self.profile_path, &profile_encrypted)?;
 
-        let openptl = OpenPtlBin {
-            version: CURRENT_STORAGE_VERSION,
-            key_mode,
-            salt: self.runtime.salt,
-            key_check: compute_key_check(&key),
-            created_at,
-            updated_at: now,
-        };
-        write_bin_file(&self.openptl_path, &openptl)?;
+        // O cabeçalho NÃO é reescrito aqui. Ele guarda a chave mestra
+        // embrulhada, que `persist` não muda; só `init` e a troca de senha o
+        // tocam. Reescrevê-lo a cada gravação era o que deixava o cofre com
+        // cabeçalho novo e dados cifrados pela chave antiga.
 
         self.runtime.created_at = Some(created_at);
         self.cleanup_stale_item_files(&expected_files)?;
@@ -201,14 +206,23 @@ impl VaultManager {
         read_bin_file(&self.openptl_path)
     }
 
-    pub(super) fn read_payload_from_disk(&self, key: &[u8; 32]) -> Result<VaultPayload> {
+    pub(super) fn read_payload_from_disk(&self) -> Result<VaultPayload> {
+        let key = self.local_file_key()?;
         let profile_encrypted: EncryptedBin = read_bin_file(&self.profile_path)?;
-        let profile_payload: ProfileBinPayload =
-            decrypt_bin_payload(&profile_encrypted, key, PROFILE_FILE_NAME)?;
+        let profile_payload: ProfileBinPayload = decrypt_bin_payload(
+            &profile_encrypted,
+            &key,
+            &self.aad_for(PROFILE_FILE_NAME, ""),
+            PROFILE_FILE_NAME,
+        )?;
 
         let manifest_encrypted: EncryptedBin = read_bin_file(&self.manifest_path)?;
-        let manifest_payload: ManifestBinPayload =
-            decrypt_bin_payload(&manifest_encrypted, key, MANIFEST_FILE_NAME)?;
+        let manifest_payload: ManifestBinPayload = decrypt_bin_payload(
+            &manifest_encrypted,
+            &key,
+            &self.aad_for(MANIFEST_FILE_NAME, ""),
+            MANIFEST_FILE_NAME,
+        )?;
 
         if profile_payload.version != CURRENT_PAYLOAD_VERSION {
             return Err(anyhow!(
@@ -235,8 +249,12 @@ impl VaultManager {
             let encoded = fs::read(&path)
                 .with_context(|| format!("Falha ao ler arquivo {}", path.display()))?;
             let encrypted: EncryptedBin = decode_bin(&encoded, "Arquivo de host invalido")?;
-            let mut profile: ConnectionProfile =
-                decrypt_bin_payload(&encrypted, key, "Arquivo de host")?;
+            let mut profile: ConnectionProfile = decrypt_bin_payload(
+                &encrypted,
+                &key,
+                &self.aad_for("host", &uuid),
+                "Arquivo de host",
+            )?;
             profile.id = uuid;
             profile.normalize_protocols();
             connections.push(profile);
@@ -248,8 +266,14 @@ impl VaultManager {
             let encoded = fs::read(&path)
                 .with_context(|| format!("Falha ao ler arquivo {}", path.display()))?;
             let encrypted: EncryptedBin = decode_bin(&encoded, "Arquivo de keychain invalido")?;
-            let mut entry: KeychainEntry =
-                decrypt_bin_payload(&encrypted, key, "Arquivo de keychain")?;
+            // O AAD carrega o id: um arquivo movido de outro registro não
+            // decifra, em vez de ser aceito e rebatizado.
+            let mut entry: KeychainEntry = decrypt_bin_payload(
+                &encrypted,
+                &key,
+                &self.aad_for("keychain", &uuid),
+                "Arquivo de keychain",
+            )?;
             entry.id = uuid;
             keychain.push(entry);
         }

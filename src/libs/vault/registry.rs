@@ -81,12 +81,11 @@ impl VaultRegistry {
         }
     }
 
-    /// Remove cofres gravados num formato que esta versão não abre mais.
+    /// Tira do índice os cofres que esta versão não sabe abrir.
     ///
-    /// Só apaga o que consegue identificar como anterior: um `openptl.bin`
-    /// legível cuja versão é menor que a atual. Arquivo ilegível ou de versão
-    /// mais nova fica onde está — pode ser um cofre gravado por uma versão
-    /// posterior do aplicativo, e apagá-lo destruiria dados válidos.
+    /// O diretório é MOVIDO de lado, não apagado. A versão fica num campo em
+    /// claro e sem MAC do `openptl.bin`: apagar com base nela significava que um
+    /// byte corrompido — ou adulterado de fora — destruía o cofre inteiro.
     fn drop_outdated_vaults(&mut self) -> Result<()> {
         let outdated: Vec<String> = self
             .payload
@@ -101,7 +100,7 @@ impl VaultRegistry {
         }
 
         for id in &outdated {
-            let _ = fs::remove_dir_all(self.vaults_root.join(id));
+            let _ = set_aside_vault(&self.vaults_root.join(id));
         }
         self.payload
             .vaults
@@ -372,6 +371,11 @@ impl VaultRegistry {
 ///
 /// Um cofre ainda sem `openptl.bin` é novo, não velho. A versão só conta como
 /// antiga quando pode ser lida e é menor que a atual.
+/// Um cofre gravado num formato anterior ao desta versão.
+///
+/// Cabeçalho ilegível NÃO conta: é o caso de uma instalação antiga que a adoção
+/// de cofre único trata. Versão maior também não: é cofre de uma build
+/// posterior, e mexer nele destruiria dado válido do usuário.
 fn is_outdated_vault(dir: &Path) -> bool {
     let path = dir.join(OPENPTL_FILE_NAME);
     if !path.exists() {
@@ -381,6 +385,28 @@ fn is_outdated_vault(dir: &Path) -> bool {
     read_bin_file::<super::OpenPtlBin>(&path)
         .map(|file| file.version < CURRENT_STORAGE_VERSION)
         .unwrap_or(false)
+}
+
+/// Move um cofre incompatível para `<id>.incompativel-<epoch>`.
+///
+/// Preserva o conteúdo em vez de destruí-lo: a decisão de apagar é do usuário,
+/// não de um campo sem autenticação.
+fn set_aside_vault(dir: &Path) -> Result<()> {
+    if !dir.exists() {
+        return Ok(());
+    }
+    let stamp = Utc::now().timestamp();
+    let name = dir
+        .file_name()
+        .map(|value| value.to_string_lossy().to_string())
+        .unwrap_or_else(|| "cofre".to_string());
+    let target = dir.with_file_name(format!("{}.incompativel-{}", name, stamp));
+    fs::rename(dir, &target).with_context(|| {
+        format!(
+            "Falha ao mover cofre incompativel para {}",
+            target.display()
+        )
+    })
 }
 
 fn normalize_label(input: &str) -> String {

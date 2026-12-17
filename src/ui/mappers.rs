@@ -72,7 +72,6 @@ pub fn from_draft(draft: &ConnectionDraft) -> ConnectionProfile {
         keychain_id: optional(&draft.keychain_id),
         remote_path: optional(&draft.remote_path),
         protocols,
-        kind: None,
     }
 }
 

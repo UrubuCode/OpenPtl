@@ -8,25 +8,26 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use crate::libs::secret_store;
 use anyhow::{anyhow, Context, Result};
 use argon2::{Algorithm, Argon2, Params, Version};
 use chacha20poly1305::{
-    aead::{Aead, KeyInit},
+    aead::{Aead, KeyInit, Payload},
     XChaCha20Poly1305, XNonce,
 };
 use chrono::Utc;
+use hkdf::Hkdf;
 use rand::{rngs::OsRng, RngCore};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
-use sha2::{Digest, Sha256};
+use sha2::Sha256;
+use zeroize::Zeroizing;
 
 use crate::constants::{
-    APP_KEYRING_SERVICE, CURRENT_PAYLOAD_VERSION, CURRENT_STORAGE_VERSION, KEYRING_VAULT_KEY,
-    KNOWN_HOSTS_FILE_NAME, MANIFEST_FILE_NAME, MUTATIONS_FILE_NAME, NOTES_FILE_NAME,
-    OPENPTL_FILE_NAME, PROFILE_FILE_NAME, STORAGE_FILE_EXTENSION,
+    CURRENT_PAYLOAD_VERSION, CURRENT_STORAGE_VERSION, KNOWN_HOSTS_FILE_NAME, MANIFEST_FILE_NAME,
+    MUTATIONS_FILE_NAME, NOTES_FILE_NAME, OPENPTL_FILE_NAME, PROFILE_FILE_NAME,
+    STORAGE_FILE_EXTENSION,
 };
 use crate::libs::models::{
-    AppSettings, AuthServer, ConnectionProfile, KeyMode, KeychainEntry, ManifestBinPayload, Note,
+    AppSettings, AuthServer, ConnectionProfile, KeychainEntry, ManifestBinPayload, Note,
     NotesBinPayload, ProfileBinPayload, SyncMetadata, VaultPayload, VaultStatus, WindowState,
 };
 
@@ -41,15 +42,16 @@ mod records;
 mod registry;
 
 pub(crate) use crypto::*;
+pub use crypto::{remote_aad, KdfParams, RemoteObjectKind};
 pub use mutations::SyncContext;
 pub use registry::VaultRegistry;
 
 #[derive(Debug, Clone, Default)]
 struct VaultRuntime {
     unlocked: bool,
-    key_mode: Option<KeyMode>,
-    key: Option<[u8; 32]>,
-    salt: Option<[u8; 16]>,
+    /// Chave mestra em claro só enquanto o cofre está aberto.
+    master: Option<Zeroizing<[u8; 32]>>,
+    kdf: Option<KdfParams>,
     payload: Option<VaultPayload>,
     created_at: Option<i64>,
     /// Trava a captura enquanto o cofre está sendo reescrito a partir do log:
@@ -70,12 +72,23 @@ pub struct VaultManager {
     runtime: VaultRuntime,
 }
 
+/// A chave mestra embrulhada pela chave derivada da senha.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WrappedKey {
+    pub nonce: [u8; 24],
+    pub ciphertext: Vec<u8>,
+}
+
+/// Cabeçalho do cofre, em `openptl.bin`. Não é cifrado, mas o AEAD do embrulho
+/// autentica os parâmetros do KDF, então adulterá-los invalida o embrulho em
+/// vez de baratear um ataque.
+///
+/// Não há verificador de chave: desembrulhar é a verificação.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct OpenPtlBin {
     version: u32,
-    key_mode: KeyMode,
-    salt: Option<[u8; 16]>,
-    key_check: [u8; 32],
+    kdf: KdfParams,
+    wrapped_key: WrappedKey,
     created_at: i64,
     updated_at: i64,
 }
@@ -118,22 +131,17 @@ impl VaultManager {
         let initialized = self.vault_initialized();
         let recoverable = self.openptl_exists() && !initialized;
 
-        let key_mode = if self.runtime.key_mode.is_some() {
-            self.runtime.key_mode.clone()
-        } else if self.openptl_exists() {
-            Some(self.read_openptl_file()?.key_mode)
-        } else {
-            None
-        };
-
         Ok(VaultStatus {
             initialized,
             locked: !self.runtime.unlocked,
-            key_mode,
             recoverable,
         })
     }
 }
 
+#[cfg(test)]
+mod crypto_tests;
+#[cfg(test)]
+mod lifecycle_tests;
 #[cfg(test)]
 mod tests;

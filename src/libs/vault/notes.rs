@@ -61,14 +61,24 @@ impl VaultManager {
                 notes: Vec::new(),
             });
         }
-        let key = self.current_key()?;
+        let key = self.local_file_key()?;
         let encrypted: EncryptedBin = read_bin_file(&self.notes_path)?;
-        decrypt_bin_payload(&encrypted, &key, NOTES_FILE_NAME)
+        decrypt_bin_payload(
+            &encrypted,
+            &key,
+            &self.aad_for(NOTES_FILE_NAME, ""),
+            NOTES_FILE_NAME,
+        )
     }
 
     pub(super) fn write_notes_store(&self, payload: &NotesBinPayload) -> Result<()> {
-        let key = self.current_key()?;
-        let encrypted = encrypt_bin_payload(payload, &key, Utc::now().timestamp())?;
+        let key = self.local_file_key()?;
+        let encrypted = encrypt_bin_payload(
+            payload,
+            &key,
+            &self.aad_for(NOTES_FILE_NAME, ""),
+            Utc::now().timestamp(),
+        )?;
         write_bin_file(&self.notes_path, &encrypted)
     }
 }

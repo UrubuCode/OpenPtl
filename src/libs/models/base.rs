@@ -56,46 +56,16 @@ fn default_connection_protocols() -> Vec<ConnectionProtocol> {
     vec![ConnectionProtocol::Ssh, ConnectionProtocol::Sftp]
 }
 
-fn default_connection_kind() -> Option<ConnectionKind> {
-    None
-}
-
-// The discriminant ORDER of these enums is part of the on-disk vault format:
-// `bincode` encodes enum variants by positional index, not by name. The product
-// now only supports SSH/SFTP, but RDP/VNC/FTP/SMB once occupied indices in the
-// middle of these enums. Removing them outright would shift the index of every
-// later variant (e.g. `Both` went 3 -> 2), making existing encrypted vaults fail
-// to decode -> total data loss. The `Legacy*` placeholders keep every original
-// index stable so any vault written by an older build still unlocks. They are
-// never produced by the UI and are stripped by `normalize_protocols`.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
-#[serde(rename_all = "lowercase")]
-pub enum ConnectionKind {
-    Host,      // 0
-    Sftp,      // 1
-    LegacyRdp, // 2 (reserved for bincode compat)
-    #[default]
-    Both, // 3
-    LegacyVnc, // 4 (reserved for bincode compat)
-}
-
+// A ordem dos discriminantes faz parte do formato em disco: `bincode` codifica
+// variante de enum por índice posicional, não por nome. Acrescentar variante no
+// meio desloca o índice das seguintes e torna ilegível todo cofre já gravado.
+// Variante nova vai no fim, sempre.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum ConnectionProtocol {
     #[default]
     Ssh, // 0
-    Sftp,       // 1
-    LegacyFtp,  // 2 (reserved for bincode compat)
-    LegacyFtps, // 3 (reserved for bincode compat)
-    LegacySmb,  // 4 (reserved for bincode compat)
-    LegacyRdp,  // 5 (reserved for bincode compat)
-    LegacyVnc,  // 6 (reserved for bincode compat)
-}
-
-impl ConnectionProtocol {
-    fn is_supported(&self) -> bool {
-        matches!(self, ConnectionProtocol::Ssh | ConnectionProtocol::Sftp)
-    }
+    Sftp, // 1
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -112,8 +82,6 @@ pub struct ConnectionProfile {
     pub remote_path: Option<String>,
     #[serde(default = "default_connection_protocols")]
     pub protocols: Vec<ConnectionProtocol>,
-    #[serde(default = "default_connection_kind")]
-    pub kind: Option<ConnectionKind>,
 }
 
 impl ConnectionProfile {
@@ -121,22 +89,11 @@ impl ConnectionProfile {
         self.protocols.contains(&protocol)
     }
 
+    /// Remove repetição e garante que todo perfil tenha ao menos um protocolo.
     pub fn normalize_protocols(&mut self) {
-        if self.protocols.is_empty() {
-            self.protocols = match self.kind.clone().unwrap_or(ConnectionKind::Both) {
-                ConnectionKind::Host => vec![ConnectionProtocol::Ssh],
-                ConnectionKind::Sftp => vec![ConnectionProtocol::Sftp],
-                // Both + legacy RDP/VNC profiles all collapse to the SSH/SFTP product.
-                ConnectionKind::Both | ConnectionKind::LegacyRdp | ConnectionKind::LegacyVnc => {
-                    vec![ConnectionProtocol::Ssh, ConnectionProtocol::Sftp]
-                }
-            };
-        }
-
         let mut ordered = Vec::new();
         for protocol in &self.protocols {
-            // Drop legacy (FTP/FTPS/SMB/RDP/VNC) protocols carried by old vaults.
-            if protocol.is_supported() && !ordered.contains(protocol) {
+            if !ordered.contains(protocol) {
                 ordered.push(protocol.clone());
             }
         }
@@ -145,8 +102,6 @@ impl ConnectionProfile {
         if self.protocols.is_empty() {
             self.protocols = default_connection_protocols();
         }
-
-        self.kind = None;
     }
 }
 

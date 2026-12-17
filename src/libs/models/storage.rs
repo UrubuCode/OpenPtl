@@ -65,13 +65,6 @@ pub struct VaultPayload {
     pub window_state: Option<WindowState>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "lowercase")]
-pub enum KeyMode {
-    Password,
-    Keychain,
-}
-
 /// Um cofre do usuário. O `id` nomeia o diretório local e a pasta remota, e
 /// por isso nunca muda; o rótulo é só apresentação e pode ser reescrito.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -99,7 +92,6 @@ pub struct VaultsBinPayload {
 pub struct VaultStatus {
     pub initialized: bool,
     pub locked: bool,
-    pub key_mode: Option<KeyMode>,
     #[serde(default)]
     pub recoverable: bool,
 }

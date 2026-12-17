@@ -137,11 +137,45 @@ A user can have **several vaults** — personal, work, client. Each is a sealed 
 
 Separating by directory rather than by file prefix is what will allow vaults of remote origin later: a whole vault is a movable unit.
 
-The vault stores profiles, credentials, notes and settings in encrypted binary files. The master password derives the key with Argon2id and the content is protected with XChaCha20-Poly1305.
+The vault stores profiles, credentials, notes and settings in encrypted binary files, protected with XChaCha20-Poly1305.
 
-**The local format is positional (bincode).** Adding a field to an already-persisted struct invalidates every existing vault. New data goes into its own `.bin` file, the way `known_hosts.bin` and `notes.bin` do. Any change that touches the format must preserve the historical order of enums and include a compatibility test. The exception is `mutations.bin`, which uses encrypted JSON: the CRDT map stores field values as `serde_json::Value`, which a positional format cannot read back.
+### The key hierarchy
+
+**The master password never encrypts data.** It derives, through Argon2id, a wrapping key whose only job is to unwrap a random 32-byte master key stored in `openptl.bin`. The master key then yields one subkey per domain through HKDF-SHA256.
+
+```text
+password --Argon2id(kdf params from header)--> wrapping key
+wrapping key --unwrap--> master key (32 random bytes)
+master key --HKDF--> LocalFile | Journal | RemoteObject
+```
+
+That indirection is why changing the password rewrites 32 bytes in the header and touches no data file. The previous format had the password encrypt everything directly; a password change had to re-encrypt the whole vault, and re-encrypting half of it destroyed notes, the journal and synchronization. There is a test, `changing_the_master_password_keeps_every_file_readable`, whose only purpose is to keep that from coming back.
+
+Changing the password does **not** revoke anything: whoever copied the old header still opens the vault with the old password. Real revocation means rotating the master key and re-encrypting, which is a separate operation and needs its own button.
+
+**There is no key verifier.** Unwrapping is the verification. A stored `SHA256(key || constant)` would be one more thing derived from the key sitting in a header that goes to Drive.
+
+### Argon2id parameters
+
+256 MiB, 3 passes, 1 lane — measured at **505 ms** per unlock against 32 ms for the old 19 MiB profile (`cargo run --release --example bench_kdf`). The OWASP floor is calibrated for servers authenticating thousands of times a second; here the cost is paid once per unlock, and the remote header gives an attacker an offline dictionary target, so it is worth spending. `p=1` because the `argon2` crate runs lanes sequentially.
+
+The parameters live **in the header**, authenticated as AAD by the wrapper, so hardening them later needs no format break and tampering with them invalidates the wrapper instead of cheapening the attack. The client still refuses anything below 64 MiB / t=2. Minimum password length is 12.
+
+`argon2` and `blake2` are built at `opt-level = 3` in both profiles; `opt-level = "s"` made the KDF slow enough that hardening it punished the user rather than the attacker.
+
+### AAD
+
+Every encrypted file carries associated data binding it to `vault_id`, kind and record id. Without it, swapping `<idA>.bin` for `<idB>.bin` went unnoticed and the content was even relabelled with the id from the filename. Remote objects carry their own AAD separating batch from snapshot by design rather than by accident of JSON shape.
+
+### Format rules
+
+**The local format is positional (bincode).** Adding a field to an already-persisted struct invalidates every existing vault. New data goes into its own `.bin` file, the way `known_hosts.bin` and `notes.bin` do. A new enum variant goes at the **end**, never in the middle. The exception is `mutations.bin`, which uses encrypted JSON: the CRDT map stores field values as `serde_json::Value`, which a positional format cannot read back.
 
 The XChaCha20-Poly1305 nonce is always random. Deriving it from the content revealed which files held the same thing, and would not survive the log, where distinct batches can carry identical content.
+
+A vault this build cannot open is **moved aside** to `<id>.incompatible-<epoch>`, never deleted. The version sits in a plaintext, unauthenticated field: deleting on its word meant one corrupted byte destroyed the vault.
+
+`known_hosts` is materialized in plaintext at `vaults/<id>/known_hosts` while the vault is open, because the transport needs a file. `lock()` deletes it — it is the complete inventory of servers. Reading it back never uses `unwrap_or_default`: a decryption failure became empty content, and the system's `~/.ssh/known_hosts` was then imported over the top, silently discarding confirmed hosts.
 
 ## Synchronization
 
@@ -163,8 +197,10 @@ Initialization requires password confirmation. SSH connection blocks unknown hos
 | --- | --- | --- |
 | Update | `minisign-verify` | same key that signed the Tauri releases |
 | Drive and HTTP | `reqwest` + `rustls` | |
-| Vault crypto | `argon2` + `chacha20poly1305` | |
-| System keychain | `keyring` | OAuth refresh token and vault key |
+| Vault crypto | `argon2` + `chacha20poly1305` | Argon2id wraps the master key; XChaCha20-Poly1305 encrypts, with a 192-bit random nonce |
+| Key separation | `hkdf` | one subkey per domain, so no key encrypts two kinds of thing |
+| Memory hygiene | `zeroize` | master key and password live in `Zeroizing`, cleared on drop |
+| System keychain | `keyring` | OAuth refresh token only — the vault key never goes there |
 
 To be chosen again during the transport rewrite — these were the previous picks and the reasoning still holds:
 
@@ -191,6 +227,24 @@ An update reaches disk only after the minisign signature checks out, and install
 
 Detaching a block into its own window is designed for but not implemented: there is no `BlockWindow`, no `detach_flow.rs`, and `Block` has no field saying which window it belongs to.
 
+### Open security findings
+
+These come from an audit of the vault and are not yet fixed. They are ordered by severity.
+
+**Drive rollback.** `MutationStore::adopt` does `self.state = snapshot.state.clone()` — it replaces instead of merging, and picks the newest snapshot by filename, which anyone who can write to the Drive folder controls. Re-uploading an old snapshot under a larger name rolls every device back permanently: a rotated credential returns, a revoked host returns. `adopt` must do the CRDT join and pick the snapshot by data inside the payload. Retention or deletion of batches by Drive stays undetectable until batches carry a per-device sequence and a hash of the previous one.
+
+**The sync round is not bound to its vault.** `sync_now` captures the key and `vault_id` from vault A, then re-locks `self.vault` several times while `reopen_vault` can swap the manager underneath. Switching vaults mid-round can materialize A's batches inside B and upload B's queue to A's folder — mixing the contexts vaults exist to separate. Check `vault.vault_id() == context.vault_id` after every re-lock and cancel on switch or lock. `VAULT_SCOPE` being a global is part of this.
+
+**The OAuth callback.** No `state` and no PKCE on the client, so anything that hits the loopback port inside the five-minute window injects an attacker's refresh token and the vault starts syncing to their Drive. The worker accepts `http://localhost.evil.com` as a redirect. The AES key is `SHA256(client_id)` and `client_id` is public, so that encryption protects nothing; the plaintext `refresh_token=` query path still exists, and the token is POSTed to every fallback server, `http://` included.
+
+**`known_hosts` while unlocked.** Another process of the same user can append a line during the session; the connection then accepts that host without asking, and `capture_known_hosts` carries it into the vault and to every device. Verifying the host key in the russh handler against the decrypted list, with no file at all, is the real fix and belongs to the transport rewrite.
+
+**Writes are not atomic.** `fs::write` straight to the target in `persistence.rs`, `crypto.rs` and `vault/mutations.rs`. A crash mid-write leaves the manifest and the files inconsistent. Use a temporary file, `fsync`, then `rename`.
+
+**Remote metadata.** Batch filenames are `<uuidv7>.bin`, and UUIDv7 carries the millisecond the edit happened locally — more than Drive's own `createdTime` would reveal, and contrary to the intent of an opaque name. There is no size padding, so "edited a field" is distinguishable from "added a private key". Use UUIDv4 for the filename, keep the v7 inside the payload, and pad in bands.
+
 ## Before delivering
 
-Run formatting, tests, Clippy with warnings as errors, and a release build. Review with `git diff`, confirm there are no references to Tauri, WebView, npm or React, and manually verify startup, unlock, connection creation, vault lock and reopen. Host confirmation, terminal and SFTP browsing cannot be verified until the transport is rewritten.
+Run formatting, tests, Clippy with warnings as errors, and a release build. Review with `git diff`, confirm there are no references to Tauri, WebView, npm or React, and manually verify startup, unlock, connection creation, password change, vault lock and reopen. Host confirmation, terminal and SFTP browsing cannot be verified until the transport is rewritten.
+
+After touching the KDF, re-measure with `cargo run --release --example bench_kdf` and put the number in this file. A parameter change nobody timed is a guess.
