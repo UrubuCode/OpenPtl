@@ -18,6 +18,7 @@ use tokio::sync::Mutex as AsyncMutex;
 
 use crate::constants::DEFAULT_VAULT_LABEL;
 use crate::libs::cancel::CancelToken;
+use crate::libs::instance_lock::InstanceLock;
 use crate::libs::journal::Journal;
 use crate::libs::known_hosts::known_hosts_list;
 use crate::libs::models::{
@@ -36,6 +37,9 @@ pub struct Backend {
     /// porque o login o segura até o navegador responder.
     login_cancel: Arc<Mutex<CancelToken>>,
     journal: Journal,
+    /// Soltar a trava ao encerrar fica a cargo do `Drop`.
+    #[allow(dead_code)]
+    instance_lock: InstanceLock,
     idle: idle::IdleClock,
 }
 
@@ -47,6 +51,13 @@ impl Backend {
 
     pub fn new() -> Result<Self> {
         let mut registry = VaultRegistry::new()?;
+
+        // Uma instância por máquina. Dois processos liam e regravavam o mesmo
+        // diário de mutações: cada um aplicava a sua mutação sobre o estado que
+        // leu, e o segundo a gravar apagava o lote do primeiro, que nunca subia
+        // para o Drive. A gravação atômica impede arquivo pela metade, não
+        // perda de atualização.
+        let instance_lock = InstanceLock::acquire(registry.storage_root())?;
         // Sempre existe um cofre selecionado. Um índice vazio só acontece na
         // primeira execução; criar o cofre padrão aqui deixa a tela de abertura
         // com o mesmo fluxo de sempre, pedindo a senha mestre.
@@ -63,6 +74,7 @@ impl Backend {
             sync_reporter: SyncReporter::new(),
             login_cancel: Arc::new(Mutex::new(CancelToken::new())),
             journal: Journal::new(),
+            instance_lock,
             idle: idle::IdleClock::new(),
         })
     }

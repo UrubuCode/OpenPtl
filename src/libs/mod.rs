@@ -2,6 +2,7 @@
 
 pub mod cancel;
 pub mod deeplink;
+pub mod instance_lock;
 pub mod journal;
 pub mod known_hosts;
 pub mod models;
