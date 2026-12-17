@@ -13,7 +13,7 @@ use chrono::Utc;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 use directories::ProjectDirs;
 
-use super::crypto::{is_bin_file_name, read_bin_file, write_bin_file};
+use super::storage::{is_bin_file_name, read_bin_file, write_bin_file};
 use crate::constants::{
     CURRENT_PAYLOAD_VERSION, CURRENT_STORAGE_VERSION, DEFAULT_VAULT_LABEL, LEGACY_PROFILE_DIR_NAME,
     LEGACY_VAULT_FILE_NAME, OPENPTL_FILE_NAME, STORAGE_DIR_NAME, VAULTS_DIR_NAME,

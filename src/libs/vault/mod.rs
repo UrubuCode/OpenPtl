@@ -42,9 +42,11 @@ mod notes;
 mod persistence;
 mod records;
 mod registry;
+mod storage;
 
 pub(crate) use crypto::*;
 pub use crypto::{remote_aad, KdfParams, RemoteObjectKind};
+pub(crate) use storage::*;
 
 /// Identidade da sessão aberta, com o token que a derruba.
 ///
