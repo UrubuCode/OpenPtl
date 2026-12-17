@@ -3,7 +3,6 @@
 //! Cobrem o embrulho e o ciclo de vida. O que NÃO cobrem: o transporte HID de
 //! verdade e o comportamento de um Ledger físico.
 
-use super::ledger::LedgerInfo;
 use super::tests::test_vault_manager;
 use super::*;
 use crate::constants::LEDGER_FILE_NAME;

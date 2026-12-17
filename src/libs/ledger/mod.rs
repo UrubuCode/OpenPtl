@@ -9,9 +9,6 @@
 //! computador; no Android e no iOS o transporte responde que o Ledger não
 //! está disponível, e nada de `hidapi` entra na compilação.
 
-// Ainda sem chamador: o cofre e a fachada chegam nos próximos commits.
-#![allow(dead_code, unused_imports)]
-
 mod apdu;
 mod eth;
 mod frame;

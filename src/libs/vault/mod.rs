@@ -71,6 +71,7 @@ impl SessionGuard {
         self.cancel.token()
     }
 }
+pub use ledger::LedgerInfo;
 pub use lifecycle::MIN_MASTER_PASSWORD;
 pub use mutations::SyncSession;
 
