@@ -14,9 +14,10 @@ use super::*;
 /// Mínimo da senha mestre.
 ///
 /// O cabeçalho remoto dá a quem tem a pasta do Drive um alvo para dicionário
-/// offline. O Argon2id encarece cada tentativa, mas não salva uma senha curta:
-/// seis caracteres eram adivinháveis mesmo a 256 MiB por tentativa.
-pub const MIN_MASTER_PASSWORD: usize = 12;
+/// offline. O Argon2id encarece cada tentativa, mas não salva uma senha curta.
+/// O piso e de produto: 8 caracteres. A 532 ms por tentativa um dicionario
+/// fica caro, mas senha curta continua sendo o elo fraco deste modelo.
+pub const MIN_MASTER_PASSWORD: usize = 8;
 
 impl VaultManager {
     pub fn init(&mut self, password: String) -> Result<VaultStatus> {

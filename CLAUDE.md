@@ -160,7 +160,7 @@ Changing the password does **not** revoke anything: whoever copied the old heade
 
 256 MiB, 3 passes, 1 lane — measured at **505 ms** per unlock against 32 ms for the old 19 MiB profile (`cargo run --release --example bench_kdf`). The OWASP floor is calibrated for servers authenticating thousands of times a second; here the cost is paid once per unlock, and the remote header gives an attacker an offline dictionary target, so it is worth spending. `p=1` because the `argon2` crate runs lanes sequentially.
 
-The parameters live **in the header**, authenticated as AAD by the wrapper, so hardening them later needs no format break and tampering with them invalidates the wrapper instead of cheapening the attack. The client still refuses anything below 64 MiB / t=2. Minimum password length is 12.
+The parameters live **in the header**, authenticated as AAD by the wrapper, so hardening them later needs no format break and tampering with them invalidates the wrapper instead of cheapening the attack. The client still refuses anything below 64 MiB / t=2. Minimum password length is 8 — a product decision; at 532 ms a dictionary run is expensive, but a short password stays the weak link in this model.
 
 `argon2` and `blake2` are built at `opt-level = 3` in both profiles; `opt-level = "s"` made the KDF slow enough that hardening it punished the user rather than the attacker.
 
