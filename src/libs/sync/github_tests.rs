@@ -29,6 +29,8 @@ struct Fake {
     /// `MÉTODO caminho` de cada requisição recebida.
     seen: Vec<String>,
     authorizations: Vec<String>,
+    /// O repositório criado pelo app NÃO entra na instalação.
+    created_not_granted: bool,
 }
 
 type Shared = Arc<Mutex<Fake>>;
@@ -56,6 +58,22 @@ fn respond(fake: &mut Fake, method: &str, path: &str, body: &[u8]) -> (u16, Stri
     let ok = |value: Value| (200, String::new(), value);
     let missing = || (404, String::new(), json!({ "message": "Not Found" }));
 
+    if method == "POST" && plain == "/user/repos" {
+        let request: Value = serde_json::from_slice(body).unwrap_or_default();
+        let name = request["name"].as_str().unwrap_or_default();
+        if fake.repositories.iter().any(|repo| repo["name"] == name) {
+            return (
+                422,
+                String::new(),
+                json!({ "message": "name already exists" }),
+            );
+        }
+        let created = repository(name, request["private"].as_bool().unwrap_or(false));
+        if !fake.created_not_granted {
+            fake.repositories.push(created.clone());
+        }
+        return (201, String::new(), created);
+    }
     if plain == "/user/installations" {
         return ok(json!({ "total_count": 1, "installations": [{ "id": 42 }] }));
     }
@@ -370,13 +388,18 @@ async fn a_missing_grant_points_to_the_installation_and_hides_the_token() {
 }
 
 #[tokio::test]
-async fn connecting_without_any_granted_repository_explains_the_install() {
-    let (_shared, address) = start(Vec::new()).await;
-    let message = match connect(&address).await {
+async fn a_chosen_repository_that_lost_access_is_not_recreated() {
+    // O cofre já escolheu um repositório: perder o acesso a ele é problema de
+    // instalação, e criar outro dividiria o cofre em dois lugares.
+    let (shared, address) = start(Vec::new()).await;
+    let client = build_client(TOKEN, Some(&address)).expect("cliente");
+    let message = match GitHubStore::connect_to(client, Some("dona/openptl-vault")).await {
         Ok(_) => panic!("nao ha repositorio liberado"),
         Err(error) => error.to_string(),
     };
     assert!(message.contains("Instale-o"), "{message}");
+    let fake = shared.lock().expect("fake");
+    assert!(!fake.seen.iter().any(|seen| seen == "POST /user/repos"));
 }
 
 #[test]
@@ -437,4 +460,35 @@ fn only_rate_limits_and_races_are_retried() {
     );
     assert!(matches!(retry_for(409, None, "", 1000, 1), Retry::Soon(_)));
     assert!(matches!(retry_for(503, None, "", 1000, 1), Retry::Soon(_)));
+}
+
+#[tokio::test]
+async fn with_nothing_granted_the_vault_repository_is_created_private() {
+    let (shared, address) = start(Vec::new()).await;
+    let store = connect(&address)
+        .await
+        .expect("conexao criando o repositorio");
+    assert_eq!(store.repository(), "dona/openptl-vault");
+
+    let fake = shared.lock().expect("fake");
+    assert!(fake.seen.iter().any(|seen| seen == "POST /user/repos"));
+    assert_eq!(fake.repositories[0]["private"], true);
+}
+
+#[tokio::test]
+async fn a_created_repository_outside_the_installation_asks_to_add_it() {
+    let (shared, address) = start(Vec::new()).await;
+    shared.lock().expect("fake").created_not_granted = true;
+    let Err(error) = connect(&address).await else {
+        panic!("conectou sem acesso ao repositorio criado");
+    };
+    assert!(error.to_string().contains("instalação"), "{error}");
+}
+
+#[tokio::test]
+async fn a_granted_repository_is_used_without_creating_another() {
+    let (shared, store) = connected().await;
+    assert_eq!(store.repository(), "dona/openptl-vault");
+    let fake = shared.lock().expect("fake");
+    assert!(!fake.seen.iter().any(|seen| seen == "POST /user/repos"));
 }

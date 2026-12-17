@@ -37,7 +37,7 @@ export component SyncDestination inherits VerticalLayout {
         spacing: Theme.space-sm;
 
         Text {
-            text: "1. Crie um repositório privado. 2. Instale o app OpenPtl só nele. 3. Conecte a conta.";
+            text: "Instale o app OpenPtl e conecte a conta. Se você ainda não tiver o repositório do cofre, o app cria um privado chamado openptl-vault.";
             font-size: Type.caption;
             color: Theme.text-muted;
             wrap: word-wrap;
@@ -46,11 +46,6 @@ export component SyncDestination inherits VerticalLayout {
         HorizontalLayout {
             spacing: Theme.space-sm;
 
-            UiButton {
-                label: "Criar repositório";
-                compact: true;
-                clicked => { SyncStore.github-page-requested("new-repository"); }
-            }
             UiButton {
                 label: "Instalar app";
                 compact: true;

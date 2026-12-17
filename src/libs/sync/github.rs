@@ -24,8 +24,9 @@ use super::github_model::{
 };
 use super::store::{RemoteFile, RemoteStore};
 use crate::constants::{
-    GITHUB_API_VERSION, GITHUB_COMMIT_MESSAGE, GITHUB_MAX_OBJECT_BYTES, GITHUB_RATE_LIMIT_MAX_WAIT,
-    GITHUB_REQUEST_ATTEMPTS, GITHUB_USER_AGENT, STORAGE_FILE_EXTENSION,
+    GITHUB_API_VERSION, GITHUB_COMMIT_MESSAGE, GITHUB_DEFAULT_REPOSITORY_NAME,
+    GITHUB_MAX_OBJECT_BYTES, GITHUB_RATE_LIMIT_MAX_WAIT, GITHUB_REQUEST_ATTEMPTS,
+    GITHUB_USER_AGENT, STORAGE_FILE_EXTENSION,
 };
 
 const PAGE_SIZE: usize = 100;
@@ -55,7 +56,18 @@ impl GitHubStore {
     }
 
     pub(crate) async fn connect_to(api: Octocrab, preferred: Option<&str>) -> Result<Self> {
-        let repo = select_repository(granted_repositories(&api).await?, preferred)?;
+        let mut granted = granted_repositories(&api).await?;
+        let unchosen = preferred.map(str::trim).unwrap_or_default().is_empty();
+        if granted.is_empty() && unchosen {
+            create_vault_repository(&api).await?;
+            granted = granted_repositories(&api).await?;
+            if granted.is_empty() {
+                return Err(anyhow!(
+                    "Criei o repositório privado {GITHUB_DEFAULT_REPOSITORY_NAME}, mas o app OpenPtl ainda não tem acesso a ele. Acrescente-o à instalação do app no GitHub e conecte de novo."
+                ));
+            }
+        }
+        let repo = select_repository(granted, preferred)?;
         Ok(Self { api, repo })
     }
 
@@ -252,6 +264,37 @@ pub(crate) fn build_client(access_token: &str, base_uri: Option<&str>) -> Result
     builder
         .build()
         .map_err(|_| anyhow!("Falha ao preparar o cliente do GitHub"))
+}
+
+#[derive(Serialize)]
+struct NewRepository<'a> {
+    name: &'a str,
+    description: &'a str,
+    private: bool,
+    /// Cria o ramo padrão com um commit inicial: sem ele o repositório não
+    /// tem árvore e a primeira listagem responde 409.
+    auto_init: bool,
+}
+
+/// Cria na conta do usuário o repositório privado do cofre.
+///
+/// Só é chamado quando a instalação não libera nenhum repositório e o cofre
+/// ainda não escolheu um. Exige a permissão `Administration: write` no app.
+/// Um 422 é o nome já ocupado: o repositório existe mas não foi liberado.
+async fn create_vault_repository(api: &Octocrab) -> Result<RepositoryInfo> {
+    let body = NewRepository {
+        name: GITHUB_DEFAULT_REPOSITORY_NAME,
+        description: "Cofre cifrado do OpenPtl",
+        private: true,
+        auto_init: true,
+    };
+    match call(|| api.post::<_, RepositoryInfo>("/user/repos", Some(&body))).await {
+        Ok(created) => Ok(created),
+        Err(error) if status_of(&error) == Some(422) => Err(anyhow!(
+            "Já existe um repositório {GITHUB_DEFAULT_REPOSITORY_NAME}, mas o app OpenPtl não tem acesso a ele. Acrescente-o à instalação do app no GitHub."
+        )),
+        Err(error) => Err(explain(error, "criar o repositório do cofre")),
+    }
 }
 
 /// Repositórios que o usuário liberou ao instalar o aplicativo.
