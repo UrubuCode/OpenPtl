@@ -1,3 +1,4 @@
+use crate::libs::known_hosts::{parse_trusted_hosts, render_trusted_hosts, TrustedHost};
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 
@@ -20,13 +21,6 @@ const SYNCED_KINDS: [EntityKind; 6] = [
     EntityKind::Settings,
     EntityKind::KnownHosts,
 ];
-
-/// Conteúdo do known_hosts como registro de instância única.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-struct KnownHostsRecord {
-    #[serde(default)]
-    content: String,
-}
 
 impl VaultManager {
     /// Identificador do cofre: o nome do diretorio em que ele vive.
@@ -90,10 +84,12 @@ impl VaultManager {
             snapshot.insert(EntityKind::Note, &note.id, note)?;
         }
 
-        let known_hosts = KnownHostsRecord {
-            content: self.read_known_hosts_store().unwrap_or_default(),
-        };
-        snapshot.insert(EntityKind::KnownHosts, "", &known_hosts)?;
+        // Um registro por host, não o arquivo inteiro num campo. Revogar um
+        // host deixa de depender de reescrever a linha dos outros.
+        for host in parse_trusted_hosts(&self.read_known_hosts_store()?) {
+            let id = host.record_id();
+            snapshot.insert(EntityKind::KnownHost, &id, &host)?;
+        }
 
         Ok(snapshot)
     }
@@ -202,12 +198,17 @@ impl VaultManager {
             None => self.payload()?.settings.clone(),
         };
 
-        let known_hosts = match state.singleton(EntityKind::KnownHosts) {
-            Some(object) => {
-                record_into::<KnownHostsRecord>(KnownHostsRecord::default(), "", &object)?.content
-            }
-            None => self.read_known_hosts_store().unwrap_or_default(),
-        };
+        // Reconstrói o arquivo a partir dos registros vivos, em ordem
+        // determinística: a ordem de `live_records` é por id, que é hash.
+        let mut hosts = Vec::new();
+        for (id, object) in state.live_records(EntityKind::KnownHost) {
+            hosts.push(record_into::<TrustedHost>(
+                TrustedHost::default(),
+                &id,
+                &object,
+            )?);
+        }
+        let known_hosts = render_trusted_hosts(&hosts);
 
         {
             let payload = self.payload_mut()?;

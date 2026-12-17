@@ -1,4 +1,5 @@
 use super::*;
+use crate::libs::known_hosts::{parse_trusted_hosts, render_trusted_hosts};
 
 impl VaultManager {
     /// Working known_hosts file materialized from the vault. Lives under the app
@@ -44,32 +45,96 @@ impl VaultManager {
         )?;
         write_bin_file(&self.known_hosts_bin_path, &encrypted)
     }
-
-    /// Materializa o arquivo de trabalho a partir do `known_hosts.bin` do cofre.
+    /// Materializa o arquivo de trabalho a partir do cofre.
     ///
-    /// A leitura NÃO usa `unwrap_or_default`: uma falha de decifragem virava
-    /// conteúdo vazio, e o `~/.ssh/known_hosts` do sistema era então importado
-    /// por cima, apagando em silêncio os hosts confirmados no cofre.
+    /// A leitura NAO usa `unwrap_or_default`: uma falha de decifragem virava
+    /// conteudo vazio, e o `~/.ssh/known_hosts` do sistema era entao importado
+    /// por cima, apagando em silencio os hosts confirmados no cofre.
     pub(super) fn apply_known_hosts_after_load(&mut self) -> Result<()> {
-        let mut content = self.read_known_hosts_store()?;
-        if content.trim().is_empty() {
-            if let Some(legacy) = legacy_known_hosts_content() {
-                content = legacy;
-                self.write_known_hosts_store(&content)?;
-            }
-        }
+        let content = self.read_known_hosts_store()?;
         self.write_known_hosts_file(&content)
     }
 
-    /// Recaptura para o cofre o que a sessão aprendeu ou revogou.
-    pub fn capture_known_hosts(&mut self) -> Result<()> {
-        self.assert_unlocked()?;
-        let content = fs::read_to_string(&self.known_hosts_path).unwrap_or_default();
-        let current = self.read_known_hosts_store()?;
-        if content == current {
+    /// Importa UMA vez o `~/.ssh/known_hosts` do sistema, na criação do cofre.
+    ///
+    /// Antes isso acontecia em todo desbloqueio sempre que o cofre estava
+    /// vazio: revogar o último host trazia o arquivo do sistema inteiro de
+    /// volta na abertura seguinte. As linhas entram como confiáveis porque não
+    /// há como saber quais o usuário confirmou — é o preço de não perder o que
+    /// ele já tinha.
+    pub(super) fn import_system_known_hosts(&mut self) -> Result<()> {
+        if !self.read_known_hosts_store()?.trim().is_empty() {
             return Ok(());
         }
+        let Some(legacy) = legacy_known_hosts_content() else {
+            return Ok(());
+        };
+        self.write_known_hosts_store(&legacy)?;
+        self.write_known_hosts_file(&legacy)
+    }
+    ///
+    /// Nunca infere remoção da ausência de uma linha. Duas razões: a leitura do
+    /// arquivo usava `unwrap_or_default`, então uma falha virava conteúdo vazio
+    /// e, com um registro por host, isso seria revogação em massa permanente; e
+    /// o arquivo de trabalho não é a fonte da verdade, o cofre é.
+    ///
+    /// Revogar é operação explícita: `revoke_known_host`.
+    pub fn capture_known_hosts(&mut self) -> Result<()> {
+        self.assert_unlocked()?;
+
+        let Ok(content) = fs::read_to_string(&self.known_hosts_path) else {
+            // Não conseguir ler não é motivo para mexer no cofre.
+            return Ok(());
+        };
+
+        let known: std::collections::BTreeSet<String> =
+            parse_trusted_hosts(&self.read_known_hosts_store()?)
+                .iter()
+                .map(|host| host.record_id())
+                .collect();
+
+        let mut merged = self.read_known_hosts_store()?;
+        let mut added = false;
+        for host in parse_trusted_hosts(&content) {
+            if known.contains(&host.record_id()) {
+                continue;
+            }
+            merged.push_str(&host.to_line());
+            merged.push('\n');
+            added = true;
+        }
+
+        if !added {
+            return Ok(());
+        }
+        self.write_known_hosts_store(&merged)?;
+        self.capture_mutations()
+    }
+
+    /// Revoga um host: lápide no registro, e o arquivo de trabalho é regenerado
+    /// sem ele.
+    ///
+    /// Lápide e não um campo `revoked` porque um booleano reabriria LWW sobre a
+    /// revogação, e todo consumidor teria de lembrar de filtrar.
+    pub fn revoke_known_host(&mut self, line_raw: &str) -> Result<()> {
+        self.assert_unlocked()?;
+
+        let doomed: std::collections::BTreeSet<String> = parse_trusted_hosts(line_raw)
+            .iter()
+            .map(|host| host.record_id())
+            .collect();
+        if doomed.is_empty() {
+            return Err(anyhow!("Linha de known_hosts invalida"));
+        }
+
+        let kept: Vec<_> = parse_trusted_hosts(&self.read_known_hosts_store()?)
+            .into_iter()
+            .filter(|host| !doomed.contains(&host.record_id()))
+            .collect();
+
+        let content = render_trusted_hosts(&kept);
         self.write_known_hosts_store(&content)?;
+        self.write_known_hosts_file(&content)?;
         self.capture_mutations()
     }
 

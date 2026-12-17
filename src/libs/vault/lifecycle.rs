@@ -49,6 +49,7 @@ impl VaultManager {
         self.write_header(&pass, &kdf)?;
         self.persist()?;
         self.apply_known_hosts_after_load()?;
+        self.import_system_known_hosts()?;
         self.status()
     }
 

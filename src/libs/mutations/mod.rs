@@ -33,6 +33,12 @@ pub enum EntityKind {
     AuthServer,
     Settings,
     KnownHosts,
+    /// Um host confiável por registro. `KnownHosts` era um registro único com
+    /// o arquivo inteiro num campo: LWW sobre o arquivo todo fazia um aceite
+    /// vindo de conteúdo antigo desfazer uma revogação.
+    ///
+    /// No FIM do enum de propósito: bincode codifica variante por índice.
+    KnownHost,
 }
 
 impl EntityKind {
@@ -44,6 +50,7 @@ impl EntityKind {
             EntityKind::AuthServer => "auth_server",
             EntityKind::Settings => "settings",
             EntityKind::KnownHosts => "known_hosts",
+            EntityKind::KnownHost => "known_host",
         }
     }
 }

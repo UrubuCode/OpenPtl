@@ -18,7 +18,7 @@ use tokio::sync::Mutex as AsyncMutex;
 use crate::constants::DEFAULT_VAULT_LABEL;
 use crate::libs::cancel::CancelToken;
 use crate::libs::journal::Journal;
-use crate::libs::known_hosts::{known_hosts_list, known_hosts_remove};
+use crate::libs::known_hosts::known_hosts_list;
 use crate::libs::models::{
     AppSettings, AuthServer, ConnectionProfile, KeychainEntry, KnownHostEntry, Note,
 };
@@ -134,10 +134,13 @@ impl Backend {
 
     /// Remove um host e devolve o arquivo ao armazenamento protegido, para que
     /// a revogacao sobreviva ao proximo desbloqueio.
+    /// Revoga um host confiavel.
+    ///
+    /// Nao edita mais o arquivo de trabalho para depois recapturar: a captura
+    /// virou so aditiva, entao remover de la nao removeria do cofre. A remocao
+    /// e operacao do cofre, que regenera o arquivo.
     pub fn known_host_remove(&self, line_raw: &str) -> Result<()> {
-        let path = self.vault()?.known_hosts_path();
-        known_hosts_remove(Some(&path.to_string_lossy()), line_raw)?;
-        self.capture_known_hosts()
+        self.vault()?.revoke_known_host(line_raw)
     }
 
     /// Servidores de autenticação disponíveis.
