@@ -48,6 +48,9 @@ alacritty_terminal = { version = "0.26", default-features = false }
 # `ssh-key`, e e ela que da o RNG do sistema compativel com os traits dele.
 ssh-key = { version = "0.7", default-features = false, features = ["alloc", "ed25519", "ecdsa", "rsa", "encryption", "getrandom", "rand_core"] }
 hkdf = "0.12"
+# Codigo 2FA: o padrao dos sites ainda e HMAC-SHA1.
+hmac = "0.12"
+sha1 = "0.10"
 zeroize = { version = "1", features = ["derive"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }
 directories = "6"

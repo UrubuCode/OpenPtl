@@ -1,0 +1,188 @@
+//! Pedidos da extensão sobre os logins. Só chega aqui extensão pareada, com o
+//! cofre aberto.
+
+use std::sync::atomic::Ordering;
+
+use anyhow::{anyhow, Result};
+use serde::Deserialize;
+use serde_json::{json, Value};
+
+use super::BrowserLink;
+use crate::libs::models::{SecretString, SiteLogin, SiteMatch, SiteUri};
+use crate::libs::site_match;
+use crate::libs::totp::Totp;
+
+pub(super) type Answer = (&'static str, Value);
+
+/// O formulário da extensão. `item` vazio é login novo.
+#[derive(Deserialize)]
+pub(super) struct Draft {
+    #[serde(default)]
+    item: String,
+    titulo: String,
+    usuario: String,
+    senha: SecretString,
+    totp: SecretString,
+    notas: SecretString,
+    enderecos: Vec<String>,
+    exato: bool,
+}
+
+impl BrowserLink {
+    pub(super) fn list(&self, origin: &str) -> Result<Answer> {
+        let found: Vec<Value> = self
+            .vault()?
+            .site_logins_list()?
+            .iter()
+            .filter(|login| allowed(&login.uris, origin))
+            .map(|login| {
+                json!({
+                    "id": login.id,
+                    "titulo": login.title,
+                    "usuario": login.username,
+                    "tem_codigo": login.has_totp,
+                })
+            })
+            .collect();
+        Ok(("logins", json!(found)))
+    }
+
+    /// Compara a origem de novo: ter aparecido na lista não autoriza a senha.
+    fn login_for(&self, origin: &str, id: &str) -> Result<Option<SiteLogin>> {
+        let found = self.vault()?.site_login(id).ok();
+        Ok(found.filter(|login| allowed(&login.uris, origin)))
+    }
+
+    pub(super) fn secret(&self, origin: &str, id: &str) -> Result<Answer> {
+        let Some(login) = self.login_for(origin, id)? else {
+            return Ok(NOT_FOUND);
+        };
+        self.delivered(origin);
+        let dados = json!({ "usuario": login.username, "senha": login.password.expose() });
+        Ok(("segredo", dados))
+    }
+
+    pub(super) fn code(&self, origin: &str, id: &str) -> Result<Answer> {
+        let Some(login) = self.login_for(origin, id)? else {
+            return Ok(NOT_FOUND);
+        };
+        if login.totp.is_empty() {
+            return Ok(NOT_FOUND);
+        }
+        let now = u64::try_from(chrono::Utc::now().timestamp())?;
+        let code = Totp::parse(login.totp.expose())?.at(now)?;
+        self.idle.touch();
+        let dados = json!({
+            "codigo": code.text,
+            "restam": code.remaining,
+            "periodo": code.period,
+        });
+        Ok(("codigo", dados))
+    }
+
+    /// Tudo o que o formulário de edição mostra.
+    pub(super) fn editable(&self, origin: &str, id: &str) -> Result<Answer> {
+        let Some(login) = self.login_for(origin, id)? else {
+            return Ok(NOT_FOUND);
+        };
+        self.delivered(origin);
+        let sites: Vec<&str> = login.uris.iter().map(|item| item.uri.as_str()).collect();
+        let exact = login
+            .uris
+            .iter()
+            .all(|item| item.matching == SiteMatch::Host);
+        let dados = json!({
+            "item": login.id,
+            "titulo": login.title,
+            "usuario": login.username,
+            "senha": login.password.expose(),
+            "totp": login.totp.expose(),
+            "notas": login.notes.expose(),
+            "enderecos": sites,
+            "exato": exact,
+        });
+        Ok(("edicao", dados))
+    }
+
+    pub(super) fn save(&self, origin: &str, draft: Draft) -> Result<Answer> {
+        let mut login = if draft.item.is_empty() {
+            SiteLogin::default()
+        } else {
+            match self.login_for(origin, &draft.item)? {
+                Some(login) => login,
+                None => return Ok(NOT_FOUND),
+            }
+        };
+        let matching = if draft.exato {
+            SiteMatch::Host
+        } else {
+            SiteMatch::BaseDomain
+        };
+        login.title = draft.titulo;
+        login.username = draft.usuario;
+        login.password = draft.senha;
+        login.totp = draft.totp;
+        login.notes = draft.notas;
+        login.uris = draft
+            .enderecos
+            .into_iter()
+            .map(|uri| SiteUri { uri, matching })
+            .collect();
+
+        // Campo recusado é assunto do formulário, não falha do canal.
+        let saved = self.vault()?.site_login_save(login);
+        match saved {
+            Ok(login) => {
+                self.changed("Login salvo pela extensão");
+                Ok(("salvo", json!({ "item": login.id })))
+            }
+            Err(error) => Ok(("invalido", json!({ "mensagem": error.to_string() }))),
+        }
+    }
+
+    pub(super) fn delete(&self, origin: &str, id: &str) -> Result<Answer> {
+        if self.login_for(origin, id)?.is_none() {
+            return Ok(NOT_FOUND);
+        }
+        self.vault()?.site_login_delete(id)?;
+        self.changed("Login excluído pela extensão");
+        Ok(("excluido", Value::Null))
+    }
+
+    fn delivered(&self, origin: &str) {
+        self.idle.touch();
+        self.journal
+            .info(format!("Login entregue ao navegador: {origin}"));
+    }
+
+    /// Avisa a janela do aplicativo que a lista dela ficou velha.
+    fn changed(&self, message: &str) {
+        self.idle.touch();
+        self.revision.fetch_add(1, Ordering::Relaxed);
+        self.journal.info(message);
+    }
+}
+
+const NOT_FOUND: Answer = ("nao_encontrado", Value::Null);
+
+fn allowed(uris: &[SiteUri], origin: &str) -> bool {
+    uris.iter().any(|uri| site_match::matches(uri, origin))
+}
+
+/// A extensão só manda texto curto; o que passa disso é erro ou abuso.
+const MAX_FIELD: usize = 10_000;
+
+impl Draft {
+    pub(super) fn check(self) -> Result<Self> {
+        let texts = [self.titulo.as_str(), &self.usuario, self.senha.expose()];
+        let more = [self.totp.expose(), self.notas.expose()];
+        let sites = self.enderecos.iter().map(String::as_str);
+        let mut all = texts.into_iter().chain(more).chain(sites);
+        let too_big = self.enderecos.len() > 50 || all.any(|text| text.len() > MAX_FIELD);
+        drop(all);
+        if too_big {
+            return Err(anyhow!("formulario_grande_demais"));
+        }
+        Ok(self)
+    }
+}

@@ -69,6 +69,14 @@ export component SiteLoginForm inherits Drawer {
             }
         }
 
+        UiField {
+            label: "Chave 2FA";
+            placeholder: "Opcional: a chave que o site mostra com o QR code";
+            secret: true;
+            revealable: true;
+            value <=> root.edited.totp;
+        }
+
         UiFieldArea {
             label: "Observações";
             placeholder: "Opcional";

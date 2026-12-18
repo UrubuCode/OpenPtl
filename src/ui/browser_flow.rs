@@ -51,9 +51,15 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) -> Timer {
 
     let timer = Timer::default();
     let handle = window.as_weak();
+    let mut seen = backend.browser_revision();
     timer.start(TimerMode::Repeated, CHECK_INTERVAL, move || {
         if let Some(window) = handle.upgrade() {
             check(&window, &backend);
+            let revision = backend.browser_revision();
+            if revision != seen {
+                seen = revision;
+                super::site_logins_flow::refresh(&window, &backend);
+            }
         }
     });
     timer
@@ -67,11 +73,19 @@ fn check(window: &AppWindow, backend: &Backend) {
         store.set_pending(pending);
     }
 
-    // A extensão destrancou o cofre por fora da janela: acompanha.
+    // A extensão destrancou ou trancou o cofre por fora da janela: acompanha.
     let shown = window.global::<VaultStore>().get_state();
-    if shown.locked && backend.is_open_now() == Some(true) {
-        if let Ok(status) = backend.status() {
+    let Some(open) = backend.is_open_now() else {
+        return;
+    };
+    if !shown.initialized || shown.locked != open {
+        return;
+    }
+    if let Ok(status) = backend.status() {
+        if open {
             super::bridge::after_unlock(window, backend, status);
+        } else {
+            super::bridge::apply_vault_status(window, status);
         }
     }
 }

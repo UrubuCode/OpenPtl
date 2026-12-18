@@ -125,6 +125,7 @@ fn to_draft(login: &SiteLogin) -> SiteLoginDraft {
         title: login.title.as_str().into(),
         username: login.username.as_str().into(),
         password: login.password.expose().into(),
+        totp: login.totp.expose().into(),
         notes: login.notes.expose().into(),
         sites: join_sites(&login.uris, "\n"),
         exact: !login.uris.is_empty() && login.uris.iter().all(exact),
@@ -146,6 +147,7 @@ fn from_draft(backend: &Backend, draft: &SiteLoginDraft) -> anyhow::Result<SiteL
     login.title = draft.title.to_string();
     login.username = draft.username.to_string();
     login.password = draft.password.as_str().into();
+    login.totp = draft.totp.trim().into();
     login.notes = draft.notes.as_str().into();
     login.uris = draft
         .sites

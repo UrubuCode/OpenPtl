@@ -1,5 +1,5 @@
-// Só no Chrome: o fundo dele não tem página, e sem página não há área de
-// transferência. Esta, invisível, abre para limpar e fecha em seguida.
+// Só no Chrome: página invisível que abre para mexer na área de transferência a
+// pedido do fundo, e fecha em seguida.
 
 import { api } from "./api.js";
 import { matches } from "./clipboard.js";
@@ -16,23 +16,26 @@ function read() {
   return text;
 }
 
-function clear() {
+function write(text) {
   document.addEventListener(
     "copy",
     (event) => {
       event.preventDefault();
-      // Vazio seria ignorado, e a senha continuaria lá.
-      event.clipboardData.setData("text/plain", " ");
+      event.clipboardData.setData("text/plain", text);
     },
     { once: true },
   );
   document.execCommand("copy");
 }
 
+async function handle(message) {
+  if (message.tipo === "copiar") write(message.texto);
+  // Vazio seria ignorado, e a senha continuaria lá.
+  else if (await matches(read(), message.pending)) write(" ");
+}
+
 api.runtime.onMessage.addListener((message, _sender, reply) => {
-  if (message?.tipo !== "limpar") return false;
-  matches(read(), message.pending)
-    .then((ours) => ours && clear())
-    .finally(() => reply(true));
+  if (!["copiar", "limpar"].includes(message?.tipo)) return false;
+  handle(message).finally(() => reply(true));
   return true;
 });

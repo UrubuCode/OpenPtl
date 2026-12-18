@@ -17,6 +17,7 @@
       <symbol id="i-dice" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4" /><path d="M8.5 8.5h.01M15.5 8.5h.01M12 12h.01M8.5 15.5h.01M15.5 15.5h.01" /></symbol>
       <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h9m5 0h2M4 17h2m5 0h9" /><circle cx="15.5" cy="7" r="2.5" /><circle cx="8.5" cy="17" r="2.5" /></symbol>
       <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></symbol>
       <symbol id="i-back" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6" /></symbol>
       <symbol id="i-next" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" /></symbol>
       <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></symbol>
@@ -25,11 +26,12 @@
     </svg>
 
     <header>
-      <div class="brand"><img src="icon.svg" alt="" width="22" height="22" />OpenPtl<span id="state" hidden></span></div>
+      <div class="brand"><img src="icon.svg" alt="" width="22" height="22" />OpenPtl<span id="state" hidden></span><button id="lock" class="icon" title="Trancar o cofre" aria-label="Trancar o cofre"><svg><use href="#i-lock" /></svg></button></div>
       <div class="title">
         <button id="back" class="icon" title="Voltar" aria-label="Voltar" hidden><svg><use href="#i-back" /></svg></button>
         <h1>Cofre</h1>
         <span id="count" hidden></span>
+        <button id="add" class="icon" title="Novo login" aria-label="Novo login"><svg><use href="#i-plus" /></svg></button>
       </div>
     </header>
 
@@ -45,6 +47,7 @@
         <p></p>
         <button id="connect" class="primary" hidden>Conectar ao OpenPtl</button>
         <output id="code" hidden></output>
+        <button id="first" class="primary" hidden>Adicionar login</button>
         <form id="unlock" hidden>
           <input id="master" type="password" placeholder="Senha mestre" aria-label="Senha mestre" autocomplete="off" />
           <button class="primary">Destrancar</button>
@@ -66,10 +69,37 @@
           <button id="reveal" class="icon"><svg><use /></svg></button>
           <button id="detail-copy-password" class="icon" title="Copiar senha" aria-label="Copiar senha"><svg><use href="#i-copy" /></svg></button>
         </div>
+        <div id="detail-code-row">
+          <div class="field"><small>Código 2FA <span id="detail-left"></span></small><span id="detail-code" class="secret"></span></div>
+          <button id="detail-copy-code" class="icon" title="Copiar código" aria-label="Copiar código"><svg><use href="#i-copy" /></svg></button>
+        </div>
       </div>
       <div class="heading"><h2>Onde preencher</h2></div>
       <div class="card fields"><div><div class="field"><small>Site</small><span id="detail-site"></span></div></div></div>
       <button id="detail-fill" class="primary wide">Preencher nesta página</button>
+      <button id="detail-edit" class="quiet wide">Editar</button>
+    </main>
+
+    <main id="editor" data-tab="vault" hidden>
+      <form autocomplete="off">
+        <label>Nome<input name="titulo" placeholder="Vazio usa o endereço do site" /></label>
+        <label>Usuário<input name="usuario" spellcheck="false" /></label>
+        <label>Senha<input name="senha" type="password" class="secret" spellcheck="false" autocomplete="new-password" /></label>
+        <div class="pair">
+          <button type="button" id="editor-reveal" class="quiet">Mostrar</button>
+          <button type="button" id="editor-generate" class="quiet">Gerar senha</button>
+        </div>
+        <label>Chave 2FA<input name="totp" type="password" placeholder="Opcional: a chave que o site mostra com o QR code" autocomplete="off" /></label>
+        <label>Endereços, um por linha<textarea name="enderecos" rows="2" spellcheck="false"></textarea></label>
+        <label class="switch">Só nestes endereços exatos<input type="checkbox" name="exato" /></label>
+        <label>Observações<textarea name="notas" rows="3"></textarea></label>
+        <p id="editor-error" role="alert"></p>
+        <div class="pair">
+          <button class="primary" value="salvar">Salvar</button>
+          <button class="quiet" value="preencher">Salvar e preencher</button>
+        </div>
+        <button type="button" id="editor-delete" class="danger wide">Excluir login</button>
+      </form>
     </main>
 
     <main id="generator" data-tab="generator" data-title="Gerador" hidden>
@@ -104,9 +134,10 @@
       </form>
       <div class="heading"><h2>Preenchimento</h2></div>
       <div class="card options">
+        <label>Copiar o código 2FA ao preencher<input type="checkbox" id="copy-code" /></label>
         <label>Ícone nos campos de login<input type="checkbox" id="inline" /></label>
       </div>
-      <p class="hint">O navegador vai pedir permissão para todos os sites. O ícone só abre esta janela; nada é preenchido sozinho.</p>
+      <p class="hint">Para o ícone, o navegador pede permissão em todos os sites. Ele só abre esta janela; nada é preenchido sozinho.</p>
       <div class="heading"><h2>Segurança</h2></div>
       <div class="card options">
         <label for="clear">Apagar senha copiada
@@ -118,6 +149,9 @@
           </select>
         </label>
       </div>
+      <div class="heading"><h2>Atalhos de teclado</h2></div>
+      <dl class="card" id="shortcuts"></dl>
+      <p class="hint">Dá para trocar as teclas na tela de extensões do navegador.</p>
       <div class="heading"><h2>Sobre</h2></div>
       <dl class="card">
         <div><dt>OpenPtl neste computador</dt><dd id="app-state">Consultando…</dd></div>

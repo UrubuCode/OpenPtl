@@ -1,9 +1,9 @@
-import { api } from "./api.js";
 import { openDetail } from "./detail.js";
-import { fillLogin } from "./fill.js";
+import { bindEditor, openEditor } from "./editor.js";
+import { activeTab, fillTab, originOf } from "./fill-tab.js";
 import { finishPairing, pairingCode, startPairing } from "./link.js";
-import { ensureReady, listLogins, NotReady, secretOf, unlock, unlockWithLedger } from "./requests.js";
-import { $, copyPassword, copyText, icon, toast } from "./ui.js";
+import { ensureReady, listLogins, lockVault, NotReady, Problem, secretOf, unlock, unlockWithLedger } from "./requests.js";
+import { $, copyPassword, copyUser, icon, toast } from "./ui.js";
 
 /** Com o popup aberto, confere de novo se algo mudou no OpenPtl. */
 const RETRY_MS = 2000;
@@ -39,6 +39,8 @@ function showState(name) {
   $("state").textContent = label;
   $("state").hidden = false;
   $("app-state").textContent = label;
+  // O CSS mostra "novo" e "trancar" só com o cofre aberto.
+  document.body.dataset.vault = name;
 }
 
 /** `extra` é a parte da tela que acompanha o aviso: conectar, código ou senha. */
@@ -48,12 +50,12 @@ function showNotice([name, kind, title, text], extra) {
   notice.dataset.kind = kind;
   notice.querySelector("h2").textContent = title;
   notice.querySelector("p").textContent = text;
-  for (const part of ["connect", "code", "unlock"]) $(part).hidden = part !== extra;
+  for (const part of ["connect", "code", "unlock", "first"]) $(part).hidden = part !== extra;
   notice.hidden = false;
   $("suggestions").hidden = true;
   $("logins").replaceChildren();
   // Trancou com um login aberto na tela: sai dela e apaga o que mostrava.
-  if (!$("detail").hidden) $("back").click();
+  if (!$("back").hidden) $("back").click();
   $("count").hidden = true;
 }
 
@@ -83,6 +85,10 @@ async function wait(error) {
 }
 
 function showError(error) {
+  if (error instanceof Problem) {
+    toast(error.message, true);
+    return;
+  }
   clearTimeout(retry);
   if (error instanceof NotReady && NOTICE[error.estado]) {
     wait(error).catch(console.error);
@@ -92,29 +98,6 @@ function showError(error) {
   shown = "";
   showState("erro");
   showNotice(["warning", "error", "Não consegui falar com o OpenPtl", error.message]);
-}
-
-async function activeTab() {
-  const [tab] = await api.tabs.query({ active: true, currentWindow: true });
-  return tab;
-}
-
-function originOf(tab) {
-  const url = URL.parse(tab?.url ?? "");
-  return url && ["http:", "https:"].includes(url.protocol) ? url.origin : null;
-}
-
-async function fill(tabId, origin, item) {
-  const secret = await secretOf(origin, item);
-  const tab = await activeTab();
-  if (tab.id !== tabId || originOf(tab) !== origin) return "origem_mudou";
-  // Sem `allFrames`: só o quadro principal.
-  const [outcome] = await api.scripting.executeScript({
-    target: { tabId },
-    func: fillLogin,
-    args: [origin, secret.usuario, secret.senha],
-  });
-  return outcome?.result;
 }
 
 /** Um clique por vez, com o erro mostrado na tela. */
@@ -131,6 +114,20 @@ function guard(action) {
   };
 }
 
+async function fillAndTell(tabId, origin, login) {
+  const { outcome, codeCopied } = await fillTab(tabId, origin, login);
+  const [text, problem] = RESULT[outcome] ?? ["Não foi possível preencher.", true];
+  toast(codeCopied ? `${text} O código 2FA está copiado.` : text, problem);
+}
+
+/** Depois de salvar ou excluir: refaz a lista e, se pedido, preenche. */
+function afterEdit(tabId, origin) {
+  return async (login, fill) => {
+    startVault();
+    if (login && fill) await fillAndTell(tabId, origin, login);
+  };
+}
+
 /** Clicar na linha preenche; os ícones copiam e abrem os detalhes. */
 function row(tabId, origin, login) {
   const root = $("login").content.cloneNode(true).firstElementChild;
@@ -139,16 +136,14 @@ function row(tabId, origin, login) {
   root.querySelector("small").textContent = login.usuario;
   root.querySelector(".fill").setAttribute("aria-label", `Preencher ${login.titulo}, ${login.usuario}`);
 
-  const fillPage = async () => {
-    const outcome = await fill(tabId, origin, login.id);
-    toast(...(RESULT[outcome] ?? ["Não foi possível preencher.", true]));
-  };
+  const fillPage = () => fillAndTell(tabId, origin, login);
+  const edit = () => openEditor(origin, login.id, afterEdit(tabId, origin));
   const on = (selector, action) =>
     root.querySelector(selector).addEventListener("click", guard(action));
   on(".fill", fillPage);
-  on(".copy-user", () => copyText(login.usuario, "Usuário copiado."));
+  on(".copy-user", () => copyUser(login.usuario));
   on(".copy-password", async () => copyPassword((await secretOf(origin, login.id)).senha));
-  on(".open", async () => openDetail(origin, login, { fill: fillPage, guard }));
+  on(".open", async () => openDetail(origin, login, { fill: fillPage, edit, guard }));
   return root;
 }
 
@@ -160,13 +155,15 @@ async function load() {
   shown = "";
   showState("aberto");
   if (!origin) {
+    document.body.dataset.vault = "sem_site";
     showNotice(NOTICE.sem_site);
     return;
   }
   const { host } = new URL(origin);
+  $("add").onclick = $("first").onclick = guard(() => openEditor(origin, "", afterEdit(tab.id, origin)));
   const logins = await listLogins(origin);
   if (!logins.length) {
-    showNotice(NOTICE.sem_login.with(3, host));
+    showNotice(NOTICE.sem_login.with(3, host), "first");
     return;
   }
   $("site").textContent = `${host} · clique para preencher`;
@@ -198,6 +195,14 @@ async function tryUnlock(action) {
 }
 
 export function bindVault() {
+  bindEditor(guard);
+  $("lock").addEventListener(
+    "click",
+    guard(async () => {
+      await lockVault();
+      startVault();
+    }),
+  );
   $("connect").addEventListener(
     "click",
     guard(async () => {

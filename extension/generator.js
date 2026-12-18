@@ -1,5 +1,6 @@
 import { generate } from "./password.js";
-import { $, copyPassword, paintPassword, recall, remember } from "./ui.js";
+import { pref, setPref } from "./prefs.js";
+import { $, copyPassword, paintPassword } from "./ui.js";
 
 const form = $("options");
 const TYPES = ["upper", "lower", "digits", "symbols"];
@@ -30,16 +31,14 @@ function render() {
 }
 
 export function startGenerator() {
-  const saved = recall("generator");
-  if (saved) {
-    form.length.value = saved.length;
-    for (const name of [...TYPES, "clear"]) form[name].checked = saved[name];
-  }
+  const saved = pref("generator");
+  form.length.value = saved.length;
+  for (const name of [...TYPES, "clear"]) form[name].checked = saved[name];
   form.addEventListener("input", (event) => {
     // Nunca fica sem nenhum tipo: o último não desliga.
     if (!TYPES.some((name) => form[name].checked)) event.target.checked = true;
     render();
-    remember("generator", read());
+    setPref("generator", read());
   });
   form.addEventListener("submit", (event) => event.preventDefault());
   $("again").addEventListener("click", render);
