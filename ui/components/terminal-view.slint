@@ -47,7 +47,7 @@ export component TerminalView inherits Rectangle {
     in property <int> cursor-col: 0;
     in property <int> cursor-row: 0;
 
-    background: Theme.overlay;
+    background: Theme.terminal-bg;
     border-radius: root.framed ? Theme.radius-md : 0px;
     border-width: root.framed ? 1px : 0px;
     border-color: root.focused ? Theme.accent : Theme.border;
@@ -103,7 +103,7 @@ export component TerminalView inherits Rectangle {
                         font-size: Type.mono-size;
                         font-weight: span.bold ? Type.weight-bold : Type.weight-regular;
                         color: span.inverse
-                            ? Theme.overlay
+                            ? Theme.terminal-bg
                             : Palette.foreground(span.foreground, span.foreground-rgb);
                     }
                 }

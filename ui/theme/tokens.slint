@@ -28,7 +28,22 @@ export global Theme {
     out property <color> surface-raised: root.dark ? #1d1f25 : #ffffff;
     out property <color> surface-inset: root.dark ? #22232b : #eceef3;
     out property <color> surface-hover: root.dark ? #282b33 : #e2e5ec;
+    // Veu que escurece a tela atras de um modal: escuro nos DOIS temas, porque
+    // o trabalho dele e apagar o que esta atras, e um veu claro sobre fundo
+    // claro nao apaga nada.
     out property <color> overlay: root.dark ? #0d0e11 : #1b1d23;
+
+    // Fundo e texto do terminal. Token proprio, e nao `overlay`: eram o mesmo
+    // valor e por isso o mesmo nome, e foi o que deixou todo bloco preto no
+    // tema claro. O veu precisa ser escuro sempre; o terminal, nao.
+    out property <color> terminal-bg: root.dark ? #0d0e11 : #fbfbfd;
+    out property <color> terminal-fg: root.dark ? #e7e9ef : #171920;
+
+    // Sombra. No escuro ela e preta porque ha para onde escurecer; no claro,
+    // preto puro vira uma mancha cinza — o tom frio do texto, bem diluido,
+    // le-se como profundidade em vez de sujeira.
+    out property <color> shadow: root.dark ? #00000066 : #1b1d2322;
+    out property <color> shadow-strong: root.dark ? #00000080 : #1b1d2333;
 
     out property <color> border: root.dark ? #292b32 : #dcdfe6;
     out property <color> border-strong: root.dark ? #383b45 : #bcc1cc;
