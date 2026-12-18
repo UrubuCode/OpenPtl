@@ -8,7 +8,7 @@ use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 use super::{AppWindow, OldPasswordRow, SiteLoginDraft, SiteLoginRow, SiteLoginStore};
 use crate::backend::Backend;
-use crate::libs::models::{SiteLogin, SiteLoginSummary, SiteUri};
+use crate::libs::models::{Passkey, SiteLogin, SiteLoginSummary, SiteUri};
 use crate::libs::vault::{replace_sites, sites_are_exact, OldPassword, TrashedLogin};
 
 pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
@@ -76,6 +76,17 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
         }
     });
 
+    let handle = window.as_weak();
+    let dropping = Arc::clone(&backend);
+    store.on_passkey_delete_requested(move |id| {
+        if let Some(window) = handle.upgrade() {
+            match dropping.passkey_delete(&id) {
+                Ok(()) => refresh(&window, &dropping),
+                Err(error) => show_error(&window, &error),
+            }
+        }
+    });
+
     let generating = Arc::clone(&backend);
     store.on_generate_password(move || generating.generate_password().expose().into());
 
@@ -99,9 +110,11 @@ pub fn refresh(window: &AppWindow, backend: &Backend) {
     let store = window.global::<SiteLoginStore>();
     let read = backend
         .site_logins()
-        .and_then(|logins| Ok((logins, backend.site_trash()?)));
+        .and_then(|logins| Ok((logins, backend.site_trash()?, backend.passkeys()?)));
     match read {
-        Ok((logins, trash)) => {
+        Ok((logins, trash, passkeys)) => {
+            let rows: Vec<SiteLoginRow> = passkeys.iter().map(to_passkey_row).collect();
+            store.set_passkeys(ModelRc::new(VecModel::from(rows)));
             let trashed: Vec<SiteLoginRow> = trash.iter().map(to_trash_row).collect();
             store.set_trash(ModelRc::new(VecModel::from(trashed)));
             let rows: Vec<SiteLoginRow> = logins.iter().map(to_row).collect();
@@ -163,6 +176,19 @@ fn to_trash_row(item: &TrashedLogin) -> SiteLoginRow {
         title: item.login.title.as_str().into(),
         username: item.login.username.as_str().into(),
         sites: format!("excluído em {}", date(item.deleted_at)).into(),
+    }
+}
+
+fn to_passkey_row(item: &Passkey) -> SiteLoginRow {
+    let name = match item.rp_name.trim() {
+        "" => &item.rp_id,
+        name => name,
+    };
+    SiteLoginRow {
+        id: item.id.as_str().into(),
+        title: name.into(),
+        username: item.username.as_str().into(),
+        sites: format!("{}, criada em {}", item.rp_id, date(item.created_at)).into(),
     }
 }
 

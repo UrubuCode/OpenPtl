@@ -44,6 +44,7 @@ mod ledger;
 mod lifecycle;
 mod mutations;
 mod notes;
+mod passkeys;
 mod persistence;
 mod records;
 mod registry;

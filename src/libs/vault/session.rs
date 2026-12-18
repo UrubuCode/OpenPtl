@@ -78,7 +78,8 @@ impl VaultManager {
     pub fn remote_header(&self) -> Result<RemoteHeader> {
         let local = self.read_openptl_file()?;
         Ok(RemoteHeader {
-            schema_version: crate::constants::MUTATION_SCHEMA_VERSION,
+            // O cabeçalho não mudou: subir a versão aqui barraria quem ainda o lê.
+            schema_version: crate::constants::MUTATION_LOGIN_SCHEMA_VERSION,
             kdf: local.kdf,
             wrapped_key: local.wrapped_key,
             created_at: local.created_at,

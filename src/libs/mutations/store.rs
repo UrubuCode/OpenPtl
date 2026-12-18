@@ -9,10 +9,10 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::{
-    diff_snapshot, DeviceHead, HlcClock, LogicalSnapshot, MutationBatch, MutationState,
+    diff_snapshot, DeviceHead, EntityKind, HlcClock, LogicalSnapshot, MutationBatch, MutationState,
     RemoteSnapshot, VersionVector,
 };
-use crate::constants::MUTATION_SCHEMA_VERSION;
+use crate::constants::{MUTATION_LOGIN_SCHEMA_VERSION, MUTATION_SCHEMA_VERSION};
 
 /// Diário local do dispositivo. Fica cifrado em `mutations.bin` e nunca sobe
 /// para o Drive: o que trafega são os lotes, não este arquivo.
@@ -265,8 +265,14 @@ impl MutationStore {
     }
 
     pub fn snapshot_now(&self) -> RemoteSnapshot {
+        // Sem chave de acesso, a versão anterior do aplicativo ainda o lê.
+        let schema_version = if self.state.has_any(EntityKind::Passkey) {
+            MUTATION_SCHEMA_VERSION
+        } else {
+            MUTATION_LOGIN_SCHEMA_VERSION
+        };
         RemoteSnapshot {
-            schema_version: MUTATION_SCHEMA_VERSION,
+            schema_version,
             snapshot_id: Uuid::now_v7(),
             device_id: self.device_id,
             created_at: Utc::now().timestamp(),

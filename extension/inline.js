@@ -31,6 +31,8 @@
   async function openMenu(field) {
     const { logins, estado } = (await ask({ tipo: "lista" })) ?? { estado: "app_fechado" };
     const { fresh = [] } = find();
+    const { waiting } = globalThis.openptlPasskeys ?? {};
+    const passkeys = estado || !waiting ? [] : await waiting.list();
     const panel = createPanel(field);
     const then = (action) => () => {
       panel.close();
@@ -50,10 +52,13 @@
         if (password) for (const target of fresh) write(target, password);
       }));
     } else {
+      for (const { id, usuario } of passkeys) {
+        panel.row(usuario, "Chave de acesso", then(() => waiting.use(id)));
+      }
       for (const { id, titulo, usuario } of logins) {
         panel.row(titulo, usuario || "Sem usuário", then(() => ask({ tipo: "usar", item: id })));
       }
-      if (!logins.length) panel.row("Nenhum login para este site", "Abrir o OpenPtl para adicionar", openWindow);
+      if (!logins.length && !passkeys.length) panel.row("Nenhum login para este site", "Abrir o OpenPtl para adicionar", openWindow);
     }
     if (!estado) panel.link("Abrir o OpenPtl", openWindow);
     panel.focus();

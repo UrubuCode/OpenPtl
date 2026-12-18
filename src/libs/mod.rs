@@ -12,6 +12,7 @@ pub mod known_hosts;
 pub mod ledger;
 pub mod models;
 pub mod mutations;
+pub mod passkey;
 pub mod password;
 pub mod secret_store;
 pub mod site_match;

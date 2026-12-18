@@ -13,10 +13,16 @@ export global BrowserStore {
     in property <string> error;
     /// Login de outro site cuja senha a extensão pediu; vazio sem pedido.
     in property <string> asked;
+    /// Pedido de um site que exige verificar quem usa a chave de acesso.
+    in property <string> presence;
+    in property <string> presence-error;
+    in property <bool> presence-busy;
     in property <[BrowserRow]> rows;
 
     callback pairing-confirmed(string);
     callback pairing-refused();
     callback revoked(int);
     callback asked-answered(bool);
+    callback presence-confirmed(string);
+    callback presence-refused();
 }

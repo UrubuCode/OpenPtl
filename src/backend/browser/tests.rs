@@ -11,7 +11,7 @@ use crate::libs::browser_channel::{commitment, pairing_code, public_bytes, Chann
 use crate::libs::browser_link::frame;
 use crate::libs::models::{SiteLogin, SiteMatch, SiteUri};
 
-const PASSWORD: &str = "senha-mestra-longa";
+pub(super) const PASSWORD: &str = "senha-mestra-longa";
 const SITE: &str = "https://conta.exemplo.com";
 
 fn link_in(dir: &Path) -> Arc<BrowserLink> {
@@ -46,7 +46,7 @@ fn link_in(dir: &Path) -> Arc<BrowserLink> {
 }
 
 /// Uma extensão de mentira, com a mesma sequência da verdadeira.
-struct Extension {
+pub(super) struct Extension {
     key: SecretKey,
     talk: Conversation,
     channel: Option<Channel>,
@@ -94,7 +94,7 @@ impl Extension {
         self.channel = Some(connect_channel(&self.key, &once, app, &app_once));
     }
 
-    fn ask(&mut self, request: Value) -> Value {
+    pub(super) fn ask(&mut self, request: Value) -> Value {
         let channel = self.channel.as_mut().expect("canal");
         let sealed = channel.seal(request.to_string().as_bytes()).expect("selar");
         let answer = self.send(json!({ "tipo": "cifrado", "dados": STANDARD.encode(sealed) }));
@@ -122,7 +122,7 @@ fn app_key(link: &BrowserLink) -> PublicBytes {
 }
 
 /// Cofre aberto com uma extensão já pareada e conectada.
-fn paired() -> (tempfile::TempDir, Arc<BrowserLink>, Extension) {
+pub(super) fn paired() -> (tempfile::TempDir, Arc<BrowserLink>, Extension) {
     let dir = tempfile::tempdir().expect("temp dir");
     let link = link_in(dir.path());
     let mut extension = Extension::new(&link);
@@ -462,6 +462,9 @@ async fn e2e_server() {
         }
         if std::fs::remove_file(dir.join("permitir")).is_ok() {
             link.answer_approval(true);
+        }
+        if std::fs::remove_file(dir.join("verificar")).is_ok() {
+            link.presence_verify(&PASSWORD.into());
         }
         if std::fs::remove_file(dir.join("trancar")).is_ok() {
             link.vault().expect("cofre").lock();

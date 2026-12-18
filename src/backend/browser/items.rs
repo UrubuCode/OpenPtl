@@ -253,7 +253,7 @@ impl BrowserLink {
     }
 
     /// Avisa a janela do aplicativo que a lista dela ficou velha.
-    fn changed(&self, message: &str) {
+    pub(super) fn changed(&self, message: &str) {
         self.idle.touch();
         self.revision.fetch_add(1, Ordering::Relaxed);
         self.journal.info(message);
@@ -267,7 +267,7 @@ fn allowed(uris: &[SiteUri], origin: &str) -> bool {
 }
 
 /// A extensão só manda texto curto; o que passa disso é erro ou abuso.
-const MAX_FIELD: usize = 10_000;
+pub(super) const MAX_FIELD: usize = 10_000;
 
 impl Draft {
     pub(super) fn check(self) -> Result<Self> {

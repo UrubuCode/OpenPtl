@@ -32,6 +32,23 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) -> Timer {
     let answering = Arc::clone(&backend);
     store.on_asked_answered(move |allow| answering.browser_answer(allow));
 
+    let handle = window.as_weak();
+    let verifying = Arc::clone(&backend);
+    store.on_presence_confirmed(move |password| {
+        let Some(window) = handle.upgrade() else {
+            return;
+        };
+        window.global::<BrowserStore>().set_presence_busy(true);
+        let handle = window.as_weak();
+        verifying.browser_presence_verify(password.as_str().into(), move || {
+            let _ = handle.upgrade_in_event_loop(|window| {
+                window.global::<BrowserStore>().set_presence_busy(false);
+            });
+        });
+    });
+    let declining = Arc::clone(&backend);
+    store.on_presence_refused(move || declining.browser_presence_refuse());
+
     let refusing = Arc::clone(&backend);
     store.on_pairing_refused(move || refusing.browser_pairing_refuse());
 
@@ -79,6 +96,14 @@ fn check(window: &AppWindow, backend: &Backend) {
     let asked: SharedString = backend.browser_asked().unwrap_or_default().into();
     if store.get_asked() != asked {
         store.set_asked(asked);
+    }
+
+    let (presence, problem) = backend.browser_presence().unwrap_or_default();
+    if store.get_presence() != presence.as_str() {
+        store.set_presence(presence.into());
+    }
+    if store.get_presence_error() != problem.as_str() {
+        store.set_presence_error(problem.into());
     }
 
     // A extensão destrancou ou trancou o cofre por fora da janela: acompanha.

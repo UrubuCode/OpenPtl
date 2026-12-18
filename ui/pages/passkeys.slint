@@ -1,0 +1,70 @@
+import { SiteLoginStore } from "../state/site-logins.slint";
+import { SiteLoginRow } from "../models/site-login.slint";
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+import { UiButton, ButtonTone } from "../components/button.slint";
+import { UiCard } from "../components/card.slint";
+import { ListPanel } from "../patterns/list-panel.slint";
+
+component PasskeyCard inherits UiCard {
+    in property <SiteLoginRow> data;
+    /// Não há lixeira: sem a chave, o usuário pode perder a conta no site.
+    property <bool> confirming;
+
+    height: 68px;
+
+    HorizontalLayout {
+        padding: Theme.space-md;
+        spacing: Theme.space-md;
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: Theme.space-xs;
+            alignment: center;
+
+            Text {
+                text: root.data.title;
+                font-size: Type.body;
+                font-weight: Type.weight-medium;
+                color: Theme.text-primary;
+                overflow: elide;
+            }
+            Text {
+                text: root.confirming ? "Sem ela você pode não conseguir mais entrar. Não dá para desfazer."
+                    : root.data.username + "  ·  " + root.data.sites;
+                font-size: Type.caption;
+                color: root.confirming ? Theme.danger : Theme.text-muted;
+                overflow: elide;
+            }
+        }
+
+        HorizontalLayout {
+            spacing: Theme.space-sm;
+            alignment: center;
+            if root.confirming: UiButton {
+                label: "Cancelar";
+                tone: ButtonTone.ghost;
+                clicked => { root.confirming = false; }
+            }
+            UiButton {
+                label: root.confirming ? "Excluir de vez" : "Excluir";
+                tone: ButtonTone.danger;
+                clicked => {
+                    if (root.confirming) {
+                        SiteLoginStore.passkey-delete-requested(root.data.id);
+                    } else {
+                        root.confirming = true;
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Chaves de acesso criadas pela extensão do navegador.
+export component PasskeyList inherits ListPanel {
+    empty: SiteLoginStore.passkeys.length == 0;
+    empty-message: "Nenhuma chave de acesso. Elas são criadas no site, pela extensão do navegador.";
+
+    for row in SiteLoginStore.passkeys: PasskeyCard { data: row; }
+}

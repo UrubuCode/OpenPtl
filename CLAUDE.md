@@ -223,6 +223,18 @@ Secrets must not appear in logs, error messages, configuration files or interfac
 
 Initialization requires password confirmation. SSH connection blocks unknown hosts until the user confirms the fingerprint the server presents, and `known_hosts` is only recaptured into the vault after the session opens.
 
+## Browser extension
+
+`extension/` is a single Manifest V3 folder for Firefox, Chrome and Edge, with no npm and no bundler. It holds no vault: every request goes through `openptl-native-host` (`src/bin/`), which only relays, to `src/backend/browser/`. Requests travel inside an encrypted channel (`libs/browser_channel.rs` and `extension/link.js`, which must stay in step) opened only by an extension the user paired by typing a code. The channel is served in development builds only, and the installer does not ship the bridge yet.
+
+**A password goes out only to its own site.** The origin comes from the browser tab, never from the page, and `libs/site_match.rs` compares it. The extension may list names, usernames and addresses of the whole vault; the password of a login from another site needs a yes in the application window (`approval.rs`).
+
+**Passkeys are signed here.** `libs/passkey.rs` builds what the site checks; the private key lives in `passkeys.bin` and never leaves the application. The `user verified` flag is set only after the master password was typed in the application window for that same challenge, never because the page asked for it. Only the top frame is served, and anything the extension cannot answer falls back to the browser.
+
+`site_archive.bin` keeps the last ten passwords of each login and deleted logins for 30 days, on this device only. Deleted passkeys have no trash.
+
+`MUTATION_SCHEMA_VERSION` is 3 since `passkey`; a batch or snapshot carries the lowest version that knows its content, so an older application keeps syncing until someone stores a passkey.
+
 ## Protocols and libraries
 
 | Area | Library | Why |

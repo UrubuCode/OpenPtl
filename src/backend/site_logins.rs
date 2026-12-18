@@ -3,7 +3,7 @@
 use anyhow::Result;
 
 use super::Backend;
-use crate::libs::models::{SecretString, SiteLogin, SiteLoginSummary};
+use crate::libs::models::{Passkey, SecretString, SiteLogin, SiteLoginSummary};
 use crate::libs::vault::{OldPassword, TrashedLogin};
 
 impl Backend {
@@ -38,6 +38,14 @@ impl Backend {
     /// Apaga de vez. `None` esvazia a lixeira.
     pub fn site_trash_delete(&self, id: Option<&str>) -> Result<()> {
         self.vault()?.site_trash_delete(id)
+    }
+
+    pub fn passkeys(&self) -> Result<Vec<Passkey>> {
+        self.vault()?.passkeys()
+    }
+
+    pub fn passkey_delete(&self, id: &str) -> Result<()> {
+        self.vault()?.passkey_delete(id)
     }
 
     /// Senha nova para o formulário. Não é guardada até o usuário salvar.

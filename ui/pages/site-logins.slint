@@ -6,6 +6,7 @@ import { UiButton, ButtonTone } from "../components/button.slint";
 import { UiCard } from "../components/card.slint";
 import { PageHeader } from "../patterns/page-header.slint";
 import { ListPanel } from "../patterns/list-panel.slint";
+import { PasskeyList } from "passkeys.slint";
 
 component SiteLoginCard inherits UiCard {
     in property <SiteLoginRow> data;
@@ -52,6 +53,8 @@ component SiteLoginCard inherits UiCard {
 
 export component SiteLoginsPage inherits VerticalLayout {
     property <bool> trash;
+    property <bool> passkeys;
+    property <bool> aside: root.trash || root.passkeys;
 
     padding: Theme.space-lg;
     spacing: Theme.space-lg;
@@ -59,21 +62,30 @@ export component SiteLoginsPage inherits VerticalLayout {
     HorizontalLayout {
         PageHeader {
             horizontal-stretch: 1;
-            title: root.trash ? "Lixeira" : "Logins";
+            title: root.trash ? "Lixeira" : root.passkeys ? "Chaves de acesso" : "Logins";
             subtitle: root.trash ? "Logins excluídos neste aparelho. Somem de vez depois de 30 dias."
+                : root.passkeys ? "Entram nos sites sem senha. A chave nunca sai do OpenPtl."
                 : "Usuários e senhas de sites guardados no cofre.";
         }
-        UiButton {
-            label: root.trash ? "Voltar" : "Lixeira (" + SiteLoginStore.trash.length + ")";
+        if !root.aside: UiButton {
+            label: "Chaves de acesso (" + SiteLoginStore.passkeys.length + ")";
             tone: ButtonTone.ghost;
-            clicked => { root.trash = !root.trash; }
+            clicked => { root.passkeys = true; }
+        }
+        UiButton {
+            label: root.aside ? "Voltar" : "Lixeira (" + SiteLoginStore.trash.length + ")";
+            tone: ButtonTone.ghost;
+            clicked => {
+                root.trash = !root.aside;
+                root.passkeys = false;
+            }
         }
         if root.trash && SiteLoginStore.trash.length > 0: UiButton {
             label: "Esvaziar";
             tone: ButtonTone.danger;
             clicked => { SiteLoginStore.erase-requested(""); }
         }
-        if !root.trash: UiButton {
+        if !root.aside: UiButton {
             label: "Novo login";
             tone: ButtonTone.primary;
             clicked => { SiteLoginStore.create-requested(); }
@@ -94,7 +106,9 @@ export component SiteLoginsPage inherits VerticalLayout {
         for row in SiteLoginStore.trash: SiteLoginCard { data: row; trashed: true; }
     }
 
-    if !root.trash: ListPanel {
+    if root.passkeys: PasskeyList { }
+
+    if !root.aside: ListPanel {
         empty: SiteLoginStore.rows.length == 0;
         empty-message: "Nenhum login guardado.";
 

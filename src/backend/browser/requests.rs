@@ -9,6 +9,7 @@ use zeroize::Zeroizing;
 
 use super::items::{Answer, Draft};
 use super::pairing::Offer;
+use super::passkeys::{NewPasskey, UsePasskey};
 use super::BrowserLink;
 use crate::libs::browser_channel::{public_bytes, Channel, PublicBytes};
 use crate::libs::browser_link::{reply, PROTOCOL_VERSION};
@@ -104,6 +105,15 @@ enum Request {
         origem: String,
         item: String,
     },
+    ListarChaves {
+        origem: String,
+        #[serde(default)]
+        dominio: Option<String>,
+        #[serde(default)]
+        permitidas: Vec<String>,
+    },
+    CriarChave(NewPasskey),
+    UsarChave(UsePasskey),
 }
 
 pub(super) struct Conversation {
@@ -250,6 +260,13 @@ impl BrowserLink {
             Request::Editar { origem, item } => self.editable(&origem, &item),
             Request::Salvar { origem, login } => self.save(&origem, login.check()?),
             Request::Excluir { origem, item } => self.delete(&origem, &item),
+            Request::ListarChaves {
+                origem,
+                dominio,
+                permitidas,
+            } => self.passkeys_for(&origem, dominio.as_deref(), &permitidas),
+            Request::CriarChave(asked) => self.passkey_create(key, &asked),
+            Request::UsarChave(asked) => self.passkey_use(key, &asked),
             Request::Trancar => {
                 self.vault()?.lock();
                 self.journal.info("Cofre trancado pela extensão");

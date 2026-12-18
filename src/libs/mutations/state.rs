@@ -177,6 +177,12 @@ impl MutationState {
     }
 
     /// Registros vivos de um domínio, em ordem estável por id.
+    /// Já houve registro deste domínio, mesmo que removido?
+    pub fn has_any(&self, entity: EntityKind) -> bool {
+        let prefix = record_key(entity, "");
+        self.records.keys().any(|key| key.starts_with(&prefix))
+    }
+
     pub fn live_records(&self, entity: EntityKind) -> Vec<(String, Map<String, Value>)> {
         let prefix = format!("{}/", entity.as_str());
         self.records

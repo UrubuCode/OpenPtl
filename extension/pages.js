@@ -12,33 +12,43 @@ import { ALL_SITES } from "./inline-option.js";
 import { generate } from "./password.js";
 import { loadPrefs, pref, setPref } from "./prefs.js";
 import { onFlashEnd, openWindow } from "./quick.js";
-import { compareLogin, listLogins, NotReady, saveLogin, updatePassword } from "./requests.js";
+import { compareLogin, listLogins, NotReady, passkey, saveLogin, updatePassword } from "./requests.js";
 
-const SCRIPT_ID = "icone-nos-campos";
 const CAPTURE_MS = 2 * 60 * 1000;
 
 // --- Scripts nas páginas ----------------------------------------------------
 
 function wantedScripts() {
-  const wanted = [pref("icon") && "inline.js", pref("offerSave") && "capture.js"].filter(Boolean);
-  return wanted.length ? ["detect.js", "overlay.js", ...wanted] : [];
+  const fields = [pref("icon") && "inline.js", pref("offerSave") && "capture.js"].filter(Boolean);
+  const scripts = [];
+  if (fields.length) {
+    scripts.push({ id: "icone-nos-campos", js: ["detect.js", "overlay.js", ...fields], runAt: "document_idle" });
+  }
+  if (pref("passkeys")) {
+    // Antes do site, que pode guardar a função original ao carregar.
+    scripts.push({ id: "chaves-de-acesso", js: ["overlay.js", "passkeys.js"], runAt: "document_start" });
+    scripts.push({ id: "chaves-na-pagina", js: ["passkeys-page.js"], runAt: "document_start", world: "MAIN" });
+  }
+  return scripts;
 }
 
 /** Deixa as páginas de acordo com a permissão e os ajustes de agora. */
 async function syncPages() {
   await loadPrefs();
   const allowed = await api.permissions.contains({ origins: ALL_SITES });
-  const js = allowed ? wantedScripts() : [];
-  const [registered] = await api.scripting.getRegisteredContentScripts({ ids: [SCRIPT_ID] });
-  if (registered && registered.js.join() === js.join()) return;
-  if (registered) await api.scripting.unregisterContentScripts({ ids: [SCRIPT_ID] });
-  if (!js.length) return;
-  await api.scripting.registerContentScripts([
-    { id: SCRIPT_ID, matches: ALL_SITES, js, runAt: "document_idle" },
-  ]);
+  const wanted = allowed ? wantedScripts() : [];
+  const same = (left, right) => left.id === right.id && left.js.join() === right.js.join();
+  const registered = await api.scripting.getRegisteredContentScripts();
+  const old = registered.filter((script) => !wanted.some((other) => same(script, other)));
+  const fresh = wanted.filter((script) => !registered.some((other) => same(script, other)));
+  if (old.length) await api.scripting.unregisterContentScripts({ ids: old.map(({ id }) => id) });
+  if (!fresh.length) return;
+  await api.scripting.registerContentScripts(fresh.map((script) => ({ ...script, matches: ALL_SITES })));
   // As abas já abertas não recarregam sozinhas.
   for (const tab of await api.tabs.query({ url: ALL_SITES })) {
-    api.scripting.executeScript({ target: { tabId: tab.id }, files: js }).catch(() => {}); // loja de extensões não aceita
+    for (const { js, world = "ISOLATED" } of fresh) {
+      api.scripting.executeScript({ target: { tabId: tab.id }, files: js, world }).catch(() => {}); // loja de extensões não aceita
+    }
   }
 }
 
@@ -138,6 +148,27 @@ async function newPassword() {
   return password;
 }
 
+// --- Chaves de acesso -------------------------------------------------------
+
+const list = (value) => (Array.isArray(value) ? value.map(String) : []);
+
+/** `{ dominio, chaves }`, `{ estado }` ou nada quando a página não pode pedir. */
+async function passkeysFor(origem, { dominio, permitidas }) {
+  try {
+    const { tipo, dados } = await passkey("listar_chaves", { origem, dominio, permitidas: list(permitidas) });
+    return tipo === "chaves" ? dados : null;
+  } catch (error) {
+    if (error instanceof NotReady) return { estado: error.estado };
+    throw error;
+  }
+}
+
+// Campo por campo: o pedido vem da página e não escolhe o endereço.
+const createPasskey = (origem, { dominio, nome_do_site, conta, usuario, nome, desafio, excluidas, verificar }) =>
+  passkey("criar_chave", { origem, dominio, nome_do_site, conta, usuario, nome, desafio, excluidas: list(excluidas), verificar });
+const usePasskey = (origem, { dominio, item, desafio, verificar }) =>
+  passkey("usar_chave", { origem, dominio, item, desafio, verificar });
+
 // --- Número no ícone --------------------------------------------------------
 
 /** Cada consulta inicia a ponte; navegar no mesmo site não precisa de outra. */
@@ -167,6 +198,9 @@ const HANDLERS = {
   lista: ({ origin }) => menuFor(origin),
   usar: ({ tab, origin }, { item }) => useLogin(tab, origin, item),
   gerar: () => newPassword(),
+  chaves: ({ origin }, message) => passkeysFor(origin, message),
+  criar_chave: ({ origin }, message) => createPasskey(origin, message),
+  usar_chave: ({ origin }, message) => usePasskey(origin, message),
   usuario_enviado: ({ tab, origin }, { usuario }) => writeCapture(tab, { origin, usuario }),
   async login_enviado({ tab, origin }, { usuario, senha }) {
     const before = await readCapture(tab);
@@ -193,7 +227,8 @@ export function watchPages() {
     // Só o quadro principal de uma aba nossa conhecida.
     if (!handle || sender.id !== api.runtime.id || !sender.tab || sender.frameId !== 0) return false;
     const origin = originOf(sender.tab);
-    if (!origin) return false;
+    // A aba pode já estar em outro site que o documento que pediu.
+    if (!origin || originOf(sender) !== origin) return false;
     loadPrefs()
       .then(() => handle({ tab: sender.tab, origin }, message))
       .then((answer) => reply(answer ?? null))
@@ -206,7 +241,9 @@ export function watchPages() {
 
   // O pedido de permissão fecha a janela; quem conclui é o fundo. Vale também
   // para a permissão dada ou tirada nas telas do navegador.
-  const sync = () => syncPages().catch(console.error);
+  // Um de cada vez: dois avisos juntos registrariam o mesmo script.
+  let syncing = Promise.resolve();
+  const sync = () => (syncing = syncing.then(syncPages).catch(console.error));
   for (const event of [api.permissions.onAdded, api.permissions.onRemoved, api.runtime.onInstalled]) {
     event.addListener(sync);
   }
