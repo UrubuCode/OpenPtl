@@ -17,6 +17,9 @@ export component FileLine inherits Rectangle {
     in property <bool> selected: false;
     callback opened(FileRow);
     callback picked(FileRow);
+    /// Clique da direita, com a posicao dentro da linha: o menu precisa saber
+    /// onde abrir, e quem conhece a posicao e a area que recebeu o evento.
+    callback menu-requested(FileRow, length, length);
 
     /// Segurando de verdade, e nao so clicando: o atraso abaixo separa as
     /// duas coisas, senao todo clique daria um tranco na linha.
@@ -55,7 +58,7 @@ export component FileLine inherits Rectangle {
                 : (touch.has-hover ? Theme.surface-inset : transparent));
         drop-shadow-blur: root.held ? 10px : 0px;
         drop-shadow-offset-y: root.held ? 2px : 0px;
-        drop-shadow-color: #00000066;
+        drop-shadow-color: Theme.shadow;
 
         animate x, background, border-radius, drop-shadow-blur, drop-shadow-offset-y {
             duration: Theme.motion-base;
@@ -77,6 +80,13 @@ export component FileLine inherits Rectangle {
                 if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) {
                     root.held = false;
                     hold.running = false;
+                }
+                if (event.button == PointerEventButton.right
+                    && event.kind == PointerEventKind.down) {
+                    // Selecionar antes de abrir: o menu age em quem foi
+                    // clicado, e o usuario tem de ver quem e esse.
+                    root.picked(root.data);
+                    root.menu-requested(root.data, self.mouse-x, self.mouse-y);
                 }
             }
             clicked => {

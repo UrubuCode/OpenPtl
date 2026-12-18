@@ -3,40 +3,13 @@ import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
 import { FileRow } from "../models/file.slint";
 import { TransferRow } from "../models/transfer.slint";
-import { UiIcon, Icons } from "./icon.slint";
-import { UiTextInput } from "./text-input.slint";
+import { FileToolbar } from "./file-toolbar.slint";
 import { FileLine, FileHeader } from "./file-line.slint";
 import { TransferQueue } from "./transfer-queue.slint";
-
-/// Um botão da barra de ferramentas do explorador.
-component ToolButton inherits Rectangle {
-    in property <image> source;
-    callback clicked();
-
-    width: 26px;
-    height: 24px;
-    border-radius: Theme.radius-sm;
-    background: touch.has-hover ? Theme.surface-hover : transparent;
-
-    UiIcon {
-        width: 13px;
-        height: 13px;
-        source: root.source;
-        tint: touch.has-hover ? Theme.text-primary : Theme.text-muted;
-    }
-
-    touch := TouchArea {
-        mouse-cursor: MouseCursor.pointer;
-        clicked => { root.clicked(); }
-    }
-}
+import { UiContextMenu } from "./context-menu.slint";
+import { MenuEntry } from "../models/menu.slint";
 
 /// O explorador remoto inteiro: barra de caminho, tabela e fila.
-///
-/// Recebe tudo por propriedade e devolve tudo por callback, sem ler global
-/// nenhum, porque os dois hosts guardam o estado em lugares diferentes: o
-/// bloco do workspace lê o `FileStore` da janela principal, e a janela
-/// destacada recebe do Rust — globais não atravessam janela no Slint.
 export component FileBrowser inherits VerticalLayout {
     in property <[FileRow]> rows;
     in property <string> path;
@@ -62,84 +35,36 @@ export component FileBrowser inherits VerticalLayout {
     /// Vazio quando ninguém está sendo renomeado; senão, o caminho do alvo.
     property <string> renaming;
     property <bool> naming: false;
+    /// A linha em que o menu foi aberto, e onde ele abriu.
+    property <FileRow> acting;
+    property <length> menu-x;
+    property <length> menu-y;
 
-    Rectangle {
-        height: 32px;
+    /// As entradas mudam com o alvo: numa pasta a primeira abre, num arquivo
+    /// baixa, e `..` nao se renomeia nem se apaga.
+    property <[MenuEntry]> menu-entries: [
+        { id: "open", label: root.acting.is-dir ? "Abrir" : "Baixar" },
+        { id: "rename", label: "Renomear ou mover" },
+        { id: "perms", label: "Permissoes" },
+        { id: "copy-path", label: "Copiar caminho" },
+        { id: "sep-1", label: "", separator: true },
+        { id: "delete", label: "Apagar", danger: true },
+        { id: "sep-2", label: "", separator: true },
+        { id: "mkdir", label: "Nova pasta" },
+        { id: "upload", label: "Enviar arquivo" },
+        { id: "reload", label: "Recarregar" },
+    ];
+
+    FileToolbar {
         vertical-stretch: 0;
-        background: Theme.surface-inset;
-
-        HorizontalLayout {
-            padding-left: Theme.space-xs;
-            padding-right: Theme.space-xs;
-            spacing: 2px;
-
-            VerticalLayout {
-                alignment: center;
-                ToolButton {
-                    source: Icons.parent;
-                    clicked => { root.parent-requested(); }
-                }
-            }
-            VerticalLayout {
-                alignment: center;
-                ToolButton {
-                    source: Icons.reload;
-                    clicked => { root.reload-requested(); }
-                }
-            }
-
-            if root.naming || root.renaming != "": VerticalLayout {
-                horizontal-stretch: 1;
-                alignment: center;
-                field := UiTextInput {
-                    // Renomear e mover sao a mesma chamada no SFTP: um nome
-                    // fica na pasta, um caminho com barra muda de pasta. Dizer
-                    // isso no campo evita um segundo comando para o mesmo.
-                    placeholder: root.naming
-                        ? "nome da pasta nova"
-                        : "novo nome, ou caminho com / para mover";
-                    font-size: Type.caption;
-                    accepted => {
-                        if (root.naming) {
-                            root.folder-created(field.text);
-                        } else {
-                            root.rename-requested(root.renaming, field.text);
-                        }
-                        field.text = "";
-                        root.naming = false;
-                        root.renaming = "";
-                    }
-                }
-            }
-
-            if !root.naming && root.renaming == "": Text {
-                horizontal-stretch: 1;
-                text: root.path == "" ? "—" : root.path;
-                vertical-alignment: center;
-                font-size: Type.caption;
-                font-family: Type.mono-family;
-                color: Theme.text-muted;
-                overflow: elide;
-            }
-
-            VerticalLayout {
-                alignment: center;
-                ToolButton {
-                    source: Icons.plus;
-                    clicked => {
-                        root.renaming = "";
-                        root.naming = !root.naming;
-                    }
-                }
-            }
-            VerticalLayout {
-                alignment: center;
-                ToolButton {
-                    source: Icons.upload;
-                    clicked => { root.upload-requested(); }
-                }
-            }
-        }
+        path: root.path;
+        naming <=> root.naming;
+        renaming <=> root.renaming;
+        parent-requested => { root.parent-requested(); }
+        reload-requested => { root.reload-requested(); }
+        folder-created(name) => { root.folder-created(name); }
+        rename-requested(from, to) => { root.rename-requested(from, to); }
+        upload-requested => { root.upload-requested(); }
     }
 
     if root.message != "": Rectangle {
@@ -158,77 +83,62 @@ export component FileBrowser inherits VerticalLayout {
 
     FileHeader { vertical-stretch: 0; }
 
+    menu := UiContextMenu {
+        x: root.menu-x;
+        y: root.menu-y;
+        entries: root.menu-entries;
+        chosen(id) => {
+            if (id == "open") {
+                if (root.acting.path == "..") {
+                    root.parent-requested();
+                } else if (root.acting.is-dir) {
+                    root.path-requested(root.acting.path);
+                } else {
+                    root.download-requested(root.acting.path);
+                }
+            } else if (id == "rename") {
+                root.naming = false;
+                root.renaming = root.acting.path;
+            } else if (id == "perms") {
+                root.permissions-requested(root.acting.path, root.acting.mode-bits, root.acting.is-dir);
+            } else if (id == "copy-path") {
+                root.copy-path-requested(root.acting.path);
+            } else if (id == "delete") {
+                root.delete-requested(root.acting.path, root.acting.is-dir);
+            } else if (id == "mkdir") {
+                root.renaming = "";
+                root.naming = true;
+            } else if (id == "upload") {
+                root.upload-requested();
+            } else if (id == "reload") {
+                root.reload-requested();
+            }
+        }
+    }
+
     ScrollView {
         vertical-stretch: 1;
         VerticalLayout {
             alignment: start;
-            for entry in root.rows: ContextMenuArea {
-                // Um menu por linha, e nao um so para a selecao: assim o menu
-                // sabe em quem foi aberto sem depender de o clique da direita
-                // ter selecionado antes.
-                Menu {
-                    MenuItem {
-                        title: entry.is-dir ? "Abrir" : "Baixar";
-                        activated => {
-                            if (entry.is-dir) {
-                                root.path-requested(entry.path);
-                            } else {
-                                root.download-requested(entry.path);
-                            }
-                        }
-                    }
-                    MenuItem {
-                        title: "Renomear ou mover";
-                        activated => {
-                            root.naming = false;
-                            root.renaming = entry.path;
-                        }
-                    }
-                    MenuItem {
-                        title: "Permissoes";
-                        activated => {
-                            root.permissions-requested(entry.path, entry.mode-bits, entry.is-dir);
-                        }
-                    }
-                    MenuItem {
-                        title: "Copiar caminho";
-                        activated => { root.copy-path-requested(entry.path); }
-                    }
-                    MenuSeparator { }
-                    MenuItem {
-                        title: "Apagar";
-                        activated => { root.delete-requested(entry.path, entry.is-dir); }
-                    }
-                    MenuSeparator { }
-                    MenuItem {
-                        title: "Nova pasta";
-                        activated => {
-                            root.renaming = "";
-                            root.naming = true;
-                        }
-                    }
-                    MenuItem {
-                        title: "Enviar arquivo";
-                        activated => { root.upload-requested(); }
-                    }
-                    MenuItem {
-                        title: "Recarregar";
-                        activated => { root.reload-requested(); }
-                    }
+            for entry in root.rows: FileLine {
+                data: entry;
+                selected: root.selected == entry.path;
+                picked(row) => { root.selected = row.path; }
+                menu-requested(row, mx, my) => {
+                    root.acting = row;
+                    // A posicao chega relativa a linha; o menu abre relativo
+                    // ao explorador, entao soma-se onde a linha esta.
+                    root.menu-x = mx + self.absolute-position.x - root.absolute-position.x;
+                    root.menu-y = my + self.absolute-position.y - root.absolute-position.y;
+                    menu.show();
                 }
-
-                FileLine {
-                    data: entry;
-                    selected: root.selected == entry.path;
-                    picked(row) => { root.selected = row.path; }
-                    opened(row) => {
-                        if (row.path == "..") {
-                            root.parent-requested();
-                        } else if (row.is-dir) {
-                            root.path-requested(row.path);
-                        } else {
-                            root.download-requested(row.path);
-                        }
+                opened(row) => {
+                    if (row.path == "..") {
+                        root.parent-requested();
+                    } else if (row.is-dir) {
+                        root.path-requested(row.path);
+                    } else {
+                        root.download-requested(row.path);
                     }
                 }
             }

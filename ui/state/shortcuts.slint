@@ -1,0 +1,19 @@
+import { ShortcutRow } from "../models/shortcut.slint";
+
+/// Atalhos de teclado e a tela que os configura.
+///
+/// Escrito por `src/ui/shortcuts_flow.rs`. A lista vem pronta de lá, inclusive
+/// o texto das combinações: quem escreve "Ctrl+Shift+C" é o mesmo código que
+/// reconhece essa tecla quando ela é pressionada.
+export global ShortcutStore {
+    in property <[ShortcutRow]> rows;
+    /// O atalho que está esperando uma tecla, ou vazio.
+    in property <string> capturing;
+    in property <string> message;
+
+    callback capture-started(string);
+    callback capture-cancelled();
+    /// A tecla que o usuário pressionou enquanto um atalho esperava.
+    callback captured(string, bool, bool, bool);
+    callback reset-requested(string);
+}

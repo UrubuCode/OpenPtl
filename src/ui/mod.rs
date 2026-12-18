@@ -22,12 +22,14 @@ mod mappers;
 mod notes_flow;
 mod session_flow;
 mod settings_flow;
+mod shortcuts_flow;
 mod site_logins_flow;
 #[cfg(test)]
 #[path = "slint_lint_tests.rs"]
 mod slint_lint_tests;
 mod sync_flow;
 mod termius_flow;
+mod theme_flow;
 mod update_flow;
 mod window_flow;
 mod workspace_actions;
