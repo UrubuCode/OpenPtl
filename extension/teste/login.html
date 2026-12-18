@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Página de teste do OpenPtl</title>
+    <style>
+      :root { color-scheme: light dark; }
+      body { max-width: 360px; margin: 60px auto; padding: 0 16px; font: 16px/1.5 system-ui, sans-serif; }
+      input, button { display: block; box-sizing: border-box; width: 100%; margin: 4px 0 16px; padding: 10px; font: inherit; }
+    </style>
+  </head>
+  <body>
+    <h1>Login de teste</h1>
+    <form>
+      <input name="busca-escondida" style="display: none" />
+      <label>Usuário <input name="user" autocomplete="username" /></label>
+      <label>Senha <input name="pass" type="password" autocomplete="current-password" /></label>
+      <button disabled>Entrar</button>
+    </form>
+    <output></output>
+    <script>
+      // Como um site de verdade: o botão só habilita pelos eventos de digitação.
+      const form = document.querySelector("form");
+      const seen = {};
+      form.addEventListener("input", (event) => {
+        seen[event.target.name] = event.target.value;
+        form.querySelector("button").disabled = !(seen.user && seen.pass);
+      });
+      form.addEventListener("submit", (event) => {
+        event.preventDefault();
+        const ok = seen.user === "usuario.teste" && seen.pass === "senha-de-teste-123";
+        document.querySelector("output").textContent = ok ? "Login aceito." : "Login recusado.";
+      });
+    </script>
+  </body>
+</html>
