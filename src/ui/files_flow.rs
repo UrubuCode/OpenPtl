@@ -69,6 +69,8 @@ pub(super) fn listing(backend: &Backend, session: &str, path: &str) -> anyhow::R
             is_dir: true,
             size: SharedString::new(),
             modified_at: SharedString::new(),
+            mode: SharedString::new(),
+            mode_bits: 0,
         });
     }
     rows.extend(entries.into_iter().map(|entry| FileRow {
@@ -87,6 +89,8 @@ pub(super) fn listing(backend: &Backend, session: &str, path: &str) -> anyhow::R
         } else {
             human_size(entry.size).into()
         },
+        mode: mode_text(entry.mode, entry.is_dir).into(),
+        mode_bits: entry.mode as i32,
         modified_at: entry.modified_at.into(),
     }));
 
@@ -126,6 +130,23 @@ fn load(window: &AppWindow, backend: &Backend, path: &str) {
     }
 }
 
+/// As permissões no formato `rwxr-xr-x`, como todo cliente SFTP mostra.
+///
+/// Texto e não número porque é o que se lê sem traduzir. O octal continua
+/// existindo para o diálogo de edição, que é onde ele serve.
+pub(super) fn mode_text(mode: u32, is_dir: bool) -> String {
+    let mut out = String::with_capacity(10);
+    out.push(if is_dir { 'd' } else { '-' });
+
+    for shift in [6, 3, 0] {
+        let bits = (mode >> shift) & 0o7;
+        out.push(if bits & 0o4 != 0 { 'r' } else { '-' });
+        out.push(if bits & 0o2 != 0 { 'w' } else { '-' });
+        out.push(if bits & 0o1 != 0 { 'x' } else { '-' });
+    }
+
+    out
+}
 /// Tamanho legível. Base 1024, como todo cliente SFTP mostra.
 pub(super) fn human_size(bytes: u64) -> String {
     const UNITS: [&str; 5] = ["B", "KiB", "MiB", "GiB", "TiB"];
@@ -169,6 +190,16 @@ pub fn refresh(window: &AppWindow, backend: &Backend) {
 mod tests {
     use super::*;
 
+    /// O formato `rwxr-xr-x` e o que se le sem traduzir; o octal fica para o
+    /// dialogo, que e onde ele serve.
+    #[test]
+    fn permissions_read_the_way_every_client_shows_them() {
+        assert_eq!(mode_text(0o755, true), "drwxr-xr-x");
+        assert_eq!(mode_text(0o644, false), "-rw-r--r--");
+        assert_eq!(mode_text(0o600, false), "-rw-------");
+        assert_eq!(mode_text(0o777, false), "-rwxrwxrwx");
+        assert_eq!(mode_text(0o000, false), "----------");
+    }
     #[test]
     fn sizes_read_in_binary_units() {
         assert_eq!(human_size(0), "0 B");

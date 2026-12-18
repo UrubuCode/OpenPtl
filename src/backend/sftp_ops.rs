@@ -100,6 +100,67 @@ impl Backend {
         Ok(target)
     }
 
+    /// Renomeia ou move: no SFTP é a mesma operação.
+    ///
+    /// Um nome sem barra é renomear dentro da pasta atual; um caminho com
+    /// barra é mover. Quem decide é o que o usuário digitou, e não dois
+    /// comandos diferentes na interface para a mesma chamada.
+    pub fn sftp_rename(&self, session_id: &str, from: &str, to: &str) -> Result<String> {
+        let to = to.trim();
+        if to.is_empty() || to == "." || to == ".." {
+            return Err(anyhow!("Nome de destino invalido"));
+        }
+
+        let target = if to.contains('/') {
+            to.to_string()
+        } else {
+            join_remote(&Backend::sftp_parent(from), to)
+        };
+
+        if target == from {
+            return Ok(target);
+        }
+
+        let session = self.sftp_session(session_id)?;
+        let origin = from.to_string();
+        let destination = target.clone();
+
+        self.runtime.block_on(async move {
+            let sftp = session.open_sftp().await?;
+
+            // O RENAME do SFTP v3 falha se o destino existir, e isso é o que
+            // queremos: sobrescrever por engano ao renomear não tem desfazer.
+            if sftp.try_exists(destination.clone()).await.unwrap_or(false) {
+                return Err(anyhow!("Ja existe algo com esse nome"));
+            }
+
+            sftp.rename(origin, destination).await?;
+            Ok::<(), anyhow::Error>(())
+        })?;
+
+        Ok(target)
+    }
+
+    /// Troca as permissões de um arquivo ou pasta.
+    pub fn sftp_chmod(&self, session_id: &str, path: &str, mode: u32) -> Result<()> {
+        let session = self.sftp_session(session_id)?;
+        let target = path.to_string();
+        let bits = mode & 0o7777;
+
+        self.runtime.block_on(async move {
+            let sftp = session.open_sftp().await?;
+
+            // Só as permissões vão no pedido. Mandar a estrutura inteira
+            // reescreveria dono, grupo e datas com o que estiver nela.
+            let attrs = russh_sftp::protocol::FileAttributes {
+                permissions: Some(bits),
+                ..Default::default()
+            };
+            sftp.set_metadata(target, attrs).await?;
+            Ok::<(), anyhow::Error>(())
+        })
+    }
+
     /// Apaga um arquivo ou uma pasta vazia.
     ///
     /// Pasta só se estiver vazia, de propósito: apagar recursivamente por

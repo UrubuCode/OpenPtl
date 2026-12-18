@@ -25,6 +25,19 @@ export global FileStore {
     callback download-requested(string);
     callback upload-requested();
     callback transfers-cleared();
+    callback rename-requested(string, string);
+    callback copy-path-requested(string);
+
+    // Dialogo de permissoes. O estado vem do Rust, nao do Slint: quem decidiu
+    // abrir foi um clique, mas quem sabe os bits atuais e quem acabou de
+    // listar, e manter um escritor so e a regra desta camada.
+    in property <bool> permissions-open: false;
+    in property <string> permissions-target;
+    in property <int> permissions-bits;
+    in property <bool> permissions-is-dir;
+    callback permissions-requested(string, int, bool);
+    callback permissions-dismissed();
+    callback chmod-requested(string, int);
     callback editor-open-requested(string);
     callback editor-key-pressed(string, bool, bool);
     callback editor-clicked(int, int);
