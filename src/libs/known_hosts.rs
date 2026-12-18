@@ -256,7 +256,7 @@ fn to_hex(bytes: &[u8]) -> String {
     out
 }
 
-fn known_host_token(host: &str, port: u16) -> String {
+pub fn known_host_token(host: &str, port: u16) -> String {
     if port == 22 {
         host.to_string()
     } else {
