@@ -1,169 +1,160 @@
-//! Ponte entre a extensão do navegador e o OpenPtl.
+//! Ponte entre a extensão do navegador e o OpenPtl aberto.
 //!
-//! O navegador inicia este processo e conversa por stdin/stdout. Ele não toma
-//! a trava de instância, não abre o diretório de dados e não conhece chave
-//! nenhuma.
-//!
-//! PROTÓTIPO (etapa 1 do plano): responde um login fixo de teste, e só para
-//! páginas em `localhost`. Na etapa 2 passa a repassar os pedidos ao
-//! aplicativo aberto.
+//! O navegador inicia este processo e conversa por stdin/stdout. Aqui só se
+//! repassam quadros para o canal local do aplicativo: nada de trava de
+//! instância, de diretório de dados aberto nem de chave. Nada além do
+//! protocolo pode sair em stdout.
 
-use std::io::{self, ErrorKind, Read, Write};
+#[path = "../libs/browser_link.rs"]
+mod browser_link;
 
-use serde::Deserialize;
+use std::io::{self, Read, Write};
+use std::path::{Path, PathBuf};
+
+use browser_link::{channel_path, read_frame, reply, write_frame};
 use serde_json::{json, Value};
 
-const PROTOCOL_VERSION: u32 = 1;
-/// Teto de um pedido. Os nossos têm centenas de bytes; sem teto, um
-/// comprimento forjado reservaria gigabytes.
-const MAX_MESSAGE: usize = 64 * 1024;
-
-const TEST_ID: &str = "teste-1";
-const TEST_USER: &str = "usuario.teste";
-const TEST_PASSWORD: &str = "senha-de-teste-123";
-
-#[derive(Deserialize)]
-struct Request {
-    v: u32,
-    id: String,
-    tipo: String,
-    #[serde(default)]
-    origem: String,
-    #[serde(default)]
-    item: String,
+fn main() -> io::Result<()> {
+    let channel = storage_root().map(|root| channel_path(&root));
+    let connect = || match &channel {
+        Some(path) => open_channel(path),
+        None => Err(io::ErrorKind::NotFound.into()),
+    };
+    relay(&mut io::stdin().lock(), &mut io::stdout().lock(), connect)
 }
 
-fn main() -> io::Result<()> {
-    let mut input = io::stdin().lock();
-    let mut output = io::stdout().lock();
-    while let Some(body) = read_frame(&mut input)? {
-        write_frame(&mut output, &answer(&body))?;
+/// Repassa cada pedido e a sua resposta. Sem aplicativo do outro lado, a
+/// própria ponte responde `app_fechado`.
+fn relay<C: Read + Write>(
+    input: &mut impl Read,
+    output: &mut impl Write,
+    connect: impl Fn() -> io::Result<C>,
+) -> io::Result<()> {
+    let mut channel = None;
+    while let Some(request) = read_frame(input)? {
+        if channel.is_none() {
+            channel = connect().ok();
+        }
+        let answer = channel
+            .as_mut()
+            .and_then(|channel| exchange(channel, &request).ok());
+        match answer {
+            Some(answer) => write_frame(output, &answer)?,
+            None => {
+                channel = None;
+                write_frame(output, closed(&request).to_string().as_bytes())?;
+            }
+        }
     }
     Ok(())
 }
 
-/// Quadro: comprimento em 4 bytes, na ordem nativa, e JSON em UTF-8. `None`
-/// quando o navegador fecha o canal entre duas mensagens.
-fn read_frame(input: &mut impl Read) -> io::Result<Option<Vec<u8>>> {
-    let mut length = [0u8; 4];
-    match input.read_exact(&mut length) {
-        Ok(()) => {}
-        Err(error) if error.kind() == ErrorKind::UnexpectedEof => return Ok(None),
-        Err(error) => return Err(error),
-    }
-    let length = u32::from_ne_bytes(length) as usize;
-    if length > MAX_MESSAGE {
-        return Err(io::Error::new(
-            ErrorKind::InvalidData,
-            "mensagem grande demais",
-        ));
-    }
-    let mut body = vec![0u8; length];
-    input.read_exact(&mut body)?;
-    Ok(Some(body))
+fn exchange(channel: &mut (impl Read + Write), request: &[u8]) -> io::Result<Vec<u8>> {
+    write_frame(channel, request)?;
+    read_frame(channel)?.ok_or_else(|| io::ErrorKind::UnexpectedEof.into())
 }
 
-fn write_frame(output: &mut impl Write, message: &Value) -> io::Result<()> {
-    let body = serde_json::to_vec(message)?;
-    let length = u32::try_from(body.len())
-        .map_err(|_| io::Error::new(ErrorKind::InvalidData, "resposta grande demais"))?;
-    output.write_all(&length.to_ne_bytes())?;
-    output.write_all(&body)?;
-    output.flush()
+fn closed(request: &[u8]) -> Value {
+    let request: Value = serde_json::from_slice(request).unwrap_or_default();
+    let id = request["id"].as_str().unwrap_or_default();
+    reply(id, "estado", json!({ "estado": "app_fechado" }))
 }
 
-fn answer(body: &[u8]) -> Value {
-    let Ok(request) = serde_json::from_slice::<Request>(body) else {
-        return json!({ "v": PROTOCOL_VERSION, "tipo": "erro", "codigo": "pedido_invalido" });
-    };
-    let reply = |tipo: &str, dados: Value| json!({ "v": PROTOCOL_VERSION, "id": request.id, "tipo": tipo, "dados": dados });
-    if request.v != PROTOCOL_VERSION {
-        return reply("erro", json!({ "codigo": "versao_incompativel" }));
-    }
-    let matches = is_local_test_origin(&request.origem);
-    match request.tipo.as_str() {
-        "listar" if matches => reply(
-            "logins",
-            json!([{ "id": TEST_ID, "titulo": "Login de teste", "usuario": TEST_USER }]),
-        ),
-        "listar" => reply("logins", json!([])),
-        // A origem é comparada de novo: ter listado não autoriza a senha.
-        "segredo" if matches && request.item == TEST_ID => reply(
-            "segredo",
-            json!({ "usuario": TEST_USER, "senha": TEST_PASSWORD }),
-        ),
-        "segredo" => reply("erro", json!({ "codigo": "nao_encontrado" })),
-        _ => reply("erro", json!({ "codigo": "tipo_desconhecido" })),
+/// O mesmo diretório que o `VaultRegistry` usa; aqui só o caminho interessa.
+fn storage_root() -> Option<PathBuf> {
+    let dirs = directories::ProjectDirs::from("com", "urubucode", "openptl")?;
+    Some(dirs.data_dir().join("OpenPtl"))
+}
+
+#[cfg(windows)]
+fn open_channel(path: &Path) -> io::Result<std::fs::File> {
+    use std::os::windows::fs::OpenOptionsExt;
+    /// Quem estiver do outro lado pode nos identificar, não agir por nós.
+    const SECURITY_IDENTIFICATION: u32 = 0x0001_0000;
+    const ERROR_PIPE_BUSY: i32 = 231;
+
+    let mut attempts = 0;
+    loop {
+        let opened = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .security_qos_flags(SECURITY_IDENTIFICATION)
+            .open(path);
+        match opened {
+            // Outra ponte acabou de tomar a vaga; o aplicativo já abre outra.
+            Err(error) if error.raw_os_error() == Some(ERROR_PIPE_BUSY) && attempts < 20 => {
+                attempts += 1;
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            other => return other,
+        }
     }
 }
 
-/// `http://localhost` ou `http://127.0.0.1`, com ou sem porta numérica.
-fn is_local_test_origin(origin: &str) -> bool {
-    let Some(authority) = origin.strip_prefix("http://") else {
-        return false;
-    };
-    let (host, port) = authority.split_once(':').unwrap_or((authority, "80"));
-    matches!(host, "localhost" | "127.0.0.1") && port.parse::<u16>().is_ok()
+#[cfg(unix)]
+fn open_channel(path: &Path) -> io::Result<std::os::unix::net::UnixStream> {
+    std::os::unix::net::UnixStream::connect(path)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn ask(tipo: &str, origem: &str, item: &str) -> Value {
-        let body = json!({ "v": 1, "id": "a", "tipo": tipo, "origem": origem, "item": item });
-        answer(&serde_json::to_vec(&body).expect("pedido"))
+    /// Aplicativo de mentira: guarda o que recebe e devolve o que foi pronto.
+    struct Fake {
+        answers: io::Cursor<Vec<u8>>,
     }
 
-    #[test]
-    fn a_frame_survives_the_round_trip() {
-        let mut raw = Vec::new();
-        write_frame(&mut raw, &json!({ "nome": "João" })).expect("escrever");
-        let mut input = raw.as_slice();
-        let body = read_frame(&mut input).expect("ler").expect("quadro");
-        let value: Value = serde_json::from_slice(&body).expect("json");
-        assert_eq!(value["nome"], "João");
-        assert!(read_frame(&mut input).expect("fim").is_none());
-    }
-
-    #[test]
-    fn truncated_and_oversized_frames_are_refused() {
-        let mut truncated = 10u32.to_ne_bytes().to_vec();
-        truncated.extend_from_slice(b"abc");
-        assert!(read_frame(&mut truncated.as_slice()).is_err());
-        assert!(read_frame(&mut u32::MAX.to_ne_bytes().as_slice()).is_err());
-    }
-
-    #[test]
-    fn the_secret_only_goes_to_a_local_page() {
-        let local = "http://localhost:8765";
-        assert_eq!(ask("listar", local, "")["dados"][0]["id"], TEST_ID);
-        assert_eq!(
-            ask("segredo", local, TEST_ID)["dados"]["senha"],
-            TEST_PASSWORD
-        );
-
-        for other in [
-            "https://exemplo.com",
-            "http://localhost.atacante.org",
-            "http://localhost:80@atacante.org",
-            "http://127.0.0.1.atacante.org",
-            "",
-        ] {
-            assert_eq!(ask("listar", other, "")["dados"], json!([]), "{other}");
-            assert_eq!(ask("segredo", other, TEST_ID)["tipo"], "erro", "{other}");
+    impl Read for Fake {
+        fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+            self.answers.read(buffer)
         }
     }
 
-    #[test]
-    fn the_listing_never_carries_the_password() {
-        let listing = ask("listar", "http://localhost", "").to_string();
-        assert!(!listing.contains(TEST_PASSWORD));
+    impl Write for Fake {
+        fn write(&mut self, buffer: &[u8]) -> io::Result<usize> {
+            Ok(buffer.len())
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    fn run(connect: impl Fn() -> io::Result<Fake>) -> Value {
+        let mut input = Vec::new();
+        write_frame(&mut input, br#"{"v":1,"id":"a","tipo":"estado"}"#).expect("pedido");
+        let mut output = Vec::new();
+        relay(&mut input.as_slice(), &mut output, connect).expect("repasse");
+        let body = read_frame(&mut output.as_slice())
+            .expect("ler")
+            .expect("resposta");
+        serde_json::from_slice(&body).expect("json")
     }
 
     #[test]
-    fn garbage_and_unknown_requests_become_errors() {
-        assert_eq!(answer(b"{")["tipo"], "erro");
-        assert_eq!(ask("tudo", "http://localhost", "")["tipo"], "erro");
+    fn the_answer_of_the_app_is_relayed_untouched() {
+        let answer = run(|| {
+            let mut answers = Vec::new();
+            write_frame(&mut answers, br#"{"id":"a","tipo":"x"}"#)?;
+            Ok(Fake {
+                answers: io::Cursor::new(answers),
+            })
+        });
+        assert_eq!(answer, json!({ "id": "a", "tipo": "x" }));
+    }
+
+    #[test]
+    fn without_the_app_the_bridge_says_it_is_closed() {
+        let refused = run(|| Err(io::ErrorKind::NotFound.into()));
+        assert_eq!(refused["dados"]["estado"], "app_fechado");
+        assert_eq!(refused["id"], "a");
+
+        // Aceitou e caiu antes de responder.
+        let dropped = run(|| {
+            Ok(Fake {
+                answers: io::Cursor::new(Vec::new()),
+            })
+        });
+        assert_eq!(dropped["dados"]["estado"], "app_fechado");
     }
 }

@@ -6,10 +6,42 @@
     <link rel="stylesheet" href="popup.css" />
   </head>
   <body>
-    <h1>OpenPtl</h1>
-    <p id="site"></p>
-    <div id="logins"></div>
-    <p id="status" role="status">Consultando o OpenPtl…</p>
+    <svg hidden>
+      <symbol id="i-lock" viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" /></symbol>
+      <symbol id="i-app" viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="3" rx="2" /><path d="M8 21h8m-4-4v4" /></symbol>
+      <symbol id="i-key" viewBox="0 0 24 24"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z" /><path d="M16.5 7.5h.01" /></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" /></symbol>
+      <symbol id="i-warning" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3M12 9v4m0 4h.01" /></symbol>
+    </svg>
+
+    <header>
+      <img src="icon.svg" alt="" width="26" height="26" />
+      <h1>OpenPtl</h1>
+      <span id="state" hidden></span>
+    </header>
+
+    <main>
+      <p id="site" hidden></p>
+      <div id="logins"></div>
+      <section id="notice" role="status" hidden>
+        <span class="badge"><svg><use /></svg></span>
+        <h2></h2>
+        <p></p>
+      </section>
+    </main>
+
+    <footer id="result" role="status" hidden>
+      <svg><use /></svg>
+      <span></span>
+    </footer>
+
+    <template id="login">
+      <button class="login">
+        <span class="avatar" aria-hidden="true"></span>
+        <span class="who"><strong></strong><small></small></span>
+        <span class="go">Preencher</span>
+      </button>
+    </template>
     <script type="module" src="popup.js"></script>
   </body>
 </html>
