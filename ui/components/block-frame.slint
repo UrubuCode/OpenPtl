@@ -8,8 +8,10 @@ component FrameButton inherits Rectangle {
     in property <bool> destructive: false;
     callback clicked();
 
-    width: 24px;
-    height: 24px;
+    // Um pouco menor que a barra, para sobrar respiro em cima e embaixo: com
+    // a mesma altura dela os botoes encostavam nas duas bordas.
+    width: 20px;
+    height: 20px;
     border-radius: Theme.radius-sm;
     background: touch.has-hover
         ? (root.destructive ? Theme.danger : Theme.surface-hover)
@@ -17,8 +19,8 @@ component FrameButton inherits Rectangle {
     animate background { duration: Theme.motion-fast; }
 
     UiIcon {
-        width: 13px;
-        height: 13px;
+        width: 12px;
+        height: 12px;
         source: root.icon;
         tint: touch.has-hover && root.destructive ? Theme.text-on-accent : Theme.text-muted;
     }
@@ -90,11 +92,21 @@ export component BlockFrame inherits Rectangle {
             }
 
             HorizontalLayout {
-                padding-left: Theme.space-md;
-                padding-right: Theme.space-xs;
-                padding-top: 4px;
-                padding-bottom: 4px;
+                padding-left: Theme.space-sm;
+                padding-right: 2px;
                 spacing: Theme.space-sm;
+
+                // Ponto do tipo do bloco. Diz "terminal" sem gastar uma
+                // palavra: o subtitulo competia com o titulo pela mesma linha
+                // e era o texto menos util dos dois.
+                Rectangle {
+                    width: 6px;
+                    height: 6px;
+                    y: (parent.height - self.height) / 2;
+                    border-radius: 3px;
+                    background: root.data.active ? Theme.accent : Theme.text-muted;
+                    animate background { duration: Theme.motion-fast; }
+                }
 
                 Text {
                     horizontal-stretch: 1;
@@ -103,14 +115,6 @@ export component BlockFrame inherits Rectangle {
                     font-size: Type.caption;
                     font-weight: Type.weight-medium;
                     color: root.data.active ? Theme.text-primary : Theme.text-secondary;
-                    overflow: elide;
-                }
-
-                if root.data.subtitle != "": Text {
-                    text: root.data.subtitle;
-                    vertical-alignment: center;
-                    font-size: Type.caption;
-                    color: Theme.text-muted;
                     overflow: elide;
                 }
 

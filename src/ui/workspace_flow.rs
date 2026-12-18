@@ -311,7 +311,9 @@ pub fn open_session_block(window: &AppWindow, session_id: &str, label: &str) {
             id: id.clone(),
             kind: BlockKind::Terminal,
             title: label.to_string(),
-            subtitle: "Terminal".to_string(),
+            // Sem subtitulo: o ponto colorido na barra ja diz o tipo, e o
+            // texto competia com o titulo pela mesma linha estreita.
+            subtitle: String::new(),
             session: session_id.to_string(),
             x: 32.0 + offset,
             y: 32.0 + offset,
