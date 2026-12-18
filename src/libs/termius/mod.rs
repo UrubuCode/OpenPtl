@@ -148,6 +148,14 @@ mod tests {
             with(|h| h.username.is_empty()),
             with(|h| h.port != 22),
         );
+        let folders: std::collections::BTreeSet<_> =
+            found.hosts.iter().map(|host| &host.group).collect();
+        println!(
+            "dentro de grupo {} | grupos diferentes {} | niveis {}",
+            with(|h| !h.group.is_empty()),
+            folders.iter().filter(|path| !path.is_empty()).count(),
+            folders.iter().map(|path| path.len()).max().unwrap_or(0),
+        );
         println!(
             "chaves {} (com frase {}) | confiaveis {} | ilegiveis {} | senha deixada de lado {}",
             found.keys.len(),

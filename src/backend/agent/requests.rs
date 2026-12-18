@@ -1,4 +1,4 @@
-//! Os quatro pedidos da IA.
+//! Os pedidos da IA. Os que organizam o cofre estão em `manage`.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -8,6 +8,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 use super::connections::{Connection, Stop, MAX_CONNECTIONS};
+use super::manage::Change;
 use super::questions::{AgentAnswer, QuestionKind, ASK_LIMIT};
 use super::{visible_command, AgentLink};
 use crate::backend::sessions::credential_of;
@@ -45,6 +46,11 @@ pub(super) enum Request {
     Desconectar {
         conexao: String,
     },
+    Organizacao,
+    Alterar {
+        mudanca: Change,
+    },
+    ImportarTermius,
 }
 
 /// Uma ponte conectada.
@@ -59,7 +65,7 @@ pub(super) struct Refusal(pub String);
 
 impl Refusal {
     /// A primeira frase: o resto é conselho para a IA, e não para o usuário.
-    fn reason(&self) -> &str {
+    pub(super) fn reason(&self) -> &str {
         self.0.split(". ").next().unwrap_or_default()
     }
 }
@@ -76,7 +82,7 @@ impl From<anyhow::Error> for Refusal {
     }
 }
 
-type Answer = Result<Value, Refusal>;
+pub(super) type Answer = Result<Value, Refusal>;
 
 impl AgentLink {
     pub(super) async fn handle(
@@ -102,11 +108,14 @@ impl AgentLink {
                 connection.ok_or(NO_CONNECTION)?.cut.cancel();
                 Ok(json!({}))
             }
+            Request::Organizacao => self.overview(),
+            Request::Alterar { mudanca } => self.change(client, mudanca, call).await,
+            Request::ImportarTermius => self.import_termius(client, call).await,
         }
     }
 
     /// As permissões de agora e o sinal de que o cofre trancou.
-    fn gate(&self) -> Result<(AgentAccess, CancelToken), Refusal> {
+    pub(super) fn gate(&self) -> Result<(AgentAccess, CancelToken), Refusal> {
         let vault = self.vault()?;
         let Ok(signal) = vault.lock_signal() else {
             return Err(LOCKED.into());
@@ -367,7 +376,7 @@ impl AgentLink {
     }
 }
 
-fn describe(profile: &ConnectionProfile) -> String {
+pub(super) fn describe(profile: &ConnectionProfile) -> String {
     let ConnectionProfile {
         name,
         username,

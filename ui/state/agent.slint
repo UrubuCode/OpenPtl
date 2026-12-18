@@ -24,14 +24,14 @@ export struct AgentEventRow {
     output: string,
 }
 
-export enum AgentAsk { none, connect, command, host }
+export enum AgentAsk { none, connect, command, host, change, delete }
 
 export struct AgentQuestionRow {
     id: int,
     kind: AgentAsk,
     server: string,
     agent: string,
-    /// O comando inteiro ou a impressão digital do servidor.
+    /// O comando inteiro, a impressão digital do servidor ou o que muda no cofre.
     detail: string,
     free: bool,
 }
@@ -41,6 +41,8 @@ export struct AgentQuestionRow {
 /// Escrito por `src/ui/agent_flow.rs`.
 export global AgentStore {
     in property <bool> enabled;
+    /// Pode organizar as conexões do cofre.
+    in property <bool> manage;
     in property <[AgentServerRow]> servers;
     in property <[AgentEventRow]> events;
     /// Servidores com conexão aberta agora; vazio sem nenhuma.
@@ -53,6 +55,7 @@ export global AgentStore {
 
     callback refresh-requested();
     callback enabled-changed(bool);
+    callback manage-changed(bool);
     callback server-changed(id: string, allowed: bool, free: bool);
     callback refused(int);
     callback allowed(int);

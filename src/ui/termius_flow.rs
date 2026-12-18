@@ -105,9 +105,7 @@ fn show(window: &AppWindow, outcome: Result<TermiusSummary>, step: TermiusStep) 
     store.set_step(step);
     store.set_summary(headline(&summary, step).into());
     store.set_notes(notes(&summary).into());
-    let nothing =
-        summary.new_hosts + summary.new_keys + summary.new_trusted + summary.organized == 0;
-    store.set_nothing_new(nothing);
+    store.set_nothing_new(summary.nothing_new());
     let rows: Vec<TermiusRow> = summary
         .hosts
         .iter()
