@@ -18,17 +18,31 @@ pub const MAX_MESSAGE: usize = 64 * 1024;
 ///
 /// Deriva do mesmo diretório que a trava de instância protege: uma instância,
 /// um canal. No Windows os pipes vivem num espaço de nomes único, daí o resumo.
-#[cfg(windows)]
 pub fn channel_path(storage_root: &Path) -> PathBuf {
+    named_channel(storage_root, "browser")
+}
+
+/// Versão do que se fala no canal da IA, em `backend/agent/server.rs`.
+#[allow(dead_code)] // A ponte do navegador compila este arquivo e não a usa.
+pub const AGENT_PROTOCOL_VERSION: u32 = 1;
+
+/// Canal separado do da extensão, com o mesmo cuidado de endereço.
+#[allow(dead_code)]
+pub fn agent_channel_path(storage_root: &Path) -> PathBuf {
+    named_channel(storage_root, "agent")
+}
+
+#[cfg(windows)]
+fn named_channel(storage_root: &Path, kind: &str) -> PathBuf {
     use sha2::{Digest, Sha256};
     let digest = Sha256::digest(storage_root.to_string_lossy().to_lowercase().as_bytes());
     let name: String = digest[..16].iter().map(|b| format!("{b:02x}")).collect();
-    PathBuf::from(format!(r"\\.\pipe\openptl-browser-{name}"))
+    PathBuf::from(format!(r"\\.\pipe\openptl-{kind}-{name}"))
 }
 
 #[cfg(not(windows))]
-pub fn channel_path(storage_root: &Path) -> PathBuf {
-    storage_root.join("browser.sock")
+fn named_channel(storage_root: &Path, kind: &str) -> PathBuf {
+    storage_root.join(format!("{kind}.sock"))
 }
 
 /// Quadro do navegador: comprimento em 4 bytes, na ordem nativa, e JSON em

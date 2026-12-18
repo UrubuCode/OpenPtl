@@ -1,0 +1,110 @@
+import { AgentStore, AgentAsk } from "../state/agent.slint";
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+import { UiButton, ButtonTone } from "../components/button.slint";
+import { Icons } from "../components/icon.slint";
+import { Modal } from "../patterns/modal.slint";
+import { UiAlert, AlertTone } from "../patterns/section-card.slint";
+
+/// A IA pediu algo e espera resposta.
+///
+/// Os botões vêm depois do comando inteiro: num texto longo, é preciso passar
+/// por ele para chegar neles.
+export component AgentApprovalDialog inherits Modal {
+    property <AgentAsk> kind: AgentStore.question.kind;
+    property <int> asked: AgentStore.question.id;
+    /// A pergunta aparece sob o ponteiro de quem clicava em outra coisa.
+    property <bool> ready;
+
+    changed asked => { root.ready = false; }
+
+    Timer {
+        interval: 600ms;
+        running: root.open && !root.ready;
+        triggered => { root.ready = true; }
+    }
+
+    open: root.kind != AgentAsk.none;
+    content-id: root.asked;
+    panel-width: 600px;
+    title: root.kind == AgentAsk.connect ? "Deixar a IA conectar?"
+        : root.kind == AgentAsk.command ? "Deixar a IA executar?"
+        : "Confiar neste servidor?";
+    dismissed => { AgentStore.refused(root.asked); }
+
+    Text {
+        text: AgentStore.question.server;
+        font-size: Type.title;
+        font-weight: Type.weight-semibold;
+        color: Theme.text-primary;
+        wrap: word-wrap;
+    }
+
+    Text {
+        text: "Quem pede diz ser “" + AgentStore.question.agent + "”. Se você não pediu nada a uma IA agora, recuse.";
+        font-size: Type.label;
+        color: Theme.text-secondary;
+        wrap: word-wrap;
+    }
+
+    if root.kind == AgentAsk.host: Text {
+        text: "É a primeira conexão com este servidor. Confira se a impressão digital é a dele:";
+        font-size: Type.body;
+        color: Theme.text-secondary;
+        wrap: word-wrap;
+    }
+
+    if root.kind != AgentAsk.connect: Rectangle {
+        background: Theme.surface-inset;
+        border-radius: Theme.radius-md;
+        border-width: 1px;
+        border-color: Theme.border-strong;
+
+        VerticalLayout {
+            padding: Theme.space-md;
+            Text {
+                text: AgentStore.question.detail;
+                font-family: Type.mono-family;
+                font-size: Type.mono-size;
+                color: Theme.text-primary;
+                wrap: char-wrap;
+            }
+        }
+    }
+
+    if root.kind == AgentAsk.connect && AgentStore.question.free: UiAlert {
+        tone: AlertTone.danger;
+        icon: Icons.warning;
+        title: "Os comandos não serão perguntados";
+        message: "Este servidor está livre para IA. Depois de conectar, ela executa o que quiser até desconectar. Você acompanha ao vivo na área de trabalho; fechar o bloco corta.";
+    }
+
+    if root.kind == AgentAsk.connect && !AgentStore.question.free: Text {
+        text: "Cada comando ainda será perguntado. A saída deles vai para o provedor da IA.";
+        font-size: Type.caption;
+        color: Theme.text-muted;
+        wrap: word-wrap;
+    }
+
+    HorizontalLayout {
+        spacing: Theme.space-sm;
+        alignment: end;
+        UiButton {
+            label: "Recusar";
+            tone: ButtonTone.ghost;
+            clicked => { AgentStore.refused(root.asked); }
+        }
+        if root.kind == AgentAsk.command: UiButton {
+            label: "Permitir tudo nesta conexão";
+            tone: ButtonTone.neutral;
+            enabled: root.ready;
+            clicked => { AgentStore.all-allowed(root.asked); }
+        }
+        UiButton {
+            label: root.kind == AgentAsk.host ? "Confiar e conectar" : "Permitir";
+            tone: ButtonTone.primary;
+            enabled: root.ready;
+            clicked => { AgentStore.allowed(root.asked); }
+        }
+    }
+}

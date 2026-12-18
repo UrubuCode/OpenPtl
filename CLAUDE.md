@@ -46,6 +46,7 @@ src/
     updater.rs                # Manifest and minisign verification
     secret_store.rs           # System keychain (OAuth token only)
     cancel.rs                 # Cancel token shared by the vault and sync
+  mcp/                        # `openptl mcp`: bridge between an AI and the open app
   ui/
     bridge.rs                 # Wires the Slint globals
     mappers.rs                # Domain <-> Slint translation
@@ -234,6 +235,24 @@ Initialization requires password confirmation. SSH connection blocks unknown hos
 `site_archive.bin` keeps the last ten passwords of each login and deleted logins for 30 days, on this device only. Deleted passkeys have no trash.
 
 `MUTATION_SCHEMA_VERSION` is 3 since `passkey`; a batch or snapshot carries the lowest version that knows its content, so an older application keeps syncing until someone stores a passkey.
+
+## AI access (MCP)
+
+`openptl mcp` is the same executable acting as a stdio MCP server (`src/mcp/`). It opens no window, takes no instance lock and reads no vault: it translates MCP into requests on a local channel served by `src/backend/agent/`. Nothing but protocol may reach stdout there.
+
+**The user is the only barrier.** Any program of the same user can open the channel and nothing it says about itself can be proved, so everything starts off, only released servers are visible, every connection is confirmed in the window, and every command too unless the user chose otherwise. Permissions live in `agent_access.bin`, per vault and per device, never synced. There is no read-only mode, because filtering commands cannot guarantee one.
+
+**Losing access closes the connections.** They watch `VaultManager::lock_signal`, a guard in `VaultRuntime` that every way of locking drops and cancelling a sync does not, so a new path that locks the vault needs no extra hook. The user's own SSH sessions still survive a lock.
+
+**A connection always has a screen.** Each one gets a read-only terminal block (`BlockKind::Agent`) that opens by itself and shows commands and output live. `ui/agent_blocks.rs` cuts any connection whose block, tab or window was closed, so an AI is never connected out of sight. Escape sequences are stripped from that output: they could rewrite what the user is checking. These blocks read `AgentStore.screens` by session id, because `SessionStore` holds the lines of a single active session.
+
+Commands and output never go to the journal; they stay in memory for the AI page until the vault locks. `visible_command` in `ui/agent_flow.rs` spells out newlines, bidi and invisible characters so nobody approves a line they cannot see.
+
+With `OPENPTL_E2E_DIR` set, a development build uses that directory instead of the real data; `agent_e2e_world` fills one for a rehearsal with the real window.
+
+## Importing from Termius
+
+`libs/termius/` reads the local data of an installed Termius, which has no export. It is an IndexedDB over LevelDB with each sensitive field sealed (XSalsa20-Poly1305) by a key Termius keeps in the system keychain. The reader never writes to that folder, which is why it is ours: a LevelDB library recovers the database on open. Plain text exists only in memory, and the preview keeps none of it: importing reads again. `plan.rs` only adds, and never replaces a trusted host key the vault already has. Works on Windows; macOS is written but untested, Linux is refused.
 
 ## Protocols and libraries
 

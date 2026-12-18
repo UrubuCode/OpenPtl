@@ -1,0 +1,189 @@
+import { ScrollView } from "std-widgets.slint";
+import { AgentStore, AgentServerRow, AgentEventRow } from "../state/agent.slint";
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+import { UiButton, ButtonTone } from "../components/button.slint";
+import { UiCard } from "../components/card.slint";
+import { UiToggle } from "../components/toggle.slint";
+import { Icons } from "../components/icon.slint";
+import { PageHeader } from "../patterns/page-header.slint";
+import { ListPanel } from "../patterns/list-panel.slint";
+import { TabBar, TabContent } from "../patterns/tab-bar.slint";
+import { SectionCard, UiAlert, AlertTone } from "../patterns/section-card.slint";
+
+component Hint inherits Text {
+    font-size: Type.caption;
+    color: Theme.text-muted;
+    wrap: word-wrap;
+}
+
+component Mono inherits Text {
+    font-family: Type.mono-family;
+    font-size: Type.mono-size;
+    color: Theme.text-primary;
+    wrap: char-wrap;
+}
+
+component ServerLine inherits HorizontalLayout {
+    in property <AgentServerRow> data;
+
+    spacing: Theme.space-lg;
+
+    VerticalLayout {
+        horizontal-stretch: 1;
+        Text {
+            text: root.data.name;
+            font-size: Type.body;
+            color: Theme.text-primary;
+            overflow: elide;
+        }
+        Hint { text: root.data.address; }
+    }
+    UiToggle {
+        width: 130px;
+        label: "Liberado";
+        checked: root.data.allowed;
+        toggled => { AgentStore.server-changed(root.data.id, !root.data.allowed, root.data.free); }
+    }
+    UiToggle {
+        width: 230px;
+        label: "Perguntar a cada comando";
+        enabled: root.data.allowed;
+        checked: !root.data.free;
+        toggled => { AgentStore.server-changed(root.data.id, root.data.allowed, !root.data.free); }
+    }
+}
+
+component EventCard inherits UiCard {
+    in property <AgentEventRow> data;
+    property <bool> expanded;
+
+    height: body.min-height;
+
+    body := VerticalLayout {
+        padding: Theme.space-md;
+        spacing: Theme.space-sm;
+
+        HorizontalLayout {
+            spacing: Theme.space-md;
+            Hint {
+                horizontal-stretch: 1;
+                text: root.data.time + "  ·  " + root.data.server + "  ·  " + root.data.agent;
+            }
+            if root.data.output != "": UiButton {
+                compact: true;
+                tone: ButtonTone.ghost;
+                label: root.expanded ? "Ocultar saída" : "Ver saída";
+                clicked => { root.expanded = !root.expanded; }
+            }
+        }
+        Mono { text: root.data.action; }
+        Hint { text: root.data.outcome; }
+        if root.expanded: Mono {
+            text: root.data.output;
+            color: Theme.text-secondary;
+        }
+    }
+}
+
+/// Uso dos servidores por uma IA, pelo MCP.
+export component AgentPage inherits VerticalLayout {
+    property <int> tab: 0;
+
+    padding: Theme.space-lg;
+    spacing: Theme.space-lg;
+
+    init => { AgentStore.refresh-requested(); }
+
+    HorizontalLayout {
+        PageHeader {
+            horizontal-stretch: 1;
+            title: "IA";
+            subtitle: AgentStore.connected != "" ? "Conectada agora em: " + AgentStore.connected
+                : AgentStore.enabled ? "Ligado. Nenhuma IA conectada."
+                : "Desligado. Nenhuma IA usa os seus servidores.";
+        }
+        if AgentStore.connected != "": UiButton {
+            label: "Cortar acesso";
+            tone: ButtonTone.danger;
+            icon: Icons.close;
+            clicked => { AgentStore.cut-requested(); }
+        }
+    }
+
+    TabBar {
+        tabs: ["Permissões", "Atividade"];
+        icons: [Icons.security, Icons.logs];
+        current <=> root.tab;
+    }
+
+    if AgentStore.error != "": Text {
+        text: AgentStore.error;
+        font-size: Type.label;
+        color: Theme.danger;
+        wrap: word-wrap;
+    }
+
+    if root.tab == 0: ScrollView {
+        vertical-stretch: 1;
+
+        TabContent {
+            alignment: start;
+
+            SectionCard {
+                title: "Uso por IA";
+                icon: Icons.terminal;
+
+                UiToggle {
+                    label: "Permitir que uma IA use os servidores liberados abaixo";
+                    checked: AgentStore.enabled;
+                    toggled => { AgentStore.enabled-changed(!AgentStore.enabled); }
+                }
+                Hint { text: "Ela nunca recebe senha nem chave: o OpenPtl conecta e devolve só o resultado. Vale neste computador e enquanto o cofre estiver aberto."; }
+                UiAlert {
+                    tone: AlertTone.warning;
+                    icon: Icons.warning;
+                    title: "O que aparecer na saída vai para o provedor da IA";
+                    message: "Um “cat .env” entrega o conteúdo do arquivo, e um texto no servidor pode tentar enganar a IA. Leia os comandos e prefira um usuário com acesso limitado.";
+                }
+            }
+
+            SectionCard {
+                title: "Servidores";
+                icon: Icons.server;
+
+                if AgentStore.servers.length == 0: Hint { text: "Nenhuma conexão SSH no cofre."; }
+                for row in AgentStore.servers: ServerLine { data: row; }
+            }
+
+            SectionCard {
+                title: "Cadastrar na IA";
+                icon: Icons.key;
+
+                Hint { text: "Claude Code: rode uma vez no terminal. Depois de atualizar o OpenPtl, talvez seja preciso repetir."; }
+                HorizontalLayout {
+                    spacing: Theme.space-md;
+                    Mono {
+                        horizontal-stretch: 1;
+                        vertical-alignment: center;
+                        text: AgentStore.register-command;
+                    }
+                    UiButton {
+                        label: "Copiar";
+                        tone: ButtonTone.neutral;
+                        clicked => { AgentStore.register-copied(); }
+                    }
+                }
+                Hint { text: "Outras IAs: cadastre um servidor MCP do tipo stdio com esse mesmo programa e o argumento mcp."; }
+            }
+        }
+    }
+
+    if root.tab == 1: ListPanel {
+        vertical-stretch: 1;
+        empty: AgentStore.events.length == 0;
+        empty-message: "Nada ainda. O que a IA fizer aparece aqui até o cofre trancar.";
+
+        for row in AgentStore.events: EventCard { data: row; }
+    }
+}

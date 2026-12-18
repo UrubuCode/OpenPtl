@@ -33,6 +33,11 @@ impl VaultRegistry {
     /// Resolve o diretório de dados pelo padrão do sistema.
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     pub fn new() -> Result<Self> {
+        // Para ensaiar com um cofre descartável.
+        #[cfg(debug_assertions)]
+        if let Some(dir) = std::env::var_os("OPENPTL_E2E_DIR") {
+            return Self::new_in(PathBuf::from(dir));
+        }
         let dirs = ProjectDirs::from("com", "urubucode", "openptl")
             .ok_or_else(|| anyhow!("Nao foi possivel resolver diretorio de dados do aplicativo"))?;
         Self::new_in(dirs.data_dir().to_path_buf())

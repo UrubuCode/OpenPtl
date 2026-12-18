@@ -1,0 +1,251 @@
+//! Uso por IA: permissões, a pergunta na tela e a atividade.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use anyhow::Result;
+use slint::winit_030::{winit::window::UserAttentionType, WinitWindowAccessor};
+use slint::{ComponentHandle, ModelRc, SharedString, Timer, TimerMode, VecModel};
+
+use super::{
+    agent_blocks, AgentAsk, AgentEventRow, AgentQuestionRow, AgentServerRow, AgentStore, AppWindow,
+};
+use crate::backend::{
+    visible_command, AgentAnswer, AgentEvent, AgentQuestion, Backend, QuestionKind,
+};
+use crate::libs::models::{AgentAccess, AgentMode, AgentServer, ConnectionProtocol};
+
+/// Pedidos e saída chegam por outra thread; aqui só se consulta se há novidade.
+/// Curto para o terminal da IA parecer ao vivo.
+const CHECK_INTERVAL: Duration = Duration::from_millis(120);
+
+pub fn bind(window: &AppWindow, backend: Arc<Backend>) -> Timer {
+    let store = window.global::<AgentStore>();
+    store.set_register_command(register_command().into());
+    store.on_register_copied(|| super::clipboard::copy(&register_command()));
+
+    let handle = window.as_weak();
+    let facade = Arc::clone(&backend);
+    store.on_refresh_requested(move || {
+        if let Some(window) = handle.upgrade() {
+            refresh(&window, &facade);
+        }
+    });
+
+    let handle = window.as_weak();
+    let facade = Arc::clone(&backend);
+    store.on_enabled_changed(move |enabled| {
+        if let Some(window) = handle.upgrade() {
+            change(&window, &facade, |access| access.enabled = enabled);
+        }
+    });
+
+    let handle = window.as_weak();
+    let facade = Arc::clone(&backend);
+    store.on_server_changed(move |id, allowed, free| {
+        if let Some(window) = handle.upgrade() {
+            change(&window, &facade, |access| {
+                access.servers.retain(|server| *server.connection_id != *id);
+                if allowed {
+                    access.servers.push(AgentServer {
+                        connection_id: id.to_string(),
+                        mode: if free {
+                            AgentMode::Free
+                        } else {
+                            AgentMode::Ask
+                        },
+                    });
+                }
+            });
+        }
+    });
+
+    let facade = Arc::clone(&backend);
+    store.on_screen_resized(move |id, width, height, cell_w, cell_h| {
+        if cell_w > 0.0 && cell_h > 0.0 {
+            let (cols, rows) = ((width / cell_w) as u16, (height / cell_h) as u16);
+            facade.agent_screen_resize(&id, cols, rows);
+        }
+    });
+
+    let facade = Arc::clone(&backend);
+    store.on_cut_requested(move || facade.agent_cut());
+    let facade = Arc::clone(&backend);
+    store.on_refused(move |id| answer(&facade, id, AgentAnswer::Refuse));
+    let facade = Arc::clone(&backend);
+    store.on_allowed(move |id| answer(&facade, id, AgentAnswer::Allow));
+    let facade = Arc::clone(&backend);
+    store.on_all_allowed(move |id| answer(&facade, id, AgentAnswer::AllowAll));
+
+    let timer = Timer::default();
+    let handle = window.as_weak();
+    let mut seen = Seen::default();
+    timer.start(TimerMode::Repeated, CHECK_INTERVAL, move || {
+        if let Some(window) = handle.upgrade() {
+            check(&window, &backend, &mut seen);
+        }
+    });
+    timer
+}
+
+fn answer(backend: &Backend, id: i32, answer: AgentAnswer) {
+    if let Ok(id) = u64::try_from(id) {
+        backend.agent_answer(id, answer);
+    }
+}
+
+/// O que a janela já mostra, para só redesenhar o que mudou.
+#[derive(Default)]
+struct Seen {
+    activity: Option<u64>,
+    screens: Option<u64>,
+    blocks: agent_blocks::Shown,
+}
+
+fn check(window: &AppWindow, backend: &Backend, seen: &mut Seen) {
+    let store = window.global::<AgentStore>();
+    let question = backend.agent_question().map(to_question);
+    let mut question = question.unwrap_or_default();
+    let shown = store.get_question().id;
+    if shown != 0 && shown != question.id {
+        // Uma pergunta nunca vira outra sob o ponteiro: a caixa fecha, e a
+        // próxima abre do começo, com o prazo de segurança inteiro.
+        question = AgentQuestionRow::default();
+    }
+    if store.get_question().id != question.id {
+        if question.kind != AgentAsk::None {
+            // O usuário está olhando a IA, e não esta janela.
+            window.window().with_winit_window(|window| {
+                window.request_user_attention(Some(UserAttentionType::Critical));
+            });
+        }
+        store.set_question(question);
+    }
+
+    let connected: SharedString = backend.agent_connected().join(", ").into();
+    if store.get_connected() != connected {
+        store.set_connected(connected);
+    }
+    let revision = backend.agent_revision();
+    if seen.activity != Some(revision) {
+        seen.activity = Some(revision);
+        let rows: Vec<_> = backend.agent_activity().iter().map(to_event).collect();
+        store.set_events(ModelRc::new(VecModel::from(rows)));
+    }
+    // Sem tela nenhuma não há o que conferir; com alguma, o usuário pode ter
+    // fechado o bloco, e isso não mexe na revisão.
+    let revision = backend.agent_screens_revision();
+    if seen.screens != Some(revision) || agent_blocks::closed_by_user(&seen.blocks) {
+        agent_blocks::sync(window, backend, &mut seen.blocks);
+        seen.screens = Some(revision);
+    }
+}
+
+fn change(window: &AppWindow, backend: &Backend, edit: impl FnOnce(&mut AgentAccess)) {
+    let saved = backend.agent_access().and_then(|mut access| {
+        edit(&mut access);
+        backend.agent_access_save(&access)
+    });
+    refresh(window, backend);
+    if let Err(error) = saved {
+        show_error(window, &error);
+    }
+}
+
+pub fn refresh(window: &AppWindow, backend: &Backend) {
+    let store = window.global::<AgentStore>();
+    match read(backend) {
+        Ok((enabled, rows)) => {
+            store.set_enabled(enabled);
+            store.set_servers(ModelRc::new(VecModel::from(rows)));
+            store.set_error(SharedString::new());
+        }
+        Err(error) => show_error(window, &error),
+    }
+}
+
+fn show_error(window: &AppWindow, error: &anyhow::Error) {
+    let store = window.global::<AgentStore>();
+    store.set_error(error.to_string().into());
+}
+
+fn read(backend: &Backend) -> Result<(bool, Vec<AgentServerRow>)> {
+    let access = backend.agent_access()?;
+    let rows = backend
+        .connections()?
+        .iter()
+        .filter(|profile| profile.supports(ConnectionProtocol::Ssh))
+        .map(|profile| {
+            let allowed = access
+                .servers
+                .iter()
+                .find(|s| s.connection_id == profile.id);
+            AgentServerRow {
+                id: profile.id.as_str().into(),
+                name: profile.name.as_str().into(),
+                address: format!("{}@{}:{}", profile.username, profile.host, profile.port).into(),
+                allowed: allowed.is_some(),
+                free: allowed.is_some_and(|server| server.mode == AgentMode::Free),
+            }
+        })
+        .collect();
+    Ok((access.enabled, rows))
+}
+
+fn to_question(question: AgentQuestion) -> AgentQuestionRow {
+    let (kind, detail, free) = match &question.kind {
+        QuestionKind::Connect { free } => (AgentAsk::Connect, String::new(), *free),
+        QuestionKind::Command(command) => (AgentAsk::Command, visible_command(command), false),
+        QuestionKind::Host { fingerprint } => (AgentAsk::Host, fingerprint.clone(), false),
+    };
+    AgentQuestionRow {
+        id: i32::try_from(question.id).unwrap_or_default(),
+        kind,
+        server: question.server.into(),
+        agent: question.agent.into(),
+        detail: detail.into(),
+        free,
+    }
+}
+
+fn to_event(event: &AgentEvent) -> AgentEventRow {
+    AgentEventRow {
+        time: event.time.as_str().into(),
+        agent: event.agent.as_str().into(),
+        server: event.server.as_str().into(),
+        action: visible_command(&event.action).into(),
+        outcome: event.outcome.as_str().into(),
+        output: event.output.as_str().into(),
+    }
+}
+
+/// O executável em uso: é ele que fala a mesma versão do canal.
+fn register_command() -> String {
+    let program = std::env::current_exe().unwrap_or_else(|_| "openptl".into());
+    format!("claude mcp add openptl -- \"{}\" mcp", program.display())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_question_becomes_its_own_dialog() {
+        let row = |kind| {
+            to_question(AgentQuestion {
+                id: 7,
+                kind,
+                server: "Loja".into(),
+                agent: "Claude".into(),
+            })
+        };
+        let connect = row(QuestionKind::Connect { free: true });
+        assert!(connect.kind == AgentAsk::Connect && connect.free && connect.id == 7);
+        let command = row(QuestionKind::Command("a\nb".into()));
+        assert_eq!(
+            (command.kind, command.detail.as_str()),
+            (AgentAsk::Command, "a⏎\nb")
+        );
+        assert_eq!(AgentQuestionRow::default().kind, AgentAsk::None);
+    }
+}

@@ -11,6 +11,7 @@ import { NotesPage } from "../pages/notes.slint";
 import { SettingsPage } from "../pages/settings.slint";
 import { LogsPage } from "../pages/logs.slint";
 import { AboutPage } from "../pages/about.slint";
+import { AgentPage } from "../pages/agent.slint";
 
 /// Área de conteúdo: escolhe a página pela seção ativa.
 ///
@@ -42,6 +43,7 @@ export component AppShell inherits Rectangle {
             if ShellStore.section == Section.settings: SettingsPage { }
             if ShellStore.section == Section.logs: LogsPage { }
             if ShellStore.section == Section.about: AboutPage { }
+            if ShellStore.section == Section.agent: AgentPage { }
         }
     }
 }

@@ -46,6 +46,7 @@ impl VaultManager {
             created_at: Some(Utc::now().timestamp()),
             materializing: false,
             session: Some(SessionGuard::new()),
+            open: Some(CancelOnDrop::new(CancelToken::new())),
         };
 
         self.write_header(&pass, &kdf)?;
@@ -108,6 +109,7 @@ impl VaultManager {
             created_at: Some(header.created_at),
             materializing: false,
             session: Some(SessionGuard::new()),
+            open: Some(CancelOnDrop::new(CancelToken::new())),
         };
 
         let mut payload = match self.read_payload_from_disk() {
@@ -172,6 +174,7 @@ impl VaultManager {
             // Drive tudo o que ainda vai ser baixado.
             materializing: true,
             session: Some(SessionGuard::new()),
+            open: Some(CancelOnDrop::new(CancelToken::new())),
         };
 
         // O cabeçalho local reaproveita o embrulho remoto: é o mesmo segredo,
@@ -247,6 +250,19 @@ impl VaultManager {
         self.write_header(&pass, &kdf)?;
         self.runtime.kdf = Some(kdf);
         self.status()
+    }
+
+    /// Cofre de teste que o aplicativo aceita abrir: ele recusa o perfil barato
+    /// da suíte.
+    #[cfg(test)]
+    pub fn use_release_kdf(&self, password: &str) -> Result<()> {
+        let kdf = KdfParams {
+            m_cost: 256 * 1024,
+            t_cost: 3,
+            p_cost: 1,
+            salt: random_salt(),
+        };
+        self.write_header(password, &kdf)
     }
 
     /// Grava o cabeçalho embrulhando a chave mestra corrente.
