@@ -47,6 +47,8 @@ export component BlockFrame inherits Rectangle {
     /// destroi o bloco aqui e cria um equivalente la -- a sessao sobrevive
     /// porque mora em Rust, nao no bloco.
     callback detached();
+    /// Ocupa o canvas inteiro, ou volta ao tamanho anterior.
+    callback maximize-toggled();
     callback minimize-toggled();
     callback closed();
 
@@ -64,6 +66,21 @@ export component BlockFrame inherits Rectangle {
     // conteudo. O foco passa a ser dito pela barra, nao por um contorno.
     border-radius: Theme.radius-md;
     clip: true;
+
+    // Clicar em QUALQUER ponto do bloco traz ele a frente. Declarada antes do
+    // conteudo, esta area fica atras dele: o terminal e a lista de arquivos
+    // continuam recebendo o clique, e so o que ninguem trata chega aqui.
+    //
+    // Sem isto so a barra levantava, entao clicar no terminal de um bloco
+    // coberto nao o trazia para cima.
+    TouchArea {
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down) {
+                root.raised();
+                root.settled();
+            }
+        }
+    }
 
     // A altura não é animada: durante o redimensionamento a animação persegue
     // o alvo e o bloco parece não acompanhar o ponteiro.
@@ -91,6 +108,10 @@ export component BlockFrame inherits Rectangle {
                 double-clicked => { root.minimize-toggled(); }
             }
 
+            // Cada item vai dentro de um VerticalLayout centrado. Um
+            // HorizontalLayout IGNORA o `y` que o filho pede e o estica na
+            // vertical: era por isso que o ponto e os botoes saiam fora de
+            // linha com o titulo.
             HorizontalLayout {
                 padding-left: Theme.space-sm;
                 padding-right: 2px;
@@ -99,13 +120,15 @@ export component BlockFrame inherits Rectangle {
                 // Ponto do tipo do bloco. Diz "terminal" sem gastar uma
                 // palavra: o subtitulo competia com o titulo pela mesma linha
                 // e era o texto menos util dos dois.
-                Rectangle {
-                    width: 6px;
-                    height: 6px;
-                    y: (parent.height - self.height) / 2;
-                    border-radius: 3px;
-                    background: root.data.active ? Theme.accent : Theme.text-muted;
-                    animate background { duration: Theme.motion-fast; }
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 6px;
+                        height: 6px;
+                        border-radius: 3px;
+                        background: root.data.active ? Theme.accent : Theme.text-muted;
+                        animate background { duration: Theme.motion-fast; }
+                    }
                 }
 
                 Text {
@@ -118,18 +141,34 @@ export component BlockFrame inherits Rectangle {
                     overflow: elide;
                 }
 
-                FrameButton {
-                    icon: Icons.detach;
-                    clicked => { root.detached(); }
+                VerticalLayout {
+                    alignment: center;
+                    FrameButton {
+                        icon: Icons.detach;
+                        clicked => { root.detached(); }
+                    }
                 }
-                FrameButton {
-                    icon: root.data.minimized ? Icons.plus : Icons.minimize;
-                    clicked => { root.minimize-toggled(); }
+                VerticalLayout {
+                    alignment: center;
+                    FrameButton {
+                        icon: root.data.minimized ? Icons.plus : Icons.minimize;
+                        clicked => { root.minimize-toggled(); }
+                    }
                 }
-                FrameButton {
-                    icon: Icons.close;
-                    destructive: true;
-                    clicked => { root.closed(); }
+                VerticalLayout {
+                    alignment: center;
+                    FrameButton {
+                        icon: root.data.maximized ? Icons.restore : Icons.maximize;
+                        clicked => { root.maximize-toggled(); }
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    FrameButton {
+                        icon: Icons.close;
+                        destructive: true;
+                        clicked => { root.closed(); }
+                    }
                 }
             }
         }

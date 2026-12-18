@@ -14,6 +14,8 @@ export component TerminalView inherits Rectangle {
     in property <[TermLine]> lines;
     in property <bool> focused: false;
     callback key-pressed(string, bool, bool, bool);
+    /// O usuario clicou na superficie do terminal.
+    callback pressed();
     /// Tamanho útil e tamanho da célula, ambos em pixels. A célula vai junto
     /// porque só a interface sabe medir a fonte; o Rust converte em colunas e
     /// linhas.
@@ -140,6 +142,15 @@ export component TerminalView inherits Rectangle {
         key-pressed(event) => {
             root.key-pressed(event.text, event.modifiers.control, event.modifiers.alt, event.modifiers.shift);
             return accept;
+        }
+    }
+
+    // Clicar no terminal da foco a ele E avisa quem o hospeda, que usa isso
+    // para trazer o bloco a frente.
+    TouchArea {
+        clicked => {
+            input.focus();
+            root.pressed();
         }
     }
 }
