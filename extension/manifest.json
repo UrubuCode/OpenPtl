@@ -14,7 +14,7 @@
     "clipboardWrite",
     "offscreen"
   ],
-  "optional_host_permissions": [
+  "host_permissions": [
     "https://*/*",
     "http://*/*"
   ],
