@@ -43,6 +43,10 @@ pub struct Backend {
     /// Soltar a trava ao encerrar fica a cargo do `Drop`.
     #[allow(dead_code)]
     instance_lock: InstanceLock,
+    /// Avisado quando chega saida de terminal. Quem o define e a camada de
+    /// interface, que sabe voltar pelo laco de eventos do Slint -- o backend
+    /// nao conhece Slint, e nenhuma regra do CLAUDE.md permite que conheca.
+    redraw: sessions::Redraw,
     /// Sessoes SSH abertas, por id.
     sessions: sessions::SharedSessions,
     idle: idle::IdleClock,
@@ -81,6 +85,7 @@ impl Backend {
             login_cancel: Arc::new(Mutex::new(CancelToken::new())),
             journal: Journal::new(),
             instance_lock,
+            redraw: Default::default(),
             sessions: Default::default(),
             idle: idle::IdleClock::new(),
             auto_sync: autosync::AutoSync::default(),

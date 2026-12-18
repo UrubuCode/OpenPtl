@@ -36,6 +36,10 @@ russh = { version = "0.66.2", default-features = false, features = [
     "hash-sha1",
 ] }
 russh-sftp = "4.0.0"
+# Grade, scrollback e sequencias de escape ja testadas. `default-features =
+# false` porque o modulo `tty` so serve para shell LOCAL: numa sessao SSH o PTY
+# e remoto, pedido pelo canal.
+alacritty_terminal = { version = "0.26", default-features = false }
 # So para o gerador de chaves: o russh nao liga a feature `getrandom` do
 # `ssh-key`, e e ela que da o RNG do sistema compativel com os traits dele.
 ssh-key = { version = "0.7", default-features = false, features = ["alloc", "ed25519", "ecdsa", "rsa", "encryption", "getrandom", "rand_core"] }
