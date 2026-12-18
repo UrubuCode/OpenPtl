@@ -5,7 +5,7 @@ import { activeTab, fillTab, originOf } from "./fill-tab.js";
 import { finishPairing, pairingCode, startPairing } from "./link.js";
 import { ACTIONS } from "./quick.js";
 import { ensureReady, listLogins, lockVault, NotReady, Problem, secretOf, unlock, unlockWithLedger } from "./requests.js";
-import { $, copyPassword, copyUser, icon, toast } from "./ui.js";
+import { $, copyPassword, copyUser, toast } from "./ui.js";
 
 /** Com o popup aberto, confere de novo se algo mudou no OpenPtl. */
 const RETRY_MS = 2000;
@@ -30,8 +30,12 @@ const STATE = {
 };
 const RESULT = {
   preenchido: ["Preenchido. Confira e entre."],
-  so_senha: ["Preenchi só a senha: não achei o campo de usuário.", true],
-  sem_campo_de_senha: ["Não achei um campo de senha nesta página.", true],
+  so_senha: ["Preenchi a senha."],
+  so_usuario: ["Preenchi o usuário. Avance e preencha de novo na tela da senha."],
+  codigo: ["Código 2FA preenchido."],
+  sem_codigo: ["A página pede um código, mas este login não tem chave 2FA.", true],
+  cadastro: ["Esta página parece de cadastro. Use o Gerador para criar uma senha nova.", true],
+  sem_campo: ["Não achei campos de login nesta página.", true],
   origem_mudou: ["A página mudou de endereço. Nada foi preenchido.", true],
 };
 

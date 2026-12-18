@@ -61,17 +61,6 @@
       "description": "Trancar o cofre"
     }
   },
-  "web_accessible_resources": [
-    {
-      "resources": [
-        "icons/48.png"
-      ],
-      "matches": [
-        "https://*/*",
-        "http://*/*"
-      ]
-    }
-  ],
   "browser_specific_settings": {
     "gecko": {
       "id": "openptl@urubucode.github.io",

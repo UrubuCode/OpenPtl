@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <title>Formulários de teste do OpenPtl</title>
+    <style>
+      body { max-width: 420px; margin: 30px auto; font: 16px/1.5 system-ui, sans-serif; }
+      input { display: block; box-sizing: border-box; width: 100%; margin: 4px 0 12px; padding: 8px; font: inherit; }
+      .digitos { display: flex; gap: 6px; }
+    </style>
+  </head>
+  <body>
+    <header><input name="q" placeholder="Buscar no site" /></header>
+    <main></main>
+    <script>
+      // Um caso por endereço: formularios.html#nome. `certo` diz o que cada
+      // campo deve ter depois de preencher; o resto tem de ficar vazio.
+      const fecha = (modo) => (main) => {
+        const casa = document.createElement("caixa-login");
+        main.append(casa);
+        const raiz = casa.attachShadow({ mode: modo });
+        raiz.innerHTML = '<input name="u" placeholder="E-mail"><input name="p" type="password">';
+        window.raizDeTeste = raiz;
+      };
+      const casos = {
+        "sem-form": { html: '<div><div><input name="u" placeholder="Usuário"></div><div><input name="p" type="password"></div></div>', certo: { u: "U", p: "S" } },
+        "so-senha": { html: '<section><h1>Olá, Maria</h1><input name="p" type="password"></section>', certo: { p: "S" } },
+        "primeira-etapa": { html: '<form><input name="identifier" type="email" aria-label="E-mail ou telefone"></form>', certo: { identifier: "U" } },
+        "shadow-aberto": { monta: fecha("open"), certo: { u: "U", p: "S" } },
+        "shadow-fechado": { monta: fecha("closed"), certo: { u: "U", p: "S" } },
+        "quadro": { html: '<iframe src="formularios.html#sem-form" width="400" height="300"></iframe>', certo: { u: "U", p: "S" } },
+        "cadastro": { html: '<form><input name="email" type="email"><input name="senha" type="password"><input name="confirmarSenha" type="password"></form>', certo: {} },
+        "cadastro-marcado": { html: '<form><input name="email" type="email"><input name="senha" type="password" autocomplete="new-password"></form>', certo: {} },
+        "troca": { html: '<form><input name="atual" type="password"><input name="novaSenha" type="password"><input name="repetirSenha" type="password"></form>', certo: { atual: "S" } },
+        "codigo": { html: '<form><label>Código de verificação <input name="c" inputmode="numeric"></label></form>', certo: { c: "C" } },
+        "codigo-separado": { html: `<div class="digitos">${"<input maxlength=1>".repeat(6)}</div>`, digitos: true },
+        "novidades": { html: '<form id="newsletter"><input name="email" type="email" placeholder="Seu e-mail"></form>', certo: {} },
+        "montado-depois": { monta: (main) => setTimeout(() => (main.innerHTML = '<form><input name="u"><input name="p" type="password"></form>'), 400), certo: { u: "U", p: "S" } },
+        "escondido": { html: '<form><input name="isca" type="password" style="opacity:0"><input name="u"><input name="p" type="password"></form>', certo: { u: "U", p: "S" } },
+      };
+      const caso = casos[location.hash.slice(1)];
+      const main = document.querySelector("main");
+      if (caso?.html) main.innerHTML = caso.html;
+      caso?.monta?.(main);
+
+      /** Para o teste: o valor de cada campo preenchido, inclusive do quadro. */
+      window.valores = () => {
+        const raizes = [document, window.raizDeTeste, document.querySelector("iframe")?.contentDocument].filter(Boolean);
+        const campos = raizes.flatMap((raiz) => [...raiz.querySelectorAll("input")]);
+        if (caso.digitos) return campos.filter((campo) => campo.maxLength === 1).map((campo) => campo.value).join("");
+        return Object.fromEntries(campos.filter((campo) => campo.value).map((campo) => [campo.name, campo.value]));
+      };
+      window.casos = casos;
+    </script>
+  </body>
+</html>
