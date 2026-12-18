@@ -28,6 +28,10 @@ pub struct OpenSession {
     pub input: mpsc::UnboundedSender<Vec<u8>>,
     /// Pedido de redimensionamento do PTY remoto.
     pub resize: mpsc::UnboundedSender<(u32, u32)>,
+    /// A grade desta sessao. Fica com a sessao e nao com o bloco: o CLAUDE.md
+    /// exige que um bloco possa virar janela propria, e para isso qualquer
+    /// janela tem de poder desenhar a mesma sessao.
+    pub emulator: Arc<Mutex<crate::libs::terminal::Emulator>>,
 }
 
 /// Tudo o que está aberto agora.
@@ -69,6 +73,33 @@ impl Sessions {
 
 /// Alça compartilhada do mapa de sessões.
 pub type SharedSessions = Arc<Mutex<Sessions>>;
+
+/// Quem avisa a interface de que a grade mudou.
+///
+/// Um `Fn` guardado, e nao um canal: a interface precisa voltar pelo laco de
+/// eventos do Slint, e so ela sabe fazer isso.
+/// O que a interface registra para ser avisada.
+type RedrawCallback = Arc<dyn Fn() + Send + Sync>;
+
+#[derive(Default, Clone)]
+pub struct Redraw {
+    callback: Arc<Mutex<Option<RedrawCallback>>>,
+}
+
+impl Redraw {
+    pub fn set(&self, callback: impl Fn() + Send + Sync + 'static) {
+        if let Ok(mut slot) = self.callback.lock() {
+            *slot = Some(Arc::new(callback));
+        }
+    }
+
+    pub fn notify(&self) {
+        let callback = self.callback.lock().ok().and_then(|slot| slot.clone());
+        if let Some(callback) = callback {
+            callback();
+        }
+    }
+}
 
 /// O que o chamador precisa saber depois de uma tentativa de conexão.
 pub enum ConnectOutcome {
@@ -188,9 +219,19 @@ impl Backend {
         let label = format!("{}@{}", profile.username, profile.host);
         journal.info(format!("Sessao aberta com {}", label));
 
+        // A grade fica com a sessao, nao com o bloco: o CLAUDE.md exige que um
+        // bloco possa virar janela propria, e para isso qualquer janela tem de
+        // poder desenhar a mesma sessao.
+        let emulator = std::sync::Arc::new(std::sync::Mutex::new(
+            crate::libs::terminal::Emulator::new(80, 24),
+        ));
+        let for_task = std::sync::Arc::clone(&emulator);
+        let notify = self.redraw.clone();
+        let on_output = move || notify.notify();
         // A bomba de bytes vive na runtime: nada disso roda na thread da
         // interface, e a saida do terminal chega por canal.
         self.runtime.spawn(async move {
+            let emulator = for_task;
             let mut channel = channel;
             loop {
                 tokio::select! {
@@ -200,13 +241,22 @@ impl Backend {
                         }
                     }
                     Some((cols, rows)) = resize_rx.recv() => {
+                        if let Ok(mut term) = emulator.lock() {
+                            term.resize(cols as u16, rows as u16);
+                        }
                         let _ = channel.window_change(cols, rows, 0, 0).await;
                     }
                     message = channel.wait() => {
                         match message {
-                            Some(russh::ChannelMsg::Data { .. })
-                            | Some(russh::ChannelMsg::ExtendedData { .. }) => {
-                                // A grade entra quando o emulador for ligado.
+                            Some(russh::ChannelMsg::Data { data })
+                            | Some(russh::ChannelMsg::ExtendedData { data, .. }) => {
+                                // Saida do servidor alimenta o parser. `stderr`
+                                // vai para a mesma grade, como num terminal de
+                                // verdade: o shell ja intercala os dois.
+                                if let Ok(mut term) = emulator.lock() {
+                                    term.feed(&data);
+                                }
+                                on_output();
                             }
                             Some(_) => {}
                             None => break,
@@ -224,6 +274,7 @@ impl Backend {
                     id.clone(),
                     OpenSession {
                         session: std::sync::Arc::clone(&shared),
+                        emulator: std::sync::Arc::clone(&emulator),
                         profile_id: profile.id.clone(),
                         label,
                         connected_at: chrono::Utc::now().format("%H:%M:%S").to_string(),
@@ -359,5 +410,31 @@ impl Backend {
             Some(0) | None => "/".to_string(),
             Some(cut) => path[..cut].to_string(),
         }
+    }
+}
+
+impl Backend {
+    /// Define quem é avisado quando chega saída de terminal.
+    pub fn on_terminal_output(&self, callback: impl Fn() + Send + Sync + 'static) {
+        self.redraw.set(callback);
+    }
+
+    /// A grade visível de uma sessão.
+    ///
+    /// Devolve vazio para sessão que não existe, em vez de erro: a interface
+    /// pergunta a cada redesenho, e uma sessão que acabou de fechar não é
+    /// condição excepcional.
+    pub fn terminal_rows(&self, session_id: &str) -> Vec<crate::libs::terminal::Row> {
+        let emulator = {
+            let Ok(sessions) = self.sessions.lock() else {
+                return Vec::new();
+            };
+            match sessions.get(session_id) {
+                Some(open) => Arc::clone(&open.emulator),
+                None => return Vec::new(),
+            }
+        };
+
+        emulator.lock().map(|term| term.rows()).unwrap_or_default()
     }
 }

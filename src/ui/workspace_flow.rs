@@ -252,6 +252,54 @@ fn new_tab(state: &mut Workspaces) -> Tab {
     }
 }
 
+/// Cria o bloco de terminal de uma sessao recem-aberta.
+///
+/// Chamado pelo `session_flow` quando a conexao sobe. Sem isto a sessao
+/// existia em Rust, a aba de conexoes dizia "conectado", e o workspace
+/// continuava vazio -- que foi exatamente o sintoma relatado.
+///
+/// Garante uma aba: num workspace sem abas o bloco nao teria onde morar.
+pub fn open_session_block(window: &AppWindow, session_id: &str, label: &str) {
+    STATE.with(|state| {
+        let mut state = state.borrow_mut();
+
+        if state.tabs.is_empty() {
+            let tab = new_tab(&mut state);
+            state.active = tab.id.clone();
+            state.tabs.push(tab);
+        }
+
+        let id = next_id(&mut state, "block");
+        // Cascata a partir do canto: blocos empilhados exatamente no mesmo
+        // ponto parecem um so, e o usuario nao percebe que abriu a segunda
+        // sessao.
+        let count = active_tab_mut(&mut state)
+            .map(|tab| tab.blocks.len())
+            .unwrap_or(0) as f32;
+        let offset = (count % 6.0) * 28.0;
+
+        let block = Block {
+            id: id.clone(),
+            kind: BlockKind::Terminal,
+            title: label.to_string(),
+            subtitle: "Terminal".to_string(),
+            session: session_id.to_string(),
+            x: 32.0 + offset,
+            y: 32.0 + offset,
+            width: 720.0,
+            height: 420.0,
+            minimized: false,
+        };
+
+        if let Some(tab) = active_tab_mut(&mut state) {
+            tab.blocks.push(block);
+        }
+        state.focused = Some(id);
+    });
+
+    publish(window);
+}
+
 fn next_id(state: &mut Workspaces, prefix: &str) -> String {
     state.next_id += 1;
     format!("{prefix}-{}", state.next_id)
@@ -388,67 +436,5 @@ fn bind_canvas(window: &AppWindow) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn block(x: f32, y: f32, width: f32, height: f32) -> Block {
-        Block {
-            id: "b".into(),
-            kind: BlockKind::Terminal,
-            title: String::new(),
-            subtitle: String::new(),
-            session: String::new(),
-            x,
-            y,
-            width,
-            height,
-            minimized: false,
-        }
-    }
-
-    #[test]
-    fn a_block_cannot_leave_through_the_right_or_the_bottom() {
-        let mut moved = block(900.0, 700.0, 400.0, 300.0);
-        contain(&mut moved, (1000.0, 800.0));
-
-        assert_eq!(moved.x, 600.0);
-        assert_eq!(moved.y, 500.0);
-    }
-
-    #[test]
-    fn a_block_cannot_leave_through_the_left_or_the_top() {
-        let mut moved = block(-50.0, -30.0, 400.0, 300.0);
-        contain(&mut moved, (1000.0, 800.0));
-
-        assert_eq!(moved.x, 0.0);
-        assert_eq!(moved.y, 0.0);
-    }
-
-    #[test]
-    fn a_block_larger_than_the_canvas_shrinks_to_fit() {
-        let mut oversized = block(0.0, 0.0, 2000.0, 1500.0);
-        contain(&mut oversized, (1000.0, 800.0));
-
-        assert_eq!(oversized.width, 1000.0);
-        assert_eq!(oversized.height, 800.0);
-        assert_eq!(oversized.x, 0.0);
-    }
-
-    #[test]
-    fn the_minimum_size_wins_over_a_tiny_canvas() {
-        let mut squeezed = block(0.0, 0.0, 400.0, 300.0);
-        contain(&mut squeezed, (100.0, 90.0));
-
-        assert_eq!(squeezed.width, MIN_WIDTH);
-        assert_eq!(squeezed.height, MIN_HEIGHT);
-    }
-
-    #[test]
-    fn an_unmeasured_canvas_leaves_the_block_alone() {
-        let mut untouched = block(900.0, 700.0, 400.0, 300.0);
-        contain(&mut untouched, (0.0, 0.0));
-
-        assert_eq!(untouched.x, 900.0);
-        assert_eq!(untouched.y, 700.0);
-    }
-}
+#[path = "workspace_tests.rs"]
+mod tests;

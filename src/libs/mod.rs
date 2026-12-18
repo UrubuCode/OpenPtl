@@ -11,5 +11,6 @@ pub mod mutations;
 pub mod secret_store;
 pub mod ssh;
 pub mod sync;
+pub mod terminal;
 pub mod updater;
 pub mod vault;

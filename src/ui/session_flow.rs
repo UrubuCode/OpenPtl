@@ -9,7 +9,9 @@ use std::sync::{Arc, Mutex};
 
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
-use super::{AppWindow, HostChallenge, SessionRow, SessionStore};
+use super::{
+    AppWindow, HostChallenge, Section, SessionRow, SessionStore, ShellStore, TermLine, TermSpan,
+};
 use crate::backend::sessions::ConnectOutcome;
 use crate::backend::Backend;
 use crate::libs::known_hosts::TrustedHost;
@@ -26,6 +28,18 @@ struct PendingHost {
 
 pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
     let pending: Arc<Mutex<PendingHost>> = Arc::new(Mutex::new(PendingHost::default()));
+
+    // A saida chega numa tarefa da runtime; o Slint so pode ser tocado no laco
+    // de eventos dele. `upgrade_in_event_loop` e a ponte que o CLAUDE.md manda
+    // usar, e `as_weak` evita o ciclo que vazaria a janela.
+    let handle = window.as_weak();
+    let facade = Arc::clone(&backend);
+    backend.on_terminal_output(move || {
+        let facade = Arc::clone(&facade);
+        let _ = handle.upgrade_in_event_loop(move |window| {
+            refresh_terminal(&window, &facade);
+        });
+    });
 
     let handle = window.as_weak();
     let facade = Arc::clone(&backend);
@@ -44,9 +58,21 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
                     if let Ok(mut pending) = slot.lock() {
                         *pending = PendingHost::default();
                     }
-                    store.set_active(id.into());
+                    store.set_active(id.clone().into());
                     store.set_status_message(SharedString::new());
                     refresh_rows(&window, &facade);
+
+                    // Abre o bloco e leva para o workspace. Sem isto a sessao
+                    // subia em Rust e a tela nao mudava: o usuario clicava em
+                    // conectar e nada acontecia.
+                    let label = facade
+                        .connection(&profile_id)
+                        .map(|profile| format!("{}@{}", profile.username, profile.host))
+                        .unwrap_or_else(|_| "Sessao".to_string());
+                    super::workspace_flow::open_session_block(&window, &id, &label);
+                    window
+                        .global::<ShellStore>()
+                        .set_section(Section::Workspace);
                 }
                 ConnectOutcome::NeedsHostConfirmation {
                     host,
@@ -136,11 +162,35 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
             }
         });
 
+    let handle = window.as_weak();
     let facade = Arc::clone(&backend);
     window
         .global::<SessionStore>()
-        .on_terminal_input_sent(move |id, _ctrl, _alt| {
-            facade.session_send(&id, id.as_bytes().to_vec());
+        .on_terminal_input_sent(move |text, ctrl, _alt| {
+            let Some(window) = handle.upgrade() else {
+                return;
+            };
+            // O PRIMEIRO parametro e o texto digitado, nao o id: o bloco chama
+            // `terminal-input-sent(text, ctrl, alt)`. A sessao vem do store.
+            let session = window.global::<SessionStore>().get_active().to_string();
+            if session.is_empty() {
+                return;
+            }
+
+            let bytes = if ctrl {
+                // Ctrl+letra vira o caractere de controle correspondente: e o
+                // que faz Ctrl+C interromper em vez de digitar a letra c.
+                text.chars()
+                    .next()
+                    .map(|ch| vec![(ch.to_ascii_uppercase() as u8).wrapping_sub(64)])
+                    .unwrap_or_default()
+            } else {
+                text.as_bytes().to_vec()
+            };
+
+            if !bytes.is_empty() {
+                facade.session_send(&session, bytes);
+            }
         });
 
     let facade = Arc::clone(&backend);
@@ -192,4 +242,42 @@ fn refresh_rows(window: &AppWindow, backend: &Backend) {
     window
         .global::<SessionStore>()
         .set_rows(ModelRc::new(VecModel::from(rows)));
+}
+
+/// Publica a grade da sessão ativa no `SessionStore`.
+fn refresh_terminal(window: &AppWindow, backend: &Backend) {
+    let session = window.global::<SessionStore>().get_active().to_string();
+    if session.is_empty() {
+        return;
+    }
+
+    let lines: Vec<TermLine> = backend
+        .terminal_rows(&session)
+        .into_iter()
+        .map(|row| TermLine {
+            spans: ModelRc::new(VecModel::from(
+                row.spans
+                    .into_iter()
+                    .map(|span| TermSpan {
+                        text: span.text.into(),
+                        foreground: span.foreground,
+                        background: span.background,
+                        foreground_rgb: rgb(span.foreground_rgb),
+                        background_rgb: rgb(span.background_rgb),
+                        bold: span.bold,
+                        inverse: span.inverse,
+                        cells: span.cells,
+                    })
+                    .collect::<Vec<_>>(),
+            )),
+        })
+        .collect();
+
+    window
+        .global::<SessionStore>()
+        .set_terminal_lines(ModelRc::new(VecModel::from(lines)));
+}
+
+fn rgb((r, g, b): (u8, u8, u8)) -> slint::Color {
+    slint::Color::from_rgb_u8(r, g, b)
 }
