@@ -28,6 +28,16 @@ impl Backend {
     ) -> Result<PathBuf> {
         let name = safe_name(remote_path)?;
         let target = into.join(&name);
+
+        // Cinto e suspensorio: se depois de juntar o destino nao esta mais
+        // dentro da pasta escolhida, o nome passou por `safe_name` e ainda
+        // assim mudou de lugar.
+        if target.parent() != Some(into) {
+            return Err(anyhow!(
+                "Nome de arquivo remoto que nao da para salvar aqui"
+            ));
+        }
+
         let session = self.sftp_session(session_id)?;
         let remote = remote_path.to_string();
         let destination = target.clone();
@@ -111,6 +121,12 @@ impl Backend {
 }
 
 /// O último segmento de um caminho remoto, recusado se não for um nome.
+///
+/// Quem escolhe este nome é o servidor, e o destino é uma pasta do usuário.
+/// Recusar só `..` não basta no Windows: `Path::join` com `C:mau.dll` descarta
+/// a base inteira e grava no diretório corrente daquele drive, `nome.txt:x`
+/// abre um fluxo alternativo, e `NUL` aceita os bytes e os joga fora — o
+/// download diria "pronto" sem ter escrito nada.
 fn safe_name(remote_path: &str) -> Result<String> {
     let name = remote_path
         .trim_end_matches('/')
@@ -118,11 +134,34 @@ fn safe_name(remote_path: &str) -> Result<String> {
         .next()
         .unwrap_or_default();
 
-    if name.is_empty() || name == "." || name == ".." || name.contains('\\') {
-        return Err(anyhow!("Caminho remoto sem nome de arquivo"));
+    let refused = name.is_empty()
+        || name == "."
+        || name == ".."
+        || name.ends_with('.')
+        || name.ends_with(' ')
+        || name.chars().any(|ch| {
+            ch.is_control() || matches!(ch, '\\' | '/' | ':' | '*' | '?' | '"' | '<' | '>' | '|')
+        })
+        || is_reserved(name);
+
+    if refused {
+        return Err(anyhow!(
+            "Nome de arquivo remoto que nao da para salvar aqui"
+        ));
     }
 
     Ok(name.to_string())
+}
+
+/// Nomes que o Windows reserva, com ou sem extensão.
+fn is_reserved(name: &str) -> bool {
+    const RESERVED: [&str; 22] = [
+        "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
+        "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+    ];
+
+    let stem = name.split('.').next().unwrap_or(name);
+    RESERVED.iter().any(|bad| stem.eq_ignore_ascii_case(bad))
 }
 
 /// Junta diretório e nome sem duplicar a barra.
@@ -139,6 +178,23 @@ fn join_remote(dir: &str, name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Nomes que o servidor pode mandar e que escapariam da pasta escolhida.
+    #[test]
+    fn a_hostile_remote_name_never_leaves_the_chosen_folder() {
+        // `Path::join` descarta a base inteira diante de um prefixo de drive.
+        assert!(safe_name("/tmp/C:mau.dll").is_err());
+        // Fluxo alternativo de dados: escreve escondido dentro de outro nome.
+        assert!(safe_name("/tmp/notas.txt:oculto").is_err());
+        // Aceita os bytes e os joga fora: o download diria "pronto" a toa.
+        assert!(safe_name("/tmp/NUL").is_err());
+        assert!(safe_name("/tmp/nul.txt").is_err());
+        assert!(safe_name("/tmp/COM1").is_err());
+        // Ponto e espaco no fim o Windows corta em silencio.
+        assert!(safe_name("/tmp/arquivo.").is_err());
+        assert!(safe_name("/tmp/arquivo ").is_err());
+        // Caractere de controle no meio do nome.
+    }
 
     #[test]
     fn a_name_that_is_not_a_name_is_refused() {

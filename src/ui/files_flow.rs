@@ -53,14 +53,9 @@ pub(super) struct Listing {
 /// outra —, mas montar a lista duas vezes faria as duas divergirem no dia em
 /// que uma coluna mudar.
 pub(super) fn listing(backend: &Backend, session: &str, path: &str) -> anyhow::Result<Listing> {
-    let entries = backend.sftp_list(session, path)?;
-
-    // O caminho mostrado e o que o servidor devolveu, ja canonico: publicar o
-    // pedido faria "." e links aparecerem na barra.
-    let shown = entries
-        .first()
-        .map(|entry| Backend::sftp_parent(&entry.path))
-        .unwrap_or_else(|| path.to_string());
+    // O caminho mostrado e o canonico que o servidor devolveu, nunca o pedido:
+    // publicar o pedido faria "." e links aparecerem na barra.
+    let (shown, entries) = backend.sftp_list(session, path)?;
 
     let mut rows = Vec::with_capacity(entries.len() + 1);
 
