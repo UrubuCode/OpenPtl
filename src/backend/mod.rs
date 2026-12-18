@@ -36,6 +36,7 @@ use crate::libs::known_hosts::known_hosts_list;
 use crate::libs::models::{
     AppSettings, AuthServer, ConnectionProfile, KeychainEntry, KnownHostEntry, Note,
 };
+use crate::libs::ssh::certificate;
 use crate::libs::sync::{Reporter as SyncReporter, SyncManager};
 use crate::libs::vault::{VaultManager, VaultRegistry};
 
@@ -165,6 +166,10 @@ impl Backend {
     }
 
     pub fn keychain_save(&self, entry: KeychainEntry) -> Result<KeychainEntry> {
+        if let Some(public) = entry.public_key.as_deref() {
+            let private = entry.private_key.as_ref().map(|key| key.expose());
+            certificate::check(public, private, entry.passphrase.as_deref())?;
+        }
         self.vault()?.keychain_save(entry)
     }
 

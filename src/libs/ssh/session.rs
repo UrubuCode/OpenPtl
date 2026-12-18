@@ -18,6 +18,7 @@ use russh::client::{self, Handle};
 use russh::keys::{Algorithm, PublicKey};
 use russh::Disconnect;
 
+use super::certificate;
 use super::verify::{preferred_key_types, verify_host_key, HostVerdict};
 use crate::libs::known_hosts::TrustedHost;
 use crate::libs::models::SecretString;
@@ -138,6 +139,8 @@ pub enum Credential {
     PrivateKey {
         key: SecretString,
         passphrase: Option<SecretString>,
+        /// A chave pública, que pode ser um certificado.
+        public: Option<String>,
     },
 }
 
@@ -224,12 +227,17 @@ impl SshSession {
         let mut handle = connected
             .map_err(|error| ConnectError::Failed(anyhow!("Falha ao conectar: {}", error)))?;
 
+        let mut refusal = "Servidor recusou as credenciais".to_string();
         let authenticated = match credential {
             Credential::Password(secret) => handle
                 .authenticate_password(username, secret.expose())
                 .await
                 .map_err(|error| anyhow!("Falha na autenticacao por senha: {}", error))?,
-            Credential::PrivateKey { key, passphrase } => {
+            Credential::PrivateKey {
+                key,
+                passphrase,
+                public,
+            } => {
                 // A chave vem do cofre, em memória: nenhum caminho em disco.
                 let decoded = russh::keys::decode_secret_key(
                     key.expose(),
@@ -243,20 +251,39 @@ impl SshSession {
                     .map_err(|error| anyhow!("Falha ao negociar hash: {}", error))?
                     .flatten();
 
-                handle
-                    .authenticate_publickey(
-                        username,
-                        russh::keys::PrivateKeyWithHashAlg::new(Arc::new(decoded), hash),
-                    )
-                    .await
-                    .map_err(|error| anyhow!("Falha na autenticacao por chave: {}", error))?
+                let certificate = public.as_deref().map(certificate::read).transpose()?;
+                let certificate = certificate.flatten();
+                let problem = certificate
+                    .as_ref()
+                    .and_then(|found| certificate::problem(found, &decoded));
+                let key = russh::keys::PrivateKeyWithHashAlg::new(Arc::new(decoded), hash);
+                let mut entered = None;
+                if let Some(found) = certificate {
+                    if problem.is_none() {
+                        let trying = handle.authenticate_openssh_cert(username, key.clone(), found);
+                        let answer = trying.await.map_err(|error| {
+                            anyhow!("Falha na autenticacao por certificado: {}", error)
+                        })?;
+                        entered = Some(answer).filter(|answer| answer.success());
+                    }
+                    refusal = problem.unwrap_or_else(|| {
+                        "O servidor recusou o certificado e a chave".to_string()
+                    });
+                }
+                // Sem certificado que sirva, a chave ainda pode estar
+                // autorizada sozinha.
+                match entered {
+                    Some(answer) => answer,
+                    None => handle
+                        .authenticate_publickey(username, key)
+                        .await
+                        .map_err(|error| anyhow!("Falha na autenticacao por chave: {}", error))?,
+                }
             }
         };
 
         if !authenticated.success() {
-            return Err(ConnectError::Failed(anyhow!(
-                "Servidor recusou as credenciais"
-            )));
+            return Err(ConnectError::Failed(anyhow!(refusal)));
         }
 
         Ok(Self { handle })
