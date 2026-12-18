@@ -5,6 +5,7 @@
 //! recebe de volta apenas modelos de domínio.
 #![allow(dead_code)]
 
+mod autosync;
 mod idle;
 mod ledger;
 mod sync;
@@ -38,6 +39,7 @@ pub struct Backend {
     login_cancel: Arc<Mutex<CancelToken>>,
     journal: Journal,
     idle: idle::IdleClock,
+    auto_sync: autosync::AutoSync,
 }
 
 impl Backend {
@@ -65,6 +67,7 @@ impl Backend {
             login_cancel: Arc::new(Mutex::new(CancelToken::new())),
             journal: Journal::new(),
             idle: idle::IdleClock::new(),
+            auto_sync: autosync::AutoSync::default(),
         })
     }
 

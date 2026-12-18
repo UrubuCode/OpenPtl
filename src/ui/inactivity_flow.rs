@@ -30,6 +30,9 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) -> Timer {
         if let Some(status) = backend.lock_if_idle() {
             super::bridge::apply_vault_status(&window, status);
         }
+        // O mesmo relógio de 15 s serve à sincronização automática: a decisão
+        // de rodar ou não fica na fachada.
+        backend.auto_sync_tick();
     });
     timer
 }

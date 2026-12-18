@@ -166,6 +166,7 @@ impl Backend {
     /// era o que deixava uma rodada antiga, com o contexto de outro cofre,
     /// acordar depois da troca.
     pub fn sync_now(&self) {
+        self.journal().info("Sincronização iniciada");
         if SYNC_RUNNING.swap(true, Ordering::SeqCst) {
             SYNC_RERUN.store(true, Ordering::SeqCst);
             return;
@@ -479,4 +480,9 @@ fn with_vault<T>(
 /// privado; aqui o laço de envio vive na fachada, então ele precisa do próprio.
 fn report_upload_progress(reporter: &Reporter, done: usize, total: usize) {
     reporter.progress("uploading", done.min(total) as u32, total as u32);
+}
+
+/// Há uma rodada em andamento. A automática não dispara por cima dela.
+pub(super) fn sync_running() -> bool {
+    SYNC_RUNNING.load(Ordering::SeqCst)
 }
