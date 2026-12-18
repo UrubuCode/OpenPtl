@@ -42,6 +42,12 @@ export async function codeOf(origem, item) {
   return dados;
 }
 
+export async function oldPasswords(origem, item) {
+  const { tipo, dados } = ready(await call("historico", { origem, item }));
+  if (tipo !== "historico") throw new Problem("Este login não vale mais para este site.");
+  return dados;
+}
+
 export async function editableLogin(origem, item) {
   const { tipo, dados } = ready(await call("editar", { origem, item }));
   if (tipo !== "edicao") throw new Problem("Este login não vale mais para este site.");

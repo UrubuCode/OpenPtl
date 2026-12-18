@@ -1,7 +1,7 @@
 import { clearHistory, generatedHistory, rememberGenerated } from "./history.js";
 import { generate } from "./password.js";
 import { pref, setPref } from "./prefs.js";
-import { $, copyPassword, paintPassword } from "./ui.js";
+import { $, copyPassword, paintPassword, passwordRow } from "./ui.js";
 
 const form = $("options");
 const TYPES = ["upper", "lower", "digits", "symbols"];
@@ -35,13 +35,9 @@ async function showHistory() {
   const entries = await generatedHistory();
   $("history").hidden = !entries.length;
   $("history-list").replaceChildren(
-    ...entries.map(({ password, at }) => {
-      const row = $("generated").content.cloneNode(true).firstElementChild;
-      row.querySelector("small").textContent = new Date(at).toLocaleTimeString("pt-BR", { timeStyle: "short" });
-      paintPassword(row.querySelector(".secret"), password);
-      row.querySelector("button").addEventListener("click", () => copyPassword(password));
-      return row;
-    }),
+    ...entries.map(({ password, at }) =>
+      passwordRow(new Date(at).toLocaleTimeString("pt-BR", { timeStyle: "short" }), password),
+    ),
   );
 }
 

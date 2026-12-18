@@ -84,6 +84,20 @@ export component SiteLoginForm inherits Drawer {
             value <=> root.edited.notes;
         }
 
+        if SiteLoginStore.history.length > 0: Text {
+            text: "Senhas anteriores";
+            font-size: Type.label;
+            font-weight: Type.weight-medium;
+            color: Theme.text-primary;
+        }
+
+        for old in SiteLoginStore.history: UiField {
+            label: "Até " + old.changed-at;
+            secret: true;
+            revealable: true;
+            value: old.password;
+        }
+
         if root.error != "": Text {
             text: root.error;
             font-size: Type.label;

@@ -48,6 +48,7 @@ mod persistence;
 mod records;
 mod registry;
 mod session;
+mod site_archive;
 mod site_logins;
 mod storage;
 mod sync_target;
@@ -56,6 +57,7 @@ pub use browser_pairings::BrowserPairing;
 pub(crate) use crypto::*;
 pub use crypto::{remote_aad, KdfParams, RemoteObjectKind};
 pub(crate) use helpers::*;
+pub use site_archive::{OldPassword, TrashedLogin};
 pub use site_logins::{replace_sites, sites_are_exact};
 pub(crate) use storage::*;
 

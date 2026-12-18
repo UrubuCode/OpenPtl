@@ -3,6 +3,7 @@
 
 import { api } from "./api.js";
 import { copySecret, copyText } from "./clipboard.js";
+import { savePending } from "./draft.js";
 import { fillTab, originOf } from "./fill-tab.js";
 import { rememberGenerated } from "./history.js";
 import { generate } from "./password.js";
@@ -17,7 +18,8 @@ const MENU = [
   ["gerar_senha", "Gerar e copiar uma senha"],
 ];
 
-const ACTIONS = {
+/** Uma ação sobre o único login do site. Devolve se deu certo. */
+export const ACTIONS = {
   preencher: async (tab, origin, login) =>
     (await fillTab(tab.id, origin, login)).outcome === "preenchido",
   copiar_usuario: async (_tab, _origin, login) => {
@@ -68,7 +70,11 @@ async function run(name, tab) {
   try {
     logins = await listLogins(origin);
   } catch (error) {
-    if (error instanceof NotReady) return openWindow(tab);
+    if (error instanceof NotReady) {
+      // Destrancou, a janela conclui o pedido.
+      await savePending(name, tab, origin);
+      return openWindow(tab);
+    }
     throw error;
   }
   if (logins.length !== 1) return openWindow(tab);

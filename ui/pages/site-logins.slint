@@ -9,6 +9,7 @@ import { ListPanel } from "../patterns/list-panel.slint";
 
 component SiteLoginCard inherits UiCard {
     in property <SiteLoginRow> data;
+    in property <bool> trashed;
 
     height: 68px;
 
@@ -41,23 +42,38 @@ component SiteLoginCard inherits UiCard {
         HorizontalLayout {
             spacing: Theme.space-sm;
             alignment: center;
-            UiButton { label: "Editar"; tone: ButtonTone.ghost; clicked => { SiteLoginStore.edit-requested(root.data.id); } }
-            UiButton { label: "Excluir"; tone: ButtonTone.danger; clicked => { SiteLoginStore.delete-requested(root.data.id); } }
+            if !root.trashed: UiButton { label: "Editar"; tone: ButtonTone.ghost; clicked => { SiteLoginStore.edit-requested(root.data.id); } }
+            if !root.trashed: UiButton { label: "Excluir"; tone: ButtonTone.danger; clicked => { SiteLoginStore.delete-requested(root.data.id); } }
+            if root.trashed: UiButton { label: "Restaurar"; tone: ButtonTone.ghost; clicked => { SiteLoginStore.restore-requested(root.data.id); } }
+            if root.trashed: UiButton { label: "Apagar de vez"; tone: ButtonTone.danger; clicked => { SiteLoginStore.erase-requested(root.data.id); } }
         }
     }
 }
 
 export component SiteLoginsPage inherits VerticalLayout {
+    property <bool> trash;
+
     padding: Theme.space-lg;
     spacing: Theme.space-lg;
 
     HorizontalLayout {
         PageHeader {
             horizontal-stretch: 1;
-            title: "Logins";
-            subtitle: "Usuários e senhas de sites guardados no cofre.";
+            title: root.trash ? "Lixeira" : "Logins";
+            subtitle: root.trash ? "Logins excluídos neste aparelho. Somem de vez depois de 30 dias."
+                : "Usuários e senhas de sites guardados no cofre.";
         }
         UiButton {
+            label: root.trash ? "Voltar" : "Lixeira (" + SiteLoginStore.trash.length + ")";
+            tone: ButtonTone.ghost;
+            clicked => { root.trash = !root.trash; }
+        }
+        if root.trash && SiteLoginStore.trash.length > 0: UiButton {
+            label: "Esvaziar";
+            tone: ButtonTone.danger;
+            clicked => { SiteLoginStore.erase-requested(""); }
+        }
+        if !root.trash: UiButton {
             label: "Novo login";
             tone: ButtonTone.primary;
             clicked => { SiteLoginStore.create-requested(); }
@@ -71,7 +87,14 @@ export component SiteLoginsPage inherits VerticalLayout {
         wrap: word-wrap;
     }
 
-    ListPanel {
+    if root.trash: ListPanel {
+        empty: SiteLoginStore.trash.length == 0;
+        empty-message: "A lixeira está vazia.";
+
+        for row in SiteLoginStore.trash: SiteLoginCard { data: row; trashed: true; }
+    }
+
+    if !root.trash: ListPanel {
         empty: SiteLoginStore.rows.length == 0;
         empty-message: "Nenhum login guardado.";
 

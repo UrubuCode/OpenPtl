@@ -1,5 +1,5 @@
-import { codeOf, secretOf } from "./requests.js";
-import { $, copyPassword, copyUser, icon, paintPassword, show } from "./ui.js";
+import { codeOf, oldPasswords, secretOf } from "./requests.js";
+import { $, copyPassword, copyUser, emptyRow, icon, paintPassword, passwordRow, show } from "./ui.js";
 
 const HIDDEN = "••••••••••••";
 let ticking;
@@ -59,8 +59,21 @@ export function openDetail(origin, login, { fill, edit, guard }) {
     await edit();
   });
 
+  $("detail-old").onclick = guard(async () => {
+    const passwords = await oldPasswords(origin, login.id);
+    $("detail-old").hidden = true;
+    $("detail-old-list").hidden = false;
+    const rows = passwords.map(({ senha, ate }) =>
+      passwordRow(`até ${new Date(ate * 1000).toLocaleDateString("pt-BR")}`, senha),
+    );
+    $("detail-old-list").replaceChildren(...(rows.length ? rows : [emptyRow("Nenhuma troca de senha até agora.")]));
+  });
+  $("detail-old").hidden = false;
+  $("detail-old-list").hidden = true;
+
   const close = () => {
     clearInterval(ticking);
+    $("detail-old-list").replaceChildren();
     hide();
     $("detail-code").textContent = "";
     show("vault");

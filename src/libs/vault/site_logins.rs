@@ -113,6 +113,7 @@ impl VaultManager {
     }
 
     pub(super) fn write_site_logins_store(&self, payload: &SiteLoginsBinPayload) -> Result<()> {
+        self.archive_site_logins(&payload.logins)?;
         let key = self.local_file_key()?;
         let encrypted = encrypt_bin_payload(
             payload,
