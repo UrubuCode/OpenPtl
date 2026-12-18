@@ -34,6 +34,11 @@ import { FileRow } from "models/file.slint";
 import { TransferRow } from "models/transfer.slint";
 import { BlockRow, WorkspaceTab } from "models/workspace.slint";
 
+// A janela de bloco destacado. Exportada daqui porque o `build.rs` compila
+// so a partir de `main.slint`: o que nao for alcancavel por ele nao existe
+// para o Rust.
+export { BlockWindow } from "block-window.slint";
+
 export { VaultStore } from "state/vault.slint";
 export { ConnectionStore } from "state/connections.slint";
 export { SessionStore } from "state/session.slint";

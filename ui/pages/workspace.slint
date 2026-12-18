@@ -83,6 +83,7 @@ export component WorkspacePage inherits Rectangle {
         resized(dx, dy) => { WorkspaceStore.block-resized(block.id, dx, dy); }
         raised => { WorkspaceStore.block-raised(block.id); }
         settled => { WorkspaceStore.block-settled(); }
+        detached => { WorkspaceStore.block-detached(block.id); }
         minimize-toggled => { WorkspaceStore.block-minimize-toggled(block.id); }
         closed => { WorkspaceStore.block-closed(block.id); }
     }
