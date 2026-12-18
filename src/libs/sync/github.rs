@@ -58,10 +58,19 @@ impl GitHubStore {
     pub(crate) async fn connect_to(api: Octocrab, preferred: Option<&str>) -> Result<Self> {
         let mut granted = granted_repositories(&api).await?;
         let unchosen = preferred.map(str::trim).unwrap_or_default().is_empty();
-        if granted.is_empty() && unchosen {
+        // Sem escolha gravada e sem nenhum `openptl-vault` liberado, o cofre
+        // ainda não tem casa: cria. Com "All repositories" a instalação libera
+        // dezenas de repositórios, e nenhum deles é do cofre.
+        let has_vault_repository = |granted: &[RepositoryInfo]| {
+            granted.iter().any(|repo| {
+                repo.name
+                    .eq_ignore_ascii_case(GITHUB_DEFAULT_REPOSITORY_NAME)
+            })
+        };
+        if unchosen && !has_vault_repository(&granted) {
             create_vault_repository(&api).await?;
             granted = granted_repositories(&api).await?;
-            if granted.is_empty() {
+            if !has_vault_repository(&granted) {
                 return Err(anyhow!(
                     "Criei o repositório privado {GITHUB_DEFAULT_REPOSITORY_NAME}, mas o app OpenPtl ainda não tem acesso a ele. Acrescente-o à instalação do app no GitHub e conecte de novo."
                 ));

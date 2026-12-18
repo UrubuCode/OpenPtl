@@ -486,9 +486,11 @@ async fn a_created_repository_outside_the_installation_asks_to_add_it() {
 }
 
 #[tokio::test]
-async fn a_granted_repository_is_used_without_creating_another() {
-    let (shared, store) = connected().await;
+async fn with_other_repositories_granted_the_vault_repository_is_still_created() {
+    let (shared, address) =
+        start(vec![repository("codigo", true), repository("site", false)]).await;
+    let store = connect(&address).await.expect("cria ao lado dos outros");
     assert_eq!(store.repository(), "dona/openptl-vault");
     let fake = shared.lock().expect("fake");
-    assert!(!fake.seen.iter().any(|seen| seen == "POST /user/repos"));
+    assert!(fake.seen.iter().any(|seen| seen == "POST /user/repos"));
 }
