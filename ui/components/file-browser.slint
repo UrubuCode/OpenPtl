@@ -5,22 +5,22 @@ import { FileRow } from "../models/file.slint";
 import { TransferRow } from "../models/transfer.slint";
 import { UiIcon, Icons } from "./icon.slint";
 import { UiTextInput } from "./text-input.slint";
-import { FileLine } from "./file-line.slint";
+import { FileLine, FileHeader } from "./file-line.slint";
+import { TransferQueue } from "./transfer-queue.slint";
 
 /// Um botão da barra de ferramentas do explorador.
 component ToolButton inherits Rectangle {
     in property <image> source;
-    in property <string> hint;
     callback clicked();
 
-    width: 22px;
-    height: 20px;
+    width: 26px;
+    height: 24px;
     border-radius: Theme.radius-sm;
     background: touch.has-hover ? Theme.surface-hover : transparent;
 
     UiIcon {
-        width: 11px;
-        height: 11px;
+        width: 13px;
+        height: 13px;
         source: root.source;
         tint: touch.has-hover ? Theme.text-primary : Theme.text-muted;
     }
@@ -31,7 +31,7 @@ component ToolButton inherits Rectangle {
     }
 }
 
-/// O explorador remoto inteiro: barra de caminho, lista e fila.
+/// O explorador remoto inteiro: barra de caminho, tabela e fila.
 ///
 /// Recebe tudo por propriedade e devolve tudo por callback, sem ler global
 /// nenhum, porque os dois hosts guardam o estado em lugares diferentes: o
@@ -49,13 +49,22 @@ export component FileBrowser inherits VerticalLayout {
     callback folder-created(string);
     callback download-requested(string);
     callback delete-requested(string, bool);
+    callback rename-requested(string, string);
+    callback permissions-requested(string, int, bool);
+    callback copy-path-requested(string);
     callback upload-requested();
     callback transfers-cleared();
 
+    /// O caminho selecionado. Um clique seleciona, dois entram: sem isto não
+    /// havia como apontar para uma pasta sem abri-la, que é o que renomear,
+    /// mover e permissões precisam.
+    property <string> selected;
+    /// Vazio quando ninguém está sendo renomeado; senão, o caminho do alvo.
+    property <string> renaming;
     property <bool> naming: false;
 
     Rectangle {
-        height: 26px;
+        height: 32px;
         vertical-stretch: 0;
         background: Theme.surface-inset;
 
@@ -79,7 +88,31 @@ export component FileBrowser inherits VerticalLayout {
                 }
             }
 
-            if !root.naming: Text {
+            if root.naming || root.renaming != "": VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                field := UiTextInput {
+                    // Renomear e mover sao a mesma chamada no SFTP: um nome
+                    // fica na pasta, um caminho com barra muda de pasta. Dizer
+                    // isso no campo evita um segundo comando para o mesmo.
+                    placeholder: root.naming
+                        ? "nome da pasta nova"
+                        : "novo nome, ou caminho com / para mover";
+                    font-size: Type.caption;
+                    accepted => {
+                        if (root.naming) {
+                            root.folder-created(field.text);
+                        } else {
+                            root.rename-requested(root.renaming, field.text);
+                        }
+                        field.text = "";
+                        root.naming = false;
+                        root.renaming = "";
+                    }
+                }
+            }
+
+            if !root.naming && root.renaming == "": Text {
                 horizontal-stretch: 1;
                 text: root.path == "" ? "—" : root.path;
                 vertical-alignment: center;
@@ -89,28 +122,14 @@ export component FileBrowser inherits VerticalLayout {
                 overflow: elide;
             }
 
-            // O nome da pasta nova ocupa o lugar da barra de caminho: um campo
-            // a mais na barra de 26px nao caberia, e o caminho ja esta na
-            // cabeca de quem acabou de clicar.
-            if root.naming: VerticalLayout {
-                horizontal-stretch: 1;
-                alignment: center;
-                name := UiTextInput {
-                    placeholder: "nome da pasta nova";
-                    font-size: Type.caption;
-                    accepted => {
-                        root.folder-created(name.text);
-                        name.text = "";
-                        root.naming = false;
-                    }
-                }
-            }
-
             VerticalLayout {
                 alignment: center;
                 ToolButton {
                     source: Icons.plus;
-                    clicked => { root.naming = !root.naming; }
+                    clicked => {
+                        root.renaming = "";
+                        root.naming = !root.naming;
+                    }
                 }
             }
             VerticalLayout {
@@ -124,11 +143,11 @@ export component FileBrowser inherits VerticalLayout {
     }
 
     if root.message != "": Rectangle {
-        height: 22px;
+        height: 24px;
         vertical-stretch: 0;
         background: Theme.danger-surface;
         Text {
-            x: Theme.space-sm;
+            x: Theme.space-md;
             text: root.message;
             vertical-alignment: center;
             font-size: Type.caption;
@@ -137,77 +156,90 @@ export component FileBrowser inherits VerticalLayout {
         }
     }
 
+    FileHeader { vertical-stretch: 0; }
+
     ScrollView {
         vertical-stretch: 1;
         VerticalLayout {
             alignment: start;
-            for entry in root.rows: FileLine {
-                data: entry;
-                opened(row) => {
-                    if (row.path == "..") {
-                        root.parent-requested();
-                    } else {
-                        root.path-requested(row.path);
+            for entry in root.rows: ContextMenuArea {
+                // Um menu por linha, e nao um so para a selecao: assim o menu
+                // sabe em quem foi aberto sem depender de o clique da direita
+                // ter selecionado antes.
+                Menu {
+                    MenuItem {
+                        title: entry.is-dir ? "Abrir" : "Baixar";
+                        activated => {
+                            if (entry.is-dir) {
+                                root.path-requested(entry.path);
+                            } else {
+                                root.download-requested(entry.path);
+                            }
+                        }
+                    }
+                    MenuItem {
+                        title: "Renomear ou mover";
+                        activated => {
+                            root.naming = false;
+                            root.renaming = entry.path;
+                        }
+                    }
+                    MenuItem {
+                        title: "Permissoes";
+                        activated => {
+                            root.permissions-requested(entry.path, entry.mode-bits, entry.is-dir);
+                        }
+                    }
+                    MenuItem {
+                        title: "Copiar caminho";
+                        activated => { root.copy-path-requested(entry.path); }
+                    }
+                    MenuSeparator { }
+                    MenuItem {
+                        title: "Apagar";
+                        activated => { root.delete-requested(entry.path, entry.is-dir); }
+                    }
+                    MenuSeparator { }
+                    MenuItem {
+                        title: "Nova pasta";
+                        activated => {
+                            root.renaming = "";
+                            root.naming = true;
+                        }
+                    }
+                    MenuItem {
+                        title: "Enviar arquivo";
+                        activated => { root.upload-requested(); }
+                    }
+                    MenuItem {
+                        title: "Recarregar";
+                        activated => { root.reload-requested(); }
                     }
                 }
-                download(row) => { root.download-requested(row.path); }
-                deleted(row) => { root.delete-requested(row.path, row.is-dir); }
+
+                FileLine {
+                    data: entry;
+                    selected: root.selected == entry.path;
+                    picked(row) => { root.selected = row.path; }
+                    opened(row) => {
+                        if (row.path == "..") {
+                            root.parent-requested();
+                        } else if (row.is-dir) {
+                            root.path-requested(row.path);
+                        } else {
+                            root.download-requested(row.path);
+                        }
+                    }
+                }
             }
         }
     }
 
     // Fila de transferencias. So aparece quando ha alguma: uma faixa vazia
-    // permanente roubaria altura da lista, que e o que importa.
-    if root.transfers.length > 0: Rectangle {
+    // permanente roubaria altura da tabela, que e o que importa.
+    if root.transfers.length > 0: TransferQueue {
         vertical-stretch: 0;
-        height: 22px + min(3, root.transfers.length) * 18px;
-        background: Theme.surface-inset;
-
-        VerticalLayout {
-            HorizontalLayout {
-                padding-left: Theme.space-sm;
-                padding-right: Theme.space-xs;
-                Text {
-                    horizontal-stretch: 1;
-                    text: "Transferencias";
-                    vertical-alignment: center;
-                    font-size: Type.caption;
-                    color: Theme.text-muted;
-                }
-                VerticalLayout {
-                    alignment: center;
-                    ToolButton {
-                        source: Icons.close;
-                        clicked => { root.transfers-cleared(); }
-                    }
-                }
-            }
-            ScrollView {
-                VerticalLayout {
-                    alignment: start;
-                    for item in root.transfers: HorizontalLayout {
-                        height: 18px;
-                        padding-left: Theme.space-sm;
-                        padding-right: Theme.space-sm;
-                        spacing: Theme.space-sm;
-                        Text {
-                            horizontal-stretch: 1;
-                            text: item.direction + " " + item.name;
-                            vertical-alignment: center;
-                            font-size: Type.caption;
-                            color: Theme.text-secondary;
-                            overflow: elide;
-                        }
-                        Text {
-                            text: item.detail;
-                            vertical-alignment: center;
-                            font-size: Type.caption;
-                            color: item.failed ? Theme.danger : (item.done ? Theme.accent : Theme.text-muted);
-                            overflow: elide;
-                        }
-                    }
-                }
-            }
-        }
+        transfers: root.transfers;
+        cleared => { root.transfers-cleared(); }
     }
 }

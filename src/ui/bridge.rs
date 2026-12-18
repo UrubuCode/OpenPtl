@@ -42,6 +42,7 @@ pub fn run() -> Result<()> {
     super::session_flow::bind(&window, Arc::clone(&backend));
     super::files_flow::bind(&window, Arc::clone(&backend));
     super::files_ops::bind(&window, Arc::clone(&backend));
+    super::files_perms::bind(&window, Arc::clone(&backend));
     settings_flow::bind(&window, Arc::clone(&backend));
     notes_flow::bind(&window, Arc::clone(&backend));
     site_logins_flow::bind(&window, Arc::clone(&backend));
