@@ -13,7 +13,7 @@ export component TransferQueue inherits Rectangle {
     in property <[TransferRow]> transfers;
     callback cleared();
 
-    height: 24px + min(3, root.transfers.length) * 20px;
+    min-height: 24px + min(3, root.transfers.length) * 20px;
     background: Theme.surface-inset;
 
     VerticalLayout {
