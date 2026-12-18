@@ -4,7 +4,9 @@
   "version": "0.0.1",
   "description": "Preenche logins guardados no OpenPtl. Protótipo.",
   "permissions": ["activeTab", "scripting", "nativeMessaging"],
+  "icons": { "48": "icon.svg", "96": "icon.svg" },
   "action": {
+    "default_icon": "icon.svg",
     "default_title": "OpenPtl",
     "default_popup": "popup.html"
   },

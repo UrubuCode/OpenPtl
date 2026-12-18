@@ -1,5 +1,8 @@
 //! Camada de domínio.
 
+// A ponte usa metade disto e o aplicativo a outra.
+#[allow(dead_code)]
+pub mod browser_link;
 pub mod cancel;
 pub mod deeplink;
 pub mod instance_lock;

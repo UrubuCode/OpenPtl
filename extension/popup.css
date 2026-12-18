@@ -1,8 +1,59 @@
-:root { color-scheme: light dark; }
-body { width: 280px; margin: 0; padding: 14px; font: 14px/1.45 system-ui, sans-serif; }
-h1 { margin: 0; font-size: 16px; }
-p { margin: 6px 0; overflow-wrap: anywhere; }
-#site { opacity: 0.7; font-size: 12px; }
-button { display: block; width: 100%; margin: 8px 0; padding: 10px; border: 1px solid GrayText; border-radius: 8px; background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; }
-button:hover, button:focus-visible { background: color-mix(in srgb, currentColor 10%, transparent); }
-button span { display: block; opacity: 0.7; font-size: 12px; }
+/* Cores e medidas de ui/theme/tokens.slint: a extensão tem a cara do app. */
+:root {
+  color-scheme: dark;
+  --canvas: #121317;
+  --surface: #191a1f;
+  --raised: #1d1f25;
+  --hover: #282b33;
+  --border: #292b32;
+  --border-strong: #383b45;
+  --text: #e7e9ef;
+  --text-2: #c2c9d6;
+  --muted: #8d95a5; /* mais claro que o do app: aqui o texto é menor */
+  --accent: #4589f7;
+  --accent-bright: #7aaefa;
+  --positive: #31c47f;
+  --warning: #f6a823;
+  --danger: #ff7b7b;
+}
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+body { width: 348px; background: var(--canvas); color: var(--text); font: 13px/1.45 Inter, "Segoe UI", system-ui, sans-serif; }
+svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+header { display: flex; align-items: center; gap: 10px; padding: 12px 16px; background: #0d0e11; border-bottom: 1px solid var(--border); }
+h1 { flex: 1; font-size: 15px; font-weight: 600; }
+#state { display: flex; align-items: center; gap: 6px; padding: 3px 10px; border: 1px solid var(--border-strong); border-radius: 99px; color: var(--text-2); font-size: 12px; }
+#state::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+#state[data-kind="open"]::before { background: var(--positive); }
+#state[data-kind="locked"]::before { background: var(--warning); }
+
+main { padding: 14px 16px 16px; }
+#site { margin-bottom: 10px; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+#site b { color: var(--text-2); font-weight: 500; }
+
+.login { display: flex; align-items: center; gap: 12px; width: 100%; margin-top: 8px; padding: 11px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--raised); color: inherit; font: inherit; text-align: start; cursor: pointer; transition: background 120ms, border-color 120ms; }
+.login:hover { background: var(--hover); border-color: var(--border-strong); }
+.login:focus-visible { outline: 2px solid var(--accent-bright); outline-offset: 2px; }
+.login:disabled { opacity: 0.6; cursor: default; }
+.avatar { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 9px; background: #24344f; color: var(--accent-bright); font-size: 16px; font-weight: 600; flex: none; }
+.who { flex: 1; min-width: 0; }
+.who strong, .who small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.who strong { font-size: 14px; font-weight: 600; }
+.who small { color: var(--muted); font-size: 12px; }
+.go { padding: 6px 11px; border-radius: 8px; background: var(--accent); color: #08142b; font-size: 12px; font-weight: 600; }
+.login:hover .go { background: var(--accent-bright); }
+
+#notice { padding: 18px 12px 14px; text-align: center; }
+.badge { display: inline-grid; place-items: center; width: 52px; height: 52px; margin-bottom: 12px; border-radius: 15px; background: var(--raised); border: 1px solid var(--border-strong); color: var(--accent-bright); }
+.badge svg { width: 24px; height: 24px; }
+#notice[data-kind="locked"] .badge { color: var(--warning); }
+#notice[data-kind="error"] .badge { color: var(--danger); }
+h2 { font-size: 15px; font-weight: 600; }
+#notice p { margin-top: 4px; color: var(--muted); text-wrap: balance; }
+
+#result { display: flex; align-items: center; gap: 10px; padding: 11px 16px; border-top: 1px solid var(--border); background: var(--surface); color: var(--positive); }
+#result span { color: var(--text-2); }
+#result[data-kind="problem"] { color: var(--warning); }
+
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

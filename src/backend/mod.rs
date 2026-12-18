@@ -6,6 +6,7 @@
 #![allow(dead_code)]
 
 mod autosync;
+mod browser;
 mod idle;
 mod ledger;
 mod session_view;
@@ -22,6 +23,7 @@ use tokio::runtime::Runtime;
 use tokio::sync::Mutex as AsyncMutex;
 
 use crate::constants::DEFAULT_VAULT_LABEL;
+use crate::libs::browser_link::channel_path;
 use crate::libs::cancel::CancelToken;
 use crate::libs::instance_lock::InstanceLock;
 use crate::libs::journal::Journal;
@@ -77,8 +79,9 @@ impl Backend {
             registry.create(DEFAULT_VAULT_LABEL)?;
         }
         let vault = VaultManager::open_at(registry.selected_path()?)?;
+        let channel = channel_path(registry.storage_root());
 
-        Ok(Self {
+        let backend = Self {
             registry: Arc::new(Mutex::new(registry)),
             vault: Arc::new(Mutex::new(vault)),
             runtime: Runtime::new()?,
@@ -91,7 +94,23 @@ impl Backend {
             sessions: Default::default(),
             idle: idle::IdleClock::new(),
             auto_sync: autosync::AutoSync::default(),
-        })
+        };
+        // Só em desenvolvimento até existirem o pareamento e a opção de ligar
+        // a integração: versão publicada não abre canal pela metade.
+        if cfg!(debug_assertions) {
+            backend.serve_browser(channel);
+        }
+        Ok(backend)
+    }
+
+    fn serve_browser(&self, channel: std::path::PathBuf) {
+        let vault = Arc::clone(&self.vault);
+        let journal = self.journal();
+        self.runtime.spawn(async move {
+            if let Err(error) = browser::serve(channel, vault).await {
+                journal.warning(format!("Integração com o navegador desligada: {error}"));
+            }
+        });
     }
 
     pub fn connections(&self) -> Result<Vec<ConnectionProfile>> {
