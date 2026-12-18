@@ -32,6 +32,10 @@ pub const KNOWN_HOSTS_FILE_NAME: &str = "known_hosts.bin";
 pub const NOTES_FILE_NAME: &str = "notes.bin";
 /// Logins de site, em arquivo próprio pelo mesmo motivo.
 pub const SITE_LOGINS_FILE_NAME: &str = "site_logins.bin";
+/// Extensões de navegador autorizadas. Local a este aparelho.
+pub const BROWSER_PAIRINGS_FILE_NAME: &str = "browser_pairings.bin";
+/// Chave que identifica este aplicativo para as extensões.
+pub const KEYRING_BROWSER_IDENTITY: &str = "browser-identity";
 /// Destino de sincronização do cofre (Drive ou GitHub). Local a este
 /// aparelho: não entra no log de mutações.
 pub const SYNC_TARGET_FILE_NAME: &str = "sync_target.bin";

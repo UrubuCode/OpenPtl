@@ -43,6 +43,14 @@
         <span class="badge"><svg><use /></svg></span>
         <h2></h2>
         <p></p>
+        <button id="connect" class="primary" hidden>Conectar ao OpenPtl</button>
+        <output id="code" hidden></output>
+        <form id="unlock" hidden>
+          <input id="master" type="password" placeholder="Senha mestre" aria-label="Senha mestre" autocomplete="off" />
+          <button class="primary">Destrancar</button>
+          <button id="unlock-ledger" type="button" class="quiet" hidden>Destrancar com Ledger</button>
+          <small id="unlock-error" role="alert"></small>
+        </form>
       </section>
     </main>
 
@@ -94,6 +102,11 @@
         <label><input type="radio" name="theme" value="light" />Claro</label>
         <label><input type="radio" name="theme" value="dark" />Escuro</label>
       </form>
+      <div class="heading"><h2>Preenchimento</h2></div>
+      <div class="card options">
+        <label>Ícone nos campos de login<input type="checkbox" id="inline" /></label>
+      </div>
+      <p class="hint">O navegador vai pedir permissão para todos os sites. O ícone só abre esta janela; nada é preenchido sozinho.</p>
       <div class="heading"><h2>Segurança</h2></div>
       <div class="card options">
         <label for="clear">Apagar senha copiada

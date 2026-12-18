@@ -1,4 +1,4 @@
-import { ask } from "./api.js";
+import { secretOf } from "./requests.js";
 import { $, copyPassword, copyText, icon, paintPassword, show } from "./ui.js";
 
 const HIDDEN = "••••••••••••";
@@ -9,7 +9,7 @@ const HIDDEN = "••••••••••••";
  */
 export function openDetail(origin, login, { fill, guard }) {
   const reveal = $("reveal");
-  const password = async () => (await ask("segredo", { origem: origin, item: login.id })).senha;
+  const password = async () => (await secretOf(origin, login.id)).senha;
 
   const hide = () => {
     $("detail-password").textContent = HIDDEN;

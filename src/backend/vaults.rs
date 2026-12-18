@@ -194,6 +194,7 @@ impl Backend {
 
     pub fn unlock(&self, password: &str) -> Result<VaultStatus> {
         let status = self.vault()?.unlock(password.to_owned())?;
+        self.browser.reset_failures();
         self.sync_registry_flag(&status);
         Ok(status)
     }

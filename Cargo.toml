@@ -58,6 +58,11 @@ reqwest = { version = "0.12", default-features = false, features = ["json", "rus
 urlencoding = "2"
 uuid = { version = "1", features = ["v4", "v7", "serde"] }
 aes-gcm = "0.10"
+# Canal com a extensao do navegador: P-256 e o que o WebCrypto oferece. Ja
+# vinha na arvore pelo russh.
+p256 = { version = "0.14", default-features = false, features = ["ecdh"] }
+# Lista publica de sufixos, para saber que `exemplo.com.br` e um dominio so.
+psl = "2"
 open = "5"
 minisign-verify = "0.2"
 semver = "1"

@@ -62,6 +62,11 @@ fn closed(request: &[u8]) -> Value {
 
 /// O mesmo diretório que o `VaultRegistry` usa; aqui só o caminho interessa.
 fn storage_root() -> Option<PathBuf> {
+    // Para testar a extensão com um cofre descartável.
+    #[cfg(debug_assertions)]
+    if let Some(dir) = std::env::var_os("OPENPTL_E2E_DIR") {
+        return Some(PathBuf::from(dir).join("OpenPtl"));
+    }
     let dirs = directories::ProjectDirs::from("com", "urubucode", "openptl")?;
     Some(dirs.data_dir().join("OpenPtl"))
 }

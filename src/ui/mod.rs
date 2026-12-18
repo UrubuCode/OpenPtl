@@ -1,4 +1,5 @@
 mod bridge;
+mod browser_flow;
 mod clipboard;
 mod detach_flow;
 mod dev_unlock;

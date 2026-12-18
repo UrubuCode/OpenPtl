@@ -3,6 +3,7 @@ import { ConnectionForm } from "../pages/connection-form.slint";
 import { ConnectionPicker } from "../pages/connection-picker.slint";
 import { ConnectionDetail } from "../pages/connection-detail.slint";
 import { HostChallengeDialog } from "../pages/host-challenge.slint";
+import { BrowserPairingDialog } from "../pages/browser-pairing.slint";
 import { KeychainForm } from "../pages/keychain-form.slint";
 import { NoteForm } from "../pages/note-form.slint";
 import { SiteLoginForm } from "../pages/site-login-form.slint";
@@ -42,6 +43,8 @@ export component Overlays inherits Rectangle {
         accepted => { SessionStore.challenge-accepted(); }
         rejected => { SessionStore.challenge-rejected(); }
     }
+
+    BrowserPairingDialog { }
 
     KeychainForm {
         open: KeychainStore.form-open;

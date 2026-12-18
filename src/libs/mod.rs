@@ -1,6 +1,7 @@
 //! Camada de domínio.
 
 // A ponte usa metade disto e o aplicativo a outra.
+pub mod browser_channel;
 #[allow(dead_code)]
 pub mod browser_link;
 pub mod cancel;
@@ -13,6 +14,7 @@ pub mod models;
 pub mod mutations;
 pub mod password;
 pub mod secret_store;
+pub mod site_match;
 pub mod ssh;
 pub mod sync;
 pub mod terminal;

@@ -24,7 +24,6 @@ use tokio::runtime::Runtime;
 use tokio::sync::Mutex as AsyncMutex;
 
 use crate::constants::DEFAULT_VAULT_LABEL;
-use crate::libs::browser_link::channel_path;
 use crate::libs::cancel::CancelToken;
 use crate::libs::instance_lock::InstanceLock;
 use crate::libs::journal::Journal;
@@ -54,7 +53,8 @@ pub struct Backend {
     redraw: sessions::Redraw,
     /// Sessoes SSH abertas, por id.
     sessions: sessions::SharedSessions,
-    idle: idle::IdleClock,
+    idle: Arc<idle::IdleClock>,
+    browser: Arc<browser::BrowserLink>,
     auto_sync: autosync::AutoSync,
 }
 
@@ -80,38 +80,38 @@ impl Backend {
             registry.create(DEFAULT_VAULT_LABEL)?;
         }
         let vault = VaultManager::open_at(registry.selected_path()?)?;
-        let channel = channel_path(registry.storage_root());
+        let storage_root = registry.storage_root().to_path_buf();
+        let vault = Arc::new(Mutex::new(vault));
+        let journal = Journal::new();
+        let idle = Arc::new(idle::IdleClock::new());
+        let browser = Arc::new(browser::BrowserLink::new(
+            Arc::clone(&vault),
+            Arc::clone(&idle),
+            journal.clone(),
+            &storage_root,
+        ));
 
         let backend = Self {
             registry: Arc::new(Mutex::new(registry)),
-            vault: Arc::new(Mutex::new(vault)),
+            vault,
             runtime: Runtime::new()?,
             sync: Arc::new(AsyncMutex::new(SyncManager::new())),
             sync_reporter: SyncReporter::new(),
             login_cancel: Arc::new(Mutex::new(CancelToken::new())),
-            journal: Journal::new(),
+            journal,
             instance_lock,
             redraw: Default::default(),
             sessions: Default::default(),
-            idle: idle::IdleClock::new(),
+            idle,
+            browser,
             auto_sync: autosync::AutoSync::default(),
         };
-        // Só em desenvolvimento até existirem o pareamento e a opção de ligar
-        // a integração: versão publicada não abre canal pela metade.
+        // Só em desenvolvimento até o instalador levar a ponte: versão publicada
+        // não abre um canal que ninguém usa.
         if cfg!(debug_assertions) {
-            backend.serve_browser(channel);
+            backend.serve_browser(&storage_root);
         }
         Ok(backend)
-    }
-
-    fn serve_browser(&self, channel: std::path::PathBuf) {
-        let vault = Arc::clone(&self.vault);
-        let journal = self.journal();
-        self.runtime.spawn(async move {
-            if let Err(error) = browser::serve(channel, vault).await {
-                journal.warning(format!("Integração com o navegador desligada: {error}"));
-            }
-        });
     }
 
     pub fn connections(&self) -> Result<Vec<ConnectionProfile>> {

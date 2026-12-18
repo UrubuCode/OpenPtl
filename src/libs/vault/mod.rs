@@ -35,6 +35,7 @@ use crate::libs::models::{
 };
 
 mod auto_sync;
+mod browser_pairings;
 mod crypto;
 mod files;
 mod helpers;
@@ -51,6 +52,7 @@ mod site_logins;
 mod storage;
 mod sync_target;
 
+pub use browser_pairings::BrowserPairing;
 pub(crate) use crypto::*;
 pub use crypto::{remote_aad, KdfParams, RemoteObjectKind};
 pub(crate) use helpers::*;

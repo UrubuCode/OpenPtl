@@ -1,0 +1,141 @@
+//! Canal local por onde a extensão do navegador fala com o aplicativo.
+//!
+//! Quem conecta é a ponte `openptl-native-host`, mas qualquer programa do
+//! mesmo usuário também consegue. Em claro só passam o estado do cofre e o
+//! pareamento; o resto exige o canal cifrado (`libs::browser_channel`).
+
+mod pairing;
+mod requests;
+mod server;
+#[cfg(test)]
+mod tests;
+
+use std::path::Path;
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+
+use anyhow::{anyhow, Context, Result};
+use base64::{engine::general_purpose::STANDARD, Engine as _};
+use p256::SecretKey;
+use zeroize::Zeroizing;
+
+use super::idle::IdleClock;
+use super::Backend;
+use crate::constants::{APP_KEYRING_SERVICE, KEYRING_BROWSER_IDENTITY};
+use crate::libs::browser_channel::new_key;
+use crate::libs::browser_link::channel_path;
+use crate::libs::journal::Journal;
+use crate::libs::secret_store;
+use crate::libs::vault::{BrowserPairing, VaultManager};
+
+/// O que o servidor do canal e a interface compartilham.
+pub(super) struct BrowserLink {
+    vault: Arc<Mutex<VaultManager>>,
+    idle: Arc<IdleClock>,
+    journal: Journal,
+    /// Chave permanente do aplicativo. Fica no chaveiro do sistema, e não no
+    /// cofre, porque a extensão precisa reconhecer o aplicativo trancado.
+    identity: OnceLock<SecretKey>,
+    /// Entrada do chaveiro: uma por diretório de dados.
+    identity_name: String,
+    pending: Mutex<Option<pairing::Pending>>,
+    /// Senhas erradas seguidas vindas do navegador.
+    failures: Mutex<u32>,
+}
+
+impl BrowserLink {
+    pub(super) fn new(
+        vault: Arc<Mutex<VaultManager>>,
+        idle: Arc<IdleClock>,
+        journal: Journal,
+        storage_root: &Path,
+    ) -> Self {
+        let channel = channel_path(storage_root);
+        Self {
+            vault,
+            idle,
+            journal,
+            identity: OnceLock::new(),
+            identity_name: format!("{KEYRING_BROWSER_IDENTITY}:{}", channel.display()),
+            pending: Mutex::new(None),
+            failures: Mutex::new(0),
+        }
+    }
+
+    fn vault(&self) -> Result<MutexGuard<'_, VaultManager>> {
+        self.vault
+            .lock()
+            .map_err(|_| anyhow!("Estado do cofre ficou inconsistente"))
+    }
+
+    /// Na dúvida, trancado.
+    fn is_open(&self) -> bool {
+        self.vault()
+            .and_then(|vault| vault.status())
+            .is_ok_and(|status| status.initialized && !status.locked)
+    }
+
+    fn identity(&self) -> Result<&SecretKey> {
+        if let Some(key) = self.identity.get() {
+            return Ok(key);
+        }
+        let key = match secret_store::get(APP_KEYRING_SERVICE, &self.identity_name) {
+            Ok(stored) => {
+                let bytes = Zeroizing::new(STANDARD.decode(Zeroizing::new(stored).as_bytes())?);
+                SecretKey::from_slice(&bytes)
+                    .map_err(|_| anyhow!("Identidade do navegador ilegível no chaveiro"))?
+            }
+            Err(_) => {
+                let key = new_key();
+                let bytes = Zeroizing::new(key.to_bytes().to_vec());
+                let encoded = Zeroizing::new(STANDARD.encode(bytes.as_slice()));
+                secret_store::set(APP_KEYRING_SERVICE, &self.identity_name, &encoded)
+                    .context("O chaveiro do sistema é necessário para a extensão")?;
+                key
+            }
+        };
+        Ok(self.identity.get_or_init(|| key))
+    }
+}
+
+impl Backend {
+    /// Começa a escutar. Sem canal o aplicativo segue funcionando.
+    pub(super) fn serve_browser(&self, storage_root: &Path) {
+        let link = Arc::clone(&self.browser);
+        let path = channel_path(storage_root);
+        self.runtime.spawn(async move {
+            let journal = link.journal.clone();
+            if let Err(error) = server::serve(path, link).await {
+                journal.warning(format!("Integração com o navegador desligada: {error}"));
+            }
+        });
+    }
+
+    /// Navegador que espera o usuário digitar o código, se houver.
+    pub fn browser_pairing_pending(&self) -> Option<String> {
+        self.browser.pending_browser()
+    }
+
+    pub fn browser_pairing_confirm(&self, code: &str) -> Result<()> {
+        self.browser.confirm(code)
+    }
+
+    pub fn browser_pairing_refuse(&self) {
+        self.browser.refuse();
+    }
+
+    pub fn browser_pairings(&self) -> Result<Vec<BrowserPairing>> {
+        self.vault()?.browser_pairings()
+    }
+
+    pub fn browser_unpair(&self, key: &[u8]) -> Result<()> {
+        self.vault()?.browser_unpair(key)
+    }
+
+    /// Se o cofre está aberto, sem esperar: abrir pela extensão segura o cofre
+    /// durante o Argon2, e a janela congelaria junto. `None` é "ocupado".
+    pub fn is_open_now(&self) -> Option<bool> {
+        let vault = self.vault.try_lock().ok()?;
+        let status = vault.status().ok()?;
+        Some(status.initialized && !status.locked)
+    }
+}
