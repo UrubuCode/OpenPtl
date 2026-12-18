@@ -10,6 +10,7 @@ import { SessionStore } from "../state/session.slint";
 import { FileStore } from "../state/files.slint";
 import { AgentStore } from "../state/agent.slint";
 import { FileBrowser } from "./file-browser.slint";
+import { ConnectView } from "./connect-view.slint";
 
 /// Uma linha da listagem remota dentro de um bloco de arquivos.
 /// Bloco do workspace: a moldura do `BlockFrame` mais o corpo que corresponde
@@ -26,65 +27,79 @@ import { FileBrowser } from "./file-browser.slint";
 /// significa coisas diferentes nos dois hosts — mover o bloco no canvas, ou
 /// mover a janela no sistema.
 export component WorkspaceBlock inherits BlockFrame {
-    if root.data.kind == BlockKind.terminal: TerminalView {
-        // Sem moldura propria: quem emoldura e o bloco.
-        framed: false;
-        // O terminal consome o clique para pegar o foco, entao a area de
-        // levantar do `BlockFrame` nunca o veria.
-        pressed => { root.raised(); root.settled(); }
-        lines: SessionStore.terminal-lines;
-        cursor-col: SessionStore.terminal-cursor-col;
-        cursor-row: SessionStore.terminal-cursor-row;
-        focused: root.data.active;
-        key-pressed(text, ctrl, alt, shift) => { SessionStore.terminal-input-sent(text, ctrl, alt, shift); }
-        surface-resized(w, h, cw, ch) => {
-            SessionStore.terminal-resized(root.data.session, w, h, cw, ch);
+    Rectangle {
+        if root.data.kind == BlockKind.terminal: TerminalView {
+            // Sem moldura propria: quem emoldura e o bloco.
+            framed: false;
+            // O terminal consome o clique para pegar o foco, entao a area de
+            // levantar do `BlockFrame` nunca o veria.
+            pressed => { root.raised(); root.settled(); }
+            lines: SessionStore.terminal-lines;
+            cursor-col: SessionStore.terminal-cursor-col;
+            cursor-row: SessionStore.terminal-cursor-row;
+            focused: root.data.active;
+            key-pressed(text, ctrl, alt, shift) => { SessionStore.terminal-input-sent(text, ctrl, alt, shift); }
+            surface-resized(w, h, cw, ch) => {
+                SessionStore.terminal-resized(root.data.session, w, h, cw, ch);
+            }
         }
-    }
 
-    // Cada conexão da IA tem a própria tela: o usuário pode assistir a duas e
-    // ainda usar o terminal dele.
-    if root.data.kind == BlockKind.agent: Rectangle {
-        for screen in AgentStore.screens: Rectangle {
-            width: 100%;
-            height: 100%;
-            visible: screen.session == root.data.session;
-
-            if screen.session == root.data.session: TerminalView {
+        // Cada conexão da IA tem a própria tela: o usuário pode assistir a duas e
+        // ainda usar o terminal dele.
+        if root.data.kind == BlockKind.agent: Rectangle {
+            for screen in AgentStore.screens: Rectangle {
                 width: 100%;
                 height: 100%;
-                framed: false;
-                lines: screen.lines;
-                // Ninguém digita aqui: sem cursor.
-                cursor-row: -1;
-                pressed => { root.raised(); root.settled(); }
-                surface-resized(w, h, cw, ch) => {
-                    AgentStore.screen-resized(root.data.session, w, h, cw, ch);
+                visible: screen.session == root.data.session;
+
+                if screen.session == root.data.session: TerminalView {
+                    width: 100%;
+                    height: 100%;
+                    framed: false;
+                    lines: screen.lines;
+                    // Ninguém digita aqui: sem cursor.
+                    cursor-row: -1;
+                    pressed => { root.raised(); root.settled(); }
+                    surface-resized(w, h, cw, ch) => {
+                        AgentStore.screen-resized(root.data.session, w, h, cw, ch);
+                    }
                 }
             }
         }
-    }
 
-    if root.data.kind == BlockKind.files: FileBrowser {
-        rows: FileStore.rows;
-        path: FileStore.path;
-        message: FileStore.message;
-        transfers: FileStore.transfers;
-        path-requested(p) => { FileStore.path-requested(p); }
-        parent-requested => { FileStore.parent-requested(); }
-        reload-requested => { FileStore.reload-requested(); }
-        folder-created(n) => { FileStore.folder-created(n); }
-        download-requested(p) => { FileStore.download-requested(p); }
-        delete-requested(p, d) => { FileStore.delete-requested(p, d); }
-        upload-requested => { FileStore.upload-requested(); }
-        rename-requested(from, to) => { FileStore.rename-requested(from, to); }
-        permissions-requested(p, bits, dir) => { FileStore.permissions-requested(p, bits, dir); }
-        copy-path-requested(p) => { FileStore.copy-path-requested(p); }
-        transfers-cleared => { FileStore.transfers-cleared(); }
-    }
+        if root.data.kind == BlockKind.files: FileBrowser {
+            rows: FileStore.rows;
+            path: FileStore.path;
+            message: FileStore.message;
+            transfers: FileStore.transfers;
+            path-requested(p) => { FileStore.path-requested(p); }
+            parent-requested => { FileStore.parent-requested(); }
+            reload-requested => { FileStore.reload-requested(); }
+            folder-created(n) => { FileStore.folder-created(n); }
+            download-requested(p) => { FileStore.download-requested(p); }
+            delete-requested(p, d) => { FileStore.delete-requested(p, d); }
+            upload-requested => { FileStore.upload-requested(); }
+            rename-requested(from, to) => { FileStore.rename-requested(from, to); }
+            permissions-requested(p, bits, dir) => { FileStore.permissions-requested(p, bits, dir); }
+            copy-path-requested(p) => { FileStore.copy-path-requested(p); }
+            transfers-cleared => { FileStore.transfers-cleared(); }
+        }
 
-    if root.data.kind == BlockKind.editor: Image {
-        source: FileStore.editor-surface;
-        image-rendering: pixelated;
+        if root.data.kind == BlockKind.editor: Image {
+            source: FileStore.editor-surface;
+            image-rendering: pixelated;
+        }
+
+        // Por cima, até a sessão abrir. O terminal por baixo já mede o espaço,
+        // e o remoto nasce do tamanho certo.
+        for item in SessionStore.connecting: Rectangle {
+            visible: item.session == root.data.session;
+            if item.session == root.data.session: ConnectView {
+                data: item;
+                retry-requested => { SessionStore.retry-requested(item.session); }
+                edit-requested => { SessionStore.edit-requested(item.session); }
+                copy-requested => { SessionStore.log-copied(item.session); }
+            }
+        }
     }
 }

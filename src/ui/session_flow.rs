@@ -16,13 +16,13 @@ use super::{
 use crate::backend::Backend;
 use crate::libs::known_hosts::TrustedHost;
 
-/// O host que está esperando confirmação, e qual perfil o pediu.
+/// O host que está esperando confirmação, e qual sessão o pediu.
 ///
 /// Guardado em Rust e não no global: a chave apresentada não é dado de
 /// apresentação, e a interface só precisa da impressão digital.
 #[derive(Default)]
 struct PendingHost {
-    profile_id: String,
+    session_id: String,
     host: Option<TrustedHost>,
 }
 
@@ -49,12 +49,11 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
 
     let handle = window.as_weak();
     let facade = Arc::clone(&backend);
-    let slot = Arc::clone(&pending);
     window
         .global::<SessionStore>()
         .on_connect_requested(move |profile_id| {
             if let Some(window) = handle.upgrade() {
-                start_session(&window, &facade, &slot, &profile_id, false);
+                start_session(&window, &facade, &profile_id, false);
             }
         });
 
@@ -64,12 +63,11 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
     // e sempre abria terminal.
     let handle = window.as_weak();
     let facade = Arc::clone(&backend);
-    let slot = Arc::clone(&pending);
     window
         .global::<SessionStore>()
         .on_browse_requested(move |profile_id| {
             if let Some(window) = handle.upgrade() {
-                start_session(&window, &facade, &slot, &profile_id, true);
+                start_session(&window, &facade, &profile_id, true);
             }
         });
 
@@ -84,8 +82,8 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
             };
             let store = window.global::<SessionStore>();
 
-            let (profile_id, host) = match slot.lock() {
-                Ok(mut pending) => (pending.profile_id.clone(), pending.host.take()),
+            let (session_id, host) = match slot.lock() {
+                Ok(mut pending) => (pending.session_id.clone(), pending.host.take()),
                 Err(_) => return,
             };
             let Some(host) = host else {
@@ -99,23 +97,24 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
                 return;
             }
 
-            // Grava e tenta de novo: agora a chave esta no cofre e o
-            // verificador a reconhece.
-            store.invoke_connect_requested(profile_id.into());
+            // Grava e tenta de novo, no mesmo bloco: agora a chave esta no
+            // cofre e o verificador a reconhece.
+            facade.session_retry(&session_id);
+            super::connect_flow::publish(&window, &facade);
         });
 
     let handle = window.as_weak();
+    let facade = Arc::clone(&backend);
     let slot = Arc::clone(&pending);
     window
         .global::<SessionStore>()
         .on_challenge_rejected(move || {
             if let Ok(mut pending) = slot.lock() {
-                *pending = PendingHost::default();
+                facade.session_refuse_host(&std::mem::take(&mut *pending).session_id);
             }
             if let Some(window) = handle.upgrade() {
                 let store = window.global::<SessionStore>();
                 store.set_challenge(HostChallenge::default());
-                store.set_status_message("Conexao cancelada pelo usuario.".into());
             }
         });
 
@@ -190,6 +189,8 @@ fn refresh_rows(window: &AppWindow, backend: &Backend) {
 
 /// Publica a grade da sessão ativa, e trata o que chegou do segundo plano.
 fn refresh_terminal(window: &AppWindow, backend: &Backend, pending: &Mutex<PendingHost>) {
+    super::connect_flow::publish(window, backend);
+
     // Um host esperando confirmacao chega por aqui: a tarefa assincrona o
     // enfileira e avisa, e e neste ponto, ja no laco de eventos, que a modal
     // pode ser aberta.
@@ -200,34 +201,19 @@ fn refresh_terminal(window: &AppWindow, backend: &Backend, pending: &Mutex<Pendi
         // precisa da impressao digital, e a chave e o que sera gravado se o
         // usuario aceitar.
         if let Ok(mut slot) = pending.lock() {
-            // O PERFIL, nao a sessao: a retentativa chama `connect-requested`,
-            // que recebe perfil.
-            slot.profile_id = backend
-                .session_profile(&session_id)
-                .unwrap_or_else(|| session_id.clone());
+            slot.session_id = session_id.clone();
             slot.host = Some(detail.presented.clone());
         }
         store.set_challenge(HostChallenge {
             active: true,
-            id: store.get_active(),
+            id: session_id.into(),
             host: detail.host.clone().into(),
             port: detail.port.to_string().into(),
             key_type: detail.key_type.clone().into(),
             fingerprint: detail.fingerprint.clone().into(),
-            known_hosts_path: SharedString::new(),
+            changed: detail.changed,
+            known_fingerprint: detail.known_fingerprint.clone().unwrap_or_default().into(),
         });
-        store.set_status_message(
-            if detail.changed {
-                format!(
-                    "A chave de {} MUDOU. Antes: {}. Pode ser troca legitima do servidor, pode ser alguem no meio do caminho.",
-                    detail.host,
-                    detail.known_fingerprint.as_deref().unwrap_or("desconhecida")
-                )
-            } else {
-                format!("Servidor {} ainda nao confirmado neste cofre.", detail.host)
-            }
-            .into(),
-        );
     }
 
     let session = window.global::<SessionStore>().get_active().to_string();
@@ -332,20 +318,11 @@ pub(super) fn send_key(
 /// O bloco abre AGORA, com a sessão em "conectando", e o handshake segue em
 /// segundo plano: fazê-lo aqui congelava a janela os segundos que a conexão
 /// levasse, e o usuário não via nada acontecer nem sabia se o clique pegou.
-fn start_session(
-    window: &AppWindow,
-    backend: &Backend,
-    pending: &Arc<Mutex<PendingHost>>,
-    profile_id: &str,
-    browse_only: bool,
-) {
+fn start_session(window: &AppWindow, backend: &Backend, profile_id: &str, browse_only: bool) {
     let store = window.global::<SessionStore>();
 
     match backend.session_open(profile_id, browse_only) {
         Ok(id) => {
-            if let Ok(mut slot) = pending.lock() {
-                *slot = PendingHost::default();
-            }
             store.set_active(id.clone().into());
             store.set_status_message(SharedString::new());
 
@@ -363,6 +340,7 @@ fn start_session(
             window
                 .global::<ShellStore>()
                 .set_section(Section::Workspace);
+            super::connect_flow::publish(window, backend);
             refresh_rows(window, backend);
         }
         Err(error) => {

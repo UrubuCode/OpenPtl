@@ -1,0 +1,199 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+import { ConnectProgress } from "../models/session.slint";
+import { UiButton, ButtonTone } from "button.slint";
+import { UiIcon, Icons } from "icon.slint";
+
+/// Uma etapa na trilha: feita, em andamento, parada aqui ou por vir.
+component StageMark inherits VerticalLayout {
+    in property <string> label;
+    in property <int> index;
+    in property <int> current;
+    in property <bool> failed;
+
+    property <bool> done: root.index < root.current;
+    property <bool> here: root.index == root.current;
+    property <color> tint: root.here && root.failed ? Theme.danger
+        : root.here ? Theme.accent
+        : root.done ? Theme.positive : Theme.border-strong;
+
+    spacing: Theme.space-xs;
+    horizontal-stretch: 1;
+
+    Rectangle {
+        height: 24px;
+
+        // O traço liga à etapa anterior.
+        if root.index > 0: Rectangle {
+            x: 0px;
+            width: parent.width / 2 - 12px;
+            height: 2px;
+            background: root.done || root.here ? Theme.positive : Theme.border;
+        }
+        if root.index < 4: Rectangle {
+            x: parent.width / 2 + 12px;
+            width: parent.width / 2 - 12px;
+            height: 2px;
+            background: root.done ? Theme.positive : Theme.border;
+        }
+        Rectangle {
+            width: 24px;
+            height: 24px;
+            border-radius: 12px;
+            border-width: 2px;
+            border-color: root.tint;
+            background: root.done || (root.here && root.failed) ? root.tint.with-alpha(0.18) : transparent;
+
+            if root.done || (root.here && root.failed): UiIcon {
+                width: 12px;
+                height: 12px;
+                source: root.done ? Icons.check : Icons.close;
+                tint: root.tint;
+            }
+            if root.here && !root.failed: Rectangle {
+                width: 8px;
+                height: 8px;
+                border-radius: 4px;
+                background: root.tint;
+            }
+        }
+    }
+    Text {
+        text: root.label;
+        horizontal-alignment: center;
+        font-size: Type.caption;
+        font-weight: root.here ? Type.weight-semibold : Type.weight-regular;
+        color: root.here ? Theme.text-primary : Theme.text-muted;
+        overflow: elide;
+    }
+}
+
+/// Uma conexão sendo aberta: em que etapa está e, se parou, por quê.
+///
+/// Ocupa o lugar do terminal até ele existir.
+export component ConnectView inherits Rectangle {
+    in property <ConnectProgress> data;
+    /// Na janela destacada não há formulário de conexão.
+    in property <bool> can-edit: true;
+    callback retry-requested();
+    callback edit-requested();
+    callback copy-requested();
+
+    property <bool> failed: root.data.failure != "";
+
+    background: Theme.canvas;
+
+    // O terminal por baixo não recebe o clique.
+    TouchArea { }
+
+    ScrollView {
+        width: 100%;
+        height: 100%;
+        content-width: self.visible-width;
+
+        VerticalLayout {
+            padding: Theme.space-lg;
+            spacing: Theme.space-lg;
+            alignment: start;
+
+            VerticalLayout {
+                spacing: 2px;
+                Text {
+                    text: root.failed ? "Não foi possível conectar"
+                        : root.data.waiting ? "Confirme o servidor" : "Conectando";
+                    font-size: Type.title;
+                    font-weight: Type.weight-semibold;
+                    color: Theme.text-primary;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: root.data.label;
+                    font-family: Type.mono-family;
+                    font-size: Type.caption;
+                    color: Theme.text-muted;
+                    overflow: elide;
+                }
+            }
+
+            HorizontalLayout {
+                for name[index] in ["Credencial", "Servidor", "Identidade", "Acesso", "Sessão"]: StageMark {
+                    preferred-width: 0px;
+                    min-width: 0px;
+                    label: name;
+                    index: index;
+                    current: root.data.stage;
+                    failed: root.failed;
+                }
+            }
+
+            if root.failed: VerticalLayout {
+                spacing: Theme.space-xs;
+                Text {
+                    text: root.data.failure;
+                    font-size: Type.body;
+                    font-weight: Type.weight-medium;
+                    color: Theme.danger;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: root.data.hint;
+                    font-size: Type.label;
+                    color: Theme.text-secondary;
+                    wrap: word-wrap;
+                }
+            }
+
+            if root.failed: HorizontalLayout {
+                spacing: Theme.space-sm;
+                alignment: start;
+                UiButton {
+                    label: "Tentar de novo";
+                    tone: ButtonTone.primary;
+                    icon: Icons.reload;
+                    clicked => { root.retry-requested(); }
+                }
+                if root.can-edit: UiButton {
+                    label: "Editar conexão";
+                    icon: Icons.pencil;
+                    clicked => { root.edit-requested(); }
+                }
+                UiButton {
+                    label: "Copiar registro";
+                    tone: ButtonTone.ghost;
+                    clicked => { root.copy-requested(); }
+                }
+            }
+
+            Rectangle {
+                background: Theme.surface-inset;
+                border-radius: Theme.radius-md;
+                border-width: 1px;
+                border-color: Theme.border;
+
+                VerticalLayout {
+                    padding: Theme.space-md;
+                    spacing: 3px;
+                    for line in root.data.lines: HorizontalLayout {
+                        spacing: Theme.space-md;
+                        Text {
+                            horizontal-stretch: 0;
+                            text: line.time;
+                            font-family: Type.mono-family;
+                            font-size: Type.caption;
+                            color: Theme.text-muted;
+                        }
+                        Text {
+                            horizontal-stretch: 1;
+                            text: line.text;
+                            font-family: Type.mono-family;
+                            font-size: Type.caption;
+                            color: Theme.text-secondary;
+                            wrap: char-wrap;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -40,6 +40,7 @@ pub fn run() -> Result<()> {
     known_hosts_flow::bind(&window, Arc::clone(&backend));
     let _logs_refresh = logs_flow::bind(&window, Arc::clone(&backend));
     super::session_flow::bind(&window, Arc::clone(&backend));
+    super::connect_flow::bind(&window, Arc::clone(&backend));
     super::files_flow::bind(&window, Arc::clone(&backend));
     super::files_ops::bind(&window, Arc::clone(&backend));
     super::files_perms::bind(&window, Arc::clone(&backend));

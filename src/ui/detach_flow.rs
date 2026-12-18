@@ -101,6 +101,13 @@ pub fn detach(
         }
     });
 
+    let facade = Arc::clone(&backend);
+    let id = session_id.to_string();
+    window.on_retry_requested(move || facade.session_retry(&id));
+    let facade = Arc::clone(&backend);
+    let id = session_id.to_string();
+    window.on_log_copied(move || super::connect_flow::copy_log(&facade, &id));
+
     super::detach_chrome::bind(&window);
     super::detach_files::bind(&window, Arc::clone(&backend), session_id);
 
@@ -158,8 +165,18 @@ pub fn close(session_id: &str) {
 /// Chamado no mesmo aviso de redesenho da janela principal: a sessão é uma só,
 /// e quem a desenha são todas as janelas que a mostram.
 pub fn refresh(backend: &Backend) {
+    if DETACHED.with(|open| open.borrow().is_empty()) {
+        return;
+    }
+    let connecting = backend.connecting();
     DETACHED.with(|open| {
         for (session_id, window) in open.borrow().iter() {
+            let view = connecting.iter().find(|view| view.session == *session_id);
+            window.set_connecting(view.is_some());
+            if let Some(view) = view {
+                window.set_progress(super::connect_flow::to_progress(view));
+            }
+
             // Uma janela de arquivos nao tem grade: escrever o estado por cima
             // apagaria a listagem a cada aviso de redesenho, e a mensagem de
             // erro dela vem do proprio SFTP.

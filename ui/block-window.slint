@@ -10,6 +10,8 @@ import { UiIcon, Icons } from "components/icon.slint";
 import { TermLine } from "models/terminal.slint";
 import { FileRow } from "models/file.slint";
 import { BlockKind } from "models/workspace.slint";
+import { ConnectProgress } from "models/session.slint";
+import { ConnectView } from "components/connect-view.slint";
 
 /// Um bloco destacado, em janela própria.
 ///
@@ -28,6 +30,11 @@ export component BlockWindow inherits Window {
     in property <int> cursor-col;
     in property <int> cursor-row;
     in property <string> status;
+    /// As etapas, enquanto a sessão não abre.
+    in property <bool> connecting;
+    in property <ConnectProgress> progress;
+    callback retry-requested();
+    callback log-copied();
     in property <[FileRow]> rows;
     in property <string> path;
     in property <string> message;
@@ -92,7 +99,15 @@ export component BlockWindow inherits Window {
                 reattach-requested => { root.reattach-requested(); }
             }
 
-            if root.status != "": Rectangle {
+            if root.connecting: ConnectView {
+                vertical-stretch: 1;
+                data: root.progress;
+                can-edit: false;
+                retry-requested => { root.retry-requested(); }
+                copy-requested => { root.log-copied(); }
+            }
+
+            if root.status != "" && !root.connecting: Rectangle {
                 height: 24px;
                 vertical-stretch: 0;
                 background: Theme.surface-inset;
@@ -105,7 +120,7 @@ export component BlockWindow inherits Window {
                 }
             }
 
-            if root.kind == BlockKind.terminal || root.kind == BlockKind.agent: TerminalView {
+            if !root.connecting && (root.kind == BlockKind.terminal || root.kind == BlockKind.agent): TerminalView {
                 vertical-stretch: 1;
                 framed: false;
                 focused: true;
@@ -120,7 +135,7 @@ export component BlockWindow inherits Window {
 
             // Explorador remoto. A janela so desenhava terminal, entao
             // destacar um bloco de arquivos abria uma janela vazia.
-            if root.kind == BlockKind.files: FileBrowser {
+            if !root.connecting && root.kind == BlockKind.files: FileBrowser {
                 vertical-stretch: 1;
                 rows: root.rows;
                 path: root.path;

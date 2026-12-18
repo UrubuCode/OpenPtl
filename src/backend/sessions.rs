@@ -12,9 +12,10 @@ use anyhow::{anyhow, Result};
 use tokio::sync::mpsc;
 
 use crate::libs::known_hosts::TrustedHost;
-use crate::libs::models::{ConnectionProfile, ConnectionProtocol, SecretString};
+use crate::libs::models::{ConnectionProfile, SecretString};
+use crate::libs::ssh::progress::Progress;
 use crate::libs::ssh::session::UntrustedHost;
-use crate::libs::ssh::{ConnectError, Credential, SshSession};
+use crate::libs::ssh::{Credential, SshSession};
 use crate::libs::vault::VaultManager;
 
 use super::Backend;
@@ -51,6 +52,12 @@ pub struct OpenSession {
     pub label: String,
     pub connected_at: String,
     pub state: SessionState,
+    /// Só arquivos, sem terminal.
+    pub browse: bool,
+    /// Colunas e linhas do bloco. O bloco diz o tamanho antes de o terminal
+    /// remoto existir.
+    pub size: (u32, u32),
+    pub progress: Arc<Mutex<Progress>>,
     /// A grade desta sessao. Fica com a sessao e nao com o bloco: o CLAUDE.md
     /// exige que um bloco possa virar janela propria, e para isso qualquer
     /// janela tem de poder desenhar a mesma sessao.
@@ -74,6 +81,10 @@ impl Sessions {
 
     pub fn get(&self, id: &str) -> Option<&OpenSession> {
         self.open.get(id)
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = (&String, &OpenSession)> {
+        self.open.iter()
     }
 
     pub fn get_mut(&mut self, id: &str) -> Option<&mut OpenSession> {
@@ -128,25 +139,6 @@ impl Redraw {
     }
 }
 
-/// O que o chamador precisa saber depois de uma tentativa de conexão.
-pub enum ConnectOutcome {
-    /// Conectou. O id é o da sessão aberta.
-    Connected {
-        id: String,
-    },
-    /// O host precisa ser confirmado antes de tentar de novo.
-    NeedsHostConfirmation {
-        host: String,
-        port: u16,
-        key_type: String,
-        fingerprint: String,
-        known_fingerprint: Option<String>,
-        changed: bool,
-        presented: TrustedHost,
-    },
-    Refused(String),
-}
-
 /// Dados de conexão do perfil, com o segredo lido na hora.
 ///
 /// O segredo é buscado por registro e devolvido junto, para ser consumido e
@@ -171,7 +163,7 @@ pub(super) fn credential_of(
         if let Some(password) = entry.password.clone() {
             return Ok(Credential::Password(password));
         }
-        return Err(anyhow!("A credencial escolhida nao tem senha nem chave"));
+        return Err(anyhow!("A credencial escolhida não tem senha nem chave"));
     }
 
     if let Some(key) = profile.private_key.clone() {
@@ -185,7 +177,7 @@ pub(super) fn credential_of(
         return Ok(Credential::Password(password));
     }
 
-    Err(anyhow!("Esta conexao nao tem senha nem chave privada"))
+    Err(anyhow!("Esta conexão não tem senha nem chave"))
 }
 
 impl Backend {
@@ -194,143 +186,6 @@ impl Backend {
         self.vault()?.trust_host(host)
     }
 
-    /// Abre uma sessão para um perfil.
-    ///
-    /// Host desconhecido não conecta: devolve `NeedsHostConfirmation` e espera
-    /// o usuário confirmar a impressão digital, como a regra do produto manda.
-    /// Abre uma sessão, SEM bloquear.
-    ///
-    /// Devolve o id na hora, com a sessão em `Connecting`, para a interface já
-    /// criar o bloco. O handshake segue em segundo plano e o resultado chega
-    /// pelo aviso de redesenho. Antes isto era `block_on` dentro do callback do
-    /// Slint, e a janela ficava congelada os segundos que a conexão levasse —
-    /// três, num servidor com a porta fechada.
-    pub fn session_open(&self, profile_id: &str, browse_only: bool) -> Result<String> {
-        let journal = self.journal();
-        journal.info(format!("Pedido de conexao: perfil {}", profile_id));
-
-        let profile = self.connection(profile_id).inspect_err(|error| {
-            journal.error(format!(
-                "Perfil {} nao pode ser lido: {}",
-                profile_id, error
-            ));
-        })?;
-        let credential = self
-            .vault()
-            .and_then(|vault| credential_of(&vault, &profile))
-            .inspect_err(|error| {
-                journal.error(format!("Credencial de {}: {}", profile.name, error));
-            })?;
-        let hosts = self
-            .vault()
-            .and_then(|vault| vault.trusted_hosts())
-            .inspect_err(|error| {
-                journal.error(format!("Hosts confiaveis indisponiveis: {}", error));
-            })?;
-
-        let id = uuid::Uuid::now_v7().to_string();
-        let label = format!("{}@{}", profile.username, profile.host);
-        let emulator = Arc::new(Mutex::new(crate::libs::terminal::Emulator::new(80, 24)));
-
-        self.sessions
-            .lock()
-            .map_err(|_| anyhow!("Estado das sessoes ficou inconsistente"))?
-            .insert(
-                id.clone(),
-                OpenSession {
-                    profile_id: profile.id.clone(),
-                    label: label.clone(),
-                    connected_at: chrono::Utc::now().format("%H:%M:%S").to_string(),
-                    state: SessionState::Connecting,
-                    emulator: Arc::clone(&emulator),
-                },
-            );
-
-        // Quem decide e o clique, nao o perfil: o mesmo perfil costuma suportar
-        // os dois, e "Abrir arquivos" tem de abrir arquivos. So caimos no
-        // perfil quando ele nao oferece shell nenhum.
-        let sftp_only = browse_only || !profile.supports(ConnectionProtocol::Ssh);
-        let host = profile.host.clone();
-        let port = profile.port;
-        let username = profile.username.clone();
-        let sessions = Arc::clone(&self.sessions);
-        let redraw = self.redraw.clone();
-        let task_id = id.clone();
-
-        journal.info(format!(
-            "Handshake com {}@{}:{} ({} hosts confiaveis no cofre)",
-            username,
-            host,
-            port,
-            hosts.len()
-        ));
-
-        self.runtime.spawn(async move {
-            let connected = SshSession::connect(&host, port, &username, credential, &hosts).await;
-
-            let next = match connected {
-                Ok(session) => {
-                    journal.info(format!("Sessao aberta com {}", label));
-                    // So o SSH abre shell. Num perfil SFTP o PTY nao serve para
-                    // nada, e abri-lo gastava um canal e podia falhar num
-                    // servidor que so permite transferencia.
-                    if sftp_only {
-                        SessionState::Browsing(Arc::new(session))
-                    } else {
-                        match open_shell_for(session, Arc::clone(&emulator), redraw.clone()).await {
-                            Ok(live) => SessionState::Open(Box::new(live)),
-                            Err(error) => {
-                                journal.error(format!("Falha ao abrir o shell: {:#}", error));
-                                SessionState::Failed(format!("Falha ao abrir o shell: {}", error))
-                            }
-                        }
-                    }
-                }
-                Err(ConnectError::HostNotTrusted(detail)) => {
-                    journal.warning(format!(
-                        "Host {} precisa de confirmacao ({}): {}",
-                        detail.host,
-                        if detail.changed {
-                            "chave MUDOU"
-                        } else {
-                            "novo"
-                        },
-                        detail.fingerprint
-                    ));
-                    let summary = if detail.changed {
-                        format!(
-                            "A chave de {} MUDOU. Confirme a impressao digital antes de seguir.",
-                            detail.host
-                        )
-                    } else {
-                        format!("Host {} ainda nao confirmado neste cofre.", detail.host)
-                    };
-                    if let Ok(mut slot) = pending_challenges().lock() {
-                        slot.push((task_id.clone(), *detail));
-                    }
-                    SessionState::AwaitingHost(summary)
-                }
-                Err(ConnectError::HostRevoked { host }) => {
-                    let text = format!("A chave de {} esta revogada no cofre.", host);
-                    journal.error(text.clone());
-                    SessionState::Failed(text)
-                }
-                Err(ConnectError::Failed(error)) => {
-                    journal.error(format!("Conexao falhou: {:#}", error));
-                    SessionState::Failed(format!("{}", error))
-                }
-            };
-
-            if let Ok(mut sessions) = sessions.lock() {
-                if let Some(session) = sessions.get_mut(&task_id) {
-                    session.state = next;
-                }
-            }
-            redraw.notify();
-        });
-
-        Ok(id)
-    }
     /// Envia bytes digitados para a sessão.
     pub fn session_send(&self, id: &str, bytes: Vec<u8>) {
         if let Ok(sessions) = self.sessions.lock() {
@@ -344,8 +199,9 @@ impl Backend {
 
     /// Avisa o PTY remoto do novo tamanho.
     pub fn session_resize(&self, id: &str, cols: u32, rows: u32) {
-        if let Ok(sessions) = self.sessions.lock() {
-            if let Some(session) = sessions.get(id) {
+        if let Ok(mut sessions) = self.sessions.lock() {
+            if let Some(session) = sessions.get_mut(id) {
+                session.size = (cols, rows);
                 if let SessionState::Open(live) = &session.state {
                     let _ = live.resize.send((cols, rows));
                 }
@@ -399,13 +255,17 @@ impl Backend {
 ///
 /// Fora do `impl Backend` porque roda dentro da tarefa assíncrona, depois de o
 /// `Backend` já ter devolvido o id para a interface.
-async fn open_shell_for(
+pub(super) async fn open_shell_for(
     session: SshSession,
     emulator: Arc<Mutex<crate::libs::terminal::Emulator>>,
     redraw: Redraw,
+    (cols, rows): (u32, u32),
 ) -> Result<LiveSession> {
+    if let Ok(mut term) = emulator.lock() {
+        term.resize(cols as u16, rows as u16);
+    }
     let shared = std::sync::Arc::new(session);
-    let channel = shared.open_shell(80, 24).await?;
+    let channel = shared.open_shell(cols, rows).await?;
 
     let (input_tx, mut input_rx) = mpsc::unbounded_channel::<Vec<u8>>();
     let (resize_tx, mut resize_rx) = mpsc::unbounded_channel::<(u32, u32)>();
@@ -457,7 +317,7 @@ async fn open_shell_for(
 /// Global porque a tarefa assíncrona o preenche e a interface o consome no
 /// aviso de redesenho; passar um canal por sessão complicaria mais do que
 /// resolve, já que a lista é curta e efêmera.
-fn pending_challenges() -> &'static Mutex<Vec<(String, UntrustedHost)>> {
+pub(super) fn pending_challenges() -> &'static Mutex<Vec<(String, UntrustedHost)>> {
     static SLOT: std::sync::OnceLock<Mutex<Vec<(String, UntrustedHost)>>> =
         std::sync::OnceLock::new();
     SLOT.get_or_init(|| Mutex::new(Vec::new()))
