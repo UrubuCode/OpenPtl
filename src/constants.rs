@@ -32,6 +32,8 @@ pub const KNOWN_HOSTS_FILE_NAME: &str = "known_hosts.bin";
 pub const NOTES_FILE_NAME: &str = "notes.bin";
 /// Logins de site, em arquivo próprio pelo mesmo motivo.
 pub const SITE_LOGINS_FILE_NAME: &str = "site_logins.bin";
+/// Senhas anteriores e lixeira dos logins de site. Local a este aparelho.
+pub const SITE_ARCHIVE_FILE_NAME: &str = "site_archive.bin";
 /// Extensões de navegador autorizadas. Local a este aparelho.
 pub const BROWSER_PAIRINGS_FILE_NAME: &str = "browser_pairings.bin";
 /// Chave que identifica este aplicativo para as extensões.

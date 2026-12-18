@@ -50,6 +50,21 @@ export async function copyPassword(text, done = "Senha copiada") {
   toast(seconds ? `${done}. Some em ${seconds} segundos.` : `${done}.`);
 }
 
+/** Linha com uma senha à vista e o botão de copiar. */
+export function passwordRow(label, password) {
+  const row = $("generated").content.cloneNode(true).firstElementChild;
+  row.querySelector("small").textContent = label;
+  paintPassword(row.querySelector(".secret"), password);
+  row.querySelector("button").addEventListener("click", () => copyPassword(password));
+  return row;
+}
+
+export function emptyRow(text) {
+  const row = document.createElement("div");
+  row.textContent = text;
+  return row;
+}
+
 /** Uma senha com números e símbolos coloridos, sem interpretar como HTML. */
 export function paintPassword(box, password) {
   box.replaceChildren(

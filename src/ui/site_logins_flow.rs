@@ -6,10 +6,10 @@ use std::sync::Arc;
 
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
-use super::{AppWindow, SiteLoginDraft, SiteLoginRow, SiteLoginStore};
+use super::{AppWindow, OldPasswordRow, SiteLoginDraft, SiteLoginRow, SiteLoginStore};
 use crate::backend::Backend;
 use crate::libs::models::{SiteLogin, SiteLoginSummary, SiteUri};
-use crate::libs::vault::{replace_sites, sites_are_exact};
+use crate::libs::vault::{replace_sites, sites_are_exact, OldPassword, TrashedLogin};
 
 pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
     let store = window.global::<SiteLoginStore>();
@@ -17,7 +17,7 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
     let handle = window.as_weak();
     store.on_create_requested(move || {
         if let Some(window) = handle.upgrade() {
-            open_form(&window, SiteLoginDraft::default());
+            open_form(&window, SiteLoginDraft::default(), Vec::new());
         }
     });
 
@@ -25,8 +25,11 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
     let editing = Arc::clone(&backend);
     store.on_edit_requested(move |id| {
         if let Some(window) = handle.upgrade() {
-            match editing.site_login(&id) {
-                Ok(login) => open_form(&window, to_draft(&login)),
+            let opened = editing
+                .site_login(&id)
+                .and_then(|login| Ok((login, editing.site_login_history(&id)?)));
+            match opened {
+                Ok((login, history)) => open_form(&window, to_draft(&login), history),
                 Err(error) => show_error(&window, &error),
             }
         }
@@ -47,6 +50,29 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
     store.on_form_dismissed(move || {
         if let Some(window) = handle.upgrade() {
             close_form(&window);
+        }
+    });
+
+    let handle = window.as_weak();
+    let restoring = Arc::clone(&backend);
+    store.on_restore_requested(move |id| {
+        if let Some(window) = handle.upgrade() {
+            match restoring.site_trash_restore(&id) {
+                Ok(()) => refresh(&window, &restoring),
+                Err(error) => show_error(&window, &error),
+            }
+        }
+    });
+
+    let handle = window.as_weak();
+    let erasing = Arc::clone(&backend);
+    store.on_erase_requested(move |id| {
+        if let Some(window) = handle.upgrade() {
+            let chosen = (!id.is_empty()).then_some(id.as_str());
+            match erasing.site_trash_delete(chosen) {
+                Ok(()) => refresh(&window, &erasing),
+                Err(error) => show_error(&window, &error),
+            }
         }
     });
 
@@ -71,8 +97,13 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
 
 pub fn refresh(window: &AppWindow, backend: &Backend) {
     let store = window.global::<SiteLoginStore>();
-    match backend.site_logins() {
-        Ok(logins) => {
+    let read = backend
+        .site_logins()
+        .and_then(|logins| Ok((logins, backend.site_trash()?)));
+    match read {
+        Ok((logins, trash)) => {
+            let trashed: Vec<SiteLoginRow> = trash.iter().map(to_trash_row).collect();
+            store.set_trash(ModelRc::new(VecModel::from(trashed)));
             let rows: Vec<SiteLoginRow> = logins.iter().map(to_row).collect();
             store.set_rows(ModelRc::new(VecModel::from(rows)));
             store.set_error(SharedString::new());
@@ -87,8 +118,16 @@ fn show_error(window: &AppWindow, error: &anyhow::Error) {
         .set_error(format!("{error}").into());
 }
 
-fn open_form(window: &AppWindow, draft: SiteLoginDraft) {
+fn open_form(window: &AppWindow, draft: SiteLoginDraft, history: Vec<OldPassword>) {
     let store = window.global::<SiteLoginStore>();
+    let rows: Vec<OldPasswordRow> = history
+        .iter()
+        .map(|item| OldPasswordRow {
+            changed_at: date(item.changed_at),
+            password: item.password.expose().into(),
+        })
+        .collect();
+    store.set_history(ModelRc::new(VecModel::from(rows)));
     store.set_draft(draft);
     store.set_error(SharedString::new());
     store.set_form_open(true);
@@ -97,6 +136,7 @@ fn open_form(window: &AppWindow, draft: SiteLoginDraft) {
 fn close_form(window: &AppWindow) {
     let store = window.global::<SiteLoginStore>();
     store.set_form_open(false);
+    store.set_history(ModelRc::default());
     store.set_draft(SiteLoginDraft::default());
     store.set_error(SharedString::new());
 }
@@ -108,6 +148,22 @@ fn join_sites(uris: &[SiteUri], separator: &str) -> SharedString {
         .map(|item| item.uri.strip_prefix("https://").unwrap_or(&item.uri))
         .collect();
     sites.join(separator).into()
+}
+
+fn date(seconds: i64) -> SharedString {
+    chrono::DateTime::from_timestamp(seconds, 0)
+        .map(|at| at.with_timezone(&chrono::Local).format("%d/%m/%Y"))
+        .map(|text| text.to_string().into())
+        .unwrap_or_default()
+}
+
+fn to_trash_row(item: &TrashedLogin) -> SiteLoginRow {
+    SiteLoginRow {
+        id: item.login.id.as_str().into(),
+        title: item.login.title.as_str().into(),
+        username: item.login.username.as_str().into(),
+        sites: format!("excluído em {}", date(item.deleted_at)).into(),
+    }
 }
 
 fn to_row(login: &SiteLoginSummary) -> SiteLoginRow {

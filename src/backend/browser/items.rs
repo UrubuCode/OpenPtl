@@ -83,6 +83,19 @@ impl BrowserLink {
         Ok(("codigo", dados))
     }
 
+    pub(super) fn history(&self, origin: &str, id: &str) -> Result<Answer> {
+        if self.login_for(origin, id)?.is_none() {
+            return Ok(NOT_FOUND);
+        }
+        let passwords = self.vault()?.site_login_history(id)?;
+        self.delivered(origin);
+        let list: Vec<Value> = passwords
+            .iter()
+            .map(|item| json!({ "senha": item.password.expose(), "ate": item.changed_at }))
+            .collect();
+        Ok(("historico", json!(list)))
+    }
+
     /// Tudo o que o formulário de edição mostra.
     pub(super) fn editable(&self, origin: &str, id: &str) -> Result<Answer> {
         let Some(login) = self.login_for(origin, id)? else {

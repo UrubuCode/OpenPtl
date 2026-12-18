@@ -1,4 +1,4 @@
-import { SiteLoginRow, SiteLoginDraft } from "../models/site-login.slint";
+import { SiteLoginRow, SiteLoginDraft, OldPasswordRow } from "../models/site-login.slint";
 
 /// Logins de site guardados no cofre.
 ///
@@ -6,6 +6,10 @@ import { SiteLoginRow, SiteLoginDraft } from "../models/site-login.slint";
 /// preenche `draft` ao abrir o formulário.
 export global SiteLoginStore {
     in property <[SiteLoginRow]> rows;
+    /// Excluídos há menos de 30 dias; em `sites` vai a data da exclusão.
+    in property <[SiteLoginRow]> trash;
+    /// Senhas anteriores do login aberto no formulário.
+    in property <[OldPasswordRow]> history;
     in property <bool> form-open;
     in property <SiteLoginDraft> draft;
     in property <string> error;
@@ -16,4 +20,7 @@ export global SiteLoginStore {
     callback saved(SiteLoginDraft);
     callback form-dismissed();
     callback generate-password() -> string;
+    callback restore-requested(string);
+    /// Apaga de vez; id vazio esvazia a lixeira.
+    callback erase-requested(string);
 }

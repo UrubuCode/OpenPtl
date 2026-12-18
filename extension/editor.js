@@ -1,3 +1,4 @@
+import { dropDraft, readDraft, saveDraft } from "./draft.js";
 import { rememberGenerated } from "./history.js";
 import { generate } from "./password.js";
 import { pref } from "./prefs.js";
@@ -24,6 +25,30 @@ function resetDelete() {
   delete $("editor-delete").dataset.sure;
 }
 
+const TEXTS = ["titulo", "usuario", "senha", "totp", "notas", "enderecos"];
+const CHECKS = ["exato", "sem_codigo"];
+
+/** Guarda o que está na tela: clicar fora fecha a janela sem avisar. */
+function keepDraft() {
+  if (!session) return;
+  const values = Object.fromEntries([
+    ...TEXTS.map((name) => [name, field(name).value]),
+    ...CHECKS.map((name) => [name, field(name).checked]),
+  ]);
+  saveDraft({ origin: session.origin, item: session.item, values }).catch(console.error);
+}
+
+/** Reabre o formulário que ficou pela metade neste site. */
+export async function resumeDraft(origin, done) {
+  const draft = await readDraft();
+  if (draft?.origin !== origin) return false;
+  await openEditor(origin, draft.item, done);
+  for (const name of TEXTS) field(name).value = draft.values[name];
+  for (const name of CHECKS) field(name).checked = draft.values[name];
+  toast("Retomei o que você estava digitando.");
+  return true;
+}
+
 /** Tira da tela tudo o que foi digitado, inclusive a senha. */
 function leave() {
   form.reset();
@@ -31,6 +56,7 @@ function leave() {
   resetDelete();
   $("editor-error").textContent = "";
   session = null;
+  dropDraft().catch(console.error);
   show("vault");
 }
 
@@ -84,6 +110,7 @@ async function save(fill) {
 }
 
 export function bindEditor(guard) {
+  form.addEventListener("input", keepDraft);
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     const { submitter } = event;
@@ -94,6 +121,7 @@ export function bindEditor(guard) {
     const { password } = generate(pref("generator"));
     field("senha").value = password;
     reveal(true);
+    keepDraft();
     rememberGenerated(password).catch(console.error);
   });
   $("editor-delete").addEventListener(
@@ -109,7 +137,7 @@ export function bindEditor(guard) {
       const { origin, item, done } = session;
       await deleteLogin(origin, item);
       leave();
-      toast("Login excluído.");
+      toast("Login na lixeira do OpenPtl por 30 dias.");
       await done(null, false);
     }),
   );

@@ -1,7 +1,9 @@
 import { openDetail } from "./detail.js";
-import { bindEditor, openEditor } from "./editor.js";
+import { takePending } from "./draft.js";
+import { bindEditor, openEditor, resumeDraft } from "./editor.js";
 import { activeTab, fillTab, originOf } from "./fill-tab.js";
 import { finishPairing, pairingCode, startPairing } from "./link.js";
+import { ACTIONS } from "./quick.js";
 import { ensureReady, listLogins, lockVault, NotReady, Problem, secretOf, unlock, unlockWithLedger } from "./requests.js";
 import { $, copyPassword, copyUser, icon, toast } from "./ui.js";
 
@@ -162,6 +164,9 @@ async function load() {
   const { host } = new URL(origin);
   $("add").onclick = $("first").onclick = guard(() => openEditor(origin, "", afterEdit(tab.id, origin)));
   const logins = await listLogins(origin);
+  const action = await takePending(tab, origin);
+  // Na própria janela já retomada, a tela está certa.
+  if ($("editor").hidden) await resumeDraft(origin, afterEdit(tab.id, origin));
   if (!logins.length) {
     showNotice(NOTICE.sem_login.with(3, host), "first");
     return;
@@ -172,6 +177,10 @@ async function load() {
   $("notice").hidden = true;
   $("suggestions").hidden = false;
   $("count").hidden = $("vault").hidden;
+  if (action && logins.length === 1) {
+    const done = await ACTIONS[action](tab, origin, logins[0]);
+    toast(done ? "Feito, como você tinha pedido." : "Não deu para concluir o que você pediu.", !done);
+  }
 }
 
 export function startVault() {
