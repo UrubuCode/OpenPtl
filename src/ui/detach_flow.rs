@@ -56,6 +56,9 @@ pub fn detach(
         return;
     };
 
+    // Janela nova nasce no tema padrao: global do Slint nao atravessa janela.
+    super::theme_flow::apply_to_block(&window);
+
     window.set_session(session_id.into());
     window.set_label(label.into());
     window.set_kind(kind);

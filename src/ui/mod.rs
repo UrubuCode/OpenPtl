@@ -25,6 +25,7 @@ mod site_logins_flow;
 mod slint_lint_tests;
 mod sync_flow;
 mod termius_flow;
+mod theme_flow;
 mod update_flow;
 mod window_flow;
 mod workspace_actions;

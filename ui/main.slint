@@ -40,6 +40,10 @@ import { BlockRow, WorkspaceTab } from "models/workspace.slint";
 // para o Rust.
 export { BlockWindow } from "block-window.slint";
 
+
+// O tema e global do Slint, mas o Rust precisa escreve-lo: a preferencia
+// vive fora do cofre, em disco, e cada janela tem a propria instancia dele.
+export { Theme } from "theme/tokens.slint";
 export { VaultStore } from "state/vault.slint";
 export { ConnectionStore } from "state/connections.slint";
 export { SessionStore } from "state/session.slint";

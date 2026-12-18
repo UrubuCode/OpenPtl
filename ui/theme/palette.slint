@@ -10,13 +10,25 @@ export global Palette {
         #7fdbd4,
     ];
 
-    out property <[color]> ansi: [
+    // Duas paletas ANSI, e nao uma clareada: sobre papel branco o verde e o
+    // amarelo do tema escuro somem. Os dezesseis indices continuam os mesmos,
+    // so os valores mudam, porque o programa remoto escolhe por indice e nao
+    // sabe em que tema esta sendo desenhado.
+    out property <[color]> ansi: Theme.dark ? root.ansi-dark : root.ansi-light;
+
+    out property <[color]> ansi-dark: [
         #1c2837, #ff969f, #86dfae, #ffd782,
         #84bbff, #d7a3ff, #7fdbd4, #c3cedd,
         #4a5a6f, #ffb3ba, #a8ecc6, #ffe6ae,
         #a9d1ff, #e6c6ff, #a5e8e2, #edf3fa,
     ];
 
+    out property <[color]> ansi-light: [
+        #1f2430, #c0392b, #1a8a52, #a1740a,
+        #2a6fb8, #8e44ad, #0f8f85, #4b5261,
+        #6b7382, #d84a3a, #22a567, #bf8c0f,
+        #3a86d6, #a259c6, #17a79b, #171920,
+    ];
     // -2 significa "a cor ja veio resolvida"; e o caso do cubo de 256 e do
     // truecolor, que nao cabem nesta paleta.
     pure public function foreground(index: int, rgb: color) -> color {
@@ -41,22 +53,27 @@ export global Palette {
 // credencial vai de âmbar, a mesma cor de aviso do resto da interface. Uma
 // chave privada no meio de uma pasta deve saltar aos olhos.
 export global FileTint {
-    out property <color> folder: #4589f7;
-    out property <color> secret: #f6a823;
-    out property <color> config: #7fdbd4;
-    out property <color> data: #ffd782;
-    out property <color> js: #e8c547;
-    out property <color> ts: #4a9eea;
-    out property <color> rust: #e08a4b;
-    out property <color> web: #ff9f7a;
-    out property <color> script: #86dfae;
-    out property <color> code: #a9d1ff;
-    out property <color> doc: #c3cedd;
-    out property <color> log: #9aa1ad;
-    out property <color> image: #d7a3ff;
-    out property <color> media: #ff9fd0;
-    out property <color> archive: #ff969f;
-    out property <color> binary: #8b93a5;
+    // Os mesmos tons, escurecidos no tema claro: cor pensada para brilhar
+    // sobre fundo escuro vira pastel ilegivel sobre branco, e o `.env` em
+    // ambar — o que mais precisa saltar — e o pior caso disso.
+    out property <bool> light: !Theme.dark;
+
+    out property <color> folder: Theme.accent;
+    out property <color> secret: Theme.warning;
+    out property <color> config: root.light ? #0f8f85 : #7fdbd4;
+    out property <color> data: root.light ? #a1740a : #ffd782;
+    out property <color> js: root.light ? #9a7a05 : #e8c547;
+    out property <color> ts: root.light ? #2a6fb8 : #4a9eea;
+    out property <color> rust: root.light ? #b35a17 : #e08a4b;
+    out property <color> web: root.light ? #c2552c : #ff9f7a;
+    out property <color> script: root.light ? #1a8a52 : #86dfae;
+    out property <color> code: root.light ? #3a6ea8 : #a9d1ff;
+    out property <color> doc: root.light ? #4b5261 : #c3cedd;
+    out property <color> log: root.light ? #6b7382 : #9aa1ad;
+    out property <color> image: root.light ? #7c4bbf : #d7a3ff;
+    out property <color> media: root.light ? #b4337f : #ff9fd0;
+    out property <color> archive: root.light ? #b03a44 : #ff969f;
+    out property <color> binary: root.light ? #5f6775 : #8b93a5;
 
     pure public function of(kind: string) -> color {
         return kind == "folder" ? self.folder

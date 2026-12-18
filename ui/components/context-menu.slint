@@ -1,0 +1,71 @@
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+import { MenuEntry } from "../models/menu.slint";
+
+/// Menu de contexto do produto.
+///
+/// Não usa `ContextMenuArea` com `Menu` porque aquele desenha o menu do
+/// sistema: no Windows ele vem com a moldura clara, o tipo do sistema e os
+/// cantos do sistema, no meio de uma janela que desenha tudo o resto por
+/// conta própria. Aqui é um `PopupWindow`, que é nosso.
+///
+/// As entradas vêm por propriedade e a escolha volta por `id`, nunca por
+/// rótulo: rótulo é texto de tela.
+export component UiContextMenu inherits PopupWindow {
+    in property <[MenuEntry]> entries;
+    callback chosen(string);
+
+    // Fechar ao clicar fora e o que todo menu faz; sem isto ele so sairia da
+    // tela ao escolher alguma coisa.
+    close-policy: PopupClosePolicy.close-on-click-outside;
+
+    Rectangle {
+        background: Theme.surface-raised;
+        border-radius: Theme.radius-md;
+        border-width: 1px;
+        border-color: Theme.border;
+        drop-shadow-blur: 18px;
+        drop-shadow-offset-y: 4px;
+        drop-shadow-color: #00000080;
+
+        VerticalLayout {
+            padding: Theme.space-xs;
+
+            for entry in root.entries: Rectangle {
+                min-height: entry.separator ? 7px : 26px;
+
+                if entry.separator: Rectangle {
+                    height: 1px;
+                    width: parent.width - 2 * Theme.space-sm;
+                    background: Theme.border;
+                }
+
+                if !entry.separator: Rectangle {
+                    border-radius: Theme.radius-sm;
+                    background: item.has-hover
+                        ? (entry.danger ? Theme.danger-surface : Theme.surface-hover)
+                        : transparent;
+
+                    HorizontalLayout {
+                        padding-left: Theme.space-md;
+                        padding-right: Theme.space-lg;
+                        Text {
+                            text: entry.label;
+                            vertical-alignment: center;
+                            font-size: Type.body;
+                            color: entry.danger ? Theme.danger : Theme.text-secondary;
+                        }
+                    }
+
+                    item := TouchArea {
+                        mouse-cursor: MouseCursor.pointer;
+                        clicked => {
+                            root.chosen(entry.id);
+                            root.close();
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
