@@ -189,3 +189,23 @@ fn listing_carries_no_secret_but_editing_does() {
         "listar nao pode apagar o segredo do disco"
     );
 }
+
+/// Receber algo de outro aparelho reescreve o cofre a partir do diário. Host
+/// confirmado que não chegou ao diário sumia nessa hora.
+#[test]
+fn trusted_hosts_reach_the_journal_and_survive_a_remote_change() {
+    let storage = tempdir().expect("temp dir");
+    let mut vault = test_vault_manager(storage.path());
+    vault.init("senha-mestra-longa".into()).expect("init");
+    let line = "exemplo.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl\n";
+    fs::write(vault.known_hosts_path(), line).expect("write");
+    vault.capture_known_hosts().expect("capture");
+
+    let store = vault.read_mutation_store().expect("diario");
+    vault.materialize_from_store(&store).expect("materializar");
+    let kept = vault.read_known_hosts_store().expect("known_hosts");
+    assert!(
+        kept.contains("exemplo.com"),
+        "host confirmado sumiu: {kept:?}"
+    );
+}
