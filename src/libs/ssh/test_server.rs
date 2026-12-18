@@ -90,6 +90,11 @@ impl TestServer {
     }
 }
 
+/// A autoridade em que o servidor confia.
+pub fn authority() -> russh::keys::PrivateKey {
+    russh::keys::ssh_key::private::Ed25519Keypair::from_seed(&[5; 32]).into()
+}
+
 struct Handler(Arc<Mutex<Vec<String>>>);
 
 impl server::Handler for Handler {
@@ -97,6 +102,20 @@ impl server::Handler for Handler {
 
     async fn auth_password(&mut self, user: &str, password: &str) -> Result<Auth, Self::Error> {
         Ok(if (user, password) == (USER, PASSWORD) {
+            Auth::Accept
+        } else {
+            Auth::reject()
+        })
+    }
+
+    /// Só certificado assinado por `authority`.
+    async fn auth_openssh_certificate(
+        &mut self,
+        user: &str,
+        certificate: &russh::keys::Certificate,
+    ) -> Result<Auth, Self::Error> {
+        let known = certificate.signature_key() == authority().public_key().key_data();
+        Ok(if known && user == USER {
             Auth::Accept
         } else {
             Auth::reject()

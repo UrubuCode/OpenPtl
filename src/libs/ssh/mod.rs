@@ -1,7 +1,10 @@
 //! Transporte SSH: verificação de host, sessão e canais.
 
+mod auth;
+pub mod certificate;
 pub mod exec;
 pub mod keygen;
+pub mod progress;
 pub mod session;
 #[cfg(test)]
 pub mod test_server;

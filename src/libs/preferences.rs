@@ -66,6 +66,11 @@ pub struct Preferences {
 }
 
 fn path() -> Option<PathBuf> {
+    // Um ensaio não lê nem troca a escolha do usuário.
+    #[cfg(debug_assertions)]
+    if let Some(dir) = std::env::var_os("OPENPTL_E2E_DIR") {
+        return Some(PathBuf::from(dir).join(PREFERENCES_FILE_NAME));
+    }
     let dirs = directories::ProjectDirs::from("com", "urubucode", "openptl")?;
     Some(dirs.config_dir().join(PREFERENCES_FILE_NAME))
 }

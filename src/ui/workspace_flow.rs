@@ -8,7 +8,7 @@
 use std::cell::RefCell;
 use std::sync::Arc;
 
-use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
 use super::{AppWindow, BlockKind, BlockRow, ConnectionStore, WorkspaceStore, WorkspaceTab};
 use crate::backend::Backend;
@@ -405,10 +405,6 @@ fn to_row(block: &Block, on_top: bool) -> BlockRow {
         minimized: block.minimized,
         maximized: block.restore.is_some(),
         active: on_top,
-        // Preenchidos depois, por `refresh_status`: aqui nao ha backend, e
-        // o estado da sessao muda muito mais vezes do que a geometria.
-        phase: SharedString::new(),
-        status: SharedString::new(),
     }
 }
 

@@ -17,7 +17,7 @@ use std::sync::Arc;
 
 use slint::{ComponentHandle, ModelRc, VecModel};
 
-use super::{AppWindow, BlockKind, BlockWindow, TermLine};
+use super::{AppWindow, BlockKind, BlockWindow, HostChallenge, SessionStore, TermLine};
 use crate::backend::Backend;
 
 thread_local! {
@@ -104,6 +104,30 @@ pub fn detach(
         }
     });
 
+    let facade = Arc::clone(&backend);
+    let id = session_id.to_string();
+    window.on_retry_requested(move || facade.session_retry(&id));
+
+    // Responder na janela destacada chama o MESMO tratador da principal: a
+    // chave pendente e uma so, e dois caminhos para aceita-la dariam duas
+    // formas de gravar o mesmo host no cofre.
+    let answering = main.as_weak();
+    window.on_challenge_accepted(move || {
+        if let Some(main) = answering.upgrade() {
+            main.global::<SessionStore>().invoke_challenge_accepted();
+        }
+    });
+
+    let answering = main.as_weak();
+    window.on_challenge_rejected(move || {
+        if let Some(main) = answering.upgrade() {
+            main.global::<SessionStore>().invoke_challenge_rejected();
+        }
+    });
+    let facade = Arc::clone(&backend);
+    let id = session_id.to_string();
+    window.on_log_copied(move || super::connect_flow::copy_log(&facade, &id));
+
     super::detach_chrome::bind(&window);
     super::detach_files::bind(&window, Arc::clone(&backend), session_id);
 
@@ -140,7 +164,7 @@ pub fn detach(
         open.borrow_mut().insert(session_id.to_string(), window);
     });
 
-    refresh(&backend);
+    refresh(main, &backend);
 }
 
 pub fn is_open(session_id: &str) -> bool {
@@ -160,9 +184,28 @@ pub fn close(session_id: &str) {
 ///
 /// Chamado no mesmo aviso de redesenho da janela principal: a sessão é uma só,
 /// e quem a desenha são todas as janelas que a mostram.
-pub fn refresh(backend: &Backend) {
+pub fn refresh(main: &AppWindow, backend: &Backend) {
+    if DETACHED.with(|open| open.borrow().is_empty()) {
+        return;
+    }
+    let connecting = backend.connecting();
     DETACHED.with(|open| {
         for (session_id, window) in open.borrow().iter() {
+            let view = connecting.iter().find(|view| view.session == *session_id);
+            window.set_connecting(view.is_some());
+            if let Some(view) = view {
+                window.set_progress(super::connect_flow::to_progress(view));
+            }
+
+            // A pergunta da chave segue a janela: quem destacou enquanto a
+            // conexao subia ficaria sem onde responde-la.
+            let challenge = main.global::<SessionStore>().get_challenge();
+            window.set_challenge(if challenge.id == session_id.as_str() {
+                challenge
+            } else {
+                HostChallenge::default()
+            });
+
             // Uma janela de arquivos nao tem grade: escrever o estado por cima
             // apagaria a listagem a cada aviso de redesenho, e a mensagem de
             // erro dela vem do proprio SFTP.

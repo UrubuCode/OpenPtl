@@ -1,12 +1,10 @@
-import { HostChallenge, SessionRow } from "../models/session.slint";
+import { HostChallenge, SessionRow, ConnectProgress } from "../models/session.slint";
 import { TermLine } from "../models/terminal.slint";
 
 /// Sessões abertas, confirmação de host e grade do terminal.
 ///
-/// SEM ESCRITOR: o transporte SSH foi removido para ser reescrito. As páginas
-/// continuam compilando e renderizando vazias; quando `session_flow.rs`
-/// existir de novo, basta escrevê-lo contra este global, sem tocar em
-/// `main.slint`.
+/// Escrito por `src/ui/session_flow.rs` e, as etapas da conexão, por
+/// `src/ui/connect_flow.rs`.
 ///
 /// A conexão bloqueia host desconhecido até o usuário confirmar a impressão
 /// digital: `connect-requested` nunca deve aceitar um host em silêncio.
@@ -19,6 +17,12 @@ export global SessionStore {
     in property <int> terminal-cursor-col;
     in property <int> terminal-cursor-row;
     in property <string> status-message;
+    /// As que estão abrindo ou pararam no caminho.
+    in property <[ConnectProgress]> connecting;
+
+    callback retry-requested(string);
+    callback edit-requested(string);
+    callback log-copied(string);
 
     callback connect-requested(string);
     /// Abre a conexao so para navegar em arquivos, sem shell.
@@ -29,14 +33,6 @@ export global SessionStore {
     callback browse-requested(string);
     callback challenge-accepted();
     callback challenge-rejected();
-    /// Tenta de novo a sessao que falhou. Recebe o id da SESSAO, nao o do
-    /// perfil: quem clica e o bloco, e o bloco so conhece a sessao dele.
-    /// Id da sessao, e se o bloco e de arquivos.
-    ///
-    /// O tipo vem do BLOCO e nao da sessao: a sessao que falhou nao esta
-    /// navegando coisa nenhuma, e perguntar a ela faria um bloco de SFTP
-    /// renascer como terminal.
-    callback retry-requested(string, bool);
     callback selected(string);
     callback closed(string);
     /// Texto, Ctrl, Alt, Shift. Shift entra porque os atalhos de copiar e
