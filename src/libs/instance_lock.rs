@@ -35,7 +35,7 @@ impl InstanceLock {
 
         match OpenOptions::new().write(true).create_new(true).open(&path) {
             Ok(mut file) => {
-                let _ = write!(file, "{}", std::process::id());
+                let _ = write!(file, "{}", lock_contents());
                 Ok(Self { path })
             }
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
@@ -53,20 +53,26 @@ impl InstanceLock {
     /// usuário apagar o arquivo à mão — o que é pior que o problema que a trava
     /// resolve.
     fn adopt_if_stale(path: &Path) -> Result<Self> {
-        let owner = fs::read_to_string(path)
-            .ok()
-            .and_then(|value| value.trim().parse::<u32>().ok());
+        // Formato `<pid> <executavel>`. O nome importa tanto quanto o numero:
+        // sem ele, um PID reusado por outro programa travaria o cofre para
+        // sempre.
+        let stored = fs::read_to_string(path).unwrap_or_default();
+        let mut parts = stored.split_whitespace();
+        let owner = parts.next().and_then(|value| value.parse::<u32>().ok());
+        let owner_name = parts.next().unwrap_or("").to_string();
 
         match owner {
-            Some(pid) if process_is_alive(pid) => Err(anyhow!(
-                "O OpenPtl ja esta aberto neste computador (processo {})",
-                pid
-            )),
+            Some(pid) if !owner_name.is_empty() && process_is_alive(pid, &owner_name) => {
+                Err(anyhow!(
+                    "O OpenPtl ja esta aberto neste computador (processo {})",
+                    pid
+                ))
+            }
             _ => {
-                // Dono morto ou arquivo ilegível: reescreve com o nosso id. Não
-                // é apagar e recriar, para não abrir janela entre as duas
-                // operações.
-                fs::write(path, std::process::id().to_string())
+                // Dono morto, PID reusado ou arquivo de formato antigo:
+                // reescreve com o nosso. Nao e apagar e recriar, para nao abrir
+                // janela entre as duas operacoes.
+                fs::write(path, lock_contents())
                     .with_context(|| format!("Falha ao adotar trava {}", path.display()))?;
                 Ok(Self {
                     path: path.to_path_buf(),
@@ -76,36 +82,67 @@ impl InstanceLock {
     }
 }
 
+/// O que vai dentro da trava.
+fn lock_contents() -> String {
+    format!("{} {}", std::process::id(), own_process_name())
+}
+
 impl Drop for InstanceLock {
     fn drop(&mut self) {
         let _ = fs::remove_file(&self.path);
     }
 }
 
+/// O processo que escreveu a trava ainda está vivo?
+///
+/// Confere PID **e** nome do executável. Só o PID não basta: o sistema reusa
+/// números, e um programa qualquer que herde o PID da instância anterior
+/// travaria o cofre para sempre — foi exatamente o que aconteceu na primeira
+/// versão disto.
+///
+/// Na dúvida respondemos "vivo": falso positivo só recusa a abertura, falso
+/// negativo deixaria duas instâncias mexendo no mesmo diário.
 #[cfg(target_os = "windows")]
-fn process_is_alive(pid: u32) -> bool {
-    // `tasklist` sem depender de crate de sistema. Saida em CSV e comparacao
-    // com o campo entre aspas: `contains(pid)` casava com qualquer numero que
-    // tivesse aquele trecho, e o PID 0 e o System Idle Process, que existe.
-    //
-    // Na duvida respondemos "vivo": um falso positivo so recusa a abertura, um
-    // falso negativo deixaria duas instancias mexendo no mesmo diario.
-    let needle = format!("\"{pid}\"");
+fn process_is_alive(pid: u32, name: &str) -> bool {
+    // A saída CSV do tasklist é `"nome.exe","pid",...`, então comparar os dois
+    // campos entre aspas evita casar com um número solto no meio de outro.
+    let expected = format!("\"{name}\",\"{pid}\"");
     std::process::Command::new("tasklist")
         .args(["/FI", &format!("PID eq {pid}"), "/NH", "/FO", "CSV"])
         .output()
-        .map(|out| String::from_utf8_lossy(&out.stdout).contains(&needle))
+        .map(|out| String::from_utf8_lossy(&out.stdout).contains(&expected))
         .unwrap_or(true)
 }
 
 #[cfg(not(target_os = "windows"))]
-fn process_is_alive(pid: u32) -> bool {
-    Path::new(&format!("/proc/{pid}")).exists()
-        || std::process::Command::new("kill")
-            .args(["-0", &pid.to_string()])
-            .status()
-            .map(|status| status.success())
-            .unwrap_or(true)
+fn process_is_alive(pid: u32, name: &str) -> bool {
+    // `comm` é o nome do executável, truncado em 15 bytes no Linux; comparar
+    // por prefixo cobre isso sem precisar de outra fonte.
+    if let Ok(comm) = fs::read_to_string(format!("/proc/{pid}/comm")) {
+        let comm = comm.trim();
+        return name.starts_with(comm) || comm.starts_with(name);
+    }
+
+    std::process::Command::new("ps")
+        .args(["-p", &pid.to_string(), "-o", "comm="])
+        .output()
+        .map(|out| {
+            let comm = String::from_utf8_lossy(&out.stdout);
+            let comm = comm.trim();
+            !comm.is_empty() && (name.starts_with(comm) || comm.starts_with(name))
+        })
+        .unwrap_or(true)
+}
+
+/// Nome do executável deste processo, para gravar na trava.
+fn own_process_name() -> String {
+    std::env::current_exe()
+        .ok()
+        .and_then(|path| {
+            path.file_name()
+                .map(|name| name.to_string_lossy().to_string())
+        })
+        .unwrap_or_else(|| "openptl".to_string())
 }
 
 #[cfg(test)]
@@ -133,6 +170,38 @@ mod tests {
             InstanceLock::acquire(temp.path()).is_ok(),
             "soltar a trava precisa liberar a proxima abertura"
         );
+    }
+
+    /// Um PID REUSADO por outro programa nao pode travar o cofre.
+    ///
+    /// A primeira versao guardava so o numero, e o sistema reusa PIDs: depois
+    /// de uma queda, qualquer programa que herdasse aquele numero deixava o
+    /// aplicativo sem abrir, para sempre. Aconteceu de verdade no teste manual.
+    #[test]
+    fn a_reused_pid_from_another_program_does_not_lock_us_out() {
+        let temp = tempdir().expect("temp");
+
+        // PID deste proprio processo de teste -- existe com certeza -- mas com
+        // o nome de outro executavel.
+        let alheio = format!("{} programa-alheio.exe", std::process::id());
+        fs::write(temp.path().join(LOCK_FILE_NAME), alheio).expect("write");
+
+        assert!(
+            InstanceLock::acquire(temp.path()).is_ok(),
+            "PID vivo de OUTRO programa nao pode ser tratado como nossa instancia"
+        );
+    }
+
+    /// Trava de formato antigo, so com o numero, tambem e adotada.
+    #[test]
+    fn a_lock_without_a_name_is_adopted() {
+        let temp = tempdir().expect("temp");
+        fs::write(
+            temp.path().join(LOCK_FILE_NAME),
+            std::process::id().to_string(),
+        )
+        .expect("write");
+        assert!(InstanceLock::acquire(temp.path()).is_ok());
     }
 
     /// Uma trava deixada por uma queda nao pode travar o cofre para sempre.
