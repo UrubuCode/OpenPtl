@@ -14,6 +14,8 @@ import { GroupStore } from "../state/groups.slint";
 import { KeychainForm } from "../pages/keychain-form.slint";
 import { NoteForm } from "../pages/note-form.slint";
 import { SiteLoginForm } from "../pages/site-login-form.slint";
+import { PermissionsDialog } from "../patterns/permissions-dialog.slint";
+import { FileStore } from "../state/files.slint";
 import { ConnectionStore } from "../state/connections.slint";
 import { KeychainStore } from "../state/keychain.slint";
 import { NoteStore } from "../state/notes.slint";
@@ -130,5 +132,15 @@ export component Overlays inherits Rectangle {
     AccountPanel {
         open: ShellStore.account-open;
         dismissed => { ShellStore.account-open = false; }
+    }
+
+    // Permissões do arquivo remoto, aberto pelo menu do explorador.
+    PermissionsDialog {
+        open: FileStore.permissions-open;
+        target: FileStore.permissions-target;
+        bits: FileStore.permissions-bits;
+        is-dir: FileStore.permissions-is-dir;
+        applied(mode) => { FileStore.chmod-requested(FileStore.permissions-target, mode); }
+        dismissed => { FileStore.permissions-dismissed(); }
     }
 }

@@ -5,6 +5,7 @@ import { TerminalView } from "components/terminal-view.slint";
 import { FileBrowser } from "components/file-browser.slint";
 import { TransferRow } from "models/transfer.slint";
 import { BlockTitleBar } from "components/block-titlebar.slint";
+import { PermissionsDialog } from "patterns/permissions-dialog.slint";
 import { UiIcon, Icons } from "components/icon.slint";
 import { TermLine } from "models/terminal.slint";
 import { FileRow } from "models/file.slint";
@@ -46,6 +47,15 @@ export component BlockWindow inherits Window {
     callback delete-requested(string, bool);
     callback upload-requested();
     callback transfers-cleared();
+    callback rename-requested(string, string);
+    callback permissions-requested(string, int, bool);
+    callback copy-path-requested(string);
+    in property <bool> permissions-open: false;
+    in property <string> permissions-target;
+    in property <int> permissions-bits;
+    in property <bool> permissions-is-dir;
+    callback permissions-dismissed();
+    callback chmod-requested(string, int);
 
     callback drag-started();
     callback dragged(length, length);
@@ -123,8 +133,22 @@ export component BlockWindow inherits Window {
                 download-requested(p) => { root.download-requested(p); }
                 delete-requested(p, d) => { root.delete-requested(p, d); }
                 upload-requested => { root.upload-requested(); }
+                rename-requested(from, to) => { root.rename-requested(from, to); }
+                permissions-requested(p, bits, dir) => { root.permissions-requested(p, bits, dir); }
+                copy-path-requested(p) => { root.copy-path-requested(p); }
                 transfers-cleared => { root.transfers-cleared(); }
             }
+        }
+
+        // A janela tem o proprio dialogo: o do painel vive na outra janela, e
+        // janela do Slint nao empresta sobreposicao para outra.
+        PermissionsDialog {
+            open: root.permissions-open;
+            target: root.permissions-target;
+            bits: root.permissions-bits;
+            is-dir: root.permissions-is-dir;
+            applied(mode) => { root.chmod-requested(root.permissions-target, mode); }
+            dismissed => { root.permissions-dismissed(); }
         }
     }
 }
