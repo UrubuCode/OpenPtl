@@ -15,48 +15,52 @@ use crate::backend::Backend;
 
 /// Tamanho mínimo de um bloco. Abaixo disso o cabeçalho não cabe e a janelinha
 /// deixa de ser utilizável.
-const MIN_WIDTH: f32 = 260.0;
-const MIN_HEIGHT: f32 = 160.0;
+pub(super) const MIN_WIDTH: f32 = 260.0;
+pub(super) const MIN_HEIGHT: f32 = 160.0;
 
 #[derive(Default)]
-struct Workspaces {
+pub(super) struct Workspaces {
     tabs: Vec<Tab>,
     active: String,
     /// Bloco em foco. Guardado a parte da ordem de desenho para que focar nao
     /// precise reordenar a lista durante um gesto.
     focused: Option<String>,
     /// Tamanho util do canvas, informado pela interface.
-    canvas: (f32, f32),
+    pub(super) canvas: (f32, f32),
     next_id: u32,
 }
 
-struct Tab {
-    id: String,
+pub(super) struct Tab {
+    pub(super) id: String,
     name: String,
-    blocks: Vec<Block>,
+    pub(super) blocks: Vec<Block>,
 }
 
-struct Block {
-    id: String,
+pub(super) struct Block {
+    pub(super) id: String,
     kind: BlockKind,
     title: String,
     subtitle: String,
     session: String,
-    x: f32,
-    y: f32,
-    width: f32,
-    height: f32,
-    minimized: bool,
+    pub(super) x: f32,
+    pub(super) y: f32,
+    pub(super) width: f32,
+    pub(super) height: f32,
+    pub(super) minimized: bool,
+    /// Retangulo anterior, quando maximizado: sem guardar, sair do modo cheio
+    /// teria de inventar um tamanho e o bloco nunca voltaria para onde estava.
+    pub(super) restore: Option<(f32, f32, f32, f32)>,
 }
 
 thread_local! {
-    static STATE: RefCell<Workspaces> = RefCell::new(Workspaces::default());
+    pub(in crate::ui) static STATE: RefCell<Workspaces> = RefCell::new(Workspaces::default());
 }
 
 pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
     bind_tabs(window);
     bind_blocks(window, backend);
     bind_canvas(window);
+    super::workspace_actions::bind(window);
 
     publish(window);
 }
@@ -116,6 +120,10 @@ fn bind_blocks(window: &AppWindow, backend: Arc<Backend>) {
             with_block(&handle, &id, |block| {
                 block.x += dx;
                 block.y += dy;
+                // Mover sai do modo cheio: o bloco nao ocupa mais o canvas, e
+                // manter a bandeira deixaria o botao oferecendo "restaurar"
+                // para um bloco ja restaurado.
+                block.restore = None;
                 contain(block, canvas);
             });
         });
@@ -128,6 +136,7 @@ fn bind_blocks(window: &AppWindow, backend: Arc<Backend>) {
             with_block(&handle, &id, |block| {
                 block.width = (block.width + dx).max(MIN_WIDTH);
                 block.height = (block.height + dy).max(MIN_HEIGHT);
+                block.restore = None;
                 contain(block, canvas);
             });
         });
@@ -194,28 +203,6 @@ fn bind_blocks(window: &AppWindow, backend: Arc<Backend>) {
             });
             publish(&window);
         });
-
-    let handle = window.as_weak();
-    window.global::<WorkspaceStore>().on_blocks_tidied(move || {
-        let Some(window) = handle.upgrade() else {
-            return;
-        };
-        STATE.with(|state| {
-            let mut state = state.borrow_mut();
-            let (width, height) = state.canvas;
-            let Some(tab) = active_tab_mut(&mut state) else {
-                return;
-            };
-            let slots = super::workspace_layout::tidy(width, height, tab.blocks.len());
-            for (block, slot) in tab.blocks.iter_mut().zip(slots) {
-                // Arrumar tem de desminimizar: um bloco com vaga no
-                // mosaico e ainda enrolado deixa um buraco na grade.
-                block.minimized = false;
-                (block.x, block.y, block.width, block.height) = slot;
-            }
-        });
-        publish(&window);
-    });
 
     // Destacar remove o bloco do canvas e abre a janela: o Slint nao reparenta
     // componente vivo, entao e destruir aqui e criar la. Nada se perde porque
@@ -289,7 +276,7 @@ fn with_block(handle: &slint::Weak<AppWindow>, id: &str, apply: impl FnOnce(&mut
         .set_row_data(index, row);
 }
 
-fn active_tab_mut(state: &mut Workspaces) -> Option<&mut Tab> {
+pub(super) fn active_tab_mut(state: &mut Workspaces) -> Option<&mut Tab> {
     let active = state.active.clone();
     state.tabs.iter_mut().find(|tab| tab.id == active)
 }
@@ -342,6 +329,7 @@ pub fn open_session_block(window: &AppWindow, session_id: &str, label: &str, kin
             width: 720.0,
             height: 420.0,
             minimized: false,
+            restore: None,
         };
 
         if let Some(tab) = active_tab_mut(&mut state) {
@@ -358,7 +346,7 @@ fn next_id(state: &mut Workspaces, prefix: &str) -> String {
     format!("{prefix}-{}", state.next_id)
 }
 
-fn publish(window: &AppWindow) {
+pub(super) fn publish(window: &AppWindow) {
     STATE.with(|state| {
         let state = state.borrow();
 
@@ -415,6 +403,7 @@ fn to_row(block: &Block, on_top: bool) -> BlockRow {
         width: block.width,
         height: block.height,
         minimized: block.minimized,
+        maximized: block.restore.is_some(),
         active: on_top,
     }
 }

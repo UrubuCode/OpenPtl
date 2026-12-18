@@ -21,6 +21,12 @@ export global SessionStore {
     in property <string> status-message;
 
     callback connect-requested(string);
+    /// Abre a conexao so para navegar em arquivos, sem shell.
+    ///
+    /// Separado de `connect-requested` porque o MESMO perfil costuma suportar
+    /// os dois: so o clique diz o que o usuario quer. Chamar um callback so
+    /// jogava fora a escolha e sempre abria terminal.
+    callback browse-requested(string);
     callback challenge-accepted();
     callback challenge-rejected();
     callback selected(string);

@@ -53,43 +53,23 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
     window
         .global::<SessionStore>()
         .on_connect_requested(move |profile_id| {
-            let Some(window) = handle.upgrade() else {
-                return;
-            };
-            let store = window.global::<SessionStore>();
+            if let Some(window) = handle.upgrade() {
+                start_session(&window, &facade, &slot, &profile_id, false);
+            }
+        });
 
-            // Abre o bloco AGORA, com a sessao em "conectando". O handshake
-            // segue em segundo plano: fazer isso aqui congelava a janela os
-            // segundos que a conexao levasse, e o usuario nao via nada
-            // acontecer nem sabia se o clique tinha pegado.
-            match facade.session_open(&profile_id) {
-                Ok(id) => {
-                    if let Ok(mut pending) = slot.lock() {
-                        *pending = PendingHost::default();
-                    }
-                    store.set_active(id.clone().into());
-                    store.set_status_message(SharedString::new());
-
-                    let label = facade
-                        .connection(&profile_id)
-                        .map(|profile| format!("{}@{}", profile.username, profile.host))
-                        .unwrap_or_else(|_| "Sessao".to_string());
-                    // Perfil so de SFTP abre explorador, nao terminal: era por isto
-                    // que escolher SFTP abria um terminal vazio.
-                    let kind = if facade.profile_is_browsing(&profile_id) {
-                        BlockKind::Files
-                    } else {
-                        BlockKind::Terminal
-                    };
-                    super::workspace_flow::open_session_block(&window, &id, &label, kind);
-                    window
-                        .global::<ShellStore>()
-                        .set_section(Section::Workspace);
-                    refresh_rows(&window, &facade);
-                }
-                Err(error) => {
-                    store.set_status_message(format!("{error}").into());
-                }
+    // "Abrir arquivos" e um pedido DIFERENTE, nao o mesmo com outro rotulo: o
+    // mesmo perfil costuma suportar SSH e SFTP, e so o clique diz qual deles o
+    // usuario quer. Os dois chamarem `connect-requested` jogava a escolha fora
+    // e sempre abria terminal.
+    let handle = window.as_weak();
+    let facade = Arc::clone(&backend);
+    let slot = Arc::clone(&pending);
+    window
+        .global::<SessionStore>()
+        .on_browse_requested(move |profile_id| {
+            if let Some(window) = handle.upgrade() {
+                start_session(&window, &facade, &slot, &profile_id, true);
             }
         });
 
@@ -344,5 +324,49 @@ pub(super) fn send_key(
         // Copiar espera a seleção de texto, que ainda não existe no terminal.
         Action::Copy => {}
         Action::Ignore => {}
+    }
+}
+
+/// Abre uma sessão e o bloco que a mostra.
+///
+/// O bloco abre AGORA, com a sessão em "conectando", e o handshake segue em
+/// segundo plano: fazê-lo aqui congelava a janela os segundos que a conexão
+/// levasse, e o usuário não via nada acontecer nem sabia se o clique pegou.
+fn start_session(
+    window: &AppWindow,
+    backend: &Backend,
+    pending: &Arc<Mutex<PendingHost>>,
+    profile_id: &str,
+    browse_only: bool,
+) {
+    let store = window.global::<SessionStore>();
+
+    match backend.session_open(profile_id, browse_only) {
+        Ok(id) => {
+            if let Ok(mut slot) = pending.lock() {
+                *slot = PendingHost::default();
+            }
+            store.set_active(id.clone().into());
+            store.set_status_message(SharedString::new());
+
+            let label = backend
+                .connection(profile_id)
+                .map(|profile| format!("{}@{}", profile.username, profile.host))
+                .unwrap_or_else(|_| "Sessao".to_string());
+
+            let kind = if browse_only || backend.profile_is_browsing(profile_id) {
+                BlockKind::Files
+            } else {
+                BlockKind::Terminal
+            };
+            super::workspace_flow::open_session_block(window, &id, &label, kind);
+            window
+                .global::<ShellStore>()
+                .set_section(Section::Workspace);
+            refresh_rows(window, backend);
+        }
+        Err(error) => {
+            store.set_status_message(format!("{error}").into());
+        }
     }
 }

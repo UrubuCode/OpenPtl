@@ -71,6 +71,9 @@ export component WorkspaceBlock inherits BlockFrame {
     if root.data.kind == BlockKind.terminal: TerminalView {
         // Sem moldura propria: quem emoldura e o bloco.
         framed: false;
+        // O terminal consome o clique para pegar o foco, entao a area de
+        // levantar do `BlockFrame` nunca o veria.
+        pressed => { root.raised(); root.settled(); }
         lines: SessionStore.terminal-lines;
         cursor-col: SessionStore.terminal-cursor-col;
         cursor-row: SessionStore.terminal-cursor-row;

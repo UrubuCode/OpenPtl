@@ -196,7 +196,7 @@ impl Backend {
     /// pelo aviso de redesenho. Antes isto era `block_on` dentro do callback do
     /// Slint, e a janela ficava congelada os segundos que a conexão levasse —
     /// três, num servidor com a porta fechada.
-    pub fn session_open(&self, profile_id: &str) -> Result<String> {
+    pub fn session_open(&self, profile_id: &str, browse_only: bool) -> Result<String> {
         let journal = self.journal();
         journal.info(format!("Pedido de conexao: perfil {}", profile_id));
 
@@ -234,11 +234,10 @@ impl Backend {
                 },
             );
 
-        // So de SFTP: suporta transferencia e NAO suporta shell. Um perfil com
-        // os dois abre terminal, e o SFTP usa a mesma conexao num canal a
-        // parte -- nunca um handshake novo.
-        let sftp_only = profile.supports(ConnectionProtocol::Sftp)
-            && !profile.supports(ConnectionProtocol::Ssh);
+        // Quem decide e o clique, nao o perfil: o mesmo perfil costuma suportar
+        // os dois, e "Abrir arquivos" tem de abrir arquivos. So caimos no
+        // perfil quando ele nao oferece shell nenhum.
+        let sftp_only = browse_only || !profile.supports(ConnectionProtocol::Ssh);
         let host = profile.host.clone();
         let port = profile.port;
         let username = profile.username.clone();

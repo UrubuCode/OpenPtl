@@ -18,6 +18,7 @@ mod slint_lint_tests;
 mod sync_flow;
 mod update_flow;
 mod window_flow;
+mod workspace_actions;
 mod workspace_flow;
 mod workspace_layout;
 

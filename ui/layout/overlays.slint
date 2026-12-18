@@ -79,7 +79,7 @@ export component Overlays inherits Rectangle {
         }
         open-files-requested(id) => {
             ConnectionStore.detail-open = false;
-            SessionStore.connect-requested(id);
+            SessionStore.browse-requested(id);
         }
         edit-requested(id) => {
             ConnectionStore.detail-open = false;
