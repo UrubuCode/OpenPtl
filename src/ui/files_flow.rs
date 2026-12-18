@@ -4,6 +4,7 @@
 //! nunca um handshake novo. Sem sessão não há o que listar, e a página diz isso
 //! em vez de ficar vazia sem explicação.
 
+use std::cell::RefCell;
 use std::sync::Arc;
 
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
@@ -165,24 +166,45 @@ pub(super) fn human_size(bytes: u64) -> String {
     }
 }
 
+thread_local! {
+    /// A sessão cuja raiz já foi listada.
+    ///
+    /// Antes isso era inferido de "o caminho ou a mensagem não estão vazios",
+    /// e a inferência travava a tela: QUALQUER mensagem — inclusive uma
+    /// passageira, como "a conexão ainda está abrindo" — valia por "já
+    /// listei", e o explorador nunca mais tentava. Ficava preso num texto que
+    /// tinha deixado de ser verdade segundos depois.
+    static LISTED: RefCell<String> = const { RefCell::new(String::new()) };
+}
+
 /// Lista a raiz assim que a sessão de navegação fica pronta.
 ///
-/// Chamado a cada aviso de redesenho. Sem isto o bloco de arquivos abria vazio
-/// e esperava um clique em "Recarregar" que o usuário não tinha motivo para
-/// dar: nada na tela dizia que faltava um passo.
+/// Chamado a cada aviso de redesenho. Sem isto o bloco de arquivos abria
+/// vazio e esperava um clique em "Recarregar" que o usuário não tinha motivo
+/// para dar: nada na tela dizia que faltava um passo.
 pub fn refresh(window: &AppWindow, backend: &Backend) {
     let session = window.global::<SessionStore>().get_active().to_string();
+    let store = window.global::<FileStore>();
+
+    // Trocou de sessão: o que está na tela é da anterior. Limpar aqui é o que
+    // impede a listagem de um servidor de sobreviver à troca para outro.
+    if LISTED.with(|listed| *listed.borrow() != session) {
+        LISTED.with(|listed| listed.borrow_mut().clear());
+        store.set_path("".into());
+        store.set_message("".into());
+        store.set_rows(ModelRc::new(VecModel::from(Vec::<FileRow>::new())));
+    }
+
     if session.is_empty() || !backend.session_is_browsing(&session) {
         return;
     }
 
-    let store = window.global::<FileStore>();
-    // Já listado, ou já falhou: relistar a cada quadro inundaria o servidor
-    // de pedidos.
-    if !store.get_path().is_empty() || !store.get_message().is_empty() {
+    // Já listada: relistar a cada quadro inundaria o servidor de pedidos.
+    if LISTED.with(|listed| *listed.borrow() == session) {
         return;
     }
 
+    LISTED.with(|listed| *listed.borrow_mut() = session);
     load(window, backend, ".");
 }
 

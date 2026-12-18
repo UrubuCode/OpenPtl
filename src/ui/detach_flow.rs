@@ -152,10 +152,12 @@ pub fn detach(
         }
         slint::CloseRequestResponse::HideWindow
     });
-
-    // Lista a raiz na abertura: a janela de arquivos nascia vazia, porque o
-    // `FileStore` do painel nao atravessa para ca.
-    if matches!(kind, BlockKind::Files) {
+    // Lista a raiz na abertura, se a sessao ja estiver pronta: a janela de
+    // arquivos nascia vazia, porque o `FileStore` do painel nao atravessa
+    // para ca. Se ainda estiver conectando, quem lista e o aviso de
+    // redesenho, assim que ela ficar pronta.
+    if matches!(kind, BlockKind::Files) && backend.session_is_browsing(session_id) {
+        window.set_listed(true);
         super::detach_files::list(&window, &backend, session_id, ".");
     }
 
@@ -206,10 +208,18 @@ pub fn refresh(main: &AppWindow, backend: &Backend) {
                 HostChallenge::default()
             });
 
-            // Uma janela de arquivos nao tem grade: escrever o estado por cima
-            // apagaria a listagem a cada aviso de redesenho, e a mensagem de
-            // erro dela vem do proprio SFTP.
             if matches!(window.get_kind(), BlockKind::Files) {
+                // Nada listado ainda e a sessao ja esta pronta: a tentativa
+                // da abertura pegou a conexao no meio do caminho, e sem esta
+                // segunda a janela ficaria parada no aviso para sempre.
+                if !window.get_listed() && backend.session_is_browsing(session_id) {
+                    window.set_listed(true);
+                    super::detach_files::list(window, backend, session_id, ".");
+                }
+
+                // Fora isso, uma janela de arquivos nao tem grade: escrever o
+                // estado por cima apagaria a listagem a cada aviso de
+                // redesenho.
                 continue;
             }
 
