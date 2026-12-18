@@ -48,7 +48,7 @@ export component BlockTitleBar inherits Rectangle {
             UiIcon {
                 width: 13px;
                 height: 13px;
-                source: root.kind == BlockKind.files ? Icons.files : Icons.terminal;
+                source: root.kind == BlockKind.files ? Icons.files : root.kind == BlockKind.agent ? Icons.bot : Icons.terminal;
                 tint: Theme.accent;
             }
         }

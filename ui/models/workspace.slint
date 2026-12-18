@@ -1,4 +1,5 @@
-export enum BlockKind { terminal, files, editor }
+/// `agent` é o terminal de uma conexão da IA: só de leitura.
+export enum BlockKind { terminal, files, editor, agent }
 
 export struct WorkspaceTab {
     id: string,

@@ -84,27 +84,32 @@ impl Connections {
     /// depender de um novo pedido. `closed` roda ao fechar.
     pub(super) fn keep(
         &self,
+        id: String,
         connection: Connection,
         until: Stop,
         closed: impl FnOnce() + Send + 'static,
-    ) -> String {
-        let id = uuid::Uuid::new_v4().to_string();
+    ) {
         let connection = Arc::new(connection);
         lock(&self.open).insert(id.clone(), Arc::clone(&connection));
-        let (open, key) = (Arc::clone(&self.open), id.clone());
+        let open = Arc::clone(&self.open);
         tokio::spawn(async move {
             tokio::select! {
                 () = until.wait() => {}
                 () = connection.cut.cancelled() => {}
             }
             connection.cut.cancel();
-            lock(&open).remove(&key);
-            closed();
+            lock(&open).remove(&id);
             // Deixa o comando em curso mandar o pedido de encerrar.
             drop(connection.busy.lock().await);
+            closed();
             connection.session.disconnect().await;
         });
-        id
+    }
+
+    pub(super) fn cut(&self, id: &str) {
+        if let Some(connection) = lock(&self.open).get(id) {
+            connection.cut.cancel();
+        }
     }
 
     pub(super) fn get(&self, id: &str, client: u64) -> Option<Arc<Connection>> {

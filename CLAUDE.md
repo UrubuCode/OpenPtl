@@ -244,6 +244,8 @@ Initialization requires password confirmation. SSH connection blocks unknown hos
 
 **Losing access closes the connections.** They watch `VaultManager::lock_signal`, the session guard that every way of locking drops, so a new path that locks the vault needs no extra hook. The user's own SSH sessions still survive a lock.
 
+**A connection always has a screen.** Each one gets a read-only terminal block (`BlockKind::Agent`) that opens by itself and shows commands and output live. `ui/agent_blocks.rs` cuts any connection whose block, tab or window was closed, so an AI is never connected out of sight. Escape sequences are stripped from that output: they could rewrite what the user is checking. These blocks read `AgentStore.screens` by session id, because `SessionStore` holds the lines of a single active session.
+
 Commands and output never go to the journal; they stay in memory for the AI page until the vault locks. `visible_command` in `ui/agent_flow.rs` spells out newlines, bidi and invisible characters so nobody approves a line they cannot see.
 
 With `OPENPTL_E2E_DIR` set, a development build uses that directory instead of the real data; `agent_e2e_world` fills one for a rehearsal with the real window.

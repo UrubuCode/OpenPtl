@@ -382,7 +382,7 @@ impl Backend {
             };
             match sessions.get(session_id) {
                 Some(open) => Arc::clone(&open.emulator),
-                None => return Vec::new(),
+                None => return self.agent_screen_rows(session_id),
             }
         };
 

@@ -8,6 +8,7 @@ import { BlockKind } from "../models/workspace.slint";
 import { FileRow } from "../models/file.slint";
 import { SessionStore } from "../state/session.slint";
 import { FileStore } from "../state/files.slint";
+import { AgentStore } from "../state/agent.slint";
 import { FileLine } from "./file-line.slint";
 
 /// Uma linha da listagem remota dentro de um bloco de arquivos.
@@ -38,6 +39,29 @@ export component WorkspaceBlock inherits BlockFrame {
         key-pressed(text, ctrl, alt, shift) => { SessionStore.terminal-input-sent(text, ctrl, alt, shift); }
         surface-resized(w, h, cw, ch) => {
             SessionStore.terminal-resized(root.data.session, w, h, cw, ch);
+        }
+    }
+
+    // Cada conexão da IA tem a própria tela: o usuário pode assistir a duas e
+    // ainda usar o terminal dele.
+    if root.data.kind == BlockKind.agent: Rectangle {
+        for screen in AgentStore.screens: Rectangle {
+            width: 100%;
+            height: 100%;
+            visible: screen.session == root.data.session;
+
+            if screen.session == root.data.session: TerminalView {
+                width: 100%;
+                height: 100%;
+                framed: false;
+                lines: screen.lines;
+                // Ninguém digita aqui: sem cursor.
+                cursor-row: -1;
+                pressed => { root.raised(); root.settled(); }
+                surface-resized(w, h, cw, ch) => {
+                    AgentStore.screen-resized(root.data.session, w, h, cw, ch);
+                }
+            }
         }
     }
 

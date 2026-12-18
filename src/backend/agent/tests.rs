@@ -344,6 +344,47 @@ async fn losing_access_closes_the_connection_at_once() {
 }
 
 #[tokio::test]
+async fn the_user_watches_it_live_and_closing_the_screen_cuts() {
+    let world = World::new(AgentMode::Free).await;
+    let (mut bridge, id) = world.connected().await;
+    let screens = world.link.screens.all();
+    assert_eq!(screens.len(), 1);
+    assert!(screens[0].id == id && screens[0].title.starts_with("IA · Loja"));
+    let shows = |text: &str| {
+        let rows = world.link.screens.rows(&id);
+        let line = |row: &crate::libs::terminal::Row| -> String {
+            row.spans.iter().map(|span| span.text.as_str()).collect()
+        };
+        rows.iter()
+            .any(|row| line(row).contains(text))
+            .then_some(())
+    };
+    // Ainda está rodando, e a saída já aparece.
+    bridge.send(2, run(&id, "enxurrada")).await;
+    wait(|| shows("xxxxxxxx")).await;
+    assert_eq!(world.link.connections.names(), ["Loja"]);
+
+    world.link.close_screen(&id);
+    assert!(bridge.read().await["dados"]["resultado"].is_string());
+    world.idle().await;
+    assert!(world.link.screens.all().is_empty());
+
+    // Encerrada pela IA, a tela fica para o usuário ler, até trancar.
+    let (mut bridge, id) = world.connected().await;
+    bridge.ask(run(&id, "misto")).await;
+    bridge
+        .ask(json!({ "tipo": "desconectar", "conexao": id }))
+        .await;
+    let ended = || {
+        let rows = format!("{:?}", world.link.screens.rows(&id));
+        (rows.contains("saida") && rows.contains("Conexão encerrada")).then_some(())
+    };
+    wait(ended).await;
+    world.link.vault().expect("cofre").lock();
+    assert!(world.link.screens.all().is_empty());
+}
+
+#[tokio::test]
 async fn losing_access_while_connecting_leaves_nothing_behind() {
     for locks in [true, false] {
         let world = World::new(AgentMode::Ask).await;

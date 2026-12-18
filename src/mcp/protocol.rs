@@ -72,7 +72,7 @@ pub fn tools() -> Value {
             "description": "Executa um comando e devolve saída, erros e código de saída. Pode \
                             esperar a confirmação do usuário. Cada comando começa do zero, na pasta \
                             inicial: para usar outra, escreva `cd /pasta && comando`. Não há \
-                            terminal: nada interativo, e sudo que pede senha falha.",
+                            terminal: nada interativo, e sudo que pede senha falha. Use a forma que imprime e termina: `top -b -n 1`, `journalctl -n 100 --no-pager`, `docker stats --no-stream`. O usuário vê a saída ao vivo.",
             "inputSchema": {
                 "type": "object",
                 "properties": {

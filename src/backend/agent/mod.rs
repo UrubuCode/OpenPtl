@@ -10,9 +10,11 @@ mod connections;
 mod e2e;
 mod questions;
 mod requests;
+mod screens;
 mod server;
 #[cfg(test)]
 mod tests;
+mod visible;
 
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -28,11 +30,14 @@ use crate::libs::vault::VaultManager;
 
 pub use activity::AgentEvent;
 pub use questions::{AgentAnswer, AgentQuestion, QuestionKind};
+pub use screens::AgentScreen;
+pub use visible::visible_command;
 
 pub(super) struct AgentLink {
     vault: Arc<Mutex<VaultManager>>,
     journal: Journal,
     connections: connections::Connections,
+    screens: Arc<screens::Screens>,
     questions: questions::Questions,
     activity: activity::Activity,
     /// Dispara em "Cortar acesso" e é trocado em seguida. Alcança também o que
@@ -46,6 +51,7 @@ impl AgentLink {
             vault,
             journal,
             connections: Default::default(),
+            screens: Default::default(),
             questions: Default::default(),
             activity: Default::default(),
             cut: Default::default(),
@@ -76,6 +82,12 @@ impl AgentLink {
         if self.connections.cut_where(|_| true) > 0 {
             self.journal.info("Acesso da IA cortado pelo usuário");
         }
+    }
+
+    /// O usuário fechou a tela: a conexão não continua fora da vista dele.
+    fn close_screen(&self, id: &str) {
+        self.connections.cut(id);
+        self.screens.remove(id);
     }
 
     fn cut_signal(&self) -> CancelToken {
@@ -127,6 +139,27 @@ impl Backend {
     /// Servidores em que a IA está conectada agora.
     pub fn agent_connected(&self) -> Vec<String> {
         self.agent.connections.names()
+    }
+
+    /// Terminais das conexões da IA, abertas ou já encerradas.
+    pub fn agent_screens(&self) -> Vec<AgentScreen> {
+        self.agent.screens.all()
+    }
+
+    pub fn agent_screens_revision(&self) -> u64 {
+        self.agent.screens.revision()
+    }
+
+    pub fn agent_screen_close(&self, id: &str) {
+        self.agent.close_screen(id);
+    }
+
+    pub(super) fn agent_screen_rows(&self, id: &str) -> Vec<crate::libs::terminal::Row> {
+        self.agent.screens.rows(id)
+    }
+
+    pub fn agent_screen_resize(&self, id: &str, cols: u16, rows: u16) {
+        self.agent.screens.resize(id, cols, rows);
     }
 
     pub fn agent_cut(&self) {

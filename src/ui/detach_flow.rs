@@ -80,6 +80,7 @@ pub fn detach(
             24
         };
         facade.session_resize(&id, cols.max(1), rows.max(1));
+        facade.agent_screen_resize(&id, cols.max(1) as u16, rows.max(1) as u16);
     });
 
     let main_handle = main.as_weak();
@@ -89,7 +90,9 @@ pub fn detach(
     window.on_reattach_requested(move || {
         close(&id);
         if let Some(main) = main_handle.upgrade() {
-            let kind = if facade_for_reattach.session_is_browsing(&id) {
+            let kind = if matches!(kind, BlockKind::Agent) {
+                kind
+            } else if facade_for_reattach.session_is_browsing(&id) {
                 BlockKind::Files
             } else {
                 BlockKind::Terminal
@@ -107,7 +110,10 @@ pub fn detach(
     let id = session_id.to_string();
     window.on_close_requested(move || {
         close(&id);
-        facade.session_close(&id);
+        // A da IA cai sozinha por ficar sem bloco, em `agent_blocks`.
+        if !matches!(kind, BlockKind::Agent) {
+            facade.session_close(&id);
+        }
     });
 
     // Lista a raiz na abertura: a janela de arquivos nascia vazia, porque o
@@ -122,6 +128,10 @@ pub fn detach(
     });
 
     refresh(&backend);
+}
+
+pub fn is_open(session_id: &str) -> bool {
+    DETACHED.with(|open| open.borrow().contains_key(session_id))
 }
 
 /// Fecha a janela de uma sessão, se houver.
@@ -161,7 +171,11 @@ pub fn refresh(backend: &Backend) {
             };
             window.set_lines(ModelRc::new(VecModel::from(lines)));
 
-            let (col, row) = backend.terminal_cursor(session_id);
+            // Ninguém digita no terminal da IA: sem cursor.
+            let (col, row) = match window.get_kind() {
+                BlockKind::Agent => (0, -1),
+                _ => backend.terminal_cursor(session_id),
+            };
             window.set_cursor_col(col);
             window.set_cursor_row(row);
         }

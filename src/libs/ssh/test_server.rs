@@ -97,7 +97,7 @@ impl server::Handler for Handler {
     }
 
     /// `misto` responde e sai com 3; `parado` não termina; `enxurrada` escreve
-    /// sem parar; o resto devolve o próprio comando.
+    /// sem parar; `gotas` escreve aos poucos; o resto devolve o próprio comando.
     async fn exec_request(
         &mut self,
         channel: ChannelId,
@@ -113,6 +113,19 @@ impl server::Handler for Handler {
                 let handle = session.handle();
                 tokio::spawn(async move {
                     while handle.data(channel, vec![b'x'; 32 * 1024]).await.is_ok() {}
+                });
+                return Ok(());
+            }
+            "gotas" => {
+                let handle = session.handle();
+                tokio::spawn(async move {
+                    for n in 1..=8 {
+                        let line = format!("linha {n} de 8, chegando aos poucos\n");
+                        let _ = handle.data(channel, line.into_bytes()).await;
+                        tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+                    }
+                    let _ = handle.exit_status_request(channel, 0).await;
+                    let _ = handle.close(channel).await;
                 });
                 return Ok(());
             }

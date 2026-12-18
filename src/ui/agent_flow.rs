@@ -1,6 +1,5 @@
 //! Uso por IA: permissões, a pergunta na tela e a atividade.
 
-use std::fmt::Write as _;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -8,12 +7,17 @@ use anyhow::Result;
 use slint::winit_030::{winit::window::UserAttentionType, WinitWindowAccessor};
 use slint::{ComponentHandle, ModelRc, SharedString, Timer, TimerMode, VecModel};
 
-use super::{AgentAsk, AgentEventRow, AgentQuestionRow, AgentServerRow, AgentStore, AppWindow};
-use crate::backend::{AgentAnswer, AgentEvent, AgentQuestion, Backend, QuestionKind};
+use super::{
+    agent_blocks, AgentAsk, AgentEventRow, AgentQuestionRow, AgentServerRow, AgentStore, AppWindow,
+};
+use crate::backend::{
+    visible_command, AgentAnswer, AgentEvent, AgentQuestion, Backend, QuestionKind,
+};
 use crate::libs::models::{AgentAccess, AgentMode, AgentServer, ConnectionProtocol};
 
-/// Os pedidos chegam por outra thread; aqui só se consulta se há algum.
-const CHECK_INTERVAL: Duration = Duration::from_millis(300);
+/// Pedidos e saída chegam por outra thread; aqui só se consulta se há novidade.
+/// Curto para o terminal da IA parecer ao vivo.
+const CHECK_INTERVAL: Duration = Duration::from_millis(120);
 
 pub fn bind(window: &AppWindow, backend: Arc<Backend>) -> Timer {
     let store = window.global::<AgentStore>();
@@ -57,6 +61,14 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) -> Timer {
     });
 
     let facade = Arc::clone(&backend);
+    store.on_screen_resized(move |id, width, height, cell_w, cell_h| {
+        if cell_w > 0.0 && cell_h > 0.0 {
+            let (cols, rows) = ((width / cell_w) as u16, (height / cell_h) as u16);
+            facade.agent_screen_resize(&id, cols, rows);
+        }
+    });
+
+    let facade = Arc::clone(&backend);
     store.on_cut_requested(move || facade.agent_cut());
     let facade = Arc::clone(&backend);
     store.on_refused(move |id| answer(&facade, id, AgentAnswer::Refuse));
@@ -67,7 +79,7 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) -> Timer {
 
     let timer = Timer::default();
     let handle = window.as_weak();
-    let mut seen = None;
+    let mut seen = Seen::default();
     timer.start(TimerMode::Repeated, CHECK_INTERVAL, move || {
         if let Some(window) = handle.upgrade() {
             check(&window, &backend, &mut seen);
@@ -82,7 +94,15 @@ fn answer(backend: &Backend, id: i32, answer: AgentAnswer) {
     }
 }
 
-fn check(window: &AppWindow, backend: &Backend, seen: &mut Option<u64>) {
+/// O que a janela já mostra, para só redesenhar o que mudou.
+#[derive(Default)]
+struct Seen {
+    activity: Option<u64>,
+    screens: Option<u64>,
+    blocks: agent_blocks::Shown,
+}
+
+fn check(window: &AppWindow, backend: &Backend, seen: &mut Seen) {
     let store = window.global::<AgentStore>();
     let question = backend.agent_question().map(to_question);
     let question = question.unwrap_or_default();
@@ -101,10 +121,17 @@ fn check(window: &AppWindow, backend: &Backend, seen: &mut Option<u64>) {
         store.set_connected(connected);
     }
     let revision = backend.agent_revision();
-    if *seen != Some(revision) {
-        *seen = Some(revision);
+    if seen.activity != Some(revision) {
+        seen.activity = Some(revision);
         let rows: Vec<_> = backend.agent_activity().iter().map(to_event).collect();
         store.set_events(ModelRc::new(VecModel::from(rows)));
+    }
+    // Sem tela nenhuma não há o que conferir; com alguma, o usuário pode ter
+    // fechado o bloco, e isso não mexe na revisão.
+    let revision = backend.agent_screens_revision();
+    if seen.screens != Some(revision) || agent_blocks::closed_by_user(&seen.blocks) {
+        agent_blocks::sync(window, backend, &mut seen.blocks);
+        seen.screens = Some(revision);
     }
 }
 
@@ -186,33 +213,6 @@ fn to_event(event: &AgentEvent) -> AgentEventRow {
     }
 }
 
-/// O comando como ele é: o que não se vê vira texto, para ninguém aprovar uma
-/// linha escondida ou escrita de trás para frente.
-fn visible_command(command: &str) -> String {
-    let mut shown = String::with_capacity(command.len());
-    for letter in command.chars() {
-        match letter {
-            '\n' => shown.push_str("⏎\n"),
-            ' ' => shown.push(' '),
-            hidden if is_hidden(hidden) => {
-                let _ = write!(shown, "‹U+{:04X}›", u32::from(hidden));
-            }
-            plain => shown.push(plain),
-        }
-    }
-    shown
-}
-
-fn is_hidden(letter: char) -> bool {
-    letter.is_control()
-        || letter.is_whitespace()
-        || matches!(letter,
-            '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{115f}' | '\u{1160}' | '\u{17b4}' | '\u{17b5}'
-            | '\u{180b}'..='\u{180f}' | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}'
-            | '\u{2060}'..='\u{206f}' | '\u{2800}' | '\u{3164}' | '\u{fe00}'..='\u{fe0f}'
-            | '\u{feff}' | '\u{ffa0}' | '\u{fff0}'..='\u{fffb}' | '\u{e0000}'..='\u{e0fff}')
-}
-
 /// O executável em uso: é ele que fala a mesma versão do canal.
 fn register_command() -> String {
     let program = std::env::current_exe().unwrap_or_else(|_| "openptl".into());
@@ -222,19 +222,6 @@ fn register_command() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn nothing_in_a_command_stays_hidden() {
-        for (command, shown) in [
-            ("ls -la /tmp # ação", "ls -la /tmp # ação"),
-            ("echo a\nrm x", "echo a⏎\nrm x"),
-            ("echo a\r\trm", "echo a‹U+000D›‹U+0009›rm"),
-            ("a\u{202e}b\u{200b}c", "a‹U+202E›b‹U+200B›c"),
-            ("a\u{a0}b\u{1b}[2K", "a‹U+00A0›b‹U+001B›[2K"),
-        ] {
-            assert_eq!(visible_command(command), shown);
-        }
-    }
 
     #[test]
     fn each_question_becomes_its_own_dialog() {
