@@ -1,0 +1,36 @@
+import { Theme } from "../theme/tokens.slint";
+import { UiIcon } from "./icon.slint";
+
+/// Botao de moldura de janela: minimizar, maximizar, fechar.
+///
+/// Em arquivo proprio porque a janela principal e a janela de bloco
+/// destacado precisam do mesmo botao, e cada uma monta a propria barra.
+export component WindowControl inherits Rectangle {
+    in property <image> icon;
+    in property <bool> destructive: false;
+    callback clicked();
+
+    width: 46px;
+    background: touch.has-hover
+        ? (root.destructive ? Theme.danger : Theme.surface-hover)
+        : transparent;
+    animate background {
+        duration: Theme.motion-fast;
+        easing: Theme.ease-smooth;
+    }
+
+    UiIcon {
+        width: 14px;
+        height: 14px;
+        source: root.icon;
+        tint: touch.has-hover && root.destructive
+            ? Theme.text-on-accent
+            : Theme.text-secondary;
+        opacity: touch.pressed ? 0.6 : 1.0;
+        animate opacity { duration: Theme.motion-fast; }
+    }
+
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}

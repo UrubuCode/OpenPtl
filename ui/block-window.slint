@@ -1,99 +1,162 @@
+import { ScrollView } from "std-widgets.slint";
 import { Theme } from "theme/tokens.slint";
 import { Type } from "theme/typography.slint";
 import { TerminalView } from "components/terminal-view.slint";
+import { FileLine } from "components/file-line.slint";
+import { BlockTitleBar } from "components/block-titlebar.slint";
+import { UiIcon, Icons } from "components/icon.slint";
 import { TermLine } from "models/terminal.slint";
+import { FileRow } from "models/file.slint";
+import { BlockKind } from "models/workspace.slint";
 
 /// Um bloco destacado, em janela própria.
 ///
 /// Não reaproveita o `WorkspaceBlock`: aquele lê os globais do `AppWindow`, e
 /// **globais não são compartilhados entre janelas no Slint** — cada janela tem
-/// a própria instância. Por isso esta janela recebe tudo por propriedade, e
-/// quem as preenche é o Rust, que é a fonte única da sessão.
+/// a própria instância. Por isso esta recebe tudo por propriedade, e quem as
+/// preenche é o Rust, que é a fonte única da sessão.
 ///
 /// É também por isso que a grade vive na sessão e não no bloco: assim qualquer
 /// janela desenha a mesma sessão sem duplicar estado.
 export component BlockWindow inherits Window {
     in property <string> session;
     in property <string> label;
+    in property <BlockKind> kind: BlockKind.terminal;
     in property <[TermLine]> lines;
     in property <int> cursor-col;
     in property <int> cursor-row;
     in property <string> status;
+    in property <[FileRow]> rows;
+    in property <string> path;
+    /// Nao se chama `maximized` porque o `Window` ja tem uma assim embutida:
+    /// sombrear deixaria qual delas vale dependendo do contexto.
+    in property <bool> chrome-maximized: false;
 
     callback input-sent(string, bool, bool, bool);
     callback surface-resized(length, length, length, length);
     callback reattach-requested();
+    callback path-requested(string);
+    callback parent-requested();
+
+    callback drag-started();
+    callback dragged(length, length);
+    callback minimize-requested();
+    callback maximize-toggled();
+    callback close-requested();
 
     title: root.label == "" ? "OpenPtl" : root.label;
-    background: Theme.surface;
-    preferred-width: 820px;
-    preferred-height: 480px;
+    background: transparent;
+    // Sem moldura do sistema: a barra abaixo e os botões fazem o trabalho,
+    // como já acontece na janela principal.
+    no-frame: true;
+    preferred-width: 860px;
+    preferred-height: 520px;
 
-    VerticalLayout {
-        Rectangle {
-            height: 28px;
-            vertical-stretch: 0;
-            background: Theme.surface-inset;
+    Rectangle {
+        background: Theme.surface;
+        border-radius: root.chrome-maximized ? 0px : Theme.window-radius;
+        border-width: root.chrome-maximized ? 0px : 1px;
+        border-color: Theme.border;
+        clip: true;
 
-            HorizontalLayout {
-                padding-left: Theme.space-md;
-                padding-right: Theme.space-xs;
-                spacing: Theme.space-sm;
+        VerticalLayout {
+            BlockTitleBar {
+                vertical-stretch: 0;
+                label: root.label;
+                kind: root.kind;
+                chrome-maximized: root.chrome-maximized;
+                drag-started => { root.drag-started(); }
+                dragged(dx, dy) => { root.dragged(dx, dy); }
+                minimize-requested => { root.minimize-requested(); }
+                maximize-toggled => { root.maximize-toggled(); }
+                close-requested => { root.close-requested(); }
+                reattach-requested => { root.reattach-requested(); }
+            }
 
+            if root.status != "": Rectangle {
+                height: 24px;
+                vertical-stretch: 0;
+                background: Theme.surface-inset;
                 Text {
-                    text: root.label;
+                    x: Theme.space-md;
+                    text: root.status;
                     vertical-alignment: center;
-                    font-size: Type.label;
-                    color: Theme.text-primary;
-                    horizontal-stretch: 1;
-                    overflow: elide;
+                    font-size: Type.caption;
+                    color: Theme.text-muted;
                 }
+            }
+
+            if root.kind == BlockKind.terminal: TerminalView {
+                vertical-stretch: 1;
+                framed: false;
+                focused: true;
+                lines: root.lines;
+                cursor-col: root.cursor-col;
+                cursor-row: root.cursor-row;
+                key-pressed(text, ctrl, alt, shift) => {
+                    root.input-sent(text, ctrl, alt, shift);
+                }
+                surface-resized(w, h, cw, ch) => { root.surface-resized(w, h, cw, ch); }
+            }
+
+            // Explorador remoto. Faltava: a janela so desenhava terminal, entao
+            // destacar um bloco de arquivos abria uma janela vazia.
+            if root.kind == BlockKind.files: VerticalLayout {
+                vertical-stretch: 1;
 
                 Rectangle {
-                    width: 96px;
-                    y: 4px;
-                    height: parent.height - 8px;
-                    border-radius: Theme.radius-sm;
-                    background: back.has-hover ? Theme.surface-hover : transparent;
+                    height: 26px;
+                    vertical-stretch: 0;
+                    background: Theme.surface-inset;
 
-                    Text {
-                        text: "Voltar ao painel";
-                        vertical-alignment: center;
-                        horizontal-alignment: center;
-                        font-size: Type.caption;
-                        color: Theme.text-muted;
+                    HorizontalLayout {
+                        padding-left: Theme.space-xs;
+                        padding-right: Theme.space-md;
+                        spacing: Theme.space-sm;
+
+                        VerticalLayout {
+                            alignment: center;
+                            Rectangle {
+                                width: 22px;
+                                height: 20px;
+                                border-radius: Theme.radius-sm;
+                                background: up.has-hover ? Theme.surface-hover : transparent;
+                                UiIcon {
+                                    width: 11px;
+                                    height: 11px;
+                                    source: Icons.folder;
+                                    tint: Theme.text-muted;
+                                }
+                                up := TouchArea {
+                                    mouse-cursor: MouseCursor.pointer;
+                                    clicked => { root.parent-requested(); }
+                                }
+                            }
+                        }
+
+                        Text {
+                            text: root.path;
+                            vertical-alignment: center;
+                            font-size: Type.caption;
+                            font-family: Type.mono-family;
+                            color: Theme.text-muted;
+                            horizontal-stretch: 1;
+                            overflow: elide;
+                        }
                     }
+                }
 
-                    back := TouchArea {
-                        mouse-cursor: MouseCursor.pointer;
-                        clicked => { root.reattach-requested(); }
+                ScrollView {
+                    vertical-stretch: 1;
+                    VerticalLayout {
+                        alignment: start;
+                        for entry in root.rows: FileLine {
+                            data: entry;
+                            opened(row) => { root.path-requested(row.path); }
+                        }
                     }
                 }
             }
-        }
-
-        if root.status != "": Rectangle {
-            height: 24px;
-            vertical-stretch: 0;
-            background: Theme.surface-inset;
-            Text {
-                x: Theme.space-md;
-                text: root.status;
-                vertical-alignment: center;
-                font-size: Type.caption;
-                color: Theme.text-muted;
-            }
-        }
-
-        TerminalView {
-            vertical-stretch: 1;
-            framed: false;
-            focused: true;
-            lines: root.lines;
-            cursor-col: root.cursor-col;
-            cursor-row: root.cursor-row;
-            key-pressed(text, ctrl, alt, shift) => { root.input-sent(text, ctrl, alt, shift); }
-            surface-resized(w, h, cw, ch) => { root.surface-resized(w, h, cw, ch); }
         }
     }
 }
