@@ -104,6 +104,12 @@ fn is_deleted(record: &Value) -> bool {
     status.starts_with("DELETE")
 }
 
+fn points_to(reference: &Value, record: &Value) -> bool {
+    ["local_id", "id"]
+        .iter()
+        .any(|name| !reference[name].is_null() && reference[name] == record[name])
+}
+
 struct Records<'a> {
     databases: &'a Databases,
     key: &'a Key,
@@ -116,11 +122,36 @@ impl<'a> Records<'a> {
     fn follow(&self, table: &str, reference: &Value) -> Option<(usize, &'a Value)> {
         let rows = self.databases.rows(table).iter().enumerate();
         let mut rows = rows.filter(|(_, record)| !is_deleted(record));
-        rows.find(|(_, record)| {
-            ["local_id", "id"]
-                .iter()
-                .any(|name| !reference[name].is_null() && reference[name] == record[name])
-        })
+        rows.find(|(_, record)| points_to(reference, record))
+    }
+
+    /// Com o que se entra no servidor.
+    ///
+    /// A referência da configuração pode apontar para uma identidade que não
+    /// existe mais, e então a que vale está em `ssh_config_identities`.
+    fn identity(&self, config: &Value) -> Result<Option<&'a Value>> {
+        let direct = self.follow("ssh_identities", &config["identity"]);
+        let direct = direct.map(|(_, identity)| identity);
+        let links = self.databases.rows("ssh_config_identities").iter();
+        let links =
+            links.filter(|link| !is_deleted(link) && points_to(&link["ssh_config"], config));
+        let linked = links.filter_map(|link| self.follow("ssh_identities", &link["identity"]));
+        let mut password_only = None;
+        for identity in direct
+            .into_iter()
+            .chain(linked.map(|(_, identity)| identity))
+        {
+            let direct = direct.is_some_and(|direct| std::ptr::eq(direct, identity));
+            let has_key = self.follow("keys", &identity["ssh_key"]).is_some();
+            let has_password = self.secret(identity, "password")?.is_some();
+            if has_key || (direct && has_password) {
+                return Ok(Some(identity));
+            }
+            if has_password {
+                password_only.get_or_insert(identity);
+            }
+        }
+        Ok(password_only.or(direct))
     }
 
     /// O campo, aberto. Vazio quando não existe.
@@ -195,7 +226,7 @@ impl<'a> Records<'a> {
             key: None,
         };
         let mut dropped = false;
-        if let Some((_, identity)) = self.follow("ssh_identities", &config["identity"]) {
+        if let Some(identity) = self.identity(config)? {
             host.username = self.text(identity, "username")?;
             host.password = self.secret(identity, "password")?;
             let key = self.follow("keys", &identity["ssh_key"]);
@@ -365,6 +396,32 @@ pub(super) mod tests {
             .collect();
         assert_eq!(trusted, [("10.0.0.1", 22), ("srv", 2222)]);
         assert_eq!(found.unreadable, 1, "a linha com quebra não entra");
+    }
+
+    #[test]
+    fn a_lost_identity_is_found_through_the_links() {
+        let mut data = sample();
+        let reference = |id: u32| json!({ "local_id": id, "id": id + 100 });
+        let table = |data: &mut Vec<(&str, Vec<Value>)>, name: &str| {
+            data.iter()
+                .position(|(table, _)| *table == name)
+                .expect(name)
+        };
+        let configs = table(&mut data, "ssh_configs");
+        data[configs].1[0]["identity"] = reference(99);
+        let link = |config: u32, identity: u32| json!({ "ssh_config": reference(config), "identity": reference(identity) });
+        // A com chave vale mais que a só com senha, em qualquer ordem.
+        data.push(("ssh_config_identities", vec![link(1, 1), link(1, 2)]));
+        let found = load(&data, KEY).expect("ler");
+        let shop = found.hosts.iter().find(|host| host.name == "Loja");
+        let shop = shop.expect("Loja");
+        assert_eq!(shop.username, "joão");
+        assert!(shop.key.is_some() && shop.password.is_none());
+        // A ligação não troca a identidade que existe e serve.
+        data[configs].1[0]["identity"] = reference(1);
+        let found = load(&data, KEY).expect("ler");
+        let shop = found.hosts.iter().find(|host| host.name == "Loja");
+        assert_eq!(shop.expect("Loja").username, "maria");
     }
 
     #[test]

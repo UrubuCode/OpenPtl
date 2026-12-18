@@ -13,6 +13,7 @@ use crate::libs::vault::Additions;
 /// O que já há no cofre.
 #[derive(Default)]
 pub struct Existing {
+    /// Com as credenciais, para saber a quais falta.
     pub connections: Vec<ConnectionProfile>,
     /// Com as chaves privadas, para reconhecer as repetidas.
     pub keychain: Vec<KeychainEntry>,
@@ -41,6 +42,8 @@ pub struct Plan {
     pub dropped_passwords: usize,
     /// Conexões que já estavam no cofre e vão para a pasta delas.
     pub organized: usize,
+    /// Conexões que estavam no cofre sem com que entrar.
+    pub completed: usize,
 }
 
 /// Acha ou cria a pasta de um caminho.
@@ -125,13 +128,36 @@ pub fn plan(found: Found, existing: &Existing) -> Plan {
     let mut hosts = Vec::new();
     for host in found.hosts {
         let spot = place(&host.host, host.port, &host.username);
-        let repeated = !places.insert(spot.clone());
         let full_name = host.group.iter().chain([&host.name]);
         let full_name = full_name.cloned().collect::<Vec<_>>().join(" / ");
+        let keychain_id = host.key.and_then(|index| key_ids.get(&index).cloned());
+        // Já está no cofre, mas sem credencial, e talvez sem usuário.
+        let has_credential = keychain_id.is_some() || host.password.is_some();
+        let lacking = connections.iter().find(|item| {
+            let same_user = item.username == host.username
+                || (item.username.is_empty()
+                    && !known.contains_key(&spot)
+                    && (item.name == full_name || item.name == host.name));
+            let bare =
+                item.password.is_none() && item.private_key.is_none() && item.keychain_id.is_none();
+            let same_place = place(&item.host, item.port, "") == place(&host.host, host.port, "");
+            let done = additions.completed.iter().any(|c| c.id == item.id);
+            has_credential && bare && same_place && same_user && !done
+        });
+        if let Some(item) = lacking {
+            additions.completed.push(ConnectionProfile {
+                id: item.id.clone(),
+                username: host.username.clone(),
+                password: host.password.clone(),
+                keychain_id: keychain_id.clone(),
+                ..ConnectionProfile::default()
+            });
+        }
+        let repeated = !places.insert(spot.clone()) || lacking.is_some();
         // Veio de uma importação anterior, que punha o grupo no nome, ou tem o
         // nome do Termius e está solta: vai para a pasta. Se o usuário já a
         // renomeou ou guardou, fica como ele deixou.
-        let mine = known.get(&spot).filter(|item| {
+        let mine = known.get(&spot).copied().or(lacking).filter(|item| {
             let loose = groups.group_of(&item.id) == ROOT && !host.group.is_empty();
             loose && (item.name == full_name || item.name == host.name)
         });
@@ -144,7 +170,6 @@ pub fn plan(found: Found, existing: &Existing) -> Plan {
                 additions.renamed.push((item.id.clone(), host.name.clone()));
             }
         }
-        let keychain_id = host.key.and_then(|index| key_ids.get(&index).cloned());
         hosts.push(PlannedHost {
             name: full_name,
             address: format!("{}@{}:{}", host.username, host.host, host.port),
@@ -187,6 +212,7 @@ pub fn plan(found: Found, existing: &Existing) -> Plan {
             .filter(|p| added.contains(&p.id))
             .count();
     additions.groups = folders.new;
+    let completed = additions.completed.len();
 
     let mut conflicts = 0;
     let mut seen: HashSet<String> = trusted.iter().map(TrustedHost::record_id).collect();
@@ -215,6 +241,7 @@ pub fn plan(found: Found, existing: &Existing) -> Plan {
         unreadable: found.unreadable,
         dropped_passwords: found.dropped_passwords,
         organized,
+        completed,
     }
 }
 
@@ -312,6 +339,29 @@ mod tests {
         let renamed = &fixed.additions.renamed;
         assert_eq!(renamed, &[(old.connections[0].id.clone(), "A".to_string())]);
         assert!(fixed.additions.connections.is_empty());
+    }
+
+    #[test]
+    fn a_connection_without_credential_is_completed_and_not_repeated() {
+        let mut vault = after(&plan(found(), &Existing::default()).additions);
+        for (at, user) in [(0, ""), (1, "maria")] {
+            let item = &mut vault.connections[at];
+            item.username = user.into();
+            (item.password, item.keychain_id) = (None, None);
+        }
+        let fixed = plan(found(), &vault);
+        assert!(fixed.additions.connections.is_empty());
+        assert_eq!(fixed.completed, 2);
+        let [first, second] = fixed.additions.completed.as_slice() else {
+            panic!("duas");
+        };
+        assert_eq!(first.id, vault.connections[0].id);
+        assert!(first.username == "maria" && first.keychain_id.is_some());
+        assert!(second.password.is_some());
+
+        // Com outro nome e sem usuário, não dá para saber que é a mesma.
+        vault.connections[0].name = "Outra".into();
+        assert_eq!(plan(found(), &vault).additions.connections.len(), 1);
     }
 
     #[test]

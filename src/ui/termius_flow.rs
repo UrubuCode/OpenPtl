@@ -142,6 +142,10 @@ fn headline(summary: &TermiusSummary, step: TermiusStep) -> String {
         _ => "A importar",
     };
     match parts.as_slice() {
+        [] if summary.completed > 0 => match step {
+            TermiusStep::Done => "Credenciais completadas".into(),
+            _ => "Só falta completar credenciais".into(),
+        },
         [] if summary.organized > 0 => match step {
             TermiusStep::Done => "Pastas organizadas".into(),
             _ => "Só falta organizar as pastas".into(),
@@ -154,12 +158,17 @@ fn headline(summary: &TermiusSummary, step: TermiusStep) -> String {
 
 fn notes(summary: &TermiusSummary) -> String {
     let repeated = summary.hosts.iter().filter(|host| host.repeated).count();
-    let repeated = repeated.saturating_sub(summary.organized);
+    let repeated = repeated.saturating_sub(summary.organized + summary.completed);
     let bare = summary.hosts.iter().filter(|host| !host.repeated);
     let bare = bare
         .filter(|host| host.credential == "sem credencial")
         .count();
     let lines = [
+        (
+            summary.completed,
+            "já está no cofre sem credencial e recebe a do Termius.",
+            "já estão no cofre sem credencial e recebem a do Termius.",
+        ),
         (
             summary.organized,
             "já está no cofre e vai para a pasta dela.",
@@ -213,6 +222,7 @@ mod tests {
             unreadable: 0,
             dropped_passwords: 2,
             organized: 0,
+            completed: 0,
         };
         assert_eq!(
             headline(&summary, TermiusStep::Preview),
