@@ -1,0 +1,27 @@
+import { TermiusStore } from "../state/termius.slint";
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+import { UiButton, ButtonTone } from "../components/button.slint";
+import { Icons } from "../components/icon.slint";
+
+/// Trazer dados de outro programa. A escolha de qual fica na tela que abre.
+export component ImportSection inherits HorizontalLayout {
+    spacing: Theme.space-lg;
+
+    Text {
+        horizontal-stretch: 1;
+        text: "Traga servidores, senhas e chaves de outro programa para este cofre.";
+        vertical-alignment: center;
+        font-size: Type.body;
+        color: Theme.text-secondary;
+        wrap: word-wrap;
+    }
+    VerticalLayout {
+        alignment: center;
+        UiButton {
+            label: "Importar";
+            icon: Icons.download;
+            clicked => { TermiusStore.open-requested(); }
+        }
+    }
+}

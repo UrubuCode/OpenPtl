@@ -1,5 +1,4 @@
 import { ConnectionStore } from "../state/connections.slint";
-import { TermiusStore } from "../state/termius.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
@@ -116,18 +115,10 @@ export component ConnectionsPage inherits VerticalLayout {
     spacing: Theme.space-lg;
 
     HorizontalLayout {
-        spacing: Theme.space-md;
-
         PageHeader {
             horizontal-stretch: 1;
             title: "Conexões";
             subtitle: "Gerencie conexões SSH e SFTP em um único painel.";
-        }
-        if TermiusStore.available: UiButton {
-            label: "Importar do Termius";
-            tone: ButtonTone.ghost;
-            icon: Icons.download;
-            clicked => { TermiusStore.open-requested(); }
         }
         UiButton {
             label: "Nova conexão";

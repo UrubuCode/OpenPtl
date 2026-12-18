@@ -1,6 +1,7 @@
 import { MasterPasswordForm } from "../patterns/master-password.slint";
 import { LedgerSection } from "../patterns/ledger-section.slint";
 import { BrowserSection } from "../patterns/browser-section.slint";
+import { ImportSection } from "../patterns/import-section.slint";
 import { ConnectionStore } from "../state/connections.slint";
 import { SettingsStore } from "../state/settings.slint";
 import { KeychainStore } from "../state/keychain.slint";
@@ -64,6 +65,13 @@ export component SettingsPage inherits VerticalLayout {
                     enabled: root.edited.auto-reconnect-enabled;
                     value <=> root.edited.reconnect-delay-seconds;
                 }
+            }
+
+            if root.tab == 0: SectionCard {
+                title: "Importar";
+                icon: Icons.download;
+
+                ImportSection { }
             }
 
             if root.tab == 1: SectionCard {

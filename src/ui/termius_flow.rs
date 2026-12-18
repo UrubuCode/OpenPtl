@@ -1,4 +1,4 @@
-//! Importar do Termius: a leitura e a gravação rodam fora do laço de eventos.
+//! Importar de outro programa, hoje o Termius: a leitura e a gravação rodam fora do laço de eventos.
 
 use std::sync::Arc;
 
@@ -11,13 +11,23 @@ use crate::backend::{Backend, TermiusSummary};
 
 pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
     let store = window.global::<TermiusStore>();
-    store.set_available(backend.termius_available());
 
     let handle = window.as_weak();
+    let looking = Arc::clone(&backend);
     store.on_open_requested(move || {
         if let Some(window) = handle.upgrade() {
             reset(&window);
-            window.global::<TermiusStore>().set_open(true);
+            let store = window.global::<TermiusStore>();
+            store.set_available(looking.termius_available());
+            store.set_open(true);
+        }
+    });
+
+    let handle = window.as_weak();
+    store.on_termius_chosen(move || {
+        if let Some(window) = handle.upgrade() {
+            let store = window.global::<TermiusStore>();
+            store.set_step(TermiusStep::Intro);
         }
     });
 
@@ -78,7 +88,7 @@ fn begin(handle: &slint::Weak<AppWindow>) -> Option<AppWindow> {
 fn reset(window: &AppWindow) {
     let store = window.global::<TermiusStore>();
     store.set_open(false);
-    store.set_step(TermiusStep::Intro);
+    store.set_step(TermiusStep::Source);
     store.set_rows(ModelRc::default());
     store.set_error(SharedString::new());
 }
