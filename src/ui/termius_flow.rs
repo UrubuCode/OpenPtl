@@ -5,7 +5,7 @@ use std::sync::Arc;
 use anyhow::Result;
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
-use super::{bridge, keychain_flow, known_hosts_flow};
+use super::{connections_flow, keychain_flow, known_hosts_flow};
 use super::{AppWindow, TermiusRow, TermiusStep, TermiusStore};
 use crate::backend::{Backend, TermiusSummary};
 
@@ -62,8 +62,7 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
             backend.termius_import(move |outcome| {
                 let _ = handle.upgrade_in_event_loop(move |window| {
                     show(&window, outcome, TermiusStep::Done);
-                    bridge::refresh_connections(&window, &facade);
-                    bridge::refresh_picker(&window, &facade);
+                    connections_flow::refresh(&window, &facade);
                     keychain_flow::refresh(&window, &facade);
                     known_hosts_flow::refresh(&window, &facade);
                 });
@@ -106,7 +105,8 @@ fn show(window: &AppWindow, outcome: Result<TermiusSummary>, step: TermiusStep) 
     store.set_step(step);
     store.set_summary(headline(&summary, step).into());
     store.set_notes(notes(&summary).into());
-    let nothing = summary.new_hosts + summary.new_keys + summary.new_trusted == 0;
+    let nothing =
+        summary.new_hosts + summary.new_keys + summary.new_trusted + summary.organized == 0;
     store.set_nothing_new(nothing);
     let rows: Vec<TermiusRow> = summary
         .hosts
@@ -144,6 +144,10 @@ fn headline(summary: &TermiusSummary, step: TermiusStep) -> String {
         _ => "A importar",
     };
     match parts.as_slice() {
+        [] if summary.organized > 0 => match step {
+            TermiusStep::Done => "Pastas organizadas".into(),
+            _ => "Só falta organizar as pastas".into(),
+        },
         [] => "Nada novo: o que está no Termius já está neste cofre.".into(),
         [only] => format!("{verb}: {only}"),
         [first @ .., last] => format!("{verb}: {} e {last}", first.join(", ")),
@@ -152,11 +156,17 @@ fn headline(summary: &TermiusSummary, step: TermiusStep) -> String {
 
 fn notes(summary: &TermiusSummary) -> String {
     let repeated = summary.hosts.iter().filter(|host| host.repeated).count();
+    let repeated = repeated.saturating_sub(summary.organized);
     let bare = summary.hosts.iter().filter(|host| !host.repeated);
     let bare = bare
         .filter(|host| host.credential == "sem credencial")
         .count();
     let lines = [
+        (
+            summary.organized,
+            "já está no cofre e vai para a pasta dela.",
+            "já estão no cofre e vão para as pastas delas.",
+        ),
         (
             repeated,
             "já está no cofre e fica como está.",
@@ -204,6 +214,7 @@ mod tests {
             conflicts: 1,
             unreadable: 0,
             dropped_passwords: 2,
+            organized: 0,
         };
         assert_eq!(
             headline(&summary, TermiusStep::Preview),

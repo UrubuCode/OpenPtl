@@ -9,19 +9,16 @@ use std::sync::Arc;
 use anyhow::Result;
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
-use super::mappers::{draft_from_link, empty_draft, from_draft, to_draft, to_row};
+use super::mappers::draft_from_link;
 use super::{
-    agent_flow, browser_flow, dev_unlock, inactivity_flow, keychain_flow, known_hosts_flow,
-    ledger_flow, logs_flow, notes_flow, settings_flow, site_logins_flow, sync_flow, update_flow,
-    window_flow, workspace_flow,
+    agent_flow, browser_flow, connections_flow, dev_unlock, groups_flow, inactivity_flow,
+    keychain_flow, known_hosts_flow, ledger_flow, logs_flow, notes_flow, settings_flow,
+    site_logins_flow, sync_flow, update_flow, window_flow, workspace_flow,
 };
-use super::{
-    AppWindow, ConnectionDraft, ConnectionGridRow, ConnectionRow, ConnectionStore, SessionStore,
-    ShellStore, VaultRow, VaultState, VaultStore,
-};
+use super::{AppWindow, ShellStore, VaultRow, VaultState, VaultStore};
 use crate::backend::Backend;
 use crate::libs::deeplink;
-use crate::libs::models::{ConnectionProfile, ConnectionProtocol, VaultStatus};
+use crate::libs::models::VaultStatus;
 
 use crate::libs::vault::MIN_MASTER_PASSWORD as MIN_PASSWORD_LEN;
 
@@ -36,11 +33,8 @@ pub fn run() -> Result<()> {
     window_flow::center(&window);
     workspace_flow::bind(&window, Arc::clone(&backend));
     bind_vault(&window, Arc::clone(&backend));
-    bind_connections(&window, Arc::clone(&backend));
-    bind_connection_filters(&window, Arc::clone(&backend));
-    bind_connection_picker(&window, Arc::clone(&backend));
-    bind_connection_detail(&window, Arc::clone(&backend));
-    bind_connection_form(&window, Arc::clone(&backend));
+    connections_flow::bind(&window, Arc::clone(&backend));
+    groups_flow::bind(&window, Arc::clone(&backend));
     // O temporizador de drenagem vive enquanto a janela viver.
     keychain_flow::bind(&window, Arc::clone(&backend));
     known_hosts_flow::bind(&window, Arc::clone(&backend));
@@ -170,8 +164,7 @@ fn bind_vault(window: &AppWindow, backend: Arc<Backend>) {
 pub fn after_unlock(window: &AppWindow, backend: &Backend, status: VaultStatus) {
     apply_vault_status(window, status);
     refresh_vaults(window, backend);
-    refresh_connections(window, backend);
-    refresh_picker(window, backend);
+    connections_flow::refresh(window, backend);
     keychain_flow::refresh(window, backend);
     known_hosts_flow::refresh(window, backend);
     settings_flow::refresh(window, backend);
@@ -181,75 +174,6 @@ pub fn after_unlock(window: &AppWindow, backend: &Backend, status: VaultStatus) 
     agent_flow::refresh(window, backend);
     sync_flow::refresh_auto_sync(window, backend);
     apply_startup_link(window);
-}
-
-fn bind_connections(window: &AppWindow, backend: Arc<Backend>) {
-    let handle = window.as_weak();
-    window
-        .global::<ConnectionStore>()
-        .on_delete_requested(move |id| {
-            let Some(window) = handle.upgrade() else {
-                return;
-            };
-            match backend.connection_delete(&id) {
-                Ok(()) => refresh_connections(&window, &backend),
-                Err(error) => window
-                    .global::<ConnectionStore>()
-                    .set_form_error(report(&error)),
-            }
-        });
-}
-
-fn bind_connection_form(window: &AppWindow, backend: Arc<Backend>) {
-    let handle = window.as_weak();
-    window
-        .global::<ConnectionStore>()
-        .on_create_requested(move || {
-            if let Some(window) = handle.upgrade() {
-                open_form(&window, empty_draft());
-            }
-        });
-
-    let handle = window.as_weak();
-    let editing = Arc::clone(&backend);
-    window
-        .global::<ConnectionStore>()
-        .on_edit_requested(move |id| {
-            let Some(window) = handle.upgrade() else {
-                return;
-            };
-            match editing.connection(&id) {
-                Ok(profile) => open_form(&window, to_draft(&profile)),
-                Err(error) => window
-                    .global::<ConnectionStore>()
-                    .set_form_error(report(&error)),
-            }
-        });
-
-    let handle = window.as_weak();
-    window
-        .global::<ConnectionStore>()
-        .on_form_dismissed(move || {
-            if let Some(window) = handle.upgrade() {
-                close_form(&window);
-            }
-        });
-
-    let handle = window.as_weak();
-    window.global::<ConnectionStore>().on_saved(move |draft| {
-        let Some(window) = handle.upgrade() else {
-            return;
-        };
-        match backend.connection_save(from_draft(&draft)) {
-            Ok(_) => {
-                close_form(&window);
-                refresh_connections(&window, &backend);
-            }
-            Err(error) => window
-                .global::<ConnectionStore>()
-                .set_form_error(report(&error)),
-        }
-    });
 }
 
 /// Uma senha vazia, curta demais ou divergente da confirmação nunca chega ao
@@ -266,114 +190,12 @@ fn validate_password(password: &str, confirmation: &str, initialized: bool) -> O
     None
 }
 
-fn open_form(window: &AppWindow, draft: ConnectionDraft) {
-    window.global::<ConnectionStore>().set_form_draft(draft);
-    window
-        .global::<ConnectionStore>()
-        .set_form_error(SharedString::new());
-    window.global::<ConnectionStore>().set_form_open(true);
-}
-
-fn close_form(window: &AppWindow) {
-    window.global::<ConnectionStore>().set_form_open(false);
-    window
-        .global::<ConnectionStore>()
-        .set_form_draft(empty_draft());
-    window
-        .global::<ConnectionStore>()
-        .set_form_error(SharedString::new());
-}
-
 pub fn apply_vault_status(window: &AppWindow, status: VaultStatus) {
     window.global::<VaultStore>().set_state(VaultState {
         initialized: status.initialized,
         locked: status.locked,
         recoverable: status.recoverable,
     });
-}
-
-/// Quantos cartões cabem por linha da grade.
-const GRID_COLUMNS: usize = 3;
-
-pub fn refresh_connections(window: &AppWindow, backend: &Backend) {
-    let profiles = match backend.connections() {
-        Ok(profiles) => profiles,
-        Err(error) => {
-            window
-                .global::<ConnectionStore>()
-                .set_form_error(report(&error));
-            return;
-        }
-    };
-
-    // As contagens descrevem o cofre inteiro; a busca e o filtro só decidem o
-    // que aparece na lista.
-    window
-        .global::<ConnectionStore>()
-        .set_total(profiles.len() as i32);
-    window
-        .global::<ConnectionStore>()
-        .set_ssh(count_of(&profiles, ConnectionProtocol::Ssh));
-    window
-        .global::<ConnectionStore>()
-        .set_sftp(count_of(&profiles, ConnectionProtocol::Sftp));
-
-    let query = window
-        .global::<ConnectionStore>()
-        .get_query()
-        .to_lowercase();
-    let filter = window.global::<ConnectionStore>().get_filter().to_string();
-
-    let visible: Vec<ConnectionRow> = profiles
-        .iter()
-        .filter(|profile| matches_filter(profile, &filter))
-        .filter(|profile| matches_query(profile, &query))
-        .map(to_row)
-        .collect();
-
-    window
-        .global::<ConnectionStore>()
-        .set_empty(visible.is_empty());
-    window
-        .global::<ConnectionStore>()
-        .set_grid(ModelRc::new(VecModel::from(grid_of(visible))));
-}
-
-/// Agrupa os cartões em linhas. O `for` do Slint percorre um modelo linear e
-/// não sabe montar colunas, então a grade é montada aqui.
-fn grid_of(rows: Vec<ConnectionRow>) -> Vec<ConnectionGridRow> {
-    rows.chunks(GRID_COLUMNS)
-        .map(|chunk| ConnectionGridRow {
-            cells: ModelRc::new(VecModel::from(chunk.to_vec())),
-        })
-        .collect()
-}
-
-fn count_of(profiles: &[ConnectionProfile], protocol: ConnectionProtocol) -> i32 {
-    profiles
-        .iter()
-        .filter(|profile| profile.supports(protocol.clone()))
-        .count() as i32
-}
-
-/// Vazio significa todos os protocolos.
-fn matches_filter(profile: &ConnectionProfile, filter: &str) -> bool {
-    match filter {
-        "ssh" => profile.supports(ConnectionProtocol::Ssh),
-        "sftp" => profile.supports(ConnectionProtocol::Sftp),
-        _ => true,
-    }
-}
-
-/// A busca olha nome, host e usuário: é por um deles que alguém procura um
-/// servidor.
-fn matches_query(profile: &ConnectionProfile, query: &str) -> bool {
-    if query.is_empty() {
-        return true;
-    }
-    profile.name.to_lowercase().contains(query)
-        || profile.host.to_lowercase().contains(query)
-        || profile.username.to_lowercase().contains(query)
 }
 
 /// Dados que não mudam durante a execução: versão do binário e onde o cofre
@@ -388,7 +210,7 @@ fn apply_environment(window: &AppWindow, backend: &Backend) {
 }
 
 /// Erros do domínio já vêm com contexto e sem segredos; a UI só os formata.
-fn report(error: &anyhow::Error) -> SharedString {
+pub fn report(error: &anyhow::Error) -> SharedString {
     format!("{error}").into()
 }
 
@@ -401,7 +223,7 @@ fn apply_startup_link(window: &AppWindow) {
         return;
     };
 
-    open_form(window, draft_from_link(&link));
+    connections_flow::open_form(window, draft_from_link(&link));
 }
 
 /// Abre o cofre sozinho quando há senha de desenvolvimento configurada. Em
@@ -414,86 +236,4 @@ fn try_dev_unlock(window: &AppWindow) {
     window
         .global::<VaultStore>()
         .invoke_submitted(password.as_str().into(), password.as_str().into());
-}
-
-/// Busca e filtro apenas reconstroem a lista; nada é gravado no cofre.
-fn bind_connection_filters(window: &AppWindow, backend: Arc<Backend>) {
-    let handle = window.as_weak();
-    let searching = Arc::clone(&backend);
-    window
-        .global::<ConnectionStore>()
-        .on_query_changed(move |_| {
-            if let Some(window) = handle.upgrade() {
-                refresh_connections(&window, &searching);
-            }
-        });
-
-    let handle = window.as_weak();
-    window
-        .global::<ConnectionStore>()
-        .on_filter_changed(move |_| {
-            if let Some(window) = handle.upgrade() {
-                refresh_connections(&window, &backend);
-            }
-        });
-}
-
-/// Escolha da conexão que vira bloco no workspace. A lista é a mesma do cofre,
-/// filtrada só pela busca do próprio seletor.
-fn bind_connection_picker(window: &AppWindow, backend: Arc<Backend>) {
-    let handle = window.as_weak();
-    let searching = Arc::clone(&backend);
-    window
-        .global::<ConnectionStore>()
-        .on_picker_query_changed(move |_| {
-            if let Some(window) = handle.upgrade() {
-                refresh_picker(&window, &searching);
-            }
-        });
-
-    let handle = window.as_weak();
-    window
-        .global::<ConnectionStore>()
-        .on_picker_picked(move |id| {
-            if let Some(window) = handle.upgrade() {
-                window.global::<SessionStore>().invoke_connect_requested(id);
-            }
-        });
-    let _ = backend;
-}
-
-pub fn refresh_picker(window: &AppWindow, backend: &Backend) {
-    let Ok(profiles) = backend.connections() else {
-        return;
-    };
-    let query = window
-        .global::<ConnectionStore>()
-        .get_picker_query()
-        .to_lowercase();
-
-    let rows = profiles
-        .iter()
-        .filter(|profile| matches_query(profile, &query))
-        .map(to_row)
-        .collect::<Vec<_>>();
-    window
-        .global::<ConnectionStore>()
-        .set_picker_rows(ModelRc::new(VecModel::from(rows)));
-}
-
-/// Clicar num cartão abre o painel de detalhes com as ações do perfil.
-fn bind_connection_detail(window: &AppWindow, backend: Arc<Backend>) {
-    let handle = window.as_weak();
-    window.global::<ConnectionStore>().on_opened(move |id| {
-        let Some(window) = handle.upgrade() else {
-            return;
-        };
-        let Ok(profile) = backend.connection(&id) else {
-            return;
-        };
-        window
-            .global::<ConnectionStore>()
-            .set_detail_row(to_row(&profile));
-        window.global::<ConnectionStore>().set_detail_open(true);
-    });
 }

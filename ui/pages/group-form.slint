@@ -1,0 +1,98 @@
+import { GroupStore } from "../state/groups.slint";
+import { GroupDraft, GroupRow } from "../models/group.slint";
+import { VaultStore } from "../state/vault.slint";
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+import { UiButton, ButtonTone } from "../components/button.slint";
+import { UiField } from "../components/field.slint";
+import { UiSelect } from "../components/select.slint";
+import { Modal } from "../patterns/modal.slint";
+
+/// Criar uma pasta, mudar o nome dela ou o lugar.
+export component GroupForm inherits Modal {
+    property <GroupDraft> draft: GroupStore.draft;
+    property <GroupDraft> edited: root.draft;
+    // Editar um campo solta a ligação com a origem: cada abertura copia de novo,
+    // senão apareceria o que ficou da vez anterior.
+    property <bool> shown: root.open;
+    changed shown => { root.edited = root.draft; }
+
+    open: GroupStore.form-open && !VaultStore.state.locked;
+    title: root.draft.id == "" ? "Nova pasta" : "Editar pasta";
+    dismissed => { GroupStore.form-dismissed(); }
+
+    UiField {
+        label: "Nome";
+        placeholder: "Ex: Clientes";
+        value <=> root.edited.name;
+        accepted => { GroupStore.saved(root.edited); }
+    }
+    UiSelect {
+        label: "Dentro de";
+        placeholder: "Nenhuma (fica na raiz)";
+        options: GroupStore.form-options;
+        current <=> root.edited.parent-id;
+        current-label <=> root.edited.parent-label;
+    }
+    if GroupStore.form-error != "": Text {
+        text: GroupStore.form-error;
+        font-size: Type.label;
+        color: Theme.danger;
+        wrap: word-wrap;
+    }
+    HorizontalLayout {
+        spacing: Theme.space-sm;
+        alignment: end;
+        UiButton {
+            label: "Cancelar";
+            tone: ButtonTone.ghost;
+            clicked => { GroupStore.form-dismissed(); }
+        }
+        UiButton {
+            label: "Salvar";
+            tone: ButtonTone.primary;
+            enabled: root.edited.name != "";
+            clicked => { GroupStore.saved(root.edited); }
+        }
+    }
+}
+
+/// Excluir a pasta aberta. O texto diz o que acontece com o que está nela: é a
+/// dúvida de quem clica.
+export component GroupDeleteDialog inherits Modal {
+    property <int> depth: GroupStore.path.length;
+    property <GroupRow> target: GroupStore.path[root.depth - 1];
+
+    open: GroupStore.delete-open && root.depth > 0 && !VaultStore.state.locked;
+    title: "Excluir a pasta?";
+    dismissed => { GroupStore.delete-open = false; }
+
+    Text {
+        text: root.target.name;
+        font-size: Type.title;
+        font-weight: Type.weight-semibold;
+        color: Theme.text-primary;
+        wrap: word-wrap;
+    }
+    Text {
+        text: "Nenhuma conexão é excluída. O que está nesta pasta passa para "
+            + (root.depth > 1 ? "“" + GroupStore.path[root.depth - 2].name + "”." : "a tela inicial.");
+        font-size: Type.body;
+        color: Theme.text-secondary;
+        wrap: word-wrap;
+    }
+    HorizontalLayout {
+        spacing: Theme.space-sm;
+        alignment: end;
+        UiButton {
+            label: "Cancelar";
+            tone: ButtonTone.ghost;
+            clicked => { GroupStore.delete-open = false; }
+        }
+        UiButton {
+            label: "Excluir pasta";
+            tone: ButtonTone.danger;
+            clicked => { GroupStore.delete-confirmed(root.target.id); }
+        }
+    }
+}

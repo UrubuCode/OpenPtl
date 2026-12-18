@@ -54,7 +54,8 @@ component PickerRow inherits Rectangle {
                 overflow: elide;
             }
             Text {
-                text: root.data.host + ":" + root.data.port + " · " + root.data.username;
+                text: (root.data.group == "" ? "" : root.data.group + " · ")
+                    + root.data.host + ":" + root.data.port + " · " + root.data.username;
                 font-size: Type.caption;
                 color: Theme.text-muted;
                 overflow: elide;

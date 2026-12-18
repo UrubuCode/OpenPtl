@@ -1,3 +1,4 @@
+import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
 import { UiIcon, Icons } from "./icon.slint";
@@ -51,6 +52,8 @@ component OptionRow inherits Rectangle {
 /// A lista abre num `PopupWindow`: como elemento normal ela entrava no fluxo do
 /// layout e empurrava o resto do formulário para baixo ao abrir.
 export component UiSelect inherits VerticalLayout {
+    /// Com muitas opções a lista rola, em vez de sair da janela.
+    in property <length> max-list-height: 280px;
     in property <string> label;
     in property <[SelectOption]> options;
     in property <string> placeholder: "Nenhum";
@@ -108,7 +111,7 @@ export component UiSelect inherits VerticalLayout {
         menu := PopupWindow {
             y: parent.height + 4px;
             width: parent.width;
-            height: list.min-height;
+            height: min(list.preferred-height + 2px, root.max-list-height);
             close-policy: close-on-click-outside;
 
             Rectangle {
@@ -117,8 +120,11 @@ export component UiSelect inherits VerticalLayout {
                 border-width: 1px;
                 border-color: Theme.border-strong;
 
+                ScrollView {
+                content-width: self.visible-width;
                 list := VerticalLayout {
                     padding: 3px;
+                    alignment: start;
 
                     OptionRow {
                         label: root.placeholder;
@@ -127,6 +133,7 @@ export component UiSelect inherits VerticalLayout {
                             root.current = "";
                             root.current-label = "";
                             root.selected("");
+                            menu.close();
                         }
                     }
 
@@ -137,8 +144,10 @@ export component UiSelect inherits VerticalLayout {
                             root.current = option.id;
                             root.current-label = option.label;
                             root.selected(option.id);
+                            menu.close();
                         }
                     }
+                }
                 }
             }
         }

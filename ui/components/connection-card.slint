@@ -1,0 +1,105 @@
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+import { ConnectionRow } from "../models/connection.slint";
+import { UiCard } from "./card.slint";
+import { UiBadge, BadgeTone } from "./badge.slint";
+import { UiIcon, Icons } from "./icon.slint";
+
+/// Cartão de um perfil. Compacto e clicável: as ações só aparecem depois do
+/// clique, para a grade continuar legível com muitos perfis.
+export component ConnectionCard inherits UiCard {
+    in property <ConnectionRow> data;
+    /// Na busca, que junta todas as pastas.
+    in property <bool> show-group;
+    callback opened(string);
+
+    interactive: true;
+
+    TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { root.opened(root.data.id); }
+    }
+
+    VerticalLayout {
+        padding: Theme.space-md;
+        spacing: Theme.space-sm;
+
+        HorizontalLayout {
+            spacing: Theme.space-md;
+            height: 38px;
+
+            Rectangle {
+                width: 38px;
+                height: 38px;
+                horizontal-stretch: 0;
+                border-radius: Theme.radius-md;
+                background: Theme.accent.with-alpha(0.14);
+
+                UiIcon {
+                    width: 18px;
+                    height: 18px;
+                    source: Icons.server;
+                    tint: Theme.accent-bright;
+                }
+            }
+
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 2px;
+
+                Text {
+                    text: root.data.name;
+                    font-size: Type.body;
+                    font-weight: Type.weight-semibold;
+                    color: Theme.text-primary;
+                    overflow: elide;
+                }
+                Text {
+                    text: root.data.host + ":" + root.data.port;
+                    font-size: Type.caption;
+                    color: Theme.text-muted;
+                    overflow: elide;
+                }
+            }
+
+            VerticalLayout {
+                alignment: start;
+                HorizontalLayout {
+                    spacing: Theme.space-xs;
+                    if root.data.has-ssh: UiBadge { label: "SSH"; tone: BadgeTone.positive; }
+                    if root.data.has-sftp: UiBadge { label: "SFTP"; tone: BadgeTone.neutral; }
+                }
+            }
+        }
+
+        Rectangle {
+            height: 1px;
+            vertical-stretch: 0;
+            background: Theme.border;
+        }
+
+        HorizontalLayout {
+            height: 18px;
+            spacing: Theme.space-sm;
+
+            UiIcon {
+                width: 13px;
+                height: 13px;
+                y: (parent.height - self.height) / 2;
+                source: Icons.user;
+                tint: Theme.text-muted;
+            }
+            Text {
+                horizontal-stretch: 1;
+                text: root.show-group && root.data.group != ""
+                    ? root.data.username + "  ·  " + root.data.group : root.data.username;
+                vertical-alignment: center;
+                font-size: Type.caption;
+                color: Theme.text-muted;
+                overflow: elide;
+            }
+        }
+
+    }
+}

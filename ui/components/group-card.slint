@@ -1,0 +1,77 @@
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+import { GroupRow } from "../models/group.slint";
+import { UiCard } from "./card.slint";
+import { UiIcon, Icons } from "./icon.slint";
+
+/// Uma pasta na grade. Mais baixa que o cartão de conexão, para as duas coisas
+/// se distinguirem de relance.
+export component GroupCard inherits UiCard {
+    in property <GroupRow> data;
+    callback opened();
+
+    interactive: true;
+
+    TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { root.opened(); }
+    }
+
+    HorizontalLayout {
+        padding: Theme.space-md;
+        spacing: Theme.space-md;
+
+        UiIcon {
+            width: 20px;
+            height: 20px;
+            y: (parent.height - self.height) / 2;
+            source: Icons.group;
+            tint: Theme.warning;
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            Text {
+                text: root.data.name;
+                font-size: Type.body;
+                font-weight: Type.weight-semibold;
+                color: Theme.text-primary;
+                overflow: elide;
+            }
+            Text {
+                text: root.data.count == 0 ? "Vazia"
+                    : root.data.count == 1 ? "1 conexão"
+                    : root.data.count + " conexões";
+                font-size: Type.caption;
+                color: Theme.text-muted;
+            }
+        }
+    }
+}
+
+/// Um passo do caminho. O último é onde se está, e não leva a lugar nenhum.
+export component PathStep inherits Rectangle {
+    in property <string> label;
+    in property <bool> last;
+    callback clicked();
+
+    horizontal-stretch: 0;
+    width: caption.preferred-width + 2 * Theme.space-sm;
+    height: 26px;
+    border-radius: Theme.radius-sm;
+    background: touch.has-hover && !root.last ? Theme.surface-hover : transparent;
+
+    caption := Text {
+        text: root.label;
+        vertical-alignment: center;
+        font-size: Type.body;
+        font-weight: root.last ? Type.weight-semibold : Type.weight-regular;
+        color: root.last ? Theme.text-primary : Theme.text-secondary;
+    }
+    touch := TouchArea {
+        enabled: !root.last;
+        mouse-cursor: root.last ? MouseCursor.default : MouseCursor.pointer;
+        clicked => { root.clicked(); }
+    }
+}

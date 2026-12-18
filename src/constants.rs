@@ -32,6 +32,8 @@ pub const KNOWN_HOSTS_FILE_NAME: &str = "known_hosts.bin";
 pub const NOTES_FILE_NAME: &str = "notes.bin";
 /// Logins de site, em arquivo próprio pelo mesmo motivo.
 pub const SITE_LOGINS_FILE_NAME: &str = "site_logins.bin";
+/// Pastas de conexões.
+pub const GROUPS_FILE_NAME: &str = "groups.bin";
 /// Chaves de acesso dos sites.
 pub const PASSKEYS_FILE_NAME: &str = "passkeys.bin";
 /// Senhas anteriores e lixeira dos logins de site. Local a este aparelho.
@@ -70,10 +72,13 @@ pub const CURRENT_STORAGE_VERSION: u32 = 1;
 pub const CURRENT_PAYLOAD_VERSION: u32 = 1;
 /// Versão do formato de lote de mutações trafegado entre dispositivos.
 ///
-/// 2: existe `site_login`. 3: existe `passkey`. Só o lote que leva o domínio
+/// 2: existe `site_login`. 3: existe `passkey`. 4: existem `group` e
+/// `placement`. Só o lote que leva o domínio
 /// novo usa a versão nova, para aparelho desatualizado continuar sincronizando
 /// enquanto ninguém guardar um.
-pub const MUTATION_SCHEMA_VERSION: u32 = 3;
+pub const MUTATION_SCHEMA_VERSION: u32 = 4;
+/// A versão de um lote com chave de acesso e sem pastas.
+pub const MUTATION_PASSKEY_SCHEMA_VERSION: u32 = 3;
 /// A versão de um lote com login de site e sem chave de acesso.
 pub const MUTATION_LOGIN_SCHEMA_VERSION: u32 = 2;
 /// A versão de um lote sem nenhum domínio novo.

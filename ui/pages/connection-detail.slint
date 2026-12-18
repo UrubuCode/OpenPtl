@@ -3,6 +3,8 @@ import { Type } from "../theme/typography.slint";
 import { ConnectionRow } from "../models/connection.slint";
 import { UiButton, ButtonTone } from "../components/button.slint";
 import { UiIcon, Icons } from "../components/icon.slint";
+import { UiSelect } from "../components/select.slint";
+import { GroupStore } from "../state/groups.slint";
 import { Modal } from "../patterns/modal.slint";
 
 component DetailRow inherits Rectangle {
@@ -74,6 +76,18 @@ export component ConnectionDetail inherits Modal {
     panel-width: 460px;
     title: " ";
 
+    // Editar um campo solta a ligação com a origem: cada abertura copia de novo,
+    // senão apareceria o que ficou da vez anterior.
+    property <string> group-id;
+    property <string> group-label;
+    property <bool> shown: root.open;
+    changed shown => { root.show-group(); }
+    changed data => { root.show-group(); }
+    function show-group() {
+        root.group-id = root.data.group-id;
+        root.group-label = root.data.group;
+    }
+
     HorizontalLayout {
         spacing: Theme.space-md;
         height: 48px;
@@ -133,6 +147,16 @@ export component ConnectionDetail inherits Modal {
     DetailRow {
         label: "Diretório remoto inicial";
         value: root.data.remote-path;
+    }
+
+    // Mudar de pasta sem passar pelo formulário.
+    UiSelect {
+        label: "Pasta";
+        placeholder: "Nenhuma (tela inicial)";
+        options: GroupStore.options;
+        current <=> root.group-id;
+        current-label <=> root.group-label;
+        selected(group) => { GroupStore.connection-moved(root.data.id, group); }
     }
 
     HorizontalLayout {

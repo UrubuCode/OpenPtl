@@ -7,12 +7,16 @@ use slint::SharedString;
 
 use super::{ConnectionDraft, ConnectionRow};
 use crate::libs::deeplink::DeepLink;
+use crate::libs::groups::GroupTree;
 use crate::libs::models::{ConnectionProfile, ConnectionProtocol, SecretString};
 
 const DEFAULT_SSH_PORT: u16 = 22;
 
-pub fn to_row(profile: &ConnectionProfile) -> ConnectionRow {
+pub fn to_row(profile: &ConnectionProfile, groups: &GroupTree) -> ConnectionRow {
+    let group = groups.group_of(&profile.id);
     ConnectionRow {
+        group_id: group.into(),
+        group: groups.label(group).into(),
         id: profile.id.as_str().into(),
         name: profile.name.as_str().into(),
         host: profile.host.as_str().into(),
@@ -50,6 +54,8 @@ pub fn to_draft(profile: &ConnectionProfile) -> ConnectionDraft {
         remote_path: profile.remote_path.clone().unwrap_or_default().into(),
         use_ssh: profile.supports(ConnectionProtocol::Ssh),
         use_sftp: profile.supports(ConnectionProtocol::Sftp),
+        // Quem conhece as pastas é `connections_flow`.
+        ..Default::default()
     }
 }
 

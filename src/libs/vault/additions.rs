@@ -5,13 +5,19 @@
 
 use super::*;
 use crate::libs::known_hosts::{render_trusted_hosts, TrustedHost};
+use crate::libs::models::{Group, Placement};
 
-/// Só o que é novo. Todo registro já vem com id.
+/// O que entra. Todo registro já vem com id.
 #[derive(Default)]
 pub struct Additions {
     pub connections: Vec<ConnectionProfile>,
     pub keychain: Vec<KeychainEntry>,
     pub trusted: Vec<TrustedHost>,
+    pub groups: Vec<Group>,
+    /// De conexões novas ou das que já estavam na raiz.
+    pub places: Vec<Placement>,
+    /// Id e nome novo de conexões que já existem.
+    pub renamed: Vec<(String, String)>,
 }
 
 impl VaultManager {
@@ -24,7 +30,18 @@ impl VaultManager {
             self.write_known_hosts_store(&content)?;
             self.write_known_hosts_file(&content)?;
         }
+        if !additions.groups.is_empty() || !additions.places.is_empty() {
+            let mut folders = self.read_groups_store()?;
+            folders.groups.extend(additions.groups);
+            folders.places.extend(additions.places);
+            self.write_groups_store(&folders)?;
+        }
         let payload = self.payload_mut()?;
+        for (id, name) in additions.renamed {
+            if let Some(item) = payload.connections.iter_mut().find(|item| item.id == id) {
+                item.name = name;
+            }
+        }
         payload.connections.extend(additions.connections);
         payload.connections.sort_by(|a, b| a.name.cmp(&b.name));
         payload.keychain.extend(additions.keychain);
@@ -73,6 +90,7 @@ mod tests {
                 key: "AAAA".into(),
                 marker: String::new(),
             }],
+            ..Additions::default()
         };
         vault.add_all(additions).expect("gravar");
         assert_eq!(batches(&vault), before + 1);

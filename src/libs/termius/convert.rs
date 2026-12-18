@@ -11,8 +11,9 @@ use crate::libs::known_hosts::{parse_trusted_hosts, TrustedHost};
 use crate::libs::models::SecretString;
 
 pub struct FoundHost {
-    /// Com o grupo na frente: `Cliente / Servidor`.
     pub name: String,
+    /// Nomes das pastas, da raiz até a dele.
+    pub group: Vec<String>,
     pub host: String,
     pub port: u16,
     pub username: String,
@@ -91,7 +92,9 @@ pub(super) fn convert(databases: &Databases, key: &Key) -> Result<Found> {
             Err(_) => found.unreadable += 1,
         }
     }
-    found.hosts.sort_by_key(|host| host.name.to_lowercase());
+    found
+        .hosts
+        .sort_by_key(|host| (host.group.clone(), host.name.to_lowercase()));
     Ok(found)
 }
 
@@ -180,7 +183,11 @@ impl<'a> Records<'a> {
         };
         let port = port.as_u64().and_then(|port| u16::try_from(port).ok());
         let mut host = FoundHost {
-            name: self.name(record, &address)?,
+            name: match self.text(record, "label")?.trim() {
+                "" => address.clone(),
+                label => label.to_string(),
+            },
+            group: self.group(record)?,
             host: address,
             port: port.filter(|port| *port != 0).unwrap_or(22),
             username: String::new(),
@@ -200,25 +207,21 @@ impl<'a> Records<'a> {
         Ok(Some((host, dropped)))
     }
 
-    fn name(&self, record: &Value, address: &str) -> Result<String> {
-        let label = self.text(record, "label")?;
-        let mut parts = vec![match label.trim() {
-            "" => address.to_string(),
-            label => label.to_string(),
-        }];
+    fn group(&self, record: &Value) -> Result<Vec<String>> {
+        let mut path = Vec::new();
         let mut group = self.follow("groups", &record["group"]);
         while let Some((_, found)) = group {
             let label = self.text(found, "label")?.trim().to_string();
             if !label.is_empty() {
-                parts.insert(0, label);
+                path.insert(0, label);
             }
             // Um ciclo não deveria existir, e não pode prender a leitura.
-            if parts.len() > 8 {
+            if path.len() > 8 {
                 break;
             }
             group = self.follow("groups", &found["parent_group"]);
         }
-        Ok(parts.join(" / "))
+        Ok(path)
     }
 
     /// Uma linha de `known_hosts`.
@@ -339,13 +342,15 @@ pub(super) mod tests {
     fn hosts_come_with_their_group_port_and_credential() {
         let found = load(&sample(), KEY).expect("ler");
         let names: Vec<_> = found.hosts.iter().map(|host| host.name.as_str()).collect();
-        assert_eq!(names, ["Clientes / Marke / Loja", "srv.exemplo"]);
+        assert_eq!(names, ["srv.exemplo", "Loja"]);
 
-        let shop = &found.hosts[0];
+        let shop = &found.hosts[1];
+        assert_eq!(shop.group, ["Clientes", "Marke"]);
         assert_eq!((shop.host.as_str(), shop.port), ("10.0.0.1", 2222));
         assert_eq!(shop.username, "maria");
         assert_eq!(shop.password.as_ref().expect("senha").expose(), "senha");
-        let other = &found.hosts[1];
+        let other = &found.hosts[0];
+        assert!(other.group.is_empty());
         assert_eq!((other.port, other.username.as_str()), (22, "joão"));
         assert!(other.password.is_none(), "a chave fica no lugar da senha");
         assert_eq!(found.dropped_passwords, 1);

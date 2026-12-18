@@ -265,12 +265,18 @@ impl MutationStore {
     }
 
     pub fn snapshot_now(&self) -> RemoteSnapshot {
-        // Sem chave de acesso, a versão anterior do aplicativo ainda o lê.
-        let schema_version = if self.state.has_any(EntityKind::Passkey) {
-            MUTATION_SCHEMA_VERSION
-        } else {
-            MUTATION_LOGIN_SCHEMA_VERSION
-        };
+        // A menor versão que conhece o que há aqui: sem os domínios novos, o
+        // aplicativo anterior ainda o lê.
+        let newer = [
+            EntityKind::Passkey,
+            EntityKind::Group,
+            EntityKind::Placement,
+        ];
+        let schema_version = newer
+            .into_iter()
+            .filter(|kind| self.state.has_any(*kind))
+            .map(EntityKind::schema_version)
+            .fold(MUTATION_LOGIN_SCHEMA_VERSION, u32::max);
         RemoteSnapshot {
             schema_version,
             snapshot_id: Uuid::now_v7(),
