@@ -3,6 +3,7 @@ mod agent_flow;
 mod bridge;
 mod browser_flow;
 mod clipboard;
+mod connect_flow;
 mod connections_flow;
 mod detach_chrome;
 mod detach_files;

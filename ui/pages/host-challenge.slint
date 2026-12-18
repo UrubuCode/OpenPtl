@@ -2,7 +2,9 @@ import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
 import { HostChallenge } from "../models/session.slint";
 import { UiButton, ButtonTone } from "../components/button.slint";
+import { Icons } from "../components/icon.slint";
 import { Modal } from "../patterns/modal.slint";
+import { UiAlert, AlertTone } from "../patterns/section-card.slint";
 
 // O aceite é sempre explícito: sem confirmação da impressão digital a conexão
 // não avança, para que um servidor trocado não passe despercebido.
@@ -12,16 +14,24 @@ export component HostChallengeDialog inherits Modal {
     callback rejected();
 
     open: root.challenge.active;
-    title: "Host desconhecido";
+    title: root.challenge.changed ? "A identidade do servidor MUDOU" : "Servidor novo";
     panel-width: 520px;
     dismissed => { root.rejected(); }
 
     Text {
         text: "O servidor " + root.challenge.host + ":" + root.challenge.port
-            + " ainda não está na sua lista de hosts conhecidos.";
+            + (root.challenge.changed ? " apresentou uma identidade diferente da que está no seu cofre."
+                : " ainda não está na sua lista de servidores conhecidos.");
         font-size: Type.body;
         color: Theme.text-secondary;
         wrap: word-wrap;
+    }
+
+    if root.challenge.changed: UiAlert {
+        tone: AlertTone.danger;
+        icon: Icons.warning;
+        title: "Pode ser alguém no meio do caminho";
+        message: "Só aceite se você souber que o servidor foi reinstalado ou trocou de chave. A identidade que estava no cofre era " + root.challenge.known-fingerprint;
     }
 
     Rectangle {
@@ -51,7 +61,7 @@ export component HostChallengeDialog inherits Modal {
     }
 
     Text {
-        text: "Confirme esta impressão digital pelo mesmo canal em que você confia no servidor. Aceitar grava o host em " + root.challenge.known-hosts-path + ".";
+        text: "Confirme esta impressão digital pelo mesmo canal em que você confia no servidor. Aceitar guarda o servidor em Known Hosts.";
         font-size: Type.caption;
         color: Theme.text-muted;
         wrap: word-wrap;
@@ -61,6 +71,6 @@ export component HostChallengeDialog inherits Modal {
         spacing: Theme.space-sm;
         alignment: end;
         UiButton { label: "Cancelar"; tone: ButtonTone.ghost; clicked => { root.rejected(); } }
-        UiButton { label: "Aceitar e conectar"; tone: ButtonTone.primary; clicked => { root.accepted(); } }
+        UiButton { label: "Aceitar e conectar"; tone: root.challenge.changed ? ButtonTone.danger : ButtonTone.primary; clicked => { root.accepted(); } }
     }
 }

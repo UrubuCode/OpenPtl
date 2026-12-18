@@ -253,6 +253,10 @@ Commands and output never go to the journal; they stay in memory for the AI page
 
 With `OPENPTL_E2E_DIR` set, a development build uses that directory instead of the real data; `agent_e2e_world` fills one for a rehearsal with the real window.
 
+## Opening a connection
+
+`Backend::session_open` always returns a session, even without a credential: every failure must show in the block, never in a field no screen draws. `SshSession::connect_with` reports each step to `libs/ssh/progress.rs` (credential, server, identity, access, session), and `ui/components/connect-view.slint` covers the block until it opens. Retrying and accepting a host reuse the same session. The text of a step never carries a secret. A host whose key changed must never look like a new one.
+
 ## SSH certificates
 
 An OpenSSH user certificate is stored in the key's `public_key` field, because it already contains the public key: no new field, no schema bump. `libs/ssh/certificate.rs` tells them apart by the type name. Connecting tries the certificate, then the key alone; an expired or mismatched one is named in the error. Host certificates are still refused.

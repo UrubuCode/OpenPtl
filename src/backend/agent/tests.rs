@@ -452,7 +452,7 @@ async fn the_credential_never_shows_up() {
     bridge.send(3, world.connect()).await;
     world.reply(AgentAnswer::Allow).await;
     let failed = bridge.read().await;
-    refused(&failed, "recusou as credenciais");
+    refused(&failed, "recusou o usuário ou a credencial");
     seen += &failed.to_string();
     seen += &format!("{:?}", world.link.activity.events());
     seen += &format!("{:?}", world.link.journal.snapshot());
