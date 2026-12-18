@@ -12,7 +12,7 @@ pub(super) fn should_encrypt_and_decrypt_record() {
         host: "127.0.0.1".to_string(),
         port: 22,
         username: "root".to_string(),
-        password: Some("secret".to_string()),
+        password: Some("secret".into()),
         private_key: None,
         keychain_id: None,
         remote_path: Some("/".to_string()),
@@ -233,4 +233,55 @@ fn a_header_does_not_unwrap_under_another_vault() {
         unwrap_master_key(&wrapping, &wrapped, "cofre-b", &kdf).is_err(),
         "o cabecalho de um cofre nao pode abrir em outro"
     );
+}
+
+/// O nome do lote nao carrega relogio, e e estavel entre retentativas.
+///
+/// O `mutation_id` e UUIDv7 e traz o milissegundo da edicao local, inclusive
+/// offline -- mais do que o `createdTime` do Drive revelaria.
+#[test]
+fn a_batch_file_name_carries_no_clock() {
+    use crate::libs::mutations::{MutationBatch, VersionVector};
+
+    let batch = MutationBatch::new(
+        uuid::Uuid::now_v7(),
+        crate::libs::mutations::Stamp::new(Default::default(), uuid::Uuid::now_v7()),
+        None,
+        Vec::new(),
+        "cofre-x",
+        1,
+        [0u8; 32],
+        VersionVector::new(),
+    );
+
+    let nome = batch.file_name();
+    assert!(nome.ends_with(".bin"));
+    assert!(
+        !nome.contains(&batch.mutation_id.to_string()),
+        "o id com timestamp nao pode aparecer no nome"
+    );
+    assert_eq!(nome, batch.file_name(), "precisa ser estavel");
+}
+
+/// Objetos remotos de tamanhos muito diferentes ocupam a mesma faixa.
+///
+/// Sem preenchimento, o tamanho do arquivo conta o que ele e: "editei um campo"
+/// tem alguns bytes e "guardei uma chave privada" tem alguns milhares.
+#[test]
+fn remote_objects_are_padded_into_bands() {
+    let key = [5u8; 32];
+    let aad = remote_aad("cofre-x", RemoteObjectKind::Batch);
+
+    let curto = encrypt_remote_blob(&"a".to_string(), &key, &aad).expect("cifra");
+    let longo = encrypt_remote_blob(&"b".repeat(2000), &key, &aad).expect("cifra");
+
+    assert_eq!(
+        curto.len(),
+        longo.len(),
+        "tamanhos distintos precisam cair na mesma faixa"
+    );
+
+    // E o conteudo continua indo e voltando inteiro.
+    let voltou: String = decrypt_remote_blob(&longo, &key, &aad).expect("decifra");
+    assert_eq!(voltou.len(), 2000);
 }

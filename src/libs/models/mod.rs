@@ -10,6 +10,7 @@
 pub mod base;
 pub mod notes;
 pub mod runtime;
+pub mod secret;
 pub mod settings;
 pub mod storage;
 pub mod sync;
@@ -17,6 +18,7 @@ pub mod sync;
 pub use base::*;
 pub use notes::*;
 pub use runtime::*;
+pub use secret::SecretString;
 pub use settings::*;
 pub use storage::*;
 pub use sync::*;

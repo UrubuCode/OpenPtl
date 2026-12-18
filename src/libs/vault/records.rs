@@ -1,11 +1,23 @@
 use super::*;
 
 impl VaultManager {
+    /// Perfis para LISTAR: sem senha e sem chave privada.
+    ///
+    /// A regra do projeto diz que lista carrega resumo e que o conteúdo completo
+    /// só sai do cofre para preencher um formulário de edição. O acessor
+    /// devolvia tudo e confiava no mapeador para descartar: cada chamada criava
+    /// uma cópia em claro de todo segredo do cofre, à toa. Quem edita usa
+    /// `profile_by_id`, que é outro caminho.
+    ///
+    /// Isto NÃO altera o que vai para o disco: o `persist` lê do payload do
+    /// runtime, não daqui.
     pub fn connections_list(&self) -> Result<Vec<ConnectionProfile>> {
         let mut connections = self.payload()?.connections.clone();
-        connections
-            .iter_mut()
-            .for_each(|profile| profile.normalize_protocols());
+        for profile in &mut connections {
+            profile.normalize_protocols();
+            profile.password = None;
+            profile.private_key = None;
+        }
         Ok(connections)
     }
 
@@ -32,8 +44,8 @@ impl VaultManager {
             profile.name = profile.name.trim().to_string();
         }
 
-        profile.password = normalize_option(profile.password);
-        profile.private_key = normalize_option(profile.private_key);
+        profile.password = normalize_secret(profile.password.take());
+        profile.private_key = normalize_secret(profile.private_key.take());
         profile.keychain_id = normalize_option(profile.keychain_id);
         profile.remote_path = normalize_option(profile.remote_path);
         profile.normalize_protocols();
@@ -77,8 +89,16 @@ impl VaultManager {
             .ok_or_else(|| anyhow!("Keychain {} nao encontrado", id))
     }
 
+    /// Credenciais para LISTAR: sem senha e sem chave privada.
+    ///
+    /// Mesma razão de `connections_list`. Quem edita usa `keychain_by_id`.
     pub fn keychain_list(&self) -> Result<Vec<KeychainEntry>> {
-        Ok(self.payload()?.keychain.clone())
+        let mut entries = self.payload()?.keychain.clone();
+        for entry in &mut entries {
+            entry.password = None;
+            entry.private_key = None;
+        }
+        Ok(entries)
     }
 
     pub fn keychain_save(&mut self, mut entry: KeychainEntry) -> Result<KeychainEntry> {
@@ -94,8 +114,8 @@ impl VaultManager {
         }
 
         entry.name = entry.name.trim().to_string();
-        entry.password = normalize_option(entry.password);
-        entry.private_key = normalize_option(entry.private_key);
+        entry.password = normalize_secret(entry.password.take());
+        entry.private_key = normalize_secret(entry.private_key.take());
         entry.public_key = normalize_option(entry.public_key);
         entry.passphrase = normalize_option(entry.passphrase);
 

@@ -189,8 +189,25 @@ impl MutationBatch {
 
     /// Nome do arquivo remoto. Opaco de propósito: prefixar com o dispositivo
     /// entregaria ao Drive quantos aparelhos existem e qual muda mais.
+    /// Nome do arquivo remoto: opaco e sem relógio.
+    ///
+    /// O `mutation_id` é UUIDv7 e carrega o milissegundo em que a edição
+    /// aconteceu LOCALMENTE, inclusive offline — mais do que o `createdTime` do
+    /// próprio Drive revelaria. Como nada no código deriva o id a partir do
+    /// nome, o nome passa a ser um resumo do id: estável entre retentativas,
+    /// para não duplicar arquivo, e sem nada legível dentro.
     pub fn file_name(&self) -> String {
-        format!("{}.bin", self.mutation_id)
+        let mut hasher = Sha256::new();
+        hasher.update(b"openptl/v1/batch-name");
+        hasher.update(self.mutation_id.as_bytes());
+        let digest = hasher.finalize();
+
+        let mut name = String::with_capacity(37);
+        for byte in &digest[..16] {
+            name.push_str(&format!("{:02x}", byte));
+        }
+        name.push_str(".bin");
+        name
     }
 
     /// Recalcula o encadeamento para conferir o que chegou.

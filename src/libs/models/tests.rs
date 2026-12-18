@@ -54,3 +54,43 @@ fn normalize_empty_profile_falls_back_to_ssh_sftp() {
         vec![ConnectionProtocol::Ssh, ConnectionProtocol::Sftp]
     );
 }
+
+/// `Debug` nao pode vazar senha nem chave privada.
+///
+/// O derivado imprimia os dois. Bastava alguem acrescentar um `{:?}` num
+/// diagnostico para o segredo sair por ali, sem aparecer na revisao.
+#[test]
+fn debug_output_never_contains_secrets() {
+    let profile = ConnectionProfile {
+        id: "id-1".to_string(),
+        name: "srv".to_string(),
+        host: "127.0.0.1".to_string(),
+        port: 22,
+        username: "root".to_string(),
+        password: Some("SENHA-SECRETA".into()),
+        private_key: Some("-----BEGIN OPENSSH PRIVATE KEY-----".into()),
+        keychain_id: None,
+        remote_path: None,
+        protocols: vec![ConnectionProtocol::Ssh],
+    };
+
+    let saida = format!("{:?}", profile);
+    assert!(!saida.contains("SENHA-SECRETA"), "a senha vazou: {saida}");
+    assert!(!saida.contains("PRIVATE KEY"), "a chave vazou: {saida}");
+    assert!(
+        saida.contains("srv"),
+        "o que nao e segredo precisa aparecer"
+    );
+    assert!(saida.contains("<oculto>"));
+
+    let entry = KeychainEntry {
+        id: "id-2".to_string(),
+        name: "chave".to_string(),
+        password: Some("OUTRA-SENHA".into()),
+        private_key: Some("MATERIAL".into()),
+        ..KeychainEntry::default()
+    };
+    let saida = format!("{:?}", entry);
+    assert!(!saida.contains("OUTRA-SENHA"));
+    assert!(!saida.contains("MATERIAL"));
+}

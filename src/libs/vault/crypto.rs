@@ -388,7 +388,8 @@ pub fn encrypt_remote_blob<T: Serialize>(
     key: &[u8; 32],
     aad: &[u8],
 ) -> Result<Vec<u8>> {
-    let plaintext = serde_json::to_vec(payload).context("Falha ao serializar objeto remoto")?;
+    let body = serde_json::to_vec(payload).context("Falha ao serializar objeto remoto")?;
+    let plaintext = pad_to_band(&body)?;
     let nonce = random_nonce();
 
     let cipher = XChaCha20Poly1305::new(key.into());
@@ -428,7 +429,8 @@ pub fn decrypt_remote_blob<T: DeserializeOwned>(
             },
         )
         .map_err(|_| anyhow!("Falha ao descriptografar objeto remoto"))?;
-    serde_json::from_slice(&plaintext).context("Falha ao decodificar objeto remoto")
+    serde_json::from_slice(unpad_from_band(&plaintext)?)
+        .context("Falha ao decodificar objeto remoto")
 }
 
 pub(crate) fn touch_local_change(payload: &mut VaultPayload) {
@@ -468,4 +470,37 @@ impl RemoteObjectKind {
             RemoteObjectKind::Snapshot => b"snapshot",
         }
     }
+}
+
+/// Faixa de preenchimento dos objetos remotos.
+///
+/// Sem ela o tamanho do arquivo conta o que ele é: "editei um campo" tem alguns
+/// bytes e "guardei uma chave privada" tem alguns milhares. Quem vê a pasta não
+/// lê o conteúdo, mas lê o tamanho — e com o nome do arquivo já opaco, o
+/// tamanho vira o último metadado legível.
+const REMOTE_PAD_BAND: usize = 4096;
+
+/// Prefixa o tamanho real e completa até o próximo múltiplo da faixa.
+fn pad_to_band(body: &[u8]) -> Result<Vec<u8>> {
+    let len = u32::try_from(body.len()).map_err(|_| anyhow!("Objeto remoto grande demais"))?;
+
+    let framed = 4 + body.len();
+    let padded = framed.div_ceil(REMOTE_PAD_BAND) * REMOTE_PAD_BAND;
+
+    let mut out = Vec::with_capacity(padded);
+    out.extend_from_slice(&len.to_le_bytes());
+    out.extend_from_slice(body);
+    out.resize(padded, 0);
+    Ok(out)
+}
+
+/// Desfaz `pad_to_band`.
+fn unpad_from_band(padded: &[u8]) -> Result<&[u8]> {
+    if padded.len() < 4 {
+        return Err(anyhow!("Objeto remoto truncado"));
+    }
+    let len = u32::from_le_bytes([padded[0], padded[1], padded[2], padded[3]]) as usize;
+    padded
+        .get(4..4 + len)
+        .ok_or_else(|| anyhow!("Tamanho declarado maior que o objeto remoto"))
 }

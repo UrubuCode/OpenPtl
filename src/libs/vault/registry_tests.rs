@@ -249,3 +249,44 @@ fn a_colliding_label_gets_a_suffix() {
     assert_ne!(entry.label, "Trabalho");
     assert!(entry.label.starts_with("Trabalho"));
 }
+
+/// Um cofre unico que esta versao nao abre e MOVIDO, nao apagado.
+///
+/// A decisao vem do campo `version` do `openptl.bin`, que e texto claro e sem
+/// MAC: apagar com base nele significava que um byte corrompido destruia o
+/// cofre. O conteudo precisa sobreviver em algum lugar.
+#[test]
+fn an_incompatible_single_vault_is_moved_not_destroyed() {
+    let temp = tempdir().expect("temp");
+    let storage_root = temp.path().join(STORAGE_DIR_NAME);
+    write_metadata(&storage_root, CURRENT_STORAGE_VERSION - 1);
+    fs::write(storage_root.join("notes.bin"), b"notas importantes").expect("write");
+
+    let registry = registry(temp.path());
+    assert!(
+        registry.list().is_empty(),
+        "um cofre que esta versao nao abre nao entra no indice"
+    );
+    assert!(!storage_root.join("notes.bin").exists(), "saiu do caminho");
+
+    // O conteudo continua existindo em `incompativel-<epoch>/`.
+    let resgatado: Vec<_> = fs::read_dir(&storage_root)
+        .expect("listar")
+        .filter_map(|entry| entry.ok())
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.is_dir()
+                && path
+                    .file_name()
+                    .map(|name| name.to_string_lossy().starts_with("incompativel-"))
+                    .unwrap_or(false)
+        })
+        .collect();
+
+    assert_eq!(resgatado.len(), 1, "falta a pasta com o conteudo movido");
+    assert_eq!(
+        fs::read(resgatado[0].join("notes.bin")).expect("ler"),
+        b"notas importantes",
+        "o conteudo do cofre nao pode ser destruido"
+    );
+}
