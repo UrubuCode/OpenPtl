@@ -44,7 +44,7 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
             // precisa alcancar todas, senao a destacada abre e congela.
             super::detach_flow::refresh(&facade);
             super::files_flow::refresh(&window, &facade);
-            super::workspace_flow::refresh_status(&window, &facade);
+            super::workspace_session::refresh_status(&window, &facade);
         });
     });
 
@@ -136,7 +136,7 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
                 return;
             };
             facade.session_close(&session);
-            super::workspace_flow::close_session_block(&window, &session);
+            super::workspace_session::close_session_block(&window, &session);
             start_session(&window, &facade, &waiting, &profile, browse);
         });
 

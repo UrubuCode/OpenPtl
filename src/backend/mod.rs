@@ -12,6 +12,7 @@ mod groups;
 mod idle;
 mod ledger;
 mod local_channel;
+mod session_state;
 mod session_view;
 pub mod sessions;
 mod sftp;
