@@ -75,7 +75,7 @@ export component AgentApprovalDialog inherits Modal {
         tone: AlertTone.danger;
         icon: Icons.warning;
         title: "Os comandos não serão perguntados";
-        message: "Este servidor está livre para IA. Depois de conectar, ela executa o que quiser até desconectar. Você acompanha e corta na página IA.";
+        message: "Este servidor está livre para IA. Depois de conectar, ela executa o que quiser até desconectar. Você acompanha ao vivo na área de trabalho; fechar o bloco corta.";
     }
 
     if root.kind == AgentAsk.connect && !AgentStore.question.free: Text {

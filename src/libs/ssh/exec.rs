@@ -90,6 +90,8 @@ impl Captured {
 impl SshSession {
     /// Executa até terminar, vencer o prazo ou ser cancelado.
     ///
+    /// `live` recebe cada pedaço assim que chega, e se veio dos erros.
+    ///
     /// Cortado, o servidor recebe um pedido de encerrar, mas muitos o ignoram:
     /// o processo pode continuar lá, e quem mostra o resultado precisa dizer.
     pub async fn exec(
@@ -97,6 +99,7 @@ impl SshSession {
         command: &str,
         limit: Duration,
         cancel: &CancelToken,
+        mut live: impl FnMut(&[u8], bool) + Send,
     ) -> Result<ExecOutput> {
         let mut output = ExecOutput {
             stdout: Captured::new(OUTPUT_LIMIT),
@@ -140,8 +143,14 @@ impl SshSession {
                 message = channel.wait() => message,
             };
             match message {
-                Some(ChannelMsg::Data { data }) => output.stdout.push(&data),
-                Some(ChannelMsg::ExtendedData { data, ext: STDERR }) => output.stderr.push(&data),
+                Some(ChannelMsg::Data { data }) => {
+                    live(&data, false);
+                    output.stdout.push(&data);
+                }
+                Some(ChannelMsg::ExtendedData { data, ext: STDERR }) => {
+                    live(&data, true);
+                    output.stderr.push(&data);
+                }
                 Some(ChannelMsg::ExitStatus { exit_status }) => {
                     output.exit_code = Some(exit_status);
                 }
@@ -195,7 +204,9 @@ mod tests {
     async fn output_errors_and_exit_code_come_apart() {
         let server = TestServer::start().await;
         let session = server.session().await;
-        let done = session.exec("misto", LONG, &CancelToken::new()).await;
+        let done = session
+            .exec("misto", LONG, &CancelToken::new(), |_, _| {})
+            .await;
         let done = done.expect("executar");
         assert_eq!(done.stdout.text(), "saida");
         assert_eq!(done.stderr.text(), "erro");
@@ -208,13 +219,17 @@ mod tests {
         let session = server.session().await;
         for command in ["parado", "enxurrada"] {
             let limit = Duration::from_millis(300);
-            let done = session.exec(command, limit, &CancelToken::new()).await;
+            let done = session
+                .exec(command, limit, &CancelToken::new(), |_, _| {})
+                .await;
             let done = done.expect("executar");
             assert_eq!((done.exit_code, done.ended), (None, Ended::TimedOut));
             assert!(done.stdout.text().len() < OUTPUT_LIMIT + 100);
         }
         // A conexão continua servindo.
-        let next = session.exec("misto", LONG, &CancelToken::new()).await;
+        let next = session
+            .exec("misto", LONG, &CancelToken::new(), |_, _| {})
+            .await;
         assert_eq!(next.expect("executar").exit_code, Some(3));
     }
 
@@ -227,7 +242,7 @@ mod tests {
             server.received("parado").await;
             cancel.cancel();
         };
-        let (done, ()) = tokio::join!(session.exec("parado", LONG, &cancel), stop);
+        let (done, ()) = tokio::join!(session.exec("parado", LONG, &cancel, |_, _| {}), stop);
         assert_eq!(done.expect("executar").ended, Ended::Cancelled);
     }
 }

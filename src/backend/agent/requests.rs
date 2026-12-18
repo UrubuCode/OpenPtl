@@ -1,6 +1,7 @@
 //! Os quatro pedidos da IA.
 
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::Duration;
 
 use serde::Deserialize;
@@ -8,7 +9,7 @@ use serde_json::{json, Value};
 
 use super::connections::{Connection, Stop, MAX_CONNECTIONS};
 use super::questions::{AgentAnswer, QuestionKind, ASK_LIMIT};
-use super::AgentLink;
+use super::{visible_command, AgentLink};
 use crate::backend::sessions::credential_of;
 use crate::libs::cancel::CancelToken;
 use crate::libs::models::{AgentAccess, AgentMode, ConnectionProfile, ConnectionProtocol};
@@ -185,8 +186,17 @@ impl AgentLink {
             access: cut,
             vault,
         };
-        let closed = move || journal.info(format!("Conexão da IA com {name} encerrada"));
-        let id = self.connections.keep(connection, until, closed);
+        // A tela abre antes: a conexão pode ser cortada no mesmo instante.
+        let id = uuid::Uuid::new_v4().to_string();
+        let title = format!("IA · {}", describe(&connection.profile));
+        self.screens
+            .open(&id, &connection.profile.id, &title, &until.vault);
+        let (screens, screen) = (Arc::clone(&self.screens), id.clone());
+        let closed = move || {
+            journal.info(format!("Conexão da IA com {name} encerrada"));
+            screens.close(&screen);
+        };
+        self.connections.keep(id.clone(), connection, until, closed);
         self.activity.update(event, "conectada", "");
         Ok(json!({ "conexao": id }))
     }
@@ -277,17 +287,20 @@ impl AgentLink {
         };
         let server = &connection.profile.name;
         let event = self.activity.start(&vault, &client.agent, server, command);
+        self.screens
+            .command(id, &client.agent, &visible_command(command));
         let stop = Stop {
             call,
             access: connection.cut.clone(),
             vault,
         };
         let outcome = self
-            .confirm_and_run(client, &connection, command, limit, &stop, event)
+            .confirm_and_run(client, id, &connection, command, limit, &stop, event)
             .await;
         match outcome {
             Ok(output) => {
                 let text = summary(&output);
+                self.screens.note(id, &text);
                 let shown = [output.stdout.text(), output.stderr.text()].join("\n");
                 self.activity.update(event, &text, shown.trim());
                 self.journal
@@ -295,6 +308,7 @@ impl AgentLink {
                 Ok(report(&output))
             }
             Err(refusal) => {
+                self.screens.note(id, refusal.reason());
                 self.activity.update(event, refusal.reason(), "");
                 self.journal
                     .warning(format!("Comando da IA em {server} não executado"));
@@ -303,9 +317,11 @@ impl AgentLink {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     async fn confirm_and_run(
         &self,
         client: &Client,
+        id: &str,
         connection: &Connection,
         command: &str,
         limit: Duration,
@@ -315,6 +331,7 @@ impl AgentLink {
         let profile = &connection.profile;
         let (_, mode, _) = self.released(&profile.id)?;
         if mode == AgentMode::Ask && !connection.is_free() {
+            self.screens.note(id, "Aguardando a sua confirmação…");
             let kind = QuestionKind::Command(command.to_string());
             let answer = self
                 .questions
@@ -331,7 +348,8 @@ impl AgentLink {
         self.activity.update(event, "executando", "");
 
         let halt = CancelToken::new();
-        let running = connection.session.exec(command, limit, &halt);
+        let live = |data: &[u8], error| self.screens.output(id, data, error);
+        let running = connection.session.exec(command, limit, &halt, live);
         tokio::pin!(running);
         loop {
             tokio::select! {

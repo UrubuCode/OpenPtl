@@ -1,3 +1,4 @@
+mod agent_blocks;
 mod agent_flow;
 mod bridge;
 mod browser_flow;

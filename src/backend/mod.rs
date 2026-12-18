@@ -36,7 +36,9 @@ use crate::libs::models::{
 use crate::libs::sync::{Reporter as SyncReporter, SyncManager};
 use crate::libs::vault::{VaultManager, VaultRegistry};
 
-pub use agent::{AgentAnswer, AgentEvent, AgentQuestion, QuestionKind};
+pub use agent::{
+    visible_command, AgentAnswer, AgentEvent, AgentQuestion, AgentScreen, QuestionKind,
+};
 
 pub struct Backend {
     registry: Arc<Mutex<VaultRegistry>>,
