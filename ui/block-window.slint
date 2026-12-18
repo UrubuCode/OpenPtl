@@ -60,6 +60,7 @@ export component BlockWindow inherits Window {
     callback rename-requested(string, string);
     callback permissions-requested(string, int, bool);
     callback copy-path-requested(string);
+    callback edit-requested(string);
     in property <bool> permissions-open: false;
     in property <string> permissions-target;
     in property <int> permissions-bits;
@@ -159,6 +160,7 @@ export component BlockWindow inherits Window {
                 rename-requested(from, to) => { root.rename-requested(from, to); }
                 permissions-requested(p, bits, dir) => { root.permissions-requested(p, bits, dir); }
                 copy-path-requested(p) => { root.copy-path-requested(p); }
+                edit-requested(p) => { root.edit-requested(p); }
                 transfers-cleared => { root.transfers-cleared(); }
             }
         }

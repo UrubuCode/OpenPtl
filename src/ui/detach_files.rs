@@ -9,10 +9,10 @@ use std::sync::Arc;
 
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
-use super::{BlockWindow, TransferRow};
+use super::{AppWindow, BlockWindow, FileStore, TransferRow};
 use crate::backend::Backend;
 
-pub fn bind(window: &BlockWindow, backend: Arc<Backend>, session_id: &str) {
+pub fn bind(window: &BlockWindow, main: &AppWindow, backend: Arc<Backend>, session_id: &str) {
     let handle = window.as_weak();
     let facade = Arc::clone(&backend);
     let id = session_id.to_string();
@@ -174,6 +174,17 @@ pub fn bind(window: &BlockWindow, backend: Arc<Backend>, session_id: &str) {
     });
 
     window.on_copy_path_requested(|path| super::clipboard::copy(&path));
+
+    // Abrir no editor volta para a janela principal: o editor rasteriza numa
+    // imagem que vive no `FileStore` dela, e globais nao atravessam janela.
+    // Dois editores, um por janela, seriam dois estados do mesmo arquivo.
+    let editing = main.as_weak();
+    window.on_edit_requested(move |path| {
+        if let Some(main) = editing.upgrade() {
+            main.global::<FileStore>()
+                .invoke_editor_open_requested(path);
+        }
+    });
 }
 
 /// Põe a transferência na fila e devolve o id dela.

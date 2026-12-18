@@ -75,6 +75,23 @@ open = "5"
 # Seletor de arquivo do sistema, so para escolher o que enviar por SFTP.
 # `default-features = false` porque o padrao traz GTK3: no Linux o portal do
 # XDG faz o mesmo pelo D-Bus, sem C novo na arvore.
+# Editor de texto remoto: `Editor` com cursor, selecao e desfazer, e
+# `SyntaxEditor` com realce via syntect. A arvore ja tem `fontdb` e `swash`
+# por causa do Slint, entao o custo e menor do que parece. Rasteriza num
+# buffer que o Slint mostra como imagem: o `TextEdit` dele nao estiliza por
+# trecho.
+cosmic-text = "0.19"
+# Realce de sintaxe. `regex-fancy` e nao o padrao `regex-onig`: o Oniguruma e
+# uma biblioteca C, e a arvore deste projeto nao tem C novo. Por isso o
+# `SyntaxEditor` do cosmic-text ficou de fora — ele liga o syntect com as
+# features padrao, e dai o C entraria pela porta dos fundos. O realce e
+# aplicado a mao, do syntect para o `AttrsList`.
+syntect = { version = "5.3", default-features = false, features = [
+    "parsing",
+    "default-syntaxes",
+    "default-themes",
+    "regex-fancy",
+] }
 rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "tokio"] }
 minisign-verify = "0.2"
 semver = "1"

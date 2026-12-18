@@ -129,7 +129,7 @@ pub fn detach(
     window.on_log_copied(move || super::connect_flow::copy_log(&facade, &id));
 
     super::detach_chrome::bind(&window);
-    super::detach_files::bind(&window, Arc::clone(&backend), session_id);
+    super::detach_files::bind(&window, main, Arc::clone(&backend), session_id);
 
     // Fechar a janela encerra a sessao, e nao so esconde a janela: deixar a
     // conexao viva sem nada que a mostre a tornaria impossivel de fechar.

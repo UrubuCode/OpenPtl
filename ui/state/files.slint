@@ -16,6 +16,9 @@ export global FileStore {
     in property <image> editor-surface;
     in property <bool> editor-dirty;
     in property <string> editor-message;
+    /// "linha:coluna", pronto para a barra: montar isso no Slint exigiria
+    /// que ele soubesse contar caracteres do jeito que o editor conta.
+    in property <string> editor-cursor;
 
     callback path-requested(string);
     callback parent-requested();

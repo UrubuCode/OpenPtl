@@ -11,6 +11,7 @@ import { FileStore } from "../state/files.slint";
 import { AgentStore } from "../state/agent.slint";
 import { FileBrowser } from "./file-browser.slint";
 import { ConnectView } from "./connect-view.slint";
+import { EditorView } from "./editor-view.slint";
 
 /// Uma linha da listagem remota dentro de um bloco de arquivos.
 /// Bloco do workspace: a moldura do `BlockFrame` mais o corpo que corresponde
@@ -82,13 +83,11 @@ export component WorkspaceBlock inherits BlockFrame {
             rename-requested(from, to) => { FileStore.rename-requested(from, to); }
             permissions-requested(p, bits, dir) => { FileStore.permissions-requested(p, bits, dir); }
             copy-path-requested(p) => { FileStore.copy-path-requested(p); }
+        edit-requested(p) => { FileStore.editor-open-requested(p); }
             transfers-cleared => { FileStore.transfers-cleared(); }
         }
 
-        if root.data.kind == BlockKind.editor: Image {
-            source: FileStore.editor-surface;
-            image-rendering: pixelated;
-        }
+        if root.data.kind == BlockKind.editor: EditorView { }
 
         // Por cima, até a sessão abrir. O terminal por baixo já mede o espaço,
         // e o remoto nasce do tamanho certo.
