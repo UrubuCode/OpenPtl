@@ -4,49 +4,32 @@ import { FileRow } from "../models/file.slint";
 import { UiIcon, Icons } from "./icon.slint";
 import { FileTint } from "../theme/palette.slint";
 
-/// Um botão de ação que só aparece quando a linha está sob o ponteiro.
-component LineAction inherits Rectangle {
-    in property <image> source;
-    in property <brush> tint: Theme.text-muted;
-    callback clicked();
-
-    width: 18px;
-    height: 18px;
-    border-radius: Theme.radius-sm;
-    background: touch.has-hover ? Theme.surface-hover : transparent;
-
-    UiIcon {
-        width: 11px;
-        height: 11px;
-        source: root.source;
-        tint: touch.has-hover ? root.tint : Theme.text-muted;
-    }
-
-    touch := TouchArea {
-        mouse-cursor: MouseCursor.pointer;
-        clicked => { root.clicked(); }
-    }
-}
-
+/// Uma linha da tabela do explorador remoto.
+///
+/// Em arquivo proprio porque o bloco do workspace e a janela destacada
+/// mostram a MESMA lista: duplicar a linha faria as duas divergirem.
+///
+/// Um clique seleciona, dois entram. Era um clique que entrava, e isso tirava
+/// do usuario a unica forma de apontar para uma pasta sem abri-la — que e o
+/// que renomear, mover e permissoes precisam.
 export component FileLine inherits Rectangle {
     in property <FileRow> data;
+    in property <bool> selected: false;
     callback opened(FileRow);
-    callback download(FileRow);
-    callback deleted(FileRow);
+    callback picked(FileRow);
 
-    property <bool> confirming: false;
     /// Segurando de verdade, e nao so clicando: o atraso abaixo separa as
     /// duas coisas, senao todo clique daria um tranco na linha.
     property <bool> held: false;
 
-    height: 24px;
+    height: 30px;
     background: transparent;
 
-    // O atraso e a propria definicao de "segurar". Sem ele, abrir uma pasta
-    // (um clique curto) acenderia a animacao de pegar no caminho.
+    // O atraso e a propria definicao de "segurar". Sem ele, selecionar (um
+    // clique curto) acenderia a animacao de pegar no caminho.
     hold := Timer {
         interval: 180ms;
-        running: touch.pressed && !root.confirming;
+        running: touch.pressed;
         triggered => {
             root.held = true;
             self.running = false;
@@ -60,10 +43,12 @@ export component FileLine inherits Rectangle {
         width: parent.width;
         height: parent.height;
         x: root.held ? 6px : 0px;
-        border-radius: root.held ? Theme.radius-sm : 0px;
+        border-radius: root.held || root.selected ? Theme.radius-sm : 0px;
         background: root.held
-            ? Theme.accent.with-alpha(0.18)
-            : (touch.has-hover ? Theme.surface-inset : transparent);
+            ? Theme.accent.with-alpha(0.22)
+            : (root.selected
+                ? Theme.accent.with-alpha(0.13)
+                : (touch.has-hover ? Theme.surface-inset : transparent));
         drop-shadow-blur: root.held ? 10px : 0px;
         drop-shadow-offset-y: root.held ? 2px : 0px;
         drop-shadow-color: #00000066;
@@ -73,10 +58,17 @@ export component FileLine inherits Rectangle {
             easing: ease-out-quad;
         }
 
+        // Marca de selecao na borda: o fundo sozinho some contra o hover, e
+        // saber o que esta selecionado e o que faz o menu do botao direito
+        // deixar de ser adivinhacao.
+        if root.selected: Rectangle {
+            x: 0;
+            width: 2px;
+            background: Theme.accent;
+        }
+
         touch := TouchArea {
-            mouse-cursor: root.held
-                ? MouseCursor.grabbing
-                : (root.data.is-dir ? MouseCursor.pointer : MouseCursor.default);
+            mouse-cursor: root.held ? MouseCursor.grabbing : MouseCursor.default;
             pointer-event(event) => {
                 if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) {
                     root.held = false;
@@ -84,87 +76,121 @@ export component FileLine inherits Rectangle {
                 }
             }
             clicked => {
-                // Segurou: foi um gesto de pegar, nao um pedido de abrir.
-                if (root.data.is-dir && !root.held) {
-                    root.opened(root.data);
+                if (!root.held) {
+                    root.picked(root.data);
                 }
+            }
+            double-clicked => {
+                root.opened(root.data);
             }
         }
 
         HorizontalLayout {
             padding-left: Theme.space-sm;
-            padding-right: Theme.space-sm;
-            spacing: Theme.space-sm;
+            padding-right: Theme.space-md;
+            spacing: Theme.space-md;
 
-            VerticalLayout {
-                alignment: center;
-                UiIcon {
-                    source: root.held
-                        ? Icons.grip
-                        : Icons.for-file(root.data.kind);
-                    // A familia decide icone e cor: numa pasta cheia, achar o
-                    // `.env` ou o `nginx.conf` passa a ser olhar, nao ler.
-                    tint: root.held ? Theme.accent : FileTint.of(root.data.kind);
+            HorizontalLayout {
+                horizontal-stretch: 1;
+                spacing: Theme.space-sm;
+
+                VerticalLayout {
+                    alignment: center;
+                    UiIcon {
+                        source: root.held ? Icons.grip : Icons.for-file(root.data.kind);
+                        // A familia decide icone e cor: numa pasta cheia, achar
+                        // o `.env` ou o `nginx.conf` vira olhar, nao ler.
+                        tint: root.held ? Theme.accent : FileTint.of(root.data.kind);
+                    }
+                }
+                Text {
+                    horizontal-stretch: 1;
+                    text: root.data.name;
+                    vertical-alignment: center;
+                    font-size: Type.body;
+                    color: root.held || root.selected
+                        ? Theme.text-primary
+                        : (root.data.kind == "secret" ? FileTint.secret : Theme.text-secondary);
+                    overflow: elide;
                 }
             }
+
             Text {
-                horizontal-stretch: 1;
-                text: root.data.name;
+                width: 88px;
+                text: root.data.mode;
                 vertical-alignment: center;
                 font-size: Type.caption;
-                color: root.held ? Theme.text-primary
-                    : (root.data.kind == "secret" ? FileTint.secret : Theme.text-secondary);
-                overflow: elide;
+                font-family: Type.mono-family;
+                color: Theme.text-muted;
             }
             Text {
-                text: root.data.size;
+                width: 116px;
+                text: root.data.modified-at;
                 vertical-alignment: center;
                 font-size: Type.caption;
                 color: Theme.text-muted;
             }
-
-            // Acoes so com o ponteiro em cima: visiveis sempre, viram uma coluna
-            // de icones que compete com os nomes. Somem enquanto a linha esta
-            // sendo segurada, para nao receberem o clique de soltar.
-            if (touch.has-hover || root.confirming) && !root.held && root.data.path != "..": VerticalLayout {
-                alignment: center;
-                HorizontalLayout {
-                    spacing: 2px;
-
-                    // Apagar remoto nao tem lixeira nem desfazer, e o botao fica a
-                    // dois pixels do de baixar: a confirmacao mora na propria linha
-                    // porque um dialogo modal so ensina a clicar em "sim" sem ler.
-                    if root.confirming: Text {
-                        text: "Apagar?";
-                        vertical-alignment: center;
-                        font-size: Type.caption;
-                        color: Theme.danger;
-                    }
-                    if root.confirming: LineAction {
-                        source: Icons.check;
-                        tint: Theme.danger;
-                        clicked => {
-                            root.confirming = false;
-                            root.deleted(root.data);
-                        }
-                    }
-                    if root.confirming: LineAction {
-                        source: Icons.close;
-                        clicked => { root.confirming = false; }
-                    }
-
-                    if !root.confirming && !root.data.is-dir: LineAction {
-                        source: Icons.download;
-                        tint: Theme.accent;
-                        clicked => { root.download(root.data); }
-                    }
-                    if !root.confirming: LineAction {
-                        source: Icons.trash;
-                        tint: Theme.danger;
-                        clicked => { root.confirming = true; }
-                    }
-                }
+            Text {
+                width: 72px;
+                text: root.data.size;
+                horizontal-alignment: right;
+                vertical-alignment: center;
+                font-size: Type.caption;
+                color: Theme.text-muted;
             }
         }
+    }
+}
+
+/// O cabeçalho da tabela, com as mesmas larguras da linha.
+///
+/// As larguras estão escritas duas vezes, aqui e acima, e é feio. A
+/// alternativa — um `GridLayout` por cima de um `for` — custaria a coluna
+/// seguir a linha quando ela se mexe, e a linha se mexe: ela desliza quando
+/// alguém a segura.
+export component FileHeader inherits Rectangle {
+    height: 24px;
+    background: Theme.surface;
+
+    HorizontalLayout {
+        padding-left: Theme.space-sm;
+        padding-right: Theme.space-md;
+        spacing: Theme.space-md;
+
+        Text {
+            horizontal-stretch: 1;
+            text: "Nome";
+            vertical-alignment: center;
+            font-size: Type.caption;
+            color: Theme.text-muted;
+        }
+        Text {
+            width: 88px;
+            text: "Permissoes";
+            vertical-alignment: center;
+            font-size: Type.caption;
+            color: Theme.text-muted;
+        }
+        Text {
+            width: 116px;
+            text: "Modificado";
+            vertical-alignment: center;
+            font-size: Type.caption;
+            color: Theme.text-muted;
+        }
+        Text {
+            width: 72px;
+            text: "Tamanho";
+            horizontal-alignment: right;
+            vertical-alignment: center;
+            font-size: Type.caption;
+            color: Theme.text-muted;
+        }
+    }
+
+    Rectangle {
+        y: parent.height - 1px;
+        height: 1px;
+        background: Theme.border;
     }
 }

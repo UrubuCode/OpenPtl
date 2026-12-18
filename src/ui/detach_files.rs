@@ -126,6 +126,54 @@ pub fn bind(window: &BlockWindow, backend: Arc<Backend>, session_id: &str) {
             window.set_transfers(ModelRc::new(VecModel::from(Vec::<TransferRow>::new())));
         }
     });
+
+    let handle = window.as_weak();
+    let facade = Arc::clone(&backend);
+    let id = session_id.to_string();
+    window.on_rename_requested(move |from, to| {
+        let Some(window) = handle.upgrade() else {
+            return;
+        };
+        let dir = window.get_path().to_string();
+        match facade.sftp_rename(&id, &from, &to) {
+            Ok(_) => list(&window, &facade, &id, &dir),
+            Err(error) => window.set_message(format!("{error}").into()),
+        }
+    });
+
+    let handle = window.as_weak();
+    window.on_permissions_requested(move |path, bits, is_dir| {
+        if let Some(window) = handle.upgrade() {
+            window.set_permissions_target(path);
+            window.set_permissions_bits(bits);
+            window.set_permissions_is_dir(is_dir);
+            window.set_permissions_open(true);
+        }
+    });
+
+    let handle = window.as_weak();
+    window.on_permissions_dismissed(move || {
+        if let Some(window) = handle.upgrade() {
+            window.set_permissions_open(false);
+        }
+    });
+
+    let handle = window.as_weak();
+    let facade = Arc::clone(&backend);
+    let id = session_id.to_string();
+    window.on_chmod_requested(move |path, mode| {
+        let Some(window) = handle.upgrade() else {
+            return;
+        };
+        let dir = window.get_path().to_string();
+        window.set_permissions_open(false);
+        match facade.sftp_chmod(&id, &path, mode.max(0) as u32) {
+            Ok(()) => list(&window, &facade, &id, &dir),
+            Err(error) => window.set_message(format!("{error}").into()),
+        }
+    });
+
+    window.on_copy_path_requested(|path| super::clipboard::copy(&path));
 }
 
 /// Põe a transferência na fila e devolve o id dela.

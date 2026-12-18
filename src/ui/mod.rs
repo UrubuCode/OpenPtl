@@ -7,6 +7,7 @@ mod detach_flow;
 mod dev_unlock;
 mod files_flow;
 mod files_ops;
+mod files_perms;
 mod inactivity_flow;
 mod keychain_flow;
 mod known_hosts_flow;

@@ -25,9 +25,8 @@ pub fn paste_bytes() -> Vec<u8> {
 
 /// Põe texto na área de transferência.
 ///
-/// Sem consumidor até a seleção de texto existir: copiar precisa de algo
-/// selecionado para copiar.
-#[allow(dead_code)]
+/// Hoje serve ao "copiar caminho" do explorador. Copiar do terminal ainda
+/// espera a seleção de texto, que não existe.
 pub fn copy(text: &str) {
     if let Ok(mut board) = arboard::Clipboard::new() {
         let _ = board.set_text(text.to_string());

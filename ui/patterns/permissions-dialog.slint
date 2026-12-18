@@ -1,0 +1,179 @@
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+import { UiButton, ButtonTone } from "../components/button.slint";
+import { UiToggle } from "../components/toggle.slint";
+import { Modal } from "modal.slint";
+
+/// Uma coluna de quem: dono, grupo ou todos, com as três chaves.
+component WhoColumn inherits VerticalLayout {
+    in property <string> label;
+    in property <string> hint;
+    in-out property <bool> read;
+    in-out property <bool> write;
+    in-out property <bool> execute;
+    in property <bool> is-dir: false;
+    callback changed();
+
+    spacing: Theme.space-sm;
+
+    Text {
+        text: root.label;
+        font-size: Type.body;
+        font-weight: Type.weight-medium;
+        color: Theme.text-primary;
+    }
+    Text {
+        text: root.hint;
+        font-size: Type.caption;
+        color: Theme.text-muted;
+        wrap: word-wrap;
+    }
+
+    UiToggle {
+        label: "Ler";
+        checked <=> root.read;
+        toggled => { root.changed(); }
+    }
+    UiToggle {
+        label: "Escrever";
+        checked <=> root.write;
+        toggled => { root.changed(); }
+    }
+    UiToggle {
+        // Numa pasta o bit de execucao nao executa nada: ele permite entrar.
+        // Chamar os dois de "executar" e o que faz ninguem entender chmod.
+        label: root.is-dir ? "Entrar" : "Executar";
+        checked <=> root.execute;
+        toggled => { root.changed(); }
+    }
+}
+
+/// Permissões de um arquivo ou pasta, em nove chaves.
+///
+/// Nove chaves e não um campo octal: `755` só diz alguma coisa a quem já sabe
+/// o que significa, e quem já sabe também lê as chaves. O octal aparece no
+/// rodapé, como conferência para quem o conhece — não como a forma de editar.
+export component PermissionsDialog inherits Modal {
+    in property <string> target;
+    in property <bool> is-dir: false;
+    /// Os bits que vieram do servidor. Mudar isto recarrega as chaves.
+    in property <int> bits: 0;
+
+    callback applied(int);
+
+    title: "Permissoes de " + root.target;
+    panel-width: 520px;
+
+    property <bool> owner-read;
+    property <bool> owner-write;
+    property <bool> owner-execute;
+    property <bool> group-read;
+    property <bool> group-write;
+    property <bool> group-execute;
+    property <bool> other-read;
+    property <bool> other-write;
+    property <bool> other-execute;
+
+    /// Os bits montados de volta a partir das chaves, para mandar ao servidor.
+    property <int> composed:
+        (root.owner-read ? 256 : 0) + (root.owner-write ? 128 : 0) + (root.owner-execute ? 64 : 0)
+        + (root.group-read ? 32 : 0) + (root.group-write ? 16 : 0) + (root.group-execute ? 8 : 0)
+        + (root.other-read ? 4 : 0) + (root.other-write ? 2 : 0) + (root.other-execute ? 1 : 0);
+
+    /// Os mesmos bits escritos como os tres digitos que todo mundo conhece.
+    ///
+    /// Montado digito a digito porque o Slint nao formata numero em base 8, e
+    /// imprimir `composed` mostraria 493 onde se espera 755.
+    property <int> octal:
+        ((root.owner-read ? 4 : 0) + (root.owner-write ? 2 : 0) + (root.owner-execute ? 1 : 0)) * 100
+        + ((root.group-read ? 4 : 0) + (root.group-write ? 2 : 0) + (root.group-execute ? 1 : 0)) * 10
+        + (root.other-read ? 4 : 0) + (root.other-write ? 2 : 0) + (root.other-execute ? 1 : 0);
+
+    // Um digito octal por coluna, que e como o proprio numero e escrito.
+    property <int> owner-digit: Math.mod(Math.floor(root.bits / 64), 8);
+    property <int> group-digit: Math.mod(Math.floor(root.bits / 8), 8);
+    property <int> other-digit: Math.mod(root.bits, 8);
+
+    // As chaves nascem do que o servidor respondeu. Sem este espelho, abrir o
+    // dialogo numa segunda pasta mostraria as permissoes da primeira.
+    changed bits => {
+        self.owner-read = root.owner-digit >= 4;
+        self.owner-write = Math.mod(Math.floor(root.owner-digit / 2), 2) == 1;
+        self.owner-execute = Math.mod(root.owner-digit, 2) == 1;
+        self.group-read = root.group-digit >= 4;
+        self.group-write = Math.mod(Math.floor(root.group-digit / 2), 2) == 1;
+        self.group-execute = Math.mod(root.group-digit, 2) == 1;
+        self.other-read = root.other-digit >= 4;
+        self.other-write = Math.mod(Math.floor(root.other-digit / 2), 2) == 1;
+        self.other-execute = Math.mod(root.other-digit, 2) == 1;
+    }
+
+    VerticalLayout {
+        spacing: Theme.space-lg;
+
+        HorizontalLayout {
+            spacing: Theme.space-lg;
+
+            WhoColumn {
+                horizontal-stretch: 1;
+                label: "Dono";
+                hint: "Quem criou, ou a quem o arquivo foi dado";
+                is-dir: root.is-dir;
+                read <=> root.owner-read;
+                write <=> root.owner-write;
+                execute <=> root.owner-execute;
+            }
+            Rectangle { width: 1px; background: Theme.border; }
+            WhoColumn {
+                horizontal-stretch: 1;
+                label: "Grupo";
+                hint: "Quem pertence ao grupo do arquivo";
+                is-dir: root.is-dir;
+                read <=> root.group-read;
+                write <=> root.group-write;
+                execute <=> root.group-execute;
+            }
+            Rectangle { width: 1px; background: Theme.border; }
+            WhoColumn {
+                horizontal-stretch: 1;
+                label: "Todos";
+                hint: "Qualquer outra conta no servidor";
+                is-dir: root.is-dir;
+                read <=> root.other-read;
+                write <=> root.other-write;
+                execute <=> root.other-execute;
+            }
+        }
+
+        // Aviso, e nao bloqueio: e o servidor que manda, e ha casos legitimos.
+        if root.other-write: Text {
+            text: "Qualquer conta no servidor vai poder alterar este conteudo.";
+            font-size: Type.caption;
+            color: Theme.warning;
+            wrap: word-wrap;
+        }
+
+        HorizontalLayout {
+            spacing: Theme.space-sm;
+
+            Text {
+                horizontal-stretch: 1;
+                text: "Em octal: " + root.octal;
+                vertical-alignment: center;
+                font-size: Type.caption;
+                font-family: Type.mono-family;
+                color: Theme.text-muted;
+            }
+            UiButton {
+                label: "Cancelar";
+                tone: ButtonTone.ghost;
+                clicked => { root.dismissed(); }
+            }
+            UiButton {
+                label: "Aplicar";
+                tone: ButtonTone.primary;
+                clicked => { root.applied(root.composed); }
+            }
+        }
+    }
+}

@@ -16,6 +16,8 @@ pub struct RemoteEntry {
     pub is_dir: bool,
     pub size: u64,
     pub modified_at: String,
+    /// Bits de permissao, so os 12 de baixo: o resto diz o tipo da entrada.
+    pub mode: u32,
 }
 
 impl Backend {
@@ -83,6 +85,7 @@ impl Backend {
                     path: joined,
                     is_dir: entry.file_type().is_dir(),
                     size: entry.metadata().size.unwrap_or(0),
+                    mode: entry.metadata().permissions.unwrap_or(0) & 0o7777,
                     modified_at: entry
                         .metadata()
                         .modified()

@@ -53,6 +53,9 @@ export component WorkspaceBlock inherits BlockFrame {
         download-requested(p) => { FileStore.download-requested(p); }
         delete-requested(p, d) => { FileStore.delete-requested(p, d); }
         upload-requested => { FileStore.upload-requested(); }
+        rename-requested(from, to) => { FileStore.rename-requested(from, to); }
+        permissions-requested(p, bits, dir) => { FileStore.permissions-requested(p, bits, dir); }
+        copy-path-requested(p) => { FileStore.copy-path-requested(p); }
         transfers-cleared => { FileStore.transfers-cleared(); }
     }
 
