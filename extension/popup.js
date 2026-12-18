@@ -1,13 +1,13 @@
 import { api } from "./api.js";
 import { startGenerator } from "./generator.js";
-import { $, recall, remember } from "./ui.js";
+import { $, DEFAULT_CLEAR_SECONDS, recall, remember, show } from "./ui.js";
 import { startVault } from "./vault.js";
 
 function applyTheme(theme) {
   document.documentElement.dataset.theme = theme;
 }
 
-function startTheme() {
+function startSettings() {
   const theme = recall("theme") ?? "system";
   applyTheme(theme);
   $("theme").elements.theme.value = theme;
@@ -15,30 +15,23 @@ function startTheme() {
     applyTheme(event.target.value);
     remember("theme", event.target.value);
   });
+
+  $("clear").value = recall("clear") ?? DEFAULT_CLEAR_SECONDS;
+  $("clear").addEventListener("change", (event) => remember("clear", Number(event.target.value)));
+  $("version").textContent = api.runtime.getManifest().version;
 }
 
 function startTabs() {
-  const tabs = document.querySelectorAll("nav button");
-  for (const tab of tabs) {
+  for (const tab of document.querySelectorAll("nav button")) {
     tab.addEventListener("click", () => {
-      for (const other of tabs) {
-        const chosen = other === tab;
-        const screen = $(other.dataset.tab);
-        screen.hidden = !chosen;
-        if (chosen) {
-          other.setAttribute("aria-current", "page");
-          document.querySelector("h1").textContent = screen.dataset.title;
-        } else {
-          other.removeAttribute("aria-current");
-        }
-      }
-      $("toast").hidden = true;
+      // Sair pela navegação também oculta a senha que estava na tela.
+      if (!$("detail").hidden) $("back").click();
+      show(tab.dataset.tab);
     });
   }
 }
 
-startTheme();
+startSettings();
 startTabs();
 startGenerator();
-$("version").textContent = api.runtime.getManifest().version;
 startVault();

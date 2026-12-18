@@ -1,6 +1,7 @@
 import { api, ask, NotReady } from "./api.js";
+import { openDetail } from "./detail.js";
 import { fillLogin } from "./fill.js";
-import { $, copy, icon, toast } from "./ui.js";
+import { $, copyPassword, copyText, icon, toast } from "./ui.js";
 
 /** Com o popup aberto, confere de novo se o OpenPtl já foi aberto. */
 const RETRY_MS = 2000;
@@ -41,6 +42,9 @@ function showNotice([name, kind, title, text]) {
   notice.hidden = false;
   $("suggestions").hidden = true;
   $("logins").replaceChildren();
+  // Trancou com um login aberto na tela: sai dela e apaga o que mostrava.
+  if (!$("detail").hidden) $("back").click();
+  $("count").hidden = true;
 }
 
 /** Fechado ou trancado: avisa e espera o usuário agir no OpenPtl. */
@@ -79,28 +83,41 @@ async function fill(tabId, origin, item) {
   return outcome?.result;
 }
 
-function card(tabId, origin, login) {
+/** Um clique por vez, com o erro mostrado na tela. */
+function guard(action) {
+  return async (event) => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    try {
+      await action();
+    } catch (error) {
+      showError(error);
+    }
+    button.disabled = false;
+  };
+}
+
+/** Clicar na linha preenche; os ícones copiam e abrem os detalhes. */
+function row(tabId, origin, login) {
   const root = $("login").content.cloneNode(true).firstElementChild;
   root.querySelector(".avatar").textContent = [...login.titulo][0]?.toUpperCase() ?? "?";
   root.querySelector("strong").textContent = login.titulo;
   root.querySelector("small").textContent = login.usuario;
+  root.querySelector(".fill").setAttribute("aria-label", `Preencher ${login.titulo}, ${login.usuario}`);
 
-  const on = (selector, action) =>
-    root.querySelector(selector).addEventListener("click", async (event) => {
-      const button = event.currentTarget;
-      button.disabled = true;
-      await action().catch(showError);
-      button.disabled = false;
-    });
-  on(".fill", async () => {
+  const fillPage = async () => {
     const outcome = await fill(tabId, origin, login.id);
     toast(...(RESULT[outcome] ?? ["Não foi possível preencher.", true]));
-  });
-  on(".copy-user", () => copy(login.usuario, "Usuário copiado."));
+  };
+  const on = (selector, action) =>
+    root.querySelector(selector).addEventListener("click", guard(action));
+  on(".fill", fillPage);
+  on(".copy-user", () => copyText(login.usuario, "Usuário copiado."));
   on(".copy-password", async () => {
     const { senha } = await ask("segredo", { origem: origin, item: login.id });
-    await copy(senha, "Senha copiada.");
+    await copyPassword(senha);
   });
+  on(".open", async () => openDetail(origin, login, { fill: fillPage, guard }));
   return root;
 }
 
@@ -119,11 +136,12 @@ async function load() {
     showNotice(NOTICE.sem_login.with(3, host));
     return;
   }
-  $("site").textContent = host;
-  $("count").textContent = logins.length;
-  $("logins").replaceChildren(...logins.map((login) => card(tab.id, origin, login)));
+  $("site").textContent = `${host} · clique para preencher`;
+  $("count").textContent = logins.length === 1 ? "1 login" : `${logins.length} logins`;
+  $("logins").replaceChildren(...logins.map((login) => row(tab.id, origin, login)));
   $("notice").hidden = true;
   $("suggestions").hidden = false;
+  $("count").hidden = $("vault").hidden;
 }
 
 export function startVault() {
