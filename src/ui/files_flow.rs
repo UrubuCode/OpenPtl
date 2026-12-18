@@ -86,7 +86,7 @@ fn load(window: &AppWindow, backend: &Backend, path: &str) {
 }
 
 /// Tamanho legível. Base 1024, como todo cliente SFTP mostra.
-fn human_size(bytes: u64) -> String {
+pub(super) fn human_size(bytes: u64) -> String {
     const UNITS: [&str; 5] = ["B", "KiB", "MiB", "GiB", "TiB"];
     let mut value = bytes as f64;
     let mut unit = 0;
