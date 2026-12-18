@@ -5,11 +5,13 @@ import { ConnectionDetail } from "../pages/connection-detail.slint";
 import { HostChallengeDialog } from "../pages/host-challenge.slint";
 import { KeychainForm } from "../pages/keychain-form.slint";
 import { NoteForm } from "../pages/note-form.slint";
+import { SiteLoginForm } from "../pages/site-login-form.slint";
 import { ConnectionStore } from "../state/connections.slint";
 import { KeychainStore } from "../state/keychain.slint";
 import { NoteStore } from "../state/notes.slint";
 import { SessionStore } from "../state/session.slint";
 import { ShellStore } from "../state/shell.slint";
+import { SiteLoginStore } from "../state/site-logins.slint";
 
 /// Tudo que é desenhado por cima das páginas: formulários, diálogos e o menu
 /// de conta.
@@ -47,6 +49,14 @@ export component Overlays inherits Rectangle {
         error: KeychainStore.error;
         saved(draft) => { KeychainStore.saved(draft); }
         cancelled => { KeychainStore.form-dismissed(); }
+    }
+
+    SiteLoginForm {
+        open: SiteLoginStore.form-open;
+        draft: SiteLoginStore.draft;
+        error: SiteLoginStore.error;
+        saved(draft) => { SiteLoginStore.saved(draft); }
+        cancelled => { SiteLoginStore.form-dismissed(); }
     }
 
     NoteForm {

@@ -9,19 +9,12 @@ use std::sync::Arc;
 use anyhow::Result;
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
-use super::dev_unlock;
-use super::inactivity_flow;
-use super::keychain_flow;
-use super::known_hosts_flow;
-use super::ledger_flow;
-use super::logs_flow;
 use super::mappers::{draft_from_link, empty_draft, from_draft, to_draft, to_row};
-use super::notes_flow;
-use super::settings_flow;
-use super::sync_flow;
-use super::update_flow;
-use super::window_flow;
-use super::workspace_flow;
+use super::{
+    dev_unlock, inactivity_flow, keychain_flow, known_hosts_flow, ledger_flow, logs_flow,
+    notes_flow, settings_flow, site_logins_flow, sync_flow, update_flow, window_flow,
+    workspace_flow,
+};
 use super::{
     AppWindow, ConnectionDraft, ConnectionGridRow, ConnectionRow, ConnectionStore, SessionStore,
     ShellStore, VaultRow, VaultState, VaultStore,
@@ -56,6 +49,7 @@ pub fn run() -> Result<()> {
     super::files_flow::bind(&window, Arc::clone(&backend));
     settings_flow::bind(&window, Arc::clone(&backend));
     notes_flow::bind(&window, Arc::clone(&backend));
+    site_logins_flow::bind(&window, Arc::clone(&backend));
     ledger_flow::bind(&window, Arc::clone(&backend));
     let _sync_refresh = sync_flow::bind(&window, Arc::clone(&backend));
     update_flow::bind(&window, Arc::clone(&backend));
@@ -178,6 +172,7 @@ pub fn after_unlock(window: &AppWindow, backend: &Backend, status: VaultStatus) 
     known_hosts_flow::refresh(window, backend);
     settings_flow::refresh(window, backend);
     notes_flow::refresh(window, backend);
+    site_logins_flow::refresh(window, backend);
     sync_flow::refresh_auto_sync(window, backend);
     apply_startup_link(window);
 }

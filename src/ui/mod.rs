@@ -12,6 +12,7 @@ mod mappers;
 mod notes_flow;
 mod session_flow;
 mod settings_flow;
+mod site_logins_flow;
 #[cfg(test)]
 #[path = "slint_lint_tests.rs"]
 mod slint_lint_tests;

@@ -1,0 +1,102 @@
+import { SiteLoginStore } from "../state/site-logins.slint";
+import { SiteLoginDraft } from "../models/site-login.slint";
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+import { UiButton, ButtonTone } from "../components/button.slint";
+import { UiField } from "../components/field.slint";
+import { UiFieldArea } from "../components/field-area.slint";
+import { UiToggle } from "../components/toggle.slint";
+import { Drawer } from "../patterns/drawer.slint";
+
+/// Formulário de login de site, em gaveta.
+export component SiteLoginForm inherits Drawer {
+    in property <SiteLoginDraft> draft;
+    in property <string> error;
+    callback saved(SiteLoginDraft);
+    callback cancelled();
+
+    title: root.draft.id == "" ? "Novo login" : "Editar login";
+    description: "A extensão do navegador só vai oferecer este login nos endereços abaixo.";
+    dismissed => { root.cancelled(); }
+
+    property <SiteLoginDraft> edited: root.draft;
+
+    VerticalLayout {
+        spacing: Theme.space-md;
+        alignment: start;
+
+        UiField {
+            label: "Nome";
+            placeholder: "Vazio usa o endereço do site";
+            value <=> root.edited.title;
+        }
+
+        UiFieldArea {
+            label: "Endereços, um por linha";
+            placeholder: "exemplo.com";
+            box-height: 64px;
+            value <=> root.edited.sites;
+        }
+
+        UiToggle {
+            label: "Só neste endereço exato, sem subdomínios";
+            checked <=> root.edited.exact;
+        }
+
+        UiField {
+            label: "Usuário";
+            placeholder: "Nome de usuário ou e-mail";
+            value <=> root.edited.username;
+        }
+
+        HorizontalLayout {
+            spacing: Theme.space-sm;
+
+            UiField {
+                horizontal-stretch: 1;
+                label: "Senha";
+                placeholder: "Valor protegido";
+                secret: true;
+                revealable: true;
+                value <=> root.edited.password;
+            }
+            VerticalLayout {
+                alignment: end;
+                UiButton {
+                    label: "Gerar";
+                    clicked => { root.edited.password = SiteLoginStore.generate-password(); }
+                }
+            }
+        }
+
+        UiFieldArea {
+            label: "Observações";
+            placeholder: "Opcional";
+            box-height: 88px;
+            value <=> root.edited.notes;
+        }
+
+        if root.error != "": Text {
+            text: root.error;
+            font-size: Type.label;
+            color: Theme.danger;
+            wrap: word-wrap;
+        }
+
+        HorizontalLayout {
+            spacing: Theme.space-sm;
+            alignment: end;
+
+            UiButton {
+                label: "Cancelar";
+                tone: ButtonTone.ghost;
+                clicked => { root.cancelled(); }
+            }
+            UiButton {
+                label: "Salvar";
+                tone: ButtonTone.primary;
+                clicked => { root.saved(root.edited); }
+            }
+        }
+    }
+}

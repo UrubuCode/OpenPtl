@@ -12,6 +12,7 @@ mod ledger;
 mod session_view;
 pub mod sessions;
 mod sftp;
+mod site_logins;
 mod sync;
 mod update;
 mod vaults;

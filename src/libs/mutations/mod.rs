@@ -10,7 +10,7 @@ use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use uuid::Uuid;
 
-use crate::constants::MUTATION_SCHEMA_VERSION;
+use crate::constants::{MUTATION_BASE_SCHEMA_VERSION, MUTATION_SCHEMA_VERSION};
 
 mod diff;
 mod hlc;
@@ -39,6 +39,9 @@ pub enum EntityKind {
     ///
     /// No FIM do enum de propósito: bincode codifica variante por índice.
     KnownHost,
+    /// Login de site. Quem não conhece a variante não lê o lote, por isso ele
+    /// sai com a versão de esquema nova.
+    SiteLogin,
 }
 
 impl EntityKind {
@@ -51,6 +54,7 @@ impl EntityKind {
             EntityKind::Settings => "settings",
             EntityKind::KnownHosts => "known_hosts",
             EntityKind::KnownHost => "known_host",
+            EntityKind::SiteLogin => "site_login",
         }
     }
 }
@@ -172,8 +176,15 @@ impl MutationBatch {
         let created_at = chrono::Utc::now().timestamp();
         let chain = chain_of(vault_id, device_id, seq, &prev, mutation_id, &ops);
 
+        let has_login = ops.iter().any(|op| op.entity() == EntityKind::SiteLogin);
+        let schema_version = if has_login {
+            MUTATION_SCHEMA_VERSION
+        } else {
+            MUTATION_BASE_SCHEMA_VERSION
+        };
+
         Self {
-            schema_version: MUTATION_SCHEMA_VERSION,
+            schema_version,
             mutation_id,
             device_id,
             seq,
