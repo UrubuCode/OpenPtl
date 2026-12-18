@@ -19,6 +19,9 @@ import { UiIcon, Icons } from "../components/icon.slint";
 import { PageHeader } from "../patterns/page-header.slint";
 import { TabBar, TabContent } from "../patterns/tab-bar.slint";
 import { SectionCard, UiAlert, AlertTone } from "../patterns/section-card.slint";
+import { AppearanceSection } from "../patterns/appearance-section.slint";
+import { ControlsTab } from "../patterns/controls-section.slint";
+import { ShortcutStore } from "../state/shortcuts.slint";
 
 export component SettingsPage inherits VerticalLayout {
     in property <string> version;
@@ -33,13 +36,14 @@ export component SettingsPage inherits VerticalLayout {
         title: "Configurações";
         subtitle: root.tab == 0 ? "Aplicação"
             : root.tab == 1 ? "Terminal"
-            : root.tab == 2 ? "Atualizações"
+            : root.tab == 2 ? "Controles"
+            : root.tab == 3 ? "Atualizações"
             : "Segurança";
     }
 
     TabBar {
-        tabs: ["Aplicação", "Terminal", "Atualizações", "Segurança"];
-        icons: [Icons.app, Icons.terminal, Icons.reload, Icons.security];
+        tabs: ["Aplicação", "Terminal", "Controles", "Atualizações", "Segurança"];
+        icons: [Icons.app, Icons.terminal, Icons.keychain, Icons.reload, Icons.security];
         current <=> root.tab;
     }
 
@@ -66,6 +70,13 @@ export component SettingsPage inherits VerticalLayout {
                     enabled: root.edited.auto-reconnect-enabled;
                     value <=> root.edited.reconnect-delay-seconds;
                 }
+            }
+
+            if root.tab == 0: SectionCard {
+                title: "Aparência";
+                icon: Icons.app;
+
+                AppearanceSection { }
             }
 
             if root.tab == 0: SectionCard {
@@ -100,7 +111,8 @@ export component SettingsPage inherits VerticalLayout {
                 }
             }
 
-            if root.tab == 2: SectionCard {
+            if root.tab == 2: ControlsTab { }
+            if root.tab == 3: SectionCard {
                 title: "Atualizações";
                 icon: Icons.reload;
 
@@ -142,7 +154,7 @@ export component SettingsPage inherits VerticalLayout {
                 }
             }
 
-            if root.tab == 3: SectionCard {
+            if root.tab == 4: SectionCard {
                 title: "Segurança";
                 icon: Icons.security;
 

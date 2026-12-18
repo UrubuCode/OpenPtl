@@ -1,0 +1,121 @@
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+import { UiIcon, Icons } from "./icon.slint";
+import { UiTextInput } from "./text-input.slint";
+
+/// Um botão da barra de ferramentas do explorador.
+component ToolButton inherits Rectangle {
+    in property <image> source;
+    callback clicked();
+
+    width: 26px;
+    height: 24px;
+    border-radius: Theme.radius-sm;
+    background: touch.has-hover ? Theme.surface-hover : transparent;
+
+    UiIcon {
+        width: 13px;
+        height: 13px;
+        source: root.source;
+        tint: touch.has-hover ? Theme.text-primary : Theme.text-muted;
+    }
+
+    touch := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+/// A barra de caminho e ferramentas do explorador remoto.
+///
+/// O campo de texto é um só para criar pasta e para renomear, porque é um só
+/// lugar na barra: `naming` e `renaming` dizem qual dos dois está em curso, e
+/// ambos são in-out porque quem abre é o menu, lá fora, e quem fecha é o
+/// Enter, aqui dentro.
+export component FileToolbar inherits Rectangle {
+    in property <string> path;
+    in-out property <bool> naming: false;
+    in-out property <string> renaming;
+
+    callback parent-requested();
+    callback reload-requested();
+    callback folder-created(string);
+    callback rename-requested(string, string);
+    callback upload-requested();
+
+    min-height: 32px;
+    background: Theme.surface-inset;
+
+    HorizontalLayout {
+        padding-left: Theme.space-xs;
+        padding-right: Theme.space-xs;
+        spacing: 2px;
+
+        VerticalLayout {
+            alignment: center;
+            ToolButton {
+                source: Icons.parent;
+                clicked => { root.parent-requested(); }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            ToolButton {
+                source: Icons.reload;
+                clicked => { root.reload-requested(); }
+            }
+        }
+
+        if root.naming || root.renaming != "": VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            field := UiTextInput {
+                // Renomear e mover sao a mesma chamada no SFTP: um nome
+                // fica na pasta, um caminho com barra muda de pasta. Dizer
+                // isso no campo evita um segundo comando para o mesmo.
+                placeholder: root.naming
+                    ? "nome da pasta nova"
+                    : "novo nome, ou caminho com / para mover";
+                font-size: Type.caption;
+                accepted => {
+                    if (root.naming) {
+                        root.folder-created(field.text);
+                    } else {
+                        root.rename-requested(root.renaming, field.text);
+                    }
+                    field.text = "";
+                    root.naming = false;
+                    root.renaming = "";
+                }
+            }
+        }
+
+        if !root.naming && root.renaming == "": Text {
+            horizontal-stretch: 1;
+            text: root.path == "" ? "—" : root.path;
+            vertical-alignment: center;
+            font-size: Type.caption;
+            font-family: Type.mono-family;
+            color: Theme.text-muted;
+            overflow: elide;
+        }
+
+        VerticalLayout {
+            alignment: center;
+            ToolButton {
+                source: Icons.plus;
+                clicked => {
+                    root.renaming = "";
+                    root.naming = !root.naming;
+                }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            ToolButton {
+                source: Icons.upload;
+                clicked => { root.upload-requested(); }
+            }
+        }
+    }
+}

@@ -20,4 +20,8 @@ export global ShellStore {
     /// Movimento do ponteiro ou tecla em qualquer ponto da janela. Alimenta
     /// o trancamento por inatividade; escrito por `inactivity_flow.rs`.
     callback activity();
+
+    // Tecla que ninguem mais quis. Devolve verdadeiro se virou acao, para o
+    // `FocusScope` saber se consome ou deixa passar.
+    pure callback shortcut-pressed(string, bool, bool, bool) -> bool;
 }
