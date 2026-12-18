@@ -17,7 +17,7 @@ use std::sync::Arc;
 
 use slint::{ComponentHandle, ModelRc, VecModel};
 
-use super::{AppWindow, BlockWindow, TermLine};
+use super::{AppWindow, BlockKind, BlockWindow, TermLine};
 use crate::backend::Backend;
 
 thread_local! {
@@ -55,11 +55,8 @@ pub fn detach(main: &AppWindow, backend: Arc<Backend>, session_id: &str, label: 
 
     let facade = Arc::clone(&backend);
     let id = session_id.to_string();
-    window.on_input_sent(move |text, ctrl, alt| {
-        let bytes = crate::libs::terminal_keys::encode(&text, ctrl, alt);
-        if !bytes.is_empty() {
-            facade.session_send(&id, bytes);
-        }
+    window.on_input_sent(move |text, ctrl, alt, shift| {
+        super::session_flow::send_key(&facade, &id, &text, ctrl, alt, shift);
     });
 
     let facade = Arc::clone(&backend);
@@ -79,12 +76,18 @@ pub fn detach(main: &AppWindow, backend: Arc<Backend>, session_id: &str, label: 
     });
 
     let main_handle = main.as_weak();
+    let facade_for_reattach = Arc::clone(&backend);
     let id = session_id.to_string();
     let label_owned = label.to_string();
     window.on_reattach_requested(move || {
         close(&id);
         if let Some(main) = main_handle.upgrade() {
-            super::workspace_flow::open_session_block(&main, &id, &label_owned);
+            let kind = if facade_for_reattach.session_is_browsing(&id) {
+                BlockKind::Files
+            } else {
+                BlockKind::Terminal
+            };
+            super::workspace_flow::open_session_block(&main, &id, &label_owned, kind);
         }
     });
 

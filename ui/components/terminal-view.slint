@@ -13,7 +13,7 @@ import { TermLine } from "../models/terminal.slint";
 export component TerminalView inherits Rectangle {
     in property <[TermLine]> lines;
     in property <bool> focused: false;
-    callback key-pressed(string, bool, bool);
+    callback key-pressed(string, bool, bool, bool);
     /// Tamanho útil e tamanho da célula, ambos em pixels. A célula vai junto
     /// porque só a interface sabe medir a fonte; o Rust converte em colunas e
     /// linhas.
@@ -138,7 +138,7 @@ export component TerminalView inherits Rectangle {
 
     input := FocusScope {
         key-pressed(event) => {
-            root.key-pressed(event.text, event.modifiers.control, event.modifiers.alt);
+            root.key-pressed(event.text, event.modifiers.control, event.modifiers.alt, event.modifiers.shift);
             return accept;
         }
     }

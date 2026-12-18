@@ -75,7 +75,7 @@ export component WorkspaceBlock inherits BlockFrame {
         cursor-col: SessionStore.terminal-cursor-col;
         cursor-row: SessionStore.terminal-cursor-row;
         focused: root.data.active;
-        key-pressed(text, ctrl, alt) => { SessionStore.terminal-input-sent(text, ctrl, alt); }
+        key-pressed(text, ctrl, alt, shift) => { SessionStore.terminal-input-sent(text, ctrl, alt, shift); }
         surface-resized(w, h, cw, ch) => {
             SessionStore.terminal-resized(root.data.session, w, h, cw, ch);
         }

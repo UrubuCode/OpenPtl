@@ -34,6 +34,7 @@ impl Backend {
                 .ok_or_else(|| anyhow!("Sessao nao esta aberta"))?;
             match &open.state {
                 SessionState::Open(live) => std::sync::Arc::clone(&live.session),
+                SessionState::Browsing(session) => std::sync::Arc::clone(session),
                 SessionState::Connecting => return Err(anyhow!("A conexao ainda esta abrindo")),
                 SessionState::AwaitingHost(_) => {
                     return Err(anyhow!("Confirme a chave do host antes de navegar"))

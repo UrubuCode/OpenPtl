@@ -20,7 +20,7 @@ export component BlockWindow inherits Window {
     in property <int> cursor-row;
     in property <string> status;
 
-    callback input-sent(string, bool, bool);
+    callback input-sent(string, bool, bool, bool);
     callback surface-resized(length, length, length, length);
     callback reattach-requested();
 
@@ -92,7 +92,7 @@ export component BlockWindow inherits Window {
             lines: root.lines;
             cursor-col: root.cursor-col;
             cursor-row: root.cursor-row;
-            key-pressed(text, ctrl, alt) => { root.input-sent(text, ctrl, alt); }
+            key-pressed(text, ctrl, alt, shift) => { root.input-sent(text, ctrl, alt, shift); }
             surface-resized(w, h, cw, ch) => { root.surface-resized(w, h, cw, ch); }
         }
     }

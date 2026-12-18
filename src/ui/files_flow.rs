@@ -103,6 +103,27 @@ fn human_size(bytes: u64) -> String {
     }
 }
 
+/// Lista a raiz assim que a sessão de navegação fica pronta.
+///
+/// Chamado a cada aviso de redesenho. Sem isto o bloco de arquivos abria vazio
+/// e esperava um clique em "Recarregar" que o usuário não tinha motivo para
+/// dar: nada na tela dizia que faltava um passo.
+pub fn refresh(window: &AppWindow, backend: &Backend) {
+    let session = window.global::<SessionStore>().get_active().to_string();
+    if session.is_empty() || !backend.session_is_browsing(&session) {
+        return;
+    }
+
+    let store = window.global::<FileStore>();
+    // Já listado, ou já falhou: relistar a cada quadro inundaria o servidor
+    // de pedidos.
+    if !store.get_path().is_empty() || !store.get_message().is_empty() {
+        return;
+    }
+
+    load(window, backend, ".");
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

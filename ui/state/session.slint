@@ -25,6 +25,8 @@ export global SessionStore {
     callback challenge-rejected();
     callback selected(string);
     callback closed(string);
-    callback terminal-input-sent(string, bool, bool);
+    /// Texto, Ctrl, Alt, Shift. Shift entra porque os atalhos de copiar e
+    /// colar sao Ctrl+Shift: Ctrl+C sozinho tem de seguir interrompendo.
+    callback terminal-input-sent(string, bool, bool, bool);
     callback terminal-resized(string, length, length, length, length);
 }

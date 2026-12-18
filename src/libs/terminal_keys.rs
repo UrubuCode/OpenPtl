@@ -201,3 +201,99 @@ mod tests {
         assert!(encode("", true, true).is_empty());
     }
 }
+
+/// O que uma tecla faz além de virar bytes.
+///
+/// Copiar e colar não podem ser bytes: a área de transferência é do sistema,
+/// não da sessão.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Action {
+    /// Mandar estes bytes pelo canal.
+    Send(Vec<u8>),
+    /// Copiar a seleção.
+    Copy,
+    /// Colar o que está na área de transferência.
+    Paste,
+    /// Nada a fazer.
+    Ignore,
+}
+
+/// Decide entre atalho do aplicativo e entrada para o shell.
+///
+/// `Ctrl+C` NÃO copia: no terminal ele interrompe o processo, e roubá-lo
+/// deixaria o usuário sem como matar um comando. Copiar e colar usam
+/// `Ctrl+Shift+C` e `Ctrl+Shift+V`, que é o que todo emulador faz pelo mesmo
+/// motivo. `Shift+Insert` cola também, por ser o atalho tradicional do X.
+pub fn resolve(text: &str, ctrl: bool, alt: bool, shift: bool) -> Action {
+    let Some(first) = text.chars().next() else {
+        return Action::Ignore;
+    };
+
+    if ctrl && shift {
+        match first.to_ascii_uppercase() {
+            'C' => return Action::Copy,
+            'V' => return Action::Paste,
+            // O Slint pode entregar o caractere de controle já resolvido:
+            // Ctrl+Shift+C chega como U+0003 com shift ligado.
+            '\u{3}' => return Action::Copy,
+            '\u{16}' => return Action::Paste,
+            _ => {}
+        }
+    }
+
+    if shift && first == key::INSERT {
+        return Action::Paste;
+    }
+
+    let bytes = encode(text, ctrl, alt);
+    if bytes.is_empty() {
+        Action::Ignore
+    } else {
+        Action::Send(bytes)
+    }
+}
+
+#[cfg(test)]
+mod shortcut_tests {
+    use super::*;
+
+    /// Ctrl+C sozinho interrompe, e nao copia: roubar essa tecla deixaria o
+    /// usuario sem como matar um comando travado.
+    #[test]
+    fn ctrl_c_still_interrupts() {
+        assert_eq!(resolve("c", true, false, false), Action::Send(vec![3]));
+        assert_eq!(resolve("\u{3}", true, false, false), Action::Send(vec![3]));
+    }
+
+    #[test]
+    fn ctrl_shift_c_and_v_are_copy_and_paste() {
+        assert_eq!(resolve("C", true, false, true), Action::Copy);
+        assert_eq!(resolve("V", true, false, true), Action::Paste);
+        assert_eq!(resolve("\u{3}", true, false, true), Action::Copy);
+        assert_eq!(resolve("\u{16}", true, false, true), Action::Paste);
+    }
+
+    /// Shift+Insert cola: e o atalho tradicional, e muita gente so conhece ele.
+    #[test]
+    fn shift_insert_pastes() {
+        assert_eq!(resolve("\u{F727}", false, false, true), Action::Paste);
+    }
+
+    /// Setas e texto comum seguem para o shell mesmo com shift.
+    #[test]
+    fn ordinary_keys_still_reach_the_shell() {
+        assert_eq!(
+            resolve("A", false, false, true),
+            Action::Send(b"A".to_vec())
+        );
+        assert_eq!(
+            resolve("\u{F700}", false, false, false),
+            Action::Send(b"\x1b[A".to_vec())
+        );
+    }
+
+    #[test]
+    fn a_modifier_alone_does_nothing() {
+        assert_eq!(resolve("", true, false, true), Action::Ignore);
+    }
+}
