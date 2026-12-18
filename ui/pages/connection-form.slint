@@ -17,6 +17,7 @@ export component ConnectionForm inherits Modal {
     in property <ConnectionDraft> draft;
     in property <string> error;
     in property <[SelectOption]> keychain;
+    in property <[SelectOption]> groups;
     callback saved(ConnectionDraft);
     callback cancelled();
 
@@ -26,6 +27,10 @@ export component ConnectionForm inherits Modal {
     dismissed => { root.cancelled(); }
 
     property <ConnectionDraft> edited: root.draft;
+    // Editar um campo solta a ligação com a origem: cada abertura copia de novo,
+    // senão apareceria o que ficou da vez anterior.
+    property <bool> shown: root.open;
+    changed shown => { root.edited = root.draft; }
     property <int> step: 0;
 
     // Abrir de novo recomeca do primeiro passo. Sem isto o formulario
@@ -135,6 +140,14 @@ export component ConnectionForm inherits Modal {
         label: "Usuário";
         placeholder: "root";
         value <=> root.edited.username;
+    }
+
+    if root.step == 1: UiSelect {
+        label: "Pasta";
+        placeholder: "Nenhuma (tela inicial)";
+        options: root.groups;
+        current <=> root.edited.group-id;
+        current-label <=> root.edited.group-label;
     }
 
     if root.step == 2: UiSegmented {

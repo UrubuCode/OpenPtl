@@ -9,7 +9,7 @@ use anyhow::{anyhow, Result};
 
 use super::Backend;
 use crate::libs::models::KeychainEntry;
-use crate::libs::termius::{self, Plan, PlannedHost};
+use crate::libs::termius::{self, Existing, Plan, PlannedHost};
 use crate::libs::vault::VaultManager;
 
 /// O que muda no cofre, em números e nomes. Sem segredo.
@@ -22,6 +22,8 @@ pub struct TermiusSummary {
     pub conflicts: usize,
     pub unreadable: usize,
     pub dropped_passwords: usize,
+    /// Conexões do cofre que vão para a pasta que têm no Termius.
+    pub organized: usize,
 }
 
 impl Backend {
@@ -74,7 +76,13 @@ fn prepare(vault: &Mutex<VaultManager>) -> Result<(Plan, TermiusSummary)> {
         .map(|entry| vault.keychain_by_id(&entry.id))
         .collect::<Result<_>>()?;
     let connections = vault.connections_list()?;
-    let plan = termius::plan(found, &connections, &keychain, &vault.trusted_hosts()?);
+    let existing = Existing {
+        connections,
+        keychain,
+        trusted: vault.trusted_hosts()?,
+        groups: vault.group_tree()?,
+    };
+    let plan = termius::plan(found, &existing);
     let summary = TermiusSummary {
         hosts: plan.hosts.clone(),
         new_hosts: plan.additions.connections.len(),
@@ -83,6 +91,7 @@ fn prepare(vault: &Mutex<VaultManager>) -> Result<(Plan, TermiusSummary)> {
         conflicts: plan.conflicts,
         unreadable: plan.unreadable,
         dropped_passwords: plan.dropped_passwords,
+        organized: plan.organized,
     };
     Ok((plan, summary))
 }

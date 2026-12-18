@@ -1,17 +1,29 @@
 //! O que a importação acrescenta ao cofre, sem repetir nem trocar nada.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use super::Found;
+use crate::libs::groups::{GroupTree, ROOT};
 use crate::libs::known_hosts::{known_host_token, TrustedHost};
 use crate::libs::models::{
-    ConnectionProfile, ConnectionProtocol, KeychainEntry, KeychainEntryType,
+    ConnectionProfile, ConnectionProtocol, Group, KeychainEntry, KeychainEntryType, Placement,
 };
 use crate::libs::vault::Additions;
+
+/// O que já há no cofre.
+#[derive(Default)]
+pub struct Existing {
+    pub connections: Vec<ConnectionProfile>,
+    /// Com as chaves privadas, para reconhecer as repetidas.
+    pub keychain: Vec<KeychainEntry>,
+    pub trusted: Vec<TrustedHost>,
+    pub groups: GroupTree,
+}
 
 /// Um servidor na prévia.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlannedHost {
+    /// Com a pasta na frente: `Clientes / Loja`.
     pub name: String,
     pub address: String,
     pub credential: &'static str,
@@ -27,15 +39,54 @@ pub struct Plan {
     pub conflicts: usize,
     pub unreadable: usize,
     pub dropped_passwords: usize,
+    /// Conexões que já estavam no cofre e vão para a pasta delas.
+    pub organized: usize,
 }
 
-/// `keychain` precisa vir com as chaves privadas, para reconhecer as repetidas.
-pub fn plan(
-    found: Found,
-    connections: &[ConnectionProfile],
-    keychain: &[KeychainEntry],
-    trusted: &[TrustedHost],
-) -> Plan {
+/// Acha ou cria a pasta de um caminho.
+struct Folders<'a> {
+    tree: &'a GroupTree,
+    made: HashMap<(String, String), String>,
+    new: Vec<Group>,
+}
+
+impl Folders<'_> {
+    fn at(&mut self, path: &[String]) -> String {
+        let mut parent = ROOT.to_string();
+        for name in path {
+            let place = (parent.clone(), name.to_lowercase());
+            let known = self.tree.find(&parent, name).map(|group| group.id.clone());
+            parent = match known.or_else(|| self.made.get(&place).cloned()) {
+                Some(id) => id,
+                None => {
+                    let id = uuid::Uuid::new_v4().to_string();
+                    self.new.push(Group {
+                        id: id.clone(),
+                        name: name.clone(),
+                        parent_id: parent,
+                        created_at: chrono::Utc::now().timestamp(),
+                    });
+                    self.made.insert(place, id.clone());
+                    id
+                }
+            };
+        }
+        parent
+    }
+}
+
+pub fn plan(found: Found, existing: &Existing) -> Plan {
+    let Existing {
+        connections,
+        keychain,
+        trusted,
+        groups,
+    } = existing;
+    let mut folders = Folders {
+        tree: groups,
+        made: HashMap::new(),
+        new: Vec::new(),
+    };
     let mut additions = Additions::default();
     let mut key_ids = BTreeMap::new();
     for (index, key) in found.keys {
@@ -67,13 +118,35 @@ pub fn plan(
         )
     };
     let known = connections.iter();
-    let mut places: HashSet<_> = known.map(|c| place(&c.host, c.port, &c.username)).collect();
+    let known: HashMap<_, _> = known
+        .map(|item| (place(&item.host, item.port, &item.username), item))
+        .collect();
+    let mut places: HashSet<_> = known.keys().cloned().collect();
     let mut hosts = Vec::new();
     for host in found.hosts {
-        let repeated = !places.insert(place(&host.host, host.port, &host.username));
+        let spot = place(&host.host, host.port, &host.username);
+        let repeated = !places.insert(spot.clone());
+        let full_name = host.group.iter().chain([&host.name]);
+        let full_name = full_name.cloned().collect::<Vec<_>>().join(" / ");
+        // Veio de uma importação anterior, que punha o grupo no nome, ou tem o
+        // nome do Termius e está solta: vai para a pasta. Se o usuário já a
+        // renomeou ou guardou, fica como ele deixou.
+        let mine = known.get(&spot).filter(|item| {
+            let loose = groups.group_of(&item.id) == ROOT && !host.group.is_empty();
+            loose && (item.name == full_name || item.name == host.name)
+        });
+        if let Some(item) = mine {
+            additions.places.push(Placement {
+                id: item.id.clone(),
+                group_id: folders.at(&host.group),
+            });
+            if item.name != host.name {
+                additions.renamed.push((item.id.clone(), host.name.clone()));
+            }
+        }
         let keychain_id = host.key.and_then(|index| key_ids.get(&index).cloned());
         hosts.push(PlannedHost {
-            name: host.name.clone(),
+            name: full_name,
             address: format!("{}@{}:{}", host.username, host.host, host.port),
             credential: match (&keychain_id, &host.password) {
                 (Some(_), _) => "chave SSH",
@@ -83,8 +156,15 @@ pub fn plan(
             repeated,
         });
         if !repeated {
+            let id = uuid::Uuid::new_v4().to_string();
+            if !host.group.is_empty() {
+                additions.places.push(Placement {
+                    id: id.clone(),
+                    group_id: folders.at(&host.group),
+                });
+            }
             additions.connections.push(ConnectionProfile {
-                id: uuid::Uuid::new_v4().to_string(),
+                id,
                 name: host.name,
                 host: host.host,
                 port: host.port,
@@ -97,6 +177,16 @@ pub fn plan(
             });
         }
     }
+
+    let organized = additions.places.len();
+    let added: HashSet<_> = additions.connections.iter().map(|item| &item.id).collect();
+    let organized = organized
+        - additions
+            .places
+            .iter()
+            .filter(|p| added.contains(&p.id))
+            .count();
+    additions.groups = folders.new;
 
     let mut conflicts = 0;
     let mut seen: HashSet<String> = trusted.iter().map(TrustedHost::record_id).collect();
@@ -124,6 +214,7 @@ pub fn plan(
         conflicts,
         unreadable: found.unreadable,
         dropped_passwords: found.dropped_passwords,
+        organized,
     }
 }
 
@@ -132,10 +223,12 @@ mod tests {
     use super::super::convert::FoundKey;
     use super::super::FoundHost;
     use super::*;
+    use crate::libs::models::GroupsBinPayload;
 
     fn host(name: &str, address: &str, key: Option<usize>) -> FoundHost {
         FoundHost {
             name: name.into(),
+            group: Vec::new(),
             host: address.into(),
             port: 22,
             username: "maria".into(),
@@ -173,9 +266,57 @@ mod tests {
         }
     }
 
+    /// O cofre depois de importar.
+    fn after(added: &Additions) -> Existing {
+        Existing {
+            connections: added.connections.clone(),
+            keychain: added.keychain.clone(),
+            trusted: added.trusted.clone(),
+            groups: GroupTree::new(GroupsBinPayload {
+                version: 1,
+                groups: added.groups.clone(),
+                places: added.places.clone(),
+            }),
+        }
+    }
+
+    #[test]
+    fn folders_are_made_once_and_earlier_imports_are_put_in_place() {
+        let found = || {
+            let mut all = found();
+            all.hosts[0].group = vec!["Clientes".into(), "Marke".into()];
+            all.hosts[1].group = vec!["clientes".into()];
+            all
+        };
+        let first = plan(found(), &Existing::default()).additions;
+        assert_eq!(first.groups.len(), 2);
+        let vault = after(&first);
+        let label = |at: usize| {
+            let id = &first.connections[at].id;
+            vault.groups.label(vault.groups.group_of(id))
+        };
+        assert_eq!(
+            (label(0).as_str(), label(1).as_str()),
+            ("Clientes / Marke", "Clientes")
+        );
+        let again = plan(found(), &vault);
+        assert!(again.additions.groups.is_empty() && again.additions.places.is_empty());
+
+        // Como a primeira versão importava: o grupo no nome, sem pasta.
+        let mut old = after(&first);
+        old.groups = GroupTree::default();
+        old.connections[0].name = "Clientes / Marke / A".into();
+        old.connections[1].name = "Meu nome".into();
+        let fixed = plan(found(), &old);
+        assert_eq!(fixed.organized, 1, "a renomeada pelo usuário fica");
+        let renamed = &fixed.additions.renamed;
+        assert_eq!(renamed, &[(old.connections[0].id.clone(), "A".to_string())]);
+        assert!(fixed.additions.connections.is_empty());
+    }
+
     #[test]
     fn an_empty_vault_receives_each_thing_once() {
-        let plan = plan(found(), &[], &[], &[]);
+        let plan = plan(found(), &Existing::default());
         let added = &plan.additions;
         assert_eq!((added.connections.len(), added.keychain.len()), (2, 1));
         assert_eq!(added.trusted.len(), 2);
@@ -191,16 +332,29 @@ mod tests {
 
     #[test]
     fn importing_again_adds_nothing_and_never_replaces_a_trusted_key() {
-        let first = plan(found(), &[], &[], &[]).additions;
-        let again = plan(found(), &first.connections, &first.keychain, &first.trusted);
+        let first = plan(found(), &Existing::default()).additions;
+        let again = plan(found(), &after(&first));
         let added = &again.additions;
         assert!(added.connections.is_empty() && added.keychain.is_empty());
         assert!(added.trusted.is_empty() && again.conflicts == 0);
 
-        let changed = plan(found(), &[], &[], &[trusted("a.exemplo", "OUTRA")]);
+        let changed = plan(
+            found(),
+            &Existing {
+                trusted: vec![trusted("a.exemplo", "OUTRA")],
+                ..Existing::default()
+            },
+        );
         assert_eq!((changed.conflicts, changed.additions.trusted.len()), (1, 1));
         // A chave já estava no cofre: a conexão usa a que existe.
-        let mine = plan(found(), &[], &first.keychain, &[]).additions;
+        let mine = plan(
+            found(),
+            &Existing {
+                keychain: first.keychain.clone(),
+                ..Existing::default()
+            },
+        )
+        .additions;
         assert!(mine.keychain.is_empty());
         let used = mine.connections[0].keychain_id.as_ref();
         assert_eq!(used, Some(&first.keychain[0].id));

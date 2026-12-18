@@ -8,6 +8,8 @@ import { BrowserApprovalDialog } from "../pages/browser-approval.slint";
 import { BrowserPresenceDialog } from "../pages/browser-presence.slint";
 import { AgentApprovalDialog } from "../pages/agent-approval.slint";
 import { TermiusImportDialog } from "../pages/termius-import.slint";
+import { GroupForm, GroupDeleteDialog } from "../pages/group-form.slint";
+import { GroupStore } from "../state/groups.slint";
 import { KeychainForm } from "../pages/keychain-form.slint";
 import { NoteForm } from "../pages/note-form.slint";
 import { SiteLoginForm } from "../pages/site-login-form.slint";
@@ -38,6 +40,7 @@ export component Overlays inherits Rectangle {
         draft: ConnectionStore.form-draft;
         error: ConnectionStore.form-error;
         keychain: KeychainStore.options;
+        groups: GroupStore.options;
         saved(draft) => { ConnectionStore.saved(draft); }
         cancelled => { ConnectionStore.form-dismissed(); }
     }
@@ -47,6 +50,10 @@ export component Overlays inherits Rectangle {
         accepted => { SessionStore.challenge-accepted(); }
         rejected => { SessionStore.challenge-rejected(); }
     }
+
+    GroupForm { }
+
+    GroupDeleteDialog { }
 
     TermiusImportDialog { }
 

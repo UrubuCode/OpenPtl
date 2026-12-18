@@ -82,7 +82,8 @@ No blocking work runs inside a Slint callback. Long operations go to the runtime
 | `ShellStore` | `bridge.rs` — section, sidebar, account panel, version, storage path |
 | `WindowStore` | `window_flow.rs` |
 | `VaultStore` | `bridge.rs` |
-| `ConnectionStore` | `bridge.rs` |
+| `ConnectionStore` | `connections_flow.rs` |
+| `GroupStore` | `groups_flow.rs` |
 | `KeychainStore` | `keychain_flow.rs` |
 | `KnownHostsStore` | `known_hosts_flow.rs` |
 | `NoteStore` | `notes_flow.rs` |
@@ -250,6 +251,12 @@ Commands and output never go to the journal; they stay in memory for the AI page
 
 With `OPENPTL_E2E_DIR` set, a development build uses that directory instead of the real data; `agent_e2e_world` fills one for a rehearsal with the real window.
 
+## Folders
+
+Connections live in nested folders, in `groups.bin`: the folders, and one `Placement` per connection, so two devices moving different connections never overwrite each other. `ConnectionProfile` is positional and could not take the field. `libs/groups.rs` turns the records into a tree. Records merged from several devices may not form one (a deleted parent, two folders moved into each other), and whatever has no place shows at the root: nothing disappears. Deleting a folder deletes no connection; its content moves up one level. `MUTATION_SCHEMA_VERSION` is 4 since folders, asked of other devices only once someone makes one.
+
+In Slint, editing a field of a property bound to its source breaks that binding. Forms copy the draft again every time they open (`changed shown`).
+
 ## Importing from Termius
 
 `libs/termius/` reads the local data of an installed Termius, which has no export. It is an IndexedDB over LevelDB with each sensitive field sealed (XSalsa20-Poly1305) by a key Termius keeps in the system keychain. The reader never writes to that folder, which is why it is ours: a LevelDB library recovers the database on open. Plain text exists only in memory, and the preview keeps none of it: importing reads again. `plan.rs` only adds, and never replaces a trusted host key the vault already has. Works on Windows; macOS is written but untested, Linux is refused.
@@ -287,7 +294,7 @@ An update reaches disk only after the minisign signature checks out, and install
 
 `bridge.rs` runs `backend.unlock` (Argon2id) inside the Slint callback for `VaultStore.submitted`, which blocks the event loop and violates the rule above. The `busy` flag set around it is never drawn. Fix this when extracting `vault_flow.rs` out of `bridge.rs`.
 
-`bridge.rs` is 422 lines and still owns `VaultStore` and `ConnectionStore`. Splitting it into `vault_flow.rs` and `connections_flow.rs` would restore one-global-per-flow and leave `bridge.rs` with `run()` alone.
+`bridge.rs` still owns `VaultStore`. Splitting it into `vault_flow.rs` would leave `bridge.rs` with `run()` alone.
 
 Detaching a block into its own window is designed for but not implemented: there is no `BlockWindow`, no `detach_flow.rs`, and `Block` has no field saying which window it belongs to.
 

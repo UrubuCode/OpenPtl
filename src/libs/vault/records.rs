@@ -65,6 +65,11 @@ impl VaultManager {
         let payload = self.payload_mut()?;
         payload.connections.retain(|item| item.id != id);
         touch_local_change(payload);
+        let mut folders = self.read_groups_store()?;
+        if folders.places.iter().any(|place| place.id == id) {
+            folders.places.retain(|place| place.id != id);
+            self.write_groups_store(&folders)?;
+        }
         self.persist()
     }
 

@@ -24,7 +24,7 @@ pub use convert::Found;
 #[cfg(test)]
 pub use convert::FoundHost;
 use indexeddb::Databases;
-pub use plan::{plan, Plan, PlannedHost};
+pub use plan::{plan, Existing, Plan, PlannedHost};
 
 /// Versão do envelope de cifra que conhecemos.
 const SEALED: u8 = 4;
