@@ -11,6 +11,7 @@ use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use super::{AppWindow, KeychainDraft, KeychainRow, KeychainStore, SelectOption};
 use crate::backend::Backend;
 use crate::libs::models::{KeychainEntry, KeychainEntryType, SecretString};
+use crate::libs::ssh::certificate::is_certificate;
 use crate::libs::ssh::keygen::{self, KeyAlgorithm};
 
 const KIND_PASSWORD: &str = "password";
@@ -171,7 +172,7 @@ fn to_row(entry: &KeychainEntry) -> KeychainRow {
     KeychainRow {
         id: entry.id.as_str().into(),
         name: entry.name.as_str().into(),
-        kind: label_of(&entry.entry_type).into(),
+        kind: label_of(entry).into(),
         created_at: format_timestamp(entry.created_at).into(),
     }
 }
@@ -232,8 +233,10 @@ fn kind_of(entry_type: &KeychainEntryType) -> &'static str {
     }
 }
 
-fn label_of(entry_type: &KeychainEntryType) -> &'static str {
-    match entry_type {
+fn label_of(entry: &KeychainEntry) -> &'static str {
+    let public = entry.public_key.as_deref().unwrap_or_default();
+    match entry.entry_type {
+        KeychainEntryType::SshKey if is_certificate(public) => "Chave SSH com certificado",
         KeychainEntryType::Password => "Senha",
         KeychainEntryType::SshKey => "Chave SSH",
         KeychainEntryType::Secret => "Segredo",

@@ -165,6 +165,7 @@ pub(super) fn credential_of(
                     .clone()
                     .map(SecretString::from)
                     .or(entry.password.clone()),
+                public: entry.public_key.clone(),
             });
         }
         if let Some(password) = entry.password.clone() {
@@ -177,6 +178,7 @@ pub(super) fn credential_of(
         return Ok(Credential::PrivateKey {
             key,
             passphrase: profile.password.clone(),
+            public: None,
         });
     }
     if let Some(password) = profile.password.clone() {

@@ -9,6 +9,7 @@ use super::indexeddb::Databases;
 use super::Key;
 use crate::libs::known_hosts::{parse_trusted_hosts, TrustedHost};
 use crate::libs::models::SecretString;
+use crate::libs::ssh::certificate::is_certificate;
 
 pub struct FoundHost {
     pub name: String,
@@ -191,9 +192,20 @@ impl<'a> Records<'a> {
                 name => name.into(),
             },
             private_key,
-            public_key: self.text(record, "public_key")?,
+            public_key: match self.certificate(record)? {
+                // O certificado contém a chave pública.
+                found if is_certificate(&found) => found,
+                _ => self.text(record, "public_key")?,
+            },
             passphrase: self.secret(record, "passphrase")?,
         }))
+    }
+
+    /// O certificado desta chave, ou vazio.
+    fn certificate(&self, key: &Value) -> Result<String> {
+        let mut all = self.databases.rows("ssh_certificates").iter();
+        let found = all.find(|item| !is_deleted(item) && points_to(&item["ssh_key"], key));
+        found.map_or(Ok(String::new()), |item| self.text(item, "certificate"))
     }
 
     /// E se uma senha ficou de fora por haver também uma chave.
@@ -417,11 +429,19 @@ pub(super) mod tests {
         let shop = shop.expect("Loja");
         assert_eq!(shop.username, "joão");
         assert!(shop.key.is_some() && shop.password.is_none());
+        assert_eq!(found.keys.values().next().expect("chave").public_key, "");
+        let signed = "ssh-ed25519-cert-v01@openssh.com AAAA";
+        data.push((
+            "ssh_certificates",
+            vec![json!({ "ssh_key": reference(1), "certificate": seal(signed) })],
+        ));
         // A ligação não troca a identidade que existe e serve.
         data[configs].1[0]["identity"] = reference(1);
         let found = load(&data, KEY).expect("ler");
         let shop = found.hosts.iter().find(|host| host.name == "Loja");
         assert_eq!(shop.expect("Loja").username, "maria");
+        let key = found.keys.values().next().expect("chave");
+        assert_eq!(key.public_key, signed);
     }
 
     #[test]

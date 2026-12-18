@@ -55,8 +55,8 @@ export component KeychainForm inherits Drawer {
         }
 
         if root.kind-tab == 1: UiFieldArea {
-            label: "Chave pública";
-            placeholder: "ssh-ed25519 AAAA...";
+            label: "Chave pública ou certificado";
+            placeholder: "ssh-ed25519 AAAA...  ou  ssh-ed25519-cert-v01@openssh.com AAAA...";
             box-height: 76px;
             value <=> root.edited.public-key;
         }
