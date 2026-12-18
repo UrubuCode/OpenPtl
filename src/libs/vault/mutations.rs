@@ -19,7 +19,9 @@ const SYNCED_KINDS: [EntityKind; 6] = [
     EntityKind::Note,
     EntityKind::AuthServer,
     EntityKind::Settings,
-    EntityKind::KnownHosts,
+    // Um registro por host. Com `KnownHosts` aqui, o diário ignorava os hosts
+    // em silêncio e a primeira mudança vinda de fora os apagava do cofre.
+    EntityKind::KnownHost,
 ];
 
 impl VaultManager {
