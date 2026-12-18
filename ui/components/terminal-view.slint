@@ -36,15 +36,31 @@ export component TerminalView inherits Rectangle {
     property <length> cell-width: metrics.preferred-width / 10;
     property <length> cell-height: metrics.preferred-height;
 
+    /// Dentro de um bloco a moldura e a do bloco: duas molduras aninhadas dao
+    /// aquela borda dupla com o canto comido, porque o pai recorta em cantos
+    /// arredondados e o filho e quadrado.
+    in property <bool> framed: true;
+
     background: Theme.overlay;
-    border-radius: Theme.radius-md;
-    border-width: 1px;
+    border-radius: root.framed ? Theme.radius-md : 0px;
+    border-width: root.framed ? 1px : 0px;
     border-color: root.focused ? Theme.accent : Theme.border;
     forward-focus: input;
     clip: true;
 
+    /// Respiro interno. Entra na conta do tamanho util: a grade e dimensionada
+    /// pela area onde o texto cabe, nao pela superficie inteira -- senao o PTY
+    /// remoto recebe mais colunas e linhas do que ha espaco, e sobra rolagem
+    /// onde nao deveria haver.
+    property <length> gutter: Theme.space-sm;
+
     function report-size() {
-        root.surface-resized(self.width, self.height, root.cell-width, root.cell-height);
+        root.surface-resized(
+            max(self.width - 2 * root.gutter, 1px),
+            max(self.height - 2 * root.gutter, 1px),
+            root.cell-width,
+            root.cell-height
+        );
     }
 
     changed width => { root.report-size(); }
@@ -53,7 +69,7 @@ export component TerminalView inherits Rectangle {
 
     ScrollView {
         VerticalLayout {
-            padding: Theme.space-md;
+            padding: root.gutter;
             spacing: 0px;
             alignment: start;
 

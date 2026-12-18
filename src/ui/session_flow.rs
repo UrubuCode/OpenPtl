@@ -12,7 +12,6 @@ use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use super::{
     AppWindow, HostChallenge, Section, SessionRow, SessionStore, ShellStore, TermLine, TermSpan,
 };
-use crate::backend::sessions::ConnectOutcome;
 use crate::backend::Backend;
 use crate::libs::known_hosts::TrustedHost;
 
@@ -34,10 +33,12 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
     // usar, e `as_weak` evita o ciclo que vazaria a janela.
     let handle = window.as_weak();
     let facade = Arc::clone(&backend);
+    let slot_for_redraw = Arc::clone(&pending);
     backend.on_terminal_output(move || {
         let facade = Arc::clone(&facade);
+        let slot_for_redraw = Arc::clone(&slot_for_redraw);
         let _ = handle.upgrade_in_event_loop(move |window| {
-            refresh_terminal(&window, &facade);
+            refresh_terminal(&window, &facade, &slot_for_redraw);
         });
     });
 
@@ -51,20 +52,19 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
                 return;
             };
             let store = window.global::<SessionStore>();
-            store.set_status_message("Conectando...".into());
 
+            // Abre o bloco AGORA, com a sessao em "conectando". O handshake
+            // segue em segundo plano: fazer isso aqui congelava a janela os
+            // segundos que a conexao levasse, e o usuario nao via nada
+            // acontecer nem sabia se o clique tinha pegado.
             match facade.session_open(&profile_id) {
-                ConnectOutcome::Connected { id } => {
+                Ok(id) => {
                     if let Ok(mut pending) = slot.lock() {
                         *pending = PendingHost::default();
                     }
                     store.set_active(id.clone().into());
                     store.set_status_message(SharedString::new());
-                    refresh_rows(&window, &facade);
 
-                    // Abre o bloco e leva para o workspace. Sem isto a sessao
-                    // subia em Rust e a tela nao mudava: o usuario clicava em
-                    // conectar e nada acontecia.
                     let label = facade
                         .connection(&profile_id)
                         .map(|profile| format!("{}@{}", profile.username, profile.host))
@@ -73,45 +73,10 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
                     window
                         .global::<ShellStore>()
                         .set_section(Section::Workspace);
+                    refresh_rows(&window, &facade);
                 }
-                ConnectOutcome::NeedsHostConfirmation {
-                    host,
-                    port,
-                    key_type,
-                    fingerprint,
-                    known_fingerprint,
-                    changed,
-                    presented,
-                } => {
-                    if let Ok(mut pending) = slot.lock() {
-                        pending.profile_id = profile_id.to_string();
-                        pending.host = Some(presented);
-                    }
-
-                    // Chave trocada e host novo nao podem parecer a mesma coisa.
-                    let aviso = if changed {
-                        format!(
-                            "A chave deste servidor MUDOU. Antes: {}. Pode ser troca legitima \
-                             do servidor, pode ser alguem no meio do caminho.",
-                            known_fingerprint.as_deref().unwrap_or("desconhecida")
-                        )
-                    } else {
-                        "Servidor ainda nao confirmado neste cofre.".to_string()
-                    };
-
-                    store.set_challenge(HostChallenge {
-                        active: true,
-                        id: profile_id.clone(),
-                        host: host.into(),
-                        port: port.to_string().into(),
-                        key_type: key_type.into(),
-                        fingerprint: fingerprint.into(),
-                        known_hosts_path: SharedString::new(),
-                    });
-                    store.set_status_message(aviso.into());
-                }
-                ConnectOutcome::Refused(reason) => {
-                    store.set_status_message(reason.into());
+                Err(error) => {
+                    store.set_status_message(format!("{error}").into());
                 }
             }
         });
@@ -244,10 +209,62 @@ fn refresh_rows(window: &AppWindow, backend: &Backend) {
         .set_rows(ModelRc::new(VecModel::from(rows)));
 }
 
-/// Publica a grade da sessão ativa no `SessionStore`.
-fn refresh_terminal(window: &AppWindow, backend: &Backend) {
+/// Publica a grade da sessão ativa, e trata o que chegou do segundo plano.
+fn refresh_terminal(window: &AppWindow, backend: &Backend, pending: &Mutex<PendingHost>) {
+    // Um host esperando confirmacao chega por aqui: a tarefa assincrona o
+    // enfileira e avisa, e e neste ponto, ja no laco de eventos, que a modal
+    // pode ser aberta.
+    if let Some((session_id, detail)) = backend.take_pending_challenge() {
+        let store = window.global::<SessionStore>();
+
+        // A chave apresentada fica em Rust, nao no global: a interface so
+        // precisa da impressao digital, e a chave e o que sera gravado se o
+        // usuario aceitar.
+        if let Ok(mut slot) = pending.lock() {
+            // O PERFIL, nao a sessao: a retentativa chama `connect-requested`,
+            // que recebe perfil.
+            slot.profile_id = backend
+                .session_profile(&session_id)
+                .unwrap_or_else(|| session_id.clone());
+            slot.host = Some(detail.presented.clone());
+        }
+        store.set_challenge(HostChallenge {
+            active: true,
+            id: store.get_active(),
+            host: detail.host.clone().into(),
+            port: detail.port.to_string().into(),
+            key_type: detail.key_type.clone().into(),
+            fingerprint: detail.fingerprint.clone().into(),
+            known_hosts_path: SharedString::new(),
+        });
+        store.set_status_message(
+            if detail.changed {
+                format!(
+                    "A chave de {} MUDOU. Antes: {}. Pode ser troca legitima do servidor, pode ser alguem no meio do caminho.",
+                    detail.host,
+                    detail.known_fingerprint.as_deref().unwrap_or("desconhecida")
+                )
+            } else {
+                format!("Servidor {} ainda nao confirmado neste cofre.", detail.host)
+            }
+            .into(),
+        );
+    }
+
     let session = window.global::<SessionStore>().get_active().to_string();
     if session.is_empty() {
+        return;
+    }
+
+    // Enquanto nao ha grade, o bloco mostra o estado em texto: ficar vazio
+    // durante o handshake parecia que nada tinha acontecido.
+    if let Some(status) = backend.session_status(&session) {
+        window
+            .global::<SessionStore>()
+            .set_status_message(status.clone().into());
+        window
+            .global::<SessionStore>()
+            .set_terminal_lines(ModelRc::new(VecModel::from(vec![plain_line(&status)])));
         return;
     }
 
@@ -280,4 +297,20 @@ fn refresh_terminal(window: &AppWindow, backend: &Backend) {
 
 fn rgb((r, g, b): (u8, u8, u8)) -> slint::Color {
     slint::Color::from_rgb_u8(r, g, b)
+}
+
+/// Uma linha de texto sem cor, para mostrar estado onde a grade ainda não há.
+fn plain_line(text: &str) -> TermLine {
+    TermLine {
+        spans: ModelRc::new(VecModel::from(vec![TermSpan {
+            text: text.into(),
+            foreground: -1,
+            background: -1,
+            foreground_rgb: rgb((0, 0, 0)),
+            background_rgb: rgb((0, 0, 0)),
+            bold: false,
+            inverse: false,
+            cells: text.chars().count() as i32,
+        }])),
+    }
 }

@@ -1,0 +1,104 @@
+//! Navegação remota por SFTP, sobre uma sessão já aberta.
+//!
+//! Canal novo na MESMA conexão do shell: um painel de arquivos não custa
+//! outro handshake nem outra autenticação.
+
+use anyhow::{anyhow, Result};
+
+use super::sessions::SessionState;
+use super::Backend;
+
+/// Uma entrada do diretório remoto, como a interface precisa dela.
+pub struct RemoteEntry {
+    pub name: String,
+    pub path: String,
+    pub is_dir: bool,
+    pub size: u64,
+    pub modified_at: String,
+}
+
+impl Backend {
+    /// Lista um diretório remoto pela sessão aberta.
+    ///
+    /// Usa a MESMA conexão do shell: um canal novo, não uma conexão nova. Sem
+    /// isso cada painel de arquivos custaria outro handshake e outra
+    /// autenticação.
+    pub fn sftp_list(&self, session_id: &str, path: &str) -> Result<Vec<RemoteEntry>> {
+        let session = {
+            let sessions = self
+                .sessions
+                .lock()
+                .map_err(|_| anyhow!("Estado das sessoes ficou inconsistente"))?;
+            let open = sessions
+                .get(session_id)
+                .ok_or_else(|| anyhow!("Sessao nao esta aberta"))?;
+            match &open.state {
+                SessionState::Open(live) => std::sync::Arc::clone(&live.session),
+                SessionState::Connecting => return Err(anyhow!("A conexao ainda esta abrindo")),
+                SessionState::AwaitingHost(_) => {
+                    return Err(anyhow!("Confirme a chave do host antes de navegar"))
+                }
+                SessionState::Failed(reason) => return Err(anyhow!("{}", reason)),
+            }
+        };
+
+        let requested = if path.trim().is_empty() {
+            ".".to_string()
+        } else {
+            path.to_string()
+        };
+
+        self.runtime.block_on(async move {
+            let sftp = session.open_sftp().await?;
+            let canonical = sftp
+                .canonicalize(&requested)
+                .await
+                .unwrap_or_else(|_| requested.clone());
+
+            let mut out = Vec::new();
+            for entry in sftp.read_dir(&canonical).await? {
+                let name = entry.file_name();
+                if name == "." || name == ".." {
+                    continue;
+                }
+
+                let joined = if canonical.ends_with('/') {
+                    format!("{}{}", canonical, name)
+                } else {
+                    format!("{}/{}", canonical, name)
+                };
+
+                out.push(RemoteEntry {
+                    name,
+                    path: joined,
+                    is_dir: entry.file_type().is_dir(),
+                    size: entry.metadata().size.unwrap_or(0),
+                    modified_at: entry
+                        .metadata()
+                        .modified()
+                        .ok()
+                        .and_then(|time| {
+                            time.duration_since(std::time::UNIX_EPOCH)
+                                .ok()
+                                .map(|elapsed| elapsed.as_secs() as i64)
+                        })
+                        .and_then(|secs| chrono::DateTime::from_timestamp(secs, 0))
+                        .map(|moment| moment.format("%d/%m/%Y %H:%M").to_string())
+                        .unwrap_or_default(),
+                });
+            }
+
+            // Pastas antes de arquivos, cada grupo em ordem alfabetica.
+            out.sort_by(|a, b| b.is_dir.cmp(&a.is_dir).then(a.name.cmp(&b.name)));
+            Ok(out)
+        })
+    }
+
+    /// O diretório pai de um caminho remoto.
+    pub fn sftp_parent(path: &str) -> String {
+        match path.trim_end_matches('/').rfind('/') {
+            Some(0) | None => "/".to_string(),
+            Some(cut) => path[..cut].to_string(),
+        }
+    }
+}

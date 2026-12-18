@@ -9,6 +9,7 @@ mod autosync;
 mod idle;
 mod ledger;
 pub mod sessions;
+mod sftp;
 mod sync;
 mod update;
 mod vaults;
