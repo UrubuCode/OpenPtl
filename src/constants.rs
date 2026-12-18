@@ -36,6 +36,8 @@ pub const SITE_LOGINS_FILE_NAME: &str = "site_logins.bin";
 pub const PASSKEYS_FILE_NAME: &str = "passkeys.bin";
 /// Senhas anteriores e lixeira dos logins de site. Local a este aparelho.
 pub const SITE_ARCHIVE_FILE_NAME: &str = "site_archive.bin";
+/// O que a IA pode usar. Local a este aparelho.
+pub const AGENT_ACCESS_FILE_NAME: &str = "agent_access.bin";
 /// Extensões de navegador autorizadas. Local a este aparelho.
 pub const BROWSER_PAIRINGS_FILE_NAME: &str = "browser_pairings.bin";
 /// Chave que identifica este aplicativo para as extensões.

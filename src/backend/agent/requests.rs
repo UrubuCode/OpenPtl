@@ -1,0 +1,367 @@
+//! Os quatro pedidos da IA.
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+
+use serde::Deserialize;
+use serde_json::{json, Value};
+
+use super::connections::{Connection, Stop, MAX_CONNECTIONS};
+use super::questions::{AgentAnswer, QuestionKind, ASK_LIMIT};
+use super::AgentLink;
+use crate::backend::sessions::credential_of;
+use crate::libs::cancel::CancelToken;
+use crate::libs::models::{AgentAccess, AgentMode, ConnectionProfile, ConnectionProtocol};
+use crate::libs::ssh::exec::{Captured, Ended, ExecOutput};
+use crate::libs::ssh::{ConnectError, SshSession};
+
+const DEFAULT_SECONDS: u64 = 60;
+const MAX_SECONDS: u64 = 600;
+const CONNECT_LIMIT: Duration = Duration::from_secs(30);
+/// O comando aparece inteiro na janela: maior que isto ninguém lê.
+const MAX_COMMAND: usize = 8 * 1024;
+
+const LOCKED: &str = "O cofre do OpenPtl está trancado. Peça ao usuário para destrancar.";
+const OFF: &str = "O uso por IA está desligado. O usuário liga na página IA do OpenPtl.";
+const NO_CONNECTION: &str = "Conexão inexistente ou encerrada. Use conectar de novo.";
+const CANCELLED: &str = "A conexão foi cancelada.";
+const CHANGED_HOST: &str = "A identidade deste servidor mudou, o que pode ser um ataque. \
+                            O usuário precisa conectar pelo OpenPtl e conferir.";
+
+#[derive(Deserialize)]
+#[serde(tag = "tipo", rename_all = "snake_case")]
+pub(super) enum Request {
+    Listar,
+    Conectar {
+        servidor: String,
+    },
+    Executar {
+        conexao: String,
+        comando: String,
+        #[serde(default)]
+        prazo: Option<u64>,
+    },
+    Desconectar {
+        conexao: String,
+    },
+}
+
+/// Uma ponte conectada.
+pub(super) struct Client {
+    pub id: u64,
+    pub agent: String,
+    pub gone: CancelToken,
+}
+
+/// O texto vai para a IA: diz o que houve e o que ela pode fazer.
+pub(super) struct Refusal(pub String);
+
+impl From<&str> for Refusal {
+    fn from(text: &str) -> Self {
+        Self(text.to_string())
+    }
+}
+
+impl From<anyhow::Error> for Refusal {
+    fn from(error: anyhow::Error) -> Self {
+        Self(error.to_string())
+    }
+}
+
+type Answer = Result<Value, Refusal>;
+
+impl AgentLink {
+    pub(super) async fn handle(
+        &self,
+        client: &Client,
+        request: Request,
+        call: CancelToken,
+    ) -> Answer {
+        match request {
+            Request::Listar => self.list(),
+            Request::Conectar { servidor } => self.connect(client, &servidor, call).await,
+            Request::Executar {
+                conexao,
+                comando,
+                prazo,
+            } => {
+                let seconds = prazo.unwrap_or(DEFAULT_SECONDS).clamp(1, MAX_SECONDS);
+                let limit = Duration::from_secs(seconds);
+                self.execute(client, &conexao, &comando, limit, call).await
+            }
+            Request::Desconectar { conexao } => {
+                let connection = self.connections.get(&conexao, client.id);
+                connection.ok_or(NO_CONNECTION)?.cut.cancel();
+                Ok(json!({}))
+            }
+        }
+    }
+
+    /// As permissões de agora e o sinal de que o cofre trancou.
+    fn gate(&self) -> Result<(AgentAccess, CancelToken), Refusal> {
+        let vault = self.vault()?;
+        let Ok(signal) = vault.lock_signal() else {
+            return Err(LOCKED.into());
+        };
+        let access = vault.agent_access()?;
+        if !access.enabled {
+            return Err(OFF.into());
+        }
+        Ok((access, signal))
+    }
+
+    /// Só nome e id: o endereço não é preciso para usar.
+    fn list(&self) -> Answer {
+        let (access, _) = self.gate()?;
+        let profiles = self.vault()?.connections_list()?;
+        let servers: Vec<Value> = profiles
+            .iter()
+            .filter(|profile| profile.supports(ConnectionProtocol::Ssh))
+            .filter(|profile| access.mode_of(&profile.id).is_some())
+            .map(|profile| json!({ "id": profile.id, "nome": profile.name }))
+            .collect();
+        Ok(json!({ "servidores": servers }))
+    }
+
+    /// O perfil, se continua liberado. Sem credencial.
+    fn released(&self, id: &str) -> Result<(ConnectionProfile, AgentMode, CancelToken), Refusal> {
+        let (access, signal) = self.gate()?;
+        let profiles = self.vault()?.connections_list()?;
+        let found = profiles
+            .into_iter()
+            .find(|profile| profile.id == id && profile.supports(ConnectionProtocol::Ssh));
+        // A mesma resposta para "não existe" e "não liberado".
+        match (found, access.mode_of(id)) {
+            (Some(profile), Some(mode)) => Ok((profile, mode, signal)),
+            _ => Err("Servidor não liberado para IA. Use listar_servidores.".into()),
+        }
+    }
+
+    async fn connect(&self, client: &Client, id: &str, call: CancelToken) -> Answer {
+        let cut = self.cut_signal();
+        let (profile, mode, vault) = self.released(id)?;
+        let Some(_reserved) = self.connections.reserve() else {
+            let text = format!("Já há {MAX_CONNECTIONS} conexões. Feche uma com desconectar.");
+            return Err(Refusal(text));
+        };
+        let event = self
+            .activity
+            .start(&vault, &client.agent, &profile.name, "Conectar");
+        let stop = Stop {
+            call,
+            access: cut.clone(),
+            vault: vault.clone(),
+        };
+        let session = match self.open(client, &profile, mode, &stop).await {
+            Ok(session) => session,
+            Err(refusal) => {
+                self.activity.update(event, &refusal.0, "");
+                self.journal
+                    .warning(format!("IA não conectou em {}", profile.name));
+                return Err(refusal);
+            }
+        };
+        let (journal, name) = (self.journal.clone(), profile.name.clone());
+        journal.info(format!("IA conectada em {name}: {}", client.agent));
+        let connection = Connection {
+            profile,
+            session,
+            client: client.id,
+            free: AtomicBool::new(false),
+            cut: CancelToken::new(),
+            busy: Default::default(),
+        };
+        // Daqui em diante a conexão vive enquanto a ponte viver, e não só
+        // enquanto durar este pedido.
+        let until = Stop {
+            call: client.gone.clone(),
+            access: cut,
+            vault,
+        };
+        let closed = move || journal.info(format!("Conexão da IA com {name} encerrada"));
+        let id = self.connections.keep(connection, until, closed);
+        self.activity.update(event, "conectada", "");
+        Ok(json!({ "conexao": id }))
+    }
+
+    async fn open(
+        &self,
+        client: &Client,
+        profile: &ConnectionProfile,
+        mode: AgentMode,
+        stop: &Stop,
+    ) -> Result<SshSession, Refusal> {
+        let label = describe(profile);
+        let ask = |kind| {
+            self.questions
+                .ask(kind, &label, &client.agent, ASK_LIMIT, stop)
+        };
+        let free = mode == AgentMode::Free;
+        ask(QuestionKind::Connect { free }).await?;
+        loop {
+            // De novo: as permissões podem ter mudado com a pergunta na tela.
+            self.still_released(profile, mode)?;
+            let (credential, hosts) = {
+                let vault = self.vault()?;
+                let full = vault.profile_by_id(&profile.id)?;
+                (credential_of(&vault, &full)?, vault.trusted_hosts()?)
+            };
+            let (host, port, user) = (&profile.host, profile.port, &profile.username);
+            let opening = SshSession::connect(host, port, user, credential, &hosts);
+            let opened = tokio::select! {
+                biased;
+                () = stop.wait() => return Err(CANCELLED.into()),
+                opened = tokio::time::timeout(CONNECT_LIMIT, opening) => opened,
+            };
+            match opened {
+                Err(_) => return Err("O servidor não respondeu em 30 segundos.".into()),
+                Ok(Ok(session)) => {
+                    let allowed = self.still_released(profile, mode);
+                    if stop.is_set() || allowed.is_err() {
+                        session.disconnect().await;
+                        allowed?;
+                        return Err(CANCELLED.into());
+                    }
+                    return Ok(session);
+                }
+                Ok(Err(ConnectError::HostNotTrusted(host))) if !host.changed => {
+                    let fingerprint = format!("{} {}", host.key_type, host.fingerprint);
+                    ask(QuestionKind::Host { fingerprint }).await?;
+                    self.vault()?.trust_host(&host.presented)?;
+                }
+                Ok(Err(ConnectError::HostNotTrusted(_))) => return Err(CHANGED_HOST.into()),
+                Ok(Err(error)) => return Err(Refusal(error.to_string())),
+            }
+        }
+    }
+
+    /// Continua liberado e é o mesmo servidor? O usuário confirmou ao conectar
+    /// sabendo se os comandos seriam perguntados: afrouxar isso depois exige
+    /// conectar de novo.
+    fn still_released(&self, before: &ConnectionProfile, mode: AgentMode) -> Result<(), Refusal> {
+        let (now, current, _) = self.released(&before.id)?;
+        let same =
+            now.host == before.host && now.port == before.port && now.username == before.username;
+        if !same || (current == AgentMode::Free && mode == AgentMode::Ask) {
+            return Err("O usuário mudou este servidor. Conecte de novo.".into());
+        }
+        Ok(())
+    }
+
+    async fn execute(
+        &self,
+        client: &Client,
+        id: &str,
+        command: &str,
+        limit: Duration,
+        call: CancelToken,
+    ) -> Answer {
+        if command.trim().is_empty() {
+            return Err("O comando está vazio.".into());
+        }
+        if command.len() > MAX_COMMAND {
+            return Err("Comando grande demais para o usuário conferir. Divida em partes.".into());
+        }
+        // Trancado ou desligado explica mais que "conexão não existe".
+        let (_, vault) = self.gate()?;
+        let connection = self.connections.get(id, client.id).ok_or(NO_CONNECTION)?;
+        let Ok(_busy) = connection.busy.try_lock() else {
+            return Err("Esta conexão já está executando um comando.".into());
+        };
+        let server = &connection.profile.name;
+        let event = self.activity.start(&vault, &client.agent, server, command);
+        let stop = Stop {
+            call,
+            access: connection.cut.clone(),
+            vault,
+        };
+        let outcome = self
+            .confirm_and_run(client, &connection, command, limit, &stop, event)
+            .await;
+        match outcome {
+            Ok(output) => {
+                let text = summary(&output);
+                let shown = [output.stdout.text(), output.stderr.text()].join("\n");
+                self.activity.update(event, &text, shown.trim());
+                self.journal
+                    .info(format!("Comando da IA em {server}: {text}"));
+                Ok(report(&output))
+            }
+            Err(refusal) => {
+                self.activity.update(event, &refusal.0, "");
+                self.journal
+                    .warning(format!("Comando da IA em {server} não executado"));
+                Err(refusal)
+            }
+        }
+    }
+
+    async fn confirm_and_run(
+        &self,
+        client: &Client,
+        connection: &Connection,
+        command: &str,
+        limit: Duration,
+        stop: &Stop,
+        event: u64,
+    ) -> Result<ExecOutput, Refusal> {
+        let profile = &connection.profile;
+        let (_, mode, _) = self.released(&profile.id)?;
+        if mode == AgentMode::Ask && !connection.is_free() {
+            let kind = QuestionKind::Command(command.to_string());
+            let answer = self
+                .questions
+                .ask(kind, &describe(profile), &client.agent, ASK_LIMIT, stop)
+                .await?;
+            if answer == AgentAnswer::AllowAll {
+                connection.free.store(true, Ordering::Relaxed);
+            }
+        }
+        if let Err(refusal) = self.still_released(profile, mode) {
+            connection.cut.cancel();
+            return Err(refusal);
+        }
+        self.activity.update(event, "executando", "");
+
+        let halt = CancelToken::new();
+        let running = connection.session.exec(command, limit, &halt);
+        tokio::pin!(running);
+        loop {
+            tokio::select! {
+                done = &mut running => return Ok(done?),
+                () = stop.wait(), if !halt.is_cancelled() => halt.cancel(),
+            }
+        }
+    }
+}
+
+fn describe(profile: &ConnectionProfile) -> String {
+    let ConnectionProfile {
+        name,
+        username,
+        host,
+        port,
+        ..
+    } = profile;
+    format!("{name} ({username}@{host}:{port})")
+}
+
+fn summary(output: &ExecOutput) -> String {
+    match (output.ended, output.exit_code) {
+        (Ended::TimedOut, _) => "prazo vencido; pode continuar no servidor".into(),
+        (Ended::Cancelled, _) => "interrompido; pode continuar no servidor".into(),
+        (Ended::Finished, Some(code)) => format!("terminou com código {code}"),
+        (Ended::Finished, None) => "terminou sem código de saída".into(),
+    }
+}
+
+fn report(output: &ExecOutput) -> Value {
+    let stream =
+        |captured: &Captured| json!({ "texto": captured.text(), "omitidos": captured.omitted() });
+    json!({
+        "resultado": summary(output),
+        "codigo": output.exit_code,
+        "saida": stream(&output.stdout),
+        "erros": stream(&output.stderr),
+    })
+}

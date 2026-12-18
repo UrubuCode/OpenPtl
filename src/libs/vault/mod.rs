@@ -34,6 +34,7 @@ use crate::libs::models::{
     WindowState,
 };
 
+mod agent_access;
 mod auto_sync;
 mod browser_pairings;
 mod crypto;

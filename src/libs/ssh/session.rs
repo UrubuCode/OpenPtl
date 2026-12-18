@@ -262,6 +262,11 @@ impl SshSession {
         Ok(Self { handle })
     }
 
+    pub(super) async fn open_channel(&self) -> Result<russh::Channel<client::Msg>> {
+        let opened = self.handle.channel_open_session().await;
+        opened.context("Falha ao abrir canal de sessao")
+    }
+
     /// Abre um shell com PTY remoto.
     ///
     /// O PTY é do lado do servidor, pedido pelo canal: numa sessão SSH não há
@@ -302,7 +307,6 @@ impl SshSession {
             .context("Falha ao iniciar sessao SFTP")
     }
 
-    #[allow(dead_code)] // Volta a ser usado quando houver botao de encerrar.
     pub async fn disconnect(&self) {
         let _ = self
             .handle

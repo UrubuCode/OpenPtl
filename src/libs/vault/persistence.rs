@@ -195,6 +195,7 @@ impl VaultManager {
                 || name == crate::constants::SITE_ARCHIVE_FILE_NAME
                 || name == crate::constants::PASSKEYS_FILE_NAME
                 || name == crate::constants::BROWSER_PAIRINGS_FILE_NAME
+                || name == crate::constants::AGENT_ACCESS_FILE_NAME
             {
                 continue;
             }

@@ -15,6 +15,7 @@ use crate::libs::known_hosts::TrustedHost;
 use crate::libs::models::{ConnectionProfile, ConnectionProtocol};
 use crate::libs::ssh::session::UntrustedHost;
 use crate::libs::ssh::{ConnectError, Credential, SshSession};
+use crate::libs::vault::VaultManager;
 
 use super::Backend;
 
@@ -147,39 +148,42 @@ pub enum ConnectOutcome {
     Refused(String),
 }
 
-impl Backend {
-    /// Dados de conexão do perfil, com o segredo lido na hora.
-    ///
-    /// O segredo é buscado por registro e devolvido junto, para ser consumido e
-    /// descartado: não fica guardado em lugar nenhum da fachada.
-    fn credential_for(&self, profile: &ConnectionProfile) -> Result<Credential> {
-        if let Some(keychain_id) = profile.keychain_id.as_deref() {
-            let entry = self.keychain_entry(keychain_id)?;
-            if let Some(key) = entry.private_key.clone() {
-                return Ok(Credential::PrivateKey {
-                    key,
-                    passphrase: entry.password.clone(),
-                });
-            }
-            if let Some(password) = entry.password.clone() {
-                return Ok(Credential::Password(password));
-            }
-            return Err(anyhow!("A credencial escolhida nao tem senha nem chave"));
-        }
-
-        if let Some(key) = profile.private_key.clone() {
+/// Dados de conexão do perfil, com o segredo lido na hora.
+///
+/// O segredo é buscado por registro e devolvido junto, para ser consumido e
+/// descartado: não fica guardado em lugar nenhum da fachada.
+pub(super) fn credential_of(
+    vault: &VaultManager,
+    profile: &ConnectionProfile,
+) -> Result<Credential> {
+    if let Some(keychain_id) = profile.keychain_id.as_deref() {
+        let entry = vault.keychain_by_id(keychain_id)?;
+        if let Some(key) = entry.private_key.clone() {
             return Ok(Credential::PrivateKey {
                 key,
-                passphrase: profile.password.clone(),
+                passphrase: entry.password.clone(),
             });
         }
-        if let Some(password) = profile.password.clone() {
+        if let Some(password) = entry.password.clone() {
             return Ok(Credential::Password(password));
         }
-
-        Err(anyhow!("Esta conexao nao tem senha nem chave privada"))
+        return Err(anyhow!("A credencial escolhida nao tem senha nem chave"));
     }
 
+    if let Some(key) = profile.private_key.clone() {
+        return Ok(Credential::PrivateKey {
+            key,
+            passphrase: profile.password.clone(),
+        });
+    }
+    if let Some(password) = profile.password.clone() {
+        return Ok(Credential::Password(password));
+    }
+
+    Err(anyhow!("Esta conexao nao tem senha nem chave privada"))
+}
+
+impl Backend {
     /// Confirma a chave de um host e a grava no cofre.
     pub fn trust_host(&self, host: &TrustedHost) -> Result<()> {
         self.vault()?.trust_host(host)
@@ -206,9 +210,12 @@ impl Backend {
                 profile_id, error
             ));
         })?;
-        let credential = self.credential_for(&profile).inspect_err(|error| {
-            journal.error(format!("Credencial de {}: {}", profile.name, error));
-        })?;
+        let credential = self
+            .vault()
+            .and_then(|vault| credential_of(&vault, &profile))
+            .inspect_err(|error| {
+                journal.error(format!("Credencial de {}: {}", profile.name, error));
+            })?;
         let hosts = self
             .vault()
             .and_then(|vault| vault.trusted_hosts())
