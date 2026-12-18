@@ -201,3 +201,50 @@ fn the_first_format_keeps_opening() {
     let read: SiteLoginsBinPayload = decode_bin(bytes, "v1").expect("ler");
     assert_eq!(read.logins, payload.logins);
 }
+
+/// A tela mostra uma chave só para todos os endereços; editar não pode
+/// nivelar as regras nem ressuscitar um endereço proibido.
+#[test]
+fn editing_keeps_the_rule_of_each_address() {
+    let rules = |login: &SiteLogin| -> Vec<SiteMatch> {
+        login.uris.iter().map(|item| item.matching).collect()
+    };
+    let uri = |host: &str, matching| SiteUri {
+        uri: format!("https://{host}"),
+        matching,
+    };
+    let saved = SiteLogin {
+        uris: vec![
+            uri("a.com", SiteMatch::BaseDomain),
+            uri("b.com", SiteMatch::Never),
+            uri("c.com", SiteMatch::Host),
+        ],
+        ..SiteLogin::default()
+    };
+    let typed = || {
+        ["a.com", "b.com", "c.com", "novo.com"]
+            .map(String::from)
+            .to_vec()
+    };
+    assert!(!sites_are_exact(&saved.uris));
+
+    let mut same = saved.clone();
+    replace_sites(&mut same, typed(), false);
+    let expected = [
+        SiteMatch::BaseDomain,
+        SiteMatch::Never,
+        SiteMatch::Host,
+        SiteMatch::BaseDomain,
+    ];
+    assert_eq!(rules(&same), expected);
+
+    let mut exact = saved.clone();
+    replace_sites(&mut exact, typed(), true);
+    let expected = [
+        SiteMatch::Host,
+        SiteMatch::Never,
+        SiteMatch::Host,
+        SiteMatch::Host,
+    ];
+    assert_eq!(rules(&exact), expected);
+}

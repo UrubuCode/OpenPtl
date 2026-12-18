@@ -8,9 +8,10 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 use super::BrowserLink;
-use crate::libs::models::{SecretString, SiteLogin, SiteMatch, SiteUri};
+use crate::libs::models::{SecretString, SiteLogin, SiteUri};
 use crate::libs::site_match;
 use crate::libs::totp::Totp;
+use crate::libs::vault::{replace_sites, sites_are_exact};
 
 pub(super) type Answer = (&'static str, Value);
 
@@ -22,7 +23,9 @@ pub(super) struct Draft {
     titulo: String,
     usuario: String,
     senha: SecretString,
-    totp: SecretString,
+    /// Ausente mantém a chave que está no cofre; vazio a remove.
+    #[serde(default)]
+    totp: Option<SecretString>,
     notas: SecretString,
     enderecos: Vec<String>,
     exato: bool,
@@ -87,19 +90,16 @@ impl BrowserLink {
         };
         self.delivered(origin);
         let sites: Vec<&str> = login.uris.iter().map(|item| item.uri.as_str()).collect();
-        let exact = login
-            .uris
-            .iter()
-            .all(|item| item.matching == SiteMatch::Host);
         let dados = json!({
             "item": login.id,
             "titulo": login.title,
             "usuario": login.username,
             "senha": login.password.expose(),
-            "totp": login.totp.expose(),
+            // A chave do 2FA não sai daqui; a tela só precisa saber se há.
+            "tem_codigo": !login.totp.is_empty(),
             "notas": login.notes.expose(),
             "enderecos": sites,
-            "exato": exact,
+            "exato": sites_are_exact(&login.uris),
         });
         Ok(("edicao", dados))
     }
@@ -113,21 +113,14 @@ impl BrowserLink {
                 None => return Ok(NOT_FOUND),
             }
         };
-        let matching = if draft.exato {
-            SiteMatch::Host
-        } else {
-            SiteMatch::BaseDomain
-        };
         login.title = draft.titulo;
         login.username = draft.usuario;
         login.password = draft.senha;
-        login.totp = draft.totp;
+        if let Some(totp) = draft.totp {
+            login.totp = totp;
+        }
         login.notes = draft.notas;
-        login.uris = draft
-            .enderecos
-            .into_iter()
-            .map(|uri| SiteUri { uri, matching })
-            .collect();
+        replace_sites(&mut login, draft.enderecos, draft.exato);
 
         // Campo recusado é assunto do formulário, não falha do canal.
         let saved = self.vault()?.site_login_save(login);
@@ -175,7 +168,8 @@ const MAX_FIELD: usize = 10_000;
 impl Draft {
     pub(super) fn check(self) -> Result<Self> {
         let texts = [self.titulo.as_str(), &self.usuario, self.senha.expose()];
-        let more = [self.totp.expose(), self.notas.expose()];
+        let totp = self.totp.as_ref().map_or("", SecretString::expose);
+        let more = [totp, self.notas.expose()];
         let sites = self.enderecos.iter().map(String::as_str);
         let mut all = texts.into_iter().chain(more).chain(sites);
         let too_big = self.enderecos.len() > 50 || all.any(|text| text.len() > MAX_FIELD);

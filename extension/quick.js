@@ -4,6 +4,7 @@
 import { api } from "./api.js";
 import { copySecret, copyText } from "./clipboard.js";
 import { fillTab, originOf } from "./fill-tab.js";
+import { rememberGenerated } from "./history.js";
 import { generate } from "./password.js";
 import { loadPrefs, pref } from "./prefs.js";
 import { codeOf, listLogins, lockVault, NotReady, secretOf } from "./requests.js";
@@ -55,7 +56,9 @@ async function run(name, tab) {
     return flash(tab, true);
   }
   if (name === "gerar_senha") {
-    await copySecret(generate(pref("generator")).password, pref("clear"));
+    const { password } = generate(pref("generator"));
+    await rememberGenerated(password);
+    await copySecret(password, pref("clear"));
     return flash(tab, true);
   }
 

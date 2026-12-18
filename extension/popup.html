@@ -90,6 +90,7 @@
           <button type="button" id="editor-generate" class="quiet">Gerar senha</button>
         </div>
         <label>Chave 2FA<input name="totp" type="password" placeholder="Opcional: a chave que o site mostra com o QR code" autocomplete="off" /></label>
+        <label class="switch" id="editor-drop-code">Remover a chave 2FA<input type="checkbox" name="sem_codigo" /></label>
         <label>Endereços, um por linha<textarea name="enderecos" rows="2" spellcheck="false"></textarea></label>
         <label class="switch">Só nestes endereços exatos<input type="checkbox" name="exato" /></label>
         <label>Observações<textarea name="notas" rows="3"></textarea></label>
@@ -123,6 +124,11 @@
         <label>Símbolos <small>!@#$%&amp;*?</small><input type="checkbox" name="symbols" checked /></label>
         <label>Evitar parecidos <small>I l 1 O 0</small><input type="checkbox" name="clear" /></label>
       </form>
+      <section id="history" hidden>
+        <div class="heading"><h2>Geradas há pouco</h2><button id="history-clear" class="link">Apagar</button></div>
+        <div class="card fields" id="history-list"></div>
+        <p class="hint">Somem quando o navegador fecha. Não vão para o disco.</p>
+      </section>
     </main>
 
     <main id="settings" data-tab="settings" data-title="Ajustes" hidden>
@@ -166,6 +172,13 @@
       <button data-tab="generator"><svg><use href="#i-dice" /></svg>Gerador</button>
       <button data-tab="settings"><svg><use href="#i-sliders" /></svg>Ajustes</button>
     </nav>
+
+    <template id="generated">
+      <div>
+        <div class="field"><small></small><span class="secret"></span></div>
+        <button class="icon" title="Copiar senha" aria-label="Copiar senha"><svg><use href="#i-copy" /></svg></button>
+      </div>
+    </template>
 
     <template id="login">
       <div class="login">

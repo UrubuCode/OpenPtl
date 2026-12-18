@@ -228,7 +228,8 @@ fn the_extension_creates_edits_and_deletes_only_for_the_open_site() {
     let code = extension.ask(json!({ "tipo": "codigo", "origem": SITE, "item": id }));
     assert_eq!(code["dados"]["codigo"].as_str().map(str::len), Some(6));
     let form = extension.ask(json!({ "tipo": "editar", "origem": SITE, "item": id }));
-    assert_eq!(form["dados"]["totp"], key);
+    assert_eq!(form["dados"]["tem_codigo"], true);
+    assert!(!form.to_string().contains(key), "a chave não sai do app");
     assert_eq!(form["dados"]["enderecos"], json!(["https://exemplo.com"]));
 
     let other = "https://outro.org";
@@ -245,10 +246,16 @@ fn the_extension_creates_edits_and_deletes_only_for_the_open_site() {
         "tipo": "salvar", "origem": SITE, "login": draft(&id, "Novo", "exemplo.com", "0189")
     }));
     assert_eq!(invalid["tipo"], "invalido");
-    let edited = extension.ask(json!({
-        "tipo": "salvar", "origem": SITE, "login": draft(&id, "Editado", "exemplo.com", "")
-    }));
+    let mut keep = draft(&id, "Editado", "exemplo.com", "");
+    keep.as_object_mut().expect("objeto").remove("totp");
+    let edited = extension.ask(json!({ "tipo": "salvar", "origem": SITE, "login": keep }));
     assert_eq!(edited["dados"]["item"], json!(id));
+    let kept = link.vault().expect("cofre").site_login(&id).expect("login");
+    assert_eq!(kept.totp.expose(), key, "sem mandar a chave, ela fica");
+    let cleared = draft(&id, "Editado", "exemplo.com", "");
+    extension.ask(json!({ "tipo": "salvar", "origem": SITE, "login": cleared }));
+    let kept = link.vault().expect("cofre").site_login(&id).expect("login");
+    assert!(kept.totp.is_empty(), "vazia remove");
     let gone = extension.ask(json!({ "tipo": "excluir", "origem": SITE, "item": id }));
     assert_eq!(gone["tipo"], "excluido");
     let logins = extension.ask(json!({ "tipo": "listar", "origem": SITE }));
@@ -261,6 +268,28 @@ fn the_extension_can_lock_the_vault() {
     let answer = extension.ask(json!({ "tipo": "trancar" }));
     assert_eq!(answer["dados"]["estado"], "trancado");
     assert!(!link.is_open());
+}
+
+#[test]
+fn an_unknown_program_cannot_try_to_unlock() {
+    let (_dir, link, mut extension) = paired();
+    link.vault().expect("cofre").lock();
+    let mut stranger = Extension::new(&link);
+    stranger.greet(&app_key(&link));
+    for request in [
+        json!({ "tipo": "estado" }),
+        json!({ "tipo": "destrancar", "senha": "errada" }),
+        json!({ "tipo": "destrancar", "senha": PASSWORD }),
+        json!({ "tipo": "destrancar_ledger" }),
+    ] {
+        let answer = stranger.ask(request);
+        // Nem se há Ledger ele fica sabendo.
+        assert_eq!(answer["dados"], json!({ "estado": "trancado" }));
+    }
+    assert!(!link.is_open());
+    assert_eq!(*link.failures.lock().expect("contagem"), 0);
+    extension.ask(json!({ "tipo": "destrancar", "senha": PASSWORD }));
+    assert!(link.is_open(), "a pareada continua podendo");
 }
 
 #[test]

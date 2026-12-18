@@ -1,5 +1,8 @@
 # Extensão: o que o Bitwarden tem e a nossa não
 
+> Primeiro levantamento, com erros. Vale o estudo em
+> `2026-12-18-estudo-bitwarden.md`, que o corrige e traz a ordem atual.
+
 Levantamento feito lendo o código de `bitwarden/clients` (b02a5f7): manifesto,
 atalhos, menu de contexto, telas de ajustes, formulário de item e os módulos de
 preenchimento. Só estudo; nada foi copiado. Não rodamos a extensão deles.

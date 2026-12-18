@@ -8,7 +8,8 @@ use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 use super::{AppWindow, SiteLoginDraft, SiteLoginRow, SiteLoginStore};
 use crate::backend::Backend;
-use crate::libs::models::{SiteLogin, SiteLoginSummary, SiteMatch, SiteUri};
+use crate::libs::models::{SiteLogin, SiteLoginSummary, SiteUri};
+use crate::libs::vault::{replace_sites, sites_are_exact};
 
 pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
     let store = window.global::<SiteLoginStore>();
@@ -119,7 +120,6 @@ fn to_row(login: &SiteLoginSummary) -> SiteLoginRow {
 }
 
 fn to_draft(login: &SiteLogin) -> SiteLoginDraft {
-    let exact = |item: &SiteUri| item.matching == SiteMatch::Host;
     SiteLoginDraft {
         id: login.id.as_str().into(),
         title: login.title.as_str().into(),
@@ -128,7 +128,7 @@ fn to_draft(login: &SiteLogin) -> SiteLoginDraft {
         totp: login.totp.expose().into(),
         notes: login.notes.expose().into(),
         sites: join_sites(&login.uris, "\n"),
-        exact: !login.uris.is_empty() && login.uris.iter().all(exact),
+        exact: sites_are_exact(&login.uris),
     }
 }
 
@@ -139,23 +139,12 @@ fn from_draft(backend: &Backend, draft: &SiteLoginDraft) -> anyhow::Result<SiteL
     } else {
         backend.site_login(&draft.id)?
     };
-    let matching = if draft.exact {
-        SiteMatch::Host
-    } else {
-        SiteMatch::BaseDomain
-    };
     login.title = draft.title.to_string();
     login.username = draft.username.to_string();
     login.password = draft.password.as_str().into();
     login.totp = draft.totp.trim().into();
     login.notes = draft.notes.as_str().into();
-    login.uris = draft
-        .sites
-        .split_whitespace()
-        .map(|uri| SiteUri {
-            uri: uri.to_string(),
-            matching,
-        })
-        .collect();
+    let typed = draft.sites.split_whitespace().map(str::to_string);
+    replace_sites(&mut login, typed.collect(), draft.exact);
     Ok(login)
 }
