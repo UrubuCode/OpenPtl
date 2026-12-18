@@ -63,6 +63,7 @@ pub(super) fn listing(backend: &Backend, session: &str, path: &str) -> anyhow::R
     // mais frequente do explorador, e e onde todo mundo procura por ele.
     if shown != "/" {
         rows.push(FileRow {
+            kind: "folder".into(),
             name: "..".into(),
             path: "..".into(),
             is_dir: true,
@@ -70,8 +71,14 @@ pub(super) fn listing(backend: &Backend, session: &str, path: &str) -> anyhow::R
             modified_at: SharedString::new(),
         });
     }
-
     rows.extend(entries.into_iter().map(|entry| FileRow {
+        // Pasta e pasta, mesmo chamando-se `logs.json`: a extensao nao decide
+        // o que ja se sabe pelo tipo da entrada.
+        kind: if entry.is_dir {
+            "folder".into()
+        } else {
+            crate::libs::file_kind::classify(&entry.name).into()
+        },
         name: entry.name.into(),
         path: entry.path.into(),
         is_dir: entry.is_dir,

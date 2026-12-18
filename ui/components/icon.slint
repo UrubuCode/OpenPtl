@@ -56,6 +56,41 @@ export global Icons {
     out property <image> plus-circle: @image-url("../../assets/icons/plus-circle.svg");
     out property <image> user: @image-url("../../assets/icons/user.svg");
     out property <image> key: @image-url("../../assets/icons/key.svg");
+
+    // Familias de arquivo no explorador remoto. Ver `FileTint`, que da a cor
+    // da mesma familia: o icone diz o que e, a cor diz qual.
+    out property <image> file-text: @image-url("../../assets/icons/file-text.svg");
+    out property <image> file-code: @image-url("../../assets/icons/file-code.svg");
+    out property <image> braces: @image-url("../../assets/icons/braces.svg");
+    out property <image> sliders: @image-url("../../assets/icons/sliders.svg");
+    out property <image> image-file: @image-url("../../assets/icons/image.svg");
+    out property <image> play: @image-url("../../assets/icons/play.svg");
+    out property <image> archive: @image-url("../../assets/icons/archive.svg");
+    out property <image> chip: @image-url("../../assets/icons/chip.svg");
+    out property <image> lines: @image-url("../../assets/icons/lines.svg");
+
+    /// O ícone da família de um arquivo, como `libs/file_kind.rs` a classifica.
+    ///
+    /// Famílias de código compartilham o mesmo ícone de propósito: a 11px não
+    /// cabe a diferença entre um `js` e um `ts` desenhada, e quem separa as
+    /// duas é a cor. O ícone responde "que tipo de coisa é isto", a cor
+    /// responde "qual".
+    pure public function for-file(kind: string) -> image {
+        return kind == "folder" ? self.folder
+            : kind == "secret" ? self.key
+            : kind == "config" ? self.sliders
+            : kind == "data" ? self.braces
+            : kind == "js" || kind == "ts" || kind == "rust" || kind == "code" ? self.file-code
+            : kind == "web" ? self.globe
+            : kind == "script" ? self.terminal
+            : kind == "doc" ? self.file-text
+            : kind == "log" ? self.lines
+            : kind == "image" ? self.image-file
+            : kind == "media" ? self.play
+            : kind == "archive" ? self.archive
+            : kind == "binary" ? self.chip
+            : self.file;
+    }
 }
 
 export component UiIcon inherits Image {
