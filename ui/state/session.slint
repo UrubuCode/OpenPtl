@@ -29,6 +29,14 @@ export global SessionStore {
     callback browse-requested(string);
     callback challenge-accepted();
     callback challenge-rejected();
+    /// Tenta de novo a sessao que falhou. Recebe o id da SESSAO, nao o do
+    /// perfil: quem clica e o bloco, e o bloco so conhece a sessao dele.
+    /// Id da sessao, e se o bloco e de arquivos.
+    ///
+    /// O tipo vem do BLOCO e nao da sessao: a sessao que falhou nao esta
+    /// navegando coisa nenhuma, e perguntar a ela faria um bloco de SFTP
+    /// renascer como terminal.
+    callback retry-requested(string, bool);
     callback selected(string);
     callback closed(string);
     /// Texto, Ctrl, Alt, Shift. Shift entra porque os atalhos de copiar e

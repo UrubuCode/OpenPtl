@@ -22,4 +22,9 @@ export struct BlockRow {
     minimized: bool,
     maximized: bool,
     active: bool,
+    /// Em que pe esta a sessao: `connecting`, `challenge`, `failed` ou
+    /// `ready`. Fica no bloco, e nao num global unico, porque cada bloco tem
+    /// a sua sessao — um estado so faria o segundo bloco mostrar o primeiro.
+    phase: string,
+    status: string,
 }

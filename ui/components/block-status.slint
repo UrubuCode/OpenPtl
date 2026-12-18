@@ -1,0 +1,171 @@
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+import { UiButton, ButtonTone } from "./button.slint";
+import { UiIcon, Icons } from "./icon.slint";
+import { HostChallenge } from "../models/session.slint";
+
+/// Três pontos que pulsam enquanto a conexão abre.
+///
+/// Movimento, e não uma frase parada: uma tela que não se mexe durante vinte
+/// segundos de handshake se parece demais com uma tela travada.
+component Breathing inherits HorizontalLayout {
+    spacing: 6px;
+
+    for index in 3: Rectangle {
+        width: 7px;
+        height: 7px;
+        border-radius: 4px;
+        background: Theme.accent;
+        opacity: 0.25;
+
+        animate opacity {
+            duration: 900ms;
+            iteration-count: -1;
+            delay: index * 160ms;
+            easing: ease-in-out;
+            direction: alternate;
+        }
+
+        init => { self.opacity = 1.0; }
+    }
+}
+
+/// O que o bloco mostra antes de ter conteúdo: conectando, pergunta de host,
+/// ou falha.
+///
+/// Dentro do bloco, e não num modal da aplicação. A pergunta é sobre AQUELE
+/// servidor: um modal por cima de tudo esconde os outros blocos, impede
+/// trabalhar nas sessões que já estão abertas e, com duas conexões subindo ao
+/// mesmo tempo, não diz de qual delas está falando.
+export component BlockStatus inherits Rectangle {
+    in property <string> phase;
+    in property <string> status;
+    in property <string> label;
+    in property <HostChallenge> challenge;
+
+    callback accepted();
+    callback rejected();
+    callback retried();
+
+    background: Theme.canvas;
+
+    VerticalLayout {
+        alignment: center;
+        padding: Theme.space-lg;
+        spacing: Theme.space-md;
+
+        if root.phase == "connecting": VerticalLayout {
+            alignment: center;
+            spacing: Theme.space-md;
+
+            HorizontalLayout {
+                alignment: center;
+                Breathing { }
+            }
+            Text {
+                text: root.label == "" ? "Conectando..." : "Conectando a " + root.label;
+                horizontal-alignment: center;
+                font-size: Type.body;
+                color: Theme.text-secondary;
+            }
+        }
+
+        if root.phase == "challenge": VerticalLayout {
+            spacing: Theme.space-sm;
+
+            HorizontalLayout {
+                spacing: Theme.space-sm;
+                VerticalLayout {
+                    alignment: center;
+                    UiIcon {
+                        width: 16px;
+                        height: 16px;
+                        source: Icons.shield;
+                        tint: root.challenge.key-type == "" ? Theme.warning : Theme.warning;
+                    }
+                }
+                Text {
+                    horizontal-stretch: 1;
+                    text: root.status;
+                    vertical-alignment: center;
+                    font-size: Type.body;
+                    color: Theme.text-primary;
+                    wrap: word-wrap;
+                }
+            }
+
+            // A impressao digital em mono e inteira: e o unico dado que o
+            // usuario tem para comparar, e cortar ou reflui-la tiraria dele a
+            // capacidade de conferir caractere a caractere.
+            Rectangle {
+                background: Theme.surface-inset;
+                border-radius: Theme.radius-sm;
+                VerticalLayout {
+                    padding: Theme.space-sm;
+                    spacing: 2px;
+                    Text {
+                        text: root.challenge.host + ":" + root.challenge.port
+                            + "  " + root.challenge.key-type;
+                        font-size: Type.caption;
+                        color: Theme.text-muted;
+                    }
+                    Text {
+                        text: root.challenge.fingerprint;
+                        font-size: Type.caption;
+                        font-family: Type.mono-family;
+                        color: Theme.text-primary;
+                        wrap: char-wrap;
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: Theme.space-sm;
+                alignment: end;
+                UiButton {
+                    label: "Recusar";
+                    tone: ButtonTone.ghost;
+                    clicked => { root.rejected(); }
+                }
+                UiButton {
+                    label: "Confio nesta chave";
+                    tone: ButtonTone.primary;
+                    clicked => { root.accepted(); }
+                }
+            }
+        }
+
+        if root.phase == "failed": VerticalLayout {
+            spacing: Theme.space-md;
+
+            HorizontalLayout {
+                spacing: Theme.space-sm;
+                VerticalLayout {
+                    alignment: center;
+                    UiIcon {
+                        width: 16px;
+                        height: 16px;
+                        source: Icons.warning;
+                        tint: Theme.danger;
+                    }
+                }
+                Text {
+                    horizontal-stretch: 1;
+                    text: root.status;
+                    vertical-alignment: center;
+                    font-size: Type.body;
+                    color: Theme.text-secondary;
+                    wrap: word-wrap;
+                }
+            }
+
+            HorizontalLayout {
+                alignment: end;
+                UiButton {
+                    label: "Tentar de novo";
+                    clicked => { root.retried(); }
+                }
+            }
+        }
+    }
+}
