@@ -1,3 +1,4 @@
+mod agent_flow;
 mod bridge;
 mod browser_flow;
 mod clipboard;

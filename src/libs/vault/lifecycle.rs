@@ -249,6 +249,19 @@ impl VaultManager {
         self.status()
     }
 
+    /// Cofre de teste que o aplicativo aceita abrir: ele recusa o perfil barato
+    /// da suíte.
+    #[cfg(test)]
+    pub fn use_release_kdf(&self, password: &str) -> Result<()> {
+        let kdf = KdfParams {
+            m_cost: 256 * 1024,
+            t_cost: 3,
+            p_cost: 1,
+            salt: random_salt(),
+        };
+        self.write_header(password, &kdf)
+    }
+
     /// Grava o cabeçalho embrulhando a chave mestra corrente.
     fn write_header(&self, password: &str, kdf: &KdfParams) -> Result<()> {
         let master = self.current_master()?;

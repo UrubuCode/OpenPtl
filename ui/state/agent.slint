@@ -1,0 +1,54 @@
+export struct AgentServerRow {
+    id: string,
+    name: string,
+    address: string,
+    allowed: bool,
+    /// Sem perguntar a cada comando.
+    free: bool,
+}
+
+export struct AgentEventRow {
+    time: string,
+    agent: string,
+    server: string,
+    action: string,
+    outcome: string,
+    output: string,
+}
+
+export enum AgentAsk { none, connect, command, host }
+
+export struct AgentQuestionRow {
+    id: int,
+    kind: AgentAsk,
+    server: string,
+    agent: string,
+    /// O comando inteiro ou a impressão digital do servidor.
+    detail: string,
+    free: bool,
+}
+
+/// Uso por IA: permissões, perguntas e o que ela fez.
+///
+/// Escrito por `src/ui/agent_flow.rs`.
+export global AgentStore {
+    in property <bool> enabled;
+    in property <[AgentServerRow]> servers;
+    in property <[AgentEventRow]> events;
+    /// Servidores com conexão aberta agora; vazio sem nenhuma.
+    in property <string> connected;
+    in property <AgentQuestionRow> question;
+    /// Comando que cadastra o OpenPtl na IA.
+    in property <string> register-command;
+    in property <string> error;
+
+    callback refresh-requested();
+    callback enabled-changed(bool);
+    callback server-changed(id: string, allowed: bool, free: bool);
+    callback refused(int);
+    callback allowed(int);
+    /// Este comando e os próximos da mesma conexão.
+    callback all-allowed(int);
+    callback cut-requested();
+    callback register-copied();
+}
