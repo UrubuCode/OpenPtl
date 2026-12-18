@@ -2,6 +2,7 @@ import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
 import { FileRow } from "../models/file.slint";
 import { UiIcon, Icons } from "./icon.slint";
+import { FileTint } from "../theme/palette.slint";
 
 /// Um botão de ação que só aparece quando a linha está sob o ponteiro.
 component LineAction inherits Rectangle {
@@ -100,8 +101,10 @@ export component FileLine inherits Rectangle {
                 UiIcon {
                     source: root.held
                         ? Icons.grip
-                        : (root.data.is-dir ? Icons.folder : Icons.file);
-                    tint: root.held || root.data.is-dir ? Theme.accent : Theme.text-muted;
+                        : Icons.for-file(root.data.kind);
+                    // A familia decide icone e cor: numa pasta cheia, achar o
+                    // `.env` ou o `nginx.conf` passa a ser olhar, nao ler.
+                    tint: root.held ? Theme.accent : FileTint.of(root.data.kind);
                 }
             }
             Text {
@@ -109,7 +112,8 @@ export component FileLine inherits Rectangle {
                 text: root.data.name;
                 vertical-alignment: center;
                 font-size: Type.caption;
-                color: root.held ? Theme.text-primary : Theme.text-secondary;
+                color: root.held ? Theme.text-primary
+                    : (root.data.kind == "secret" ? FileTint.secret : Theme.text-secondary);
                 overflow: elide;
             }
             Text {

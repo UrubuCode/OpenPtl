@@ -31,3 +31,50 @@ export global Palette {
             : self.ansi[index];
     }
 }
+
+// Cor por família de arquivo. A família é decidida em Rust, em
+// `libs/file_kind.rs`; qual tom ela ganha é decisão do tema, e por isso mora
+// aqui e não lá.
+//
+// Os tons seguem a convenção de quem já olha essas extensões todo dia — o
+// amarelo do JavaScript, o azul do TypeScript, o laranja do Rust —, menos um:
+// credencial vai de âmbar, a mesma cor de aviso do resto da interface. Uma
+// chave privada no meio de uma pasta deve saltar aos olhos.
+export global FileTint {
+    out property <color> folder: #4589f7;
+    out property <color> secret: #f6a823;
+    out property <color> config: #7fdbd4;
+    out property <color> data: #ffd782;
+    out property <color> js: #e8c547;
+    out property <color> ts: #4a9eea;
+    out property <color> rust: #e08a4b;
+    out property <color> web: #ff9f7a;
+    out property <color> script: #86dfae;
+    out property <color> code: #a9d1ff;
+    out property <color> doc: #c3cedd;
+    out property <color> log: #9aa1ad;
+    out property <color> image: #d7a3ff;
+    out property <color> media: #ff9fd0;
+    out property <color> archive: #ff969f;
+    out property <color> binary: #8b93a5;
+
+    pure public function of(kind: string) -> color {
+        return kind == "folder" ? self.folder
+            : kind == "secret" ? self.secret
+            : kind == "config" ? self.config
+            : kind == "data" ? self.data
+            : kind == "js" ? self.js
+            : kind == "ts" ? self.ts
+            : kind == "rust" ? self.rust
+            : kind == "web" ? self.web
+            : kind == "script" ? self.script
+            : kind == "code" ? self.code
+            : kind == "doc" ? self.doc
+            : kind == "log" ? self.log
+            : kind == "image" ? self.image
+            : kind == "media" ? self.media
+            : kind == "archive" ? self.archive
+            : kind == "binary" ? self.binary
+            : Theme.text-muted;
+    }
+}
