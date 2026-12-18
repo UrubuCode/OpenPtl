@@ -39,6 +39,11 @@
 
     <main id="vault" data-tab="vault" data-title="Cofre">
       <section id="browse" hidden>
+        <section id="access" class="card" hidden>
+          <h2>Falta o acesso aos sites</h2>
+          <p>Sem ele o botão não aparece nos campos, e o OpenPtl não oferece salvar senhas.</p>
+          <button class="primary">Permitir nos sites</button>
+        </section>
         <label class="search"><svg id="search-icon"><use href="#i-search" /></svg><input id="search" type="search" placeholder="Buscar no cofre" aria-label="Buscar no cofre" autocomplete="off" spellcheck="false" /></label>
         <section id="suggestions">
           <div class="heading"><h2>Sugestões para este site</h2></div>
@@ -162,13 +167,12 @@
       </div>
       <div class="heading"><h2>Dentro dos sites</h2></div>
       <div class="card options">
-        <label>Ligar nos sites<input type="checkbox" id="inline" /></label>
-        <label class="sub">Ícone e lista nos campos de login<input type="checkbox" data-pref="icon" /></label>
-        <label class="sub">Perguntar se salva ou atualiza a senha<input type="checkbox" data-pref="offerSave" /></label>
-        <label class="sub">Criar e usar chaves de acesso<input type="checkbox" data-pref="passkeys" /></label>
-        <label class="sub">Número de logins no ícone da barra<input type="checkbox" data-pref="count" /></label>
+        <label>Ícone e lista nos campos de login<input type="checkbox" data-pref="icon" /></label>
+        <label>Perguntar se salva ou atualiza a senha<input type="checkbox" data-pref="offerSave" /></label>
+        <label>Criar e usar chaves de acesso<input type="checkbox" data-pref="passkeys" /></label>
+        <label>Número de logins no ícone da barra<input type="checkbox" data-pref="count" /></label>
       </div>
-      <p class="hint">O navegador pede permissão para todos os sites. Nada é preenchido sem o seu clique.</p>
+      <p class="hint">Nada é preenchido sem o seu clique.</p>
       <section id="ignored" hidden>
         <div class="heading"><h2>Sites em que não pergunto</h2></div>
         <div id="ignored-list" class="card fields"></div>

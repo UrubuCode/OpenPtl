@@ -8,10 +8,10 @@ import { api } from "./api.js";
 import { saveDraft } from "./draft.js";
 import { fillTab, originOf } from "./fill-tab.js";
 import { rememberGenerated } from "./history.js";
-import { ALL_SITES } from "./inline-option.js";
 import { generate } from "./password.js";
 import { loadPrefs, pref, setPref } from "./prefs.js";
 import { onFlashEnd, openWindow } from "./quick.js";
+import { ALL_SITES, hasAccess } from "./site-access.js";
 import { compareLogin, listLogins, NotReady, passkey, saveLogin, updatePassword } from "./requests.js";
 
 const CAPTURE_MS = 2 * 60 * 1000;
@@ -35,8 +35,7 @@ function wantedScripts() {
 /** Deixa as páginas de acordo com a permissão e os ajustes de agora. */
 async function syncPages() {
   await loadPrefs();
-  const allowed = await api.permissions.contains({ origins: ALL_SITES });
-  const wanted = allowed ? wantedScripts() : [];
+  const wanted = (await hasAccess()) ? wantedScripts() : [];
   const same = (left, right) => left.id === right.id && left.js.join() === right.js.join();
   const registered = await api.scripting.getRegisteredContentScripts();
   const old = registered.filter((script) => !wanted.some((other) => same(script, other)));
