@@ -58,6 +58,9 @@ enum Request {
     DestrancarLedger,
     Trancar,
     Listar { origem: String },
+    ListarTudo,
+    RevelarOutro { item: String },
+    Favoritar { item: String, favorito: bool },
     Segredo { origem: String, item: String },
     Codigo { origem: String, item: String },
     Historico { origem: String, item: String },
@@ -191,6 +194,9 @@ impl BrowserLink {
         self.known.remember(key)?;
         match request {
             Request::Listar { origem } => self.list(&origem),
+            Request::ListarTudo => self.list_all(),
+            Request::RevelarOutro { item } => self.reveal_any(key, &item),
+            Request::Favoritar { item, favorito } => self.set_favorite(&item, favorito),
             Request::Segredo { origem, item } => self.secret(&origem, &item),
             Request::Codigo { origem, item } => self.code(&origem, &item),
             Request::Historico { origem, item } => self.history(&origem, &item),

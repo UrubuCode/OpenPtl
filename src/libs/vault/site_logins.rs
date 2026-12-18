@@ -28,6 +28,7 @@ impl VaultManager {
                 username: login.username.clone(),
                 uris: login.uris.clone(),
                 has_totp: !login.totp.is_empty(),
+                favorite: login.favorite,
             })
             .collect();
         logins.sort_by_key(|login| (login.title.to_lowercase(), login.username.to_lowercase()));

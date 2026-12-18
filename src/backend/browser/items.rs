@@ -50,6 +50,39 @@ impl BrowserLink {
         Ok(("logins", json!(found)))
     }
 
+    /// O cofre inteiro, para a busca: nomes, usuários e endereços. A senha de
+    /// cada um continua atrás da comparação de origem ou da confirmação.
+    pub(super) fn list_all(&self) -> Result<Answer> {
+        let logins = self.vault()?.site_logins_list()?;
+        let all: Vec<Value> = logins
+            .iter()
+            .map(|login| {
+                let sites: Vec<&str> = login.uris.iter().map(|item| item.uri.as_str()).collect();
+                json!({
+                    "id": login.id,
+                    "titulo": login.title,
+                    "usuario": login.username,
+                    "tem_codigo": login.has_totp,
+                    "favorito": login.favorite,
+                    "sites": sites,
+                })
+            })
+            .collect();
+        Ok(("logins", json!(all)))
+    }
+
+    pub(super) fn set_favorite(&self, id: &str, favorite: bool) -> Result<Answer> {
+        let mut vault = self.vault()?;
+        let Ok(mut login) = vault.site_login(id) else {
+            return Ok(NOT_FOUND);
+        };
+        login.favorite = favorite;
+        vault.site_login_save(login)?;
+        drop(vault);
+        self.changed("Favorito mudado pela extensão");
+        Ok(("salvo", json!({ "item": id })))
+    }
+
     /// Compara a origem de novo: ter aparecido na lista não autoriza a senha.
     fn login_for(&self, origin: &str, id: &str) -> Result<Option<SiteLogin>> {
         let found = self.vault()?.site_login(id).ok();
@@ -72,15 +105,18 @@ impl BrowserLink {
         if login.totp.is_empty() {
             return Ok(NOT_FOUND);
         }
+        self.idle.touch();
+        Ok(("codigo", self.code_of(&login)?))
+    }
+
+    pub(super) fn code_of(&self, login: &SiteLogin) -> Result<Value> {
         let now = u64::try_from(chrono::Utc::now().timestamp())?;
         let code = Totp::parse(login.totp.expose())?.at(now)?;
-        self.idle.touch();
-        let dados = json!({
+        Ok(json!({
             "codigo": code.text,
             "restam": code.remaining,
             "periodo": code.period,
-        });
-        Ok(("codigo", dados))
+        }))
     }
 
     pub(super) fn history(&self, origin: &str, id: &str) -> Result<Answer> {
@@ -169,7 +205,7 @@ impl BrowserLink {
     }
 }
 
-const NOT_FOUND: Answer = ("nao_encontrado", Value::Null);
+pub(super) const NOT_FOUND: Answer = ("nao_encontrado", Value::Null);
 
 fn allowed(uris: &[SiteUri], origin: &str) -> bool {
     uris.iter().any(|uri| site_match::matches(uri, origin))

@@ -2,8 +2,9 @@ import { api } from "./api.js";
 import { startGenerator } from "./generator.js";
 import { bindInlineOption } from "./inline-option.js";
 import { loadPrefs, pref, setPref } from "./prefs.js";
+import { setForget } from "./status.js";
 import { $, show } from "./ui.js";
-import { bindVault, startVault } from "./vault.js";
+import { bindVault, forgetVault, startVault } from "./vault.js";
 
 /** Fica em `localStorage`, que responde na hora: senão a janela piscaria. */
 function startTheme() {
@@ -56,5 +57,6 @@ startTabs();
 startGenerator();
 bindInlineOption($("inline")).catch(console.error);
 showShortcuts().catch(console.error);
+setForget(forgetVault);
 bindVault();
 startVault();

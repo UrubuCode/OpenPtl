@@ -1,0 +1,42 @@
+import { BrowserStore } from "../state/browser.slint";
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+import { UiButton, ButtonTone } from "../components/button.slint";
+import { Modal } from "../patterns/modal.slint";
+
+/// A extensão pediu a senha de um login de outro site.
+export component BrowserApprovalDialog inherits Modal {
+    open: BrowserStore.asked != "";
+    title: "Entregar esta senha ao navegador?";
+    dismissed => { BrowserStore.asked-answered(false); }
+
+    Text {
+        text: BrowserStore.asked;
+        font-size: Type.title;
+        font-weight: Type.weight-semibold;
+        color: Theme.text-primary;
+        wrap: word-wrap;
+    }
+
+    Text {
+        text: "A extensão pediu a senha deste login, que não é do site aberto no navegador. Permita só se foi você quem pediu agora. A permissão vale por 1 minuto.";
+        font-size: Type.body;
+        color: Theme.text-secondary;
+        wrap: word-wrap;
+    }
+
+    HorizontalLayout {
+        spacing: Theme.space-sm;
+        alignment: end;
+        UiButton {
+            label: "Recusar";
+            tone: ButtonTone.ghost;
+            clicked => { BrowserStore.asked-answered(false); }
+        }
+        UiButton {
+            label: "Permitir";
+            tone: ButtonTone.primary;
+            clicked => { BrowserStore.asked-answered(true); }
+        }
+    }
+}

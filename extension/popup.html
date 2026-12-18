@@ -17,6 +17,8 @@
       <symbol id="i-dice" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4" /><path d="M8.5 8.5h.01M15.5 8.5h.01M12 12h.01M8.5 15.5h.01M15.5 15.5h.01" /></symbol>
       <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h9m5 0h2M4 17h2m5 0h9" /><circle cx="15.5" cy="7" r="2.5" /><circle cx="8.5" cy="17" r="2.5" /></symbol>
       <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></symbol>
+      <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3 2.700 5.800 6.300.8-4.600 4.400 1.200 6.300L12 17.200l-5.600 3.100 1.200-6.300L3 9.600l6.300-.8z" /></symbol>
       <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></symbol>
       <symbol id="i-back" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6" /></symbol>
       <symbol id="i-next" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" /></symbol>
@@ -36,10 +38,23 @@
     </header>
 
     <main id="vault" data-tab="vault" data-title="Cofre">
-      <section id="suggestions" hidden>
-        <div class="heading"><h2>Sugestões para este site</h2></div>
-        <p id="site"></p>
-        <div id="logins" class="card"></div>
+      <section id="browse" hidden>
+        <label class="search"><svg id="search-icon"><use href="#i-search" /></svg><input id="search" type="search" placeholder="Buscar no cofre" aria-label="Buscar no cofre" autocomplete="off" spellcheck="false" /></label>
+        <section id="suggestions">
+          <div class="heading"><h2>Sugestões para este site</h2></div>
+          <p id="site"></p>
+          <div id="logins" class="card"></div>
+          <button id="first" class="quiet wide">Adicionar login</button>
+        </section>
+        <section id="favorites">
+          <div class="heading"><h2>Favoritos</h2><small id="favorites-count"></small></div>
+          <div id="favorites-list" class="card"></div>
+        </section>
+        <section id="everything">
+          <div class="heading"><h2 id="everything-title">Todos os logins</h2><small id="everything-count"></small></div>
+          <div id="everything-list" class="card"></div>
+        </section>
+        <p id="nothing" class="empty"></p>
       </section>
       <section id="notice" role="status" hidden>
         <span class="badge"><svg><use /></svg></span>
@@ -47,7 +62,6 @@
         <p></p>
         <button id="connect" class="primary" hidden>Conectar ao OpenPtl</button>
         <output id="code" hidden></output>
-        <button id="first" class="primary" hidden>Adicionar login</button>
         <form id="unlock" hidden>
           <input id="master" type="password" placeholder="Senha mestre" aria-label="Senha mestre" autocomplete="off" />
           <button class="primary">Destrancar</button>
@@ -58,7 +72,7 @@
     </main>
 
     <main id="detail" data-tab="vault" hidden>
-      <div class="heading"><h2>Credenciais</h2></div>
+      <div class="heading"><h2>Credenciais</h2><button id="detail-star" class="icon"><svg><use /></svg></button></div>
       <div class="card fields">
         <div>
           <div class="field"><small>Usuário</small><span id="detail-user"></span></div>
@@ -74,9 +88,11 @@
           <button id="detail-copy-code" class="icon" title="Copiar código" aria-label="Copiar código"><svg><use href="#i-copy" /></svg></button>
         </div>
       </div>
+      <p id="detail-other" class="hint">Este login é de outro site. Para ver a senha, você confirma na janela do OpenPtl.</p>
       <div class="heading"><h2>Onde preencher</h2></div>
       <div class="card fields"><div><div class="field"><small>Site</small><span id="detail-site"></span></div></div></div>
       <button id="detail-fill" class="primary wide">Preencher nesta página</button>
+      <button id="detail-open" class="primary wide">Abrir o site</button>
       <button id="detail-edit" class="quiet wide">Editar</button>
       <button id="detail-old" class="link wide">Ver senhas anteriores</button>
       <div id="detail-old-list" class="card fields" hidden></div>
