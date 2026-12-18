@@ -16,7 +16,16 @@ import { ShellStore } from "../state/shell.slint";
 ///
 /// Fica num arquivo só para que `main.slint` seja apenas composição. A ordem
 /// aqui é a ordem de desenho, e o último ganha o ponteiro.
-export component Overlays {
+///
+/// `inherits Rectangle` NAO e decoracao: sem base declarada a raiz vira o
+/// builtin `Empty`, que fora de um layout assume o tamanho implicito -- zero --
+/// e e centralizado na janela. Todas as sobreposicoes herdavam esse retangulo
+/// de 0x0: a modal de conexoes nao aparecia, a gaveta do keychain desenhava uma
+/// faixa de 480x0 sem fundo, e a confirmacao de host nunca chegava a tela.
+///
+/// `Rectangle` sem `background` nao pinta nem captura ponteiro, entao o
+/// empilhamento e os cliques continuam como estavam.
+export component Overlays inherits Rectangle {
     ConnectionForm {
         open: ConnectionStore.form-open;
         draft: ConnectionStore.form-draft;

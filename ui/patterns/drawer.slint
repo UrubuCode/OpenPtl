@@ -33,6 +33,10 @@ export component Drawer inherits Rectangle {
         // Desliza de fora da borda direita até encostar nela.
         x: parent.width - self.width * root.veil;
         background: Theme.surface;
+        // Recorta como o `Modal` faz. Sem isto, geometria quebrada no pai faz o
+        // conteudo transbordar e aparecer sem painel atras, em vez de sumir --
+        // foi assim que o defeito do `Overlays` 0x0 se manifestou aqui.
+        clip: true;
         // Filete na borda esquerda, para separar do conteudo sem contornar o
         // painel inteiro.
         Rectangle {
