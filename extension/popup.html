@@ -4,25 +4,34 @@
     <meta charset="utf-8" />
     <title>OpenPtl</title>
     <link rel="stylesheet" href="popup.css" />
+    <script type="module" src="popup.js"></script>
   </head>
   <body>
     <svg hidden>
       <symbol id="i-lock" viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" /></symbol>
       <symbol id="i-app" viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="3" rx="2" /><path d="M8 21h8m-4-4v4" /></symbol>
       <symbol id="i-key" viewBox="0 0 24 24"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z" /><path d="M16.5 7.5h.01" /></symbol>
+      <symbol id="i-user" viewBox="0 0 24 24"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></symbol>
       <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" /></symbol>
       <symbol id="i-warning" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3M12 9v4m0 4h.01" /></symbol>
+      <symbol id="i-dice" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4" /><path d="M8.5 8.5h.01M15.5 8.5h.01M12 12h.01M8.5 15.5h.01M15.5 15.5h.01" /></symbol>
+      <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h9m5 0h2M4 17h2m5 0h9" /><circle cx="15.5" cy="7" r="2.5" /><circle cx="8.5" cy="17" r="2.5" /></symbol>
+      <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></symbol>
+      <symbol id="i-reload" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-.6 4M20 5v6h-6" /></symbol>
     </svg>
 
     <header>
       <img src="icon.svg" alt="" width="26" height="26" />
-      <h1>OpenPtl</h1>
+      <h1>Cofre</h1>
       <span id="state" hidden></span>
     </header>
 
-    <main>
-      <p id="site" hidden></p>
-      <div id="logins"></div>
+    <main id="vault" data-title="Cofre">
+      <section id="suggestions" hidden>
+        <div class="heading"><h2>Para este site</h2><span id="count"></span></div>
+        <p id="site"></p>
+        <div id="logins"></div>
+      </section>
       <section id="notice" role="status" hidden>
         <span class="badge"><svg><use /></svg></span>
         <h2></h2>
@@ -30,18 +39,63 @@
       </section>
     </main>
 
-    <footer id="result" role="status" hidden>
-      <svg><use /></svg>
-      <span></span>
-    </footer>
+    <main id="generator" data-title="Gerador" hidden>
+      <div class="card">
+        <output id="password" aria-label="Senha gerada"></output>
+        <div class="meter" id="strength"><i></i></div>
+        <p id="strength-text"></p>
+        <div class="pair">
+          <button id="again" class="quiet"><svg><use href="#i-reload" /></svg>Gerar outra</button>
+          <button id="copy" class="primary"><svg><use href="#i-copy" /></svg>Copiar senha</button>
+        </div>
+      </div>
+      <div class="heading"><h2>Opções</h2></div>
+      <form class="card options" id="options">
+        <label class="length">Tamanho <output id="length-text"></output>
+          <input type="range" name="length" min="8" max="64" value="20" />
+        </label>
+        <label>Maiúsculas <small>A–Z</small><input type="checkbox" name="upper" checked /></label>
+        <label>Minúsculas <small>a–z</small><input type="checkbox" name="lower" checked /></label>
+        <label>Números <small>0–9</small><input type="checkbox" name="digits" checked /></label>
+        <label>Símbolos <small>!@#$%&amp;*?</small><input type="checkbox" name="symbols" checked /></label>
+        <label>Evitar parecidos <small>I l 1 O 0</small><input type="checkbox" name="clear" /></label>
+      </form>
+    </main>
+
+    <main id="settings" data-title="Ajustes" hidden>
+      <div class="heading"><h2>Aparência</h2></div>
+      <form class="card segments" id="theme">
+        <label><input type="radio" name="theme" value="system" />Sistema</label>
+        <label><input type="radio" name="theme" value="light" />Claro</label>
+        <label><input type="radio" name="theme" value="dark" />Escuro</label>
+      </form>
+      <div class="heading"><h2>Sobre</h2></div>
+      <dl class="card">
+        <div><dt>OpenPtl neste computador</dt><dd id="app-state">Consultando…</dd></div>
+        <div><dt>Versão da extensão</dt><dd id="version"></dd></div>
+      </dl>
+    </main>
+
+    <div id="toast" role="status" hidden><svg><use /></svg><span></span></div>
+
+    <nav>
+      <button data-tab="vault" aria-current="page"><svg><use href="#i-lock" /></svg>Cofre</button>
+      <button data-tab="generator"><svg><use href="#i-dice" /></svg>Gerador</button>
+      <button data-tab="settings"><svg><use href="#i-sliders" /></svg>Ajustes</button>
+    </nav>
 
     <template id="login">
-      <button class="login">
-        <span class="avatar" aria-hidden="true"></span>
-        <span class="who"><strong></strong><small></small></span>
-        <span class="go">Preencher</span>
-      </button>
+      <article class="card login">
+        <div class="top">
+          <span class="avatar" aria-hidden="true"></span>
+          <div class="who"><strong></strong><small></small></div>
+          <button class="primary fill">Preencher</button>
+        </div>
+        <div class="quick">
+          <button class="copy-user"><svg><use href="#i-user" /></svg>Copiar usuário</button>
+          <button class="copy-password"><svg><use href="#i-key" /></svg>Copiar senha</button>
+        </div>
+      </article>
     </template>
-    <script type="module" src="popup.js"></script>
   </body>
 </html>
