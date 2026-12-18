@@ -21,6 +21,7 @@ mod site_logins_flow;
 #[path = "slint_lint_tests.rs"]
 mod slint_lint_tests;
 mod sync_flow;
+mod termius_flow;
 mod update_flow;
 mod window_flow;
 mod workspace_actions;

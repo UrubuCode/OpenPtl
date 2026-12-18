@@ -34,6 +34,7 @@ use crate::libs::models::{
     WindowState,
 };
 
+mod additions;
 mod agent_access;
 mod auto_sync;
 mod browser_pairings;
@@ -55,6 +56,7 @@ mod site_logins;
 mod storage;
 mod sync_target;
 
+pub use additions::Additions;
 pub use browser_pairings::BrowserPairing;
 pub(crate) use crypto::*;
 pub use crypto::{remote_aad, KdfParams, RemoteObjectKind};

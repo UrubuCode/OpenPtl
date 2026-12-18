@@ -1,0 +1,109 @@
+import { TermiusStore, TermiusStep, TermiusRow } from "../state/termius.slint";
+import { VaultStore } from "../state/vault.slint";
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+import { UiButton, ButtonTone } from "../components/button.slint";
+import { Icons } from "../components/icon.slint";
+import { Modal } from "../patterns/modal.slint";
+import { UiAlert, AlertTone } from "../patterns/section-card.slint";
+
+component Body inherits Text {
+    font-size: Type.body;
+    color: Theme.text-secondary;
+    wrap: word-wrap;
+}
+
+component HostLine inherits HorizontalLayout {
+    in property <TermiusRow> data;
+
+    spacing: Theme.space-md;
+
+    VerticalLayout {
+        horizontal-stretch: 1;
+        Text {
+            text: root.data.name;
+            font-size: Type.body;
+            color: root.data.repeated ? Theme.text-muted : Theme.text-primary;
+            overflow: elide;
+        }
+        Text {
+            text: root.data.address;
+            font-size: Type.caption;
+            color: Theme.text-muted;
+            overflow: elide;
+        }
+    }
+    Text {
+        text: root.data.repeated ? "já existe" : root.data.credential;
+        vertical-alignment: center;
+        font-size: Type.caption;
+        color: Theme.text-muted;
+    }
+}
+
+/// Traz servidores, chaves e servidores confiáveis do Termius.
+export component TermiusImportDialog inherits Modal {
+    // Trancar esconde a lista: nomes e endereços também são do cofre.
+    open: TermiusStore.open && !VaultStore.state.locked;
+    panel-width: 600px;
+    title: "Importar do Termius";
+    dismissed => { TermiusStore.dismissed(); }
+
+    if TermiusStore.step == TermiusStep.intro: Body {
+        text: "O OpenPtl lê os servidores, as senhas, as chaves SSH e os servidores confiáveis que o Termius guarda neste computador. Nada é alterado no Termius, e você vê a lista antes de gravar.";
+    }
+    if TermiusStore.step == TermiusStep.intro: UiAlert {
+        tone: AlertTone.info;
+        icon: Icons.key;
+        title: "Será lida a chave que protege os dados do Termius";
+        message: "Ela fica no cofre de credenciais do sistema. O conteúdo é aberto só na memória e vai direto para este cofre. Feche o Termius antes de continuar.";
+    }
+
+    if TermiusStore.step != TermiusStep.intro: Text {
+        text: TermiusStore.summary;
+        font-size: Type.title;
+        font-weight: Type.weight-semibold;
+        color: Theme.text-primary;
+        wrap: word-wrap;
+    }
+    if TermiusStore.step != TermiusStep.intro && TermiusStore.notes != "": Body {
+        text: TermiusStore.notes;
+    }
+
+    if TermiusStore.error != "": Text {
+        text: TermiusStore.error;
+        font-size: Type.label;
+        color: Theme.danger;
+        wrap: word-wrap;
+    }
+
+    // Antes da lista: com muitos servidores eles ficariam longe, e aqui não há
+    // nada a conferir linha por linha.
+    HorizontalLayout {
+        spacing: Theme.space-sm;
+        alignment: end;
+        UiButton {
+            label: TermiusStore.step == TermiusStep.done ? "Fechar" : "Cancelar";
+            tone: ButtonTone.ghost;
+            enabled: !TermiusStore.busy;
+            clicked => { TermiusStore.dismissed(); }
+        }
+        if TermiusStore.step == TermiusStep.intro: UiButton {
+            label: TermiusStore.busy ? "Lendo…" : "Ler o Termius";
+            tone: ButtonTone.primary;
+            enabled: !TermiusStore.busy;
+            clicked => { TermiusStore.read-requested(); }
+        }
+        if TermiusStore.step == TermiusStep.preview && !TermiusStore.nothing-new: UiButton {
+            label: TermiusStore.busy ? "Importando…" : "Importar";
+            tone: ButtonTone.primary;
+            enabled: !TermiusStore.busy;
+            clicked => { TermiusStore.import-requested(); }
+        }
+    }
+
+    if TermiusStore.step == TermiusStep.preview: VerticalLayout {
+        spacing: Theme.space-md;
+        for row in TermiusStore.rows: HostLine { data: row; }
+    }
+}

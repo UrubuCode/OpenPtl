@@ -50,6 +50,7 @@ pub fn run() -> Result<()> {
     settings_flow::bind(&window, Arc::clone(&backend));
     notes_flow::bind(&window, Arc::clone(&backend));
     site_logins_flow::bind(&window, Arc::clone(&backend));
+    super::termius_flow::bind(&window, Arc::clone(&backend));
     let _browser_check = browser_flow::bind(&window, Arc::clone(&backend));
     let _agent_check = agent_flow::bind(&window, Arc::clone(&backend));
     ledger_flow::bind(&window, Arc::clone(&backend));
@@ -293,7 +294,7 @@ pub fn apply_vault_status(window: &AppWindow, status: VaultStatus) {
 /// Quantos cartões cabem por linha da grade.
 const GRID_COLUMNS: usize = 3;
 
-fn refresh_connections(window: &AppWindow, backend: &Backend) {
+pub fn refresh_connections(window: &AppWindow, backend: &Backend) {
     let profiles = match backend.connections() {
         Ok(profiles) => profiles,
         Err(error) => {

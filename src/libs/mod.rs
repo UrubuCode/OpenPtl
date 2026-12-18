@@ -20,6 +20,7 @@ pub mod ssh;
 pub mod sync;
 pub mod terminal;
 pub mod terminal_keys;
+pub mod termius;
 pub mod totp;
 pub mod updater;
 pub mod vault;
