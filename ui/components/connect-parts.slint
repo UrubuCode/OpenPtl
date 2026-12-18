@@ -1,0 +1,147 @@
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+import { UiIcon, Icons } from "icon.slint";
+
+/// Como a conexão está: decide cor, ícone e se algo se move.
+export enum ConnectMood { running, waiting, failed }
+
+/// O selo ao lado do título. Enquanto a conexão segue, solta um pulso, como
+/// um sinal indo até o servidor.
+///
+/// O pulso só existe em `running`: sem o elemento, ninguém lê o relógio de
+/// animação e a tela para de redesenhar.
+export component ConnectEmblem inherits Rectangle {
+    in property <ConnectMood> mood;
+    in property <length> size: 40px;
+
+    property <color> tone: root.mood == ConnectMood.failed ? Theme.danger
+        : root.mood == ConnectMood.waiting ? Theme.warning : Theme.accent;
+
+    width: root.size;
+    height: root.size;
+
+    if root.mood == ConnectMood.running: Rectangle {
+        property <float> phase: Math.mod(animation-tick() / 1ms, 1800) / 1800;
+        property <length> grow: 9px * self.phase;
+
+        x: -self.grow;
+        y: -self.grow;
+        width: root.size + 2 * self.grow;
+        height: root.size + 2 * self.grow;
+        border-radius: Theme.radius-lg + self.grow;
+        border-width: 1.5px;
+        border-color: Theme.accent;
+        opacity: (1 - self.phase) * 0.7;
+    }
+
+    Rectangle {
+        border-radius: Theme.radius-lg;
+        border-width: 1px;
+        border-color: root.tone.with-alpha(0.45);
+        background: root.tone.with-alpha(0.14);
+        animate background, border-color {
+            duration: Theme.motion-base;
+            easing: Theme.ease-smooth;
+        }
+
+        UiIcon {
+            width: root.size * 0.45;
+            height: root.size * 0.45;
+            source: root.mood == ConnectMood.failed ? Icons.warning
+                : root.mood == ConnectMood.waiting ? Icons.shield : Icons.server;
+            tint: root.mood == ConnectMood.running ? Theme.accent-bright : root.tone;
+        }
+    }
+}
+
+/// O brilho que atravessa o trecho em andamento.
+component Sweep inherits Rectangle {
+    property <float> phase: Math.mod(animation-tick() / 1ms, 1300) / 1300;
+
+    Rectangle {
+        x: -self.width + (parent.width + self.width) * parent.phase;
+        width: parent.width * 0.6;
+        height: parent.height;
+        background: @linear-gradient(90deg, Theme.accent-bright.with-alpha(0) 0%, Theme.accent-bright 60%, Theme.accent-bright.with-alpha(0) 100%);
+    }
+}
+
+/// Um trecho da trilha: feito, em andamento, parado aqui ou por vir.
+component RailStep inherits VerticalLayout {
+    in property <string> label;
+    in property <int> index;
+    in property <int> current;
+    in property <ConnectMood> mood;
+    in property <bool> compact;
+
+    property <bool> done: root.index < root.current;
+    property <bool> here: root.index == root.current;
+    property <bool> stopped: root.here && root.mood != ConnectMood.running;
+    property <color> tone: root.mood == ConnectMood.failed ? Theme.danger
+        : root.mood == ConnectMood.waiting ? Theme.warning : Theme.accent;
+
+    spacing: Theme.space-sm;
+    alignment: start;
+    horizontal-stretch: 1;
+
+    Rectangle {
+        height: 4px;
+        border-radius: 2px;
+        clip: true;
+        background: root.done ? Theme.accent
+            : root.stopped ? root.tone
+            : root.here ? Theme.accent.with-alpha(0.3) : Theme.border;
+        animate background {
+            duration: Theme.motion-slow;
+            easing: Theme.ease-smooth;
+        }
+
+        if root.here && root.mood == ConnectMood.running: Sweep { }
+    }
+
+    HorizontalLayout {
+        spacing: Theme.space-xs;
+        alignment: start;
+
+        // Num bloco pequeno o nome precisa de toda a largura do trecho.
+        if !root.compact && (root.done || (root.here && root.mood == ConnectMood.failed)): VerticalLayout {
+            alignment: center;
+            UiIcon {
+                width: 10px;
+                height: 10px;
+                source: root.done ? Icons.check : Icons.close;
+                tint: root.done ? Theme.accent-bright : Theme.danger;
+            }
+        }
+        Text {
+            text: root.label;
+            font-size: Type.caption;
+            font-weight: root.here ? Type.weight-semibold : Type.weight-regular;
+            color: root.here ? Theme.text-primary
+                : root.done ? Theme.text-secondary : Theme.text-muted;
+            overflow: elide;
+            animate color { duration: Theme.motion-base; }
+        }
+    }
+}
+
+/// As etapas da conexão, lado a lado.
+export component ConnectRail inherits HorizontalLayout {
+    in property <[string]> stages;
+    in property <int> current;
+    in property <ConnectMood> mood;
+    in property <bool> compact;
+
+    spacing: Theme.space-xs;
+    vertical-stretch: 0;
+
+    for name[index] in root.stages: RailStep {
+        preferred-width: 0px;
+        min-width: 0px;
+        label: name;
+        index: index;
+        current: root.current;
+        mood: root.mood;
+        compact: root.compact;
+    }
+}
