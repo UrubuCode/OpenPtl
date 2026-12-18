@@ -24,11 +24,13 @@ pub struct TermiusSummary {
     pub dropped_passwords: usize,
     /// Conexões do cofre que vão para a pasta que têm no Termius.
     pub organized: usize,
+    /// Conexões do cofre que ganham o usuário e a credencial que faltavam.
+    pub completed: usize,
 }
 
 impl TermiusSummary {
     pub fn nothing_new(&self) -> bool {
-        self.new_hosts + self.new_keys + self.new_trusted + self.organized == 0
+        self.new_hosts + self.new_keys + self.new_trusted + self.organized + self.completed == 0
     }
 }
 
@@ -100,7 +102,11 @@ fn prepare(vault: &Mutex<VaultManager>) -> Result<(Plan, TermiusSummary)> {
         .iter()
         .map(|entry| vault.keychain_by_id(&entry.id))
         .collect::<Result<_>>()?;
-    let connections = vault.connections_list()?;
+    let connections = vault
+        .connections_list()?
+        .iter()
+        .map(|item| vault.profile_by_id(&item.id))
+        .collect::<Result<_>>()?;
     let existing = Existing {
         connections,
         keychain,
@@ -117,6 +123,7 @@ fn prepare(vault: &Mutex<VaultManager>) -> Result<(Plan, TermiusSummary)> {
         unreadable: plan.unreadable,
         dropped_passwords: plan.dropped_passwords,
         organized: plan.organized,
+        completed: plan.completed,
     };
     Ok((plan, summary))
 }

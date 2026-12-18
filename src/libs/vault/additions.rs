@@ -18,6 +18,8 @@ pub struct Additions {
     pub places: Vec<Placement>,
     /// Id e nome novo de conexões que já existem.
     pub renamed: Vec<(String, String)>,
+    /// Usuário e credencial para conexões, por id, que não têm credencial.
+    pub completed: Vec<ConnectionProfile>,
 }
 
 impl VaultManager {
@@ -40,6 +42,19 @@ impl VaultManager {
         for (id, name) in additions.renamed {
             if let Some(item) = payload.connections.iter_mut().find(|item| item.id == id) {
                 item.name = name;
+            }
+        }
+        for found in additions.completed {
+            let bare = |item: &&mut ConnectionProfile| {
+                item.id == found.id
+                    && item.password.is_none()
+                    && item.private_key.is_none()
+                    && item.keychain_id.is_none()
+            };
+            if let Some(item) = payload.connections.iter_mut().find(bare) {
+                item.username = found.username;
+                item.password = found.password;
+                item.keychain_id = found.keychain_id;
             }
         }
         payload.connections.extend(additions.connections);

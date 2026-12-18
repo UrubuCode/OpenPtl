@@ -137,11 +137,12 @@ impl AgentLink {
             title: "Importar do Termius".into(),
             detail: format!(
                 "{} conexões, {} chaves e {} servidores confiáveis novos; {} conexões vão para a \
-                 pasta delas.\n\n{}",
+                 pasta delas e {} recebem a credencial que falta.\n\n{}",
                 summary.new_hosts,
                 summary.new_keys,
                 summary.new_trusted,
                 summary.organized,
+                summary.completed,
                 names.collect::<Vec<_>>().join("\n")
             ),
             destructive: false,
@@ -156,6 +157,7 @@ impl AgentLink {
                 "chaves": done.new_keys,
                 "confiaveis": done.new_trusted,
                 "organizadas": done.organized,
+                "completadas": done.completed,
             }))
         };
         self.confirmed(client, &asked, signal, call, work).await
