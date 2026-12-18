@@ -7,6 +7,7 @@ use anyhow::{anyhow, Result};
 
 use super::sessions::SessionState;
 use super::Backend;
+use crate::libs::ssh::SshSession;
 
 /// Uma entrada do diretório remoto, como a interface precisa dela.
 pub struct RemoteEntry {
@@ -18,30 +19,38 @@ pub struct RemoteEntry {
 }
 
 impl Backend {
+    /// A sessão SSH viva de um id, pronta para abrir um canal SFTP.
+    ///
+    /// Compartilhada entre listar e transferir: cada operação abrindo a sua
+    /// própria busca faria os estados divergirem no dia em que um deles mudar.
+    pub(crate) fn sftp_session(&self, session_id: &str) -> Result<std::sync::Arc<SshSession>> {
+        let sessions = self
+            .sessions
+            .lock()
+            .map_err(|_| anyhow!("Estado das sessoes ficou inconsistente"))?;
+        let open = sessions
+            .get(session_id)
+            .ok_or_else(|| anyhow!("Sessao nao esta aberta"))?;
+        match &open.state {
+            SessionState::Open(live) => Ok(std::sync::Arc::clone(&live.session)),
+            SessionState::Browsing(session) => Ok(std::sync::Arc::clone(session)),
+            SessionState::Connecting => Err(anyhow!("A conexao ainda esta abrindo")),
+            SessionState::AwaitingHost(_) => {
+                Err(anyhow!("Confirme a chave do host antes de navegar"))
+            }
+            SessionState::Failed(reason) => Err(anyhow!("{}", reason)),
+        }
+    }
+}
+
+impl Backend {
     /// Lista um diretório remoto pela sessão aberta.
     ///
     /// Usa a MESMA conexão do shell: um canal novo, não uma conexão nova. Sem
     /// isso cada painel de arquivos custaria outro handshake e outra
     /// autenticação.
     pub fn sftp_list(&self, session_id: &str, path: &str) -> Result<Vec<RemoteEntry>> {
-        let session = {
-            let sessions = self
-                .sessions
-                .lock()
-                .map_err(|_| anyhow!("Estado das sessoes ficou inconsistente"))?;
-            let open = sessions
-                .get(session_id)
-                .ok_or_else(|| anyhow!("Sessao nao esta aberta"))?;
-            match &open.state {
-                SessionState::Open(live) => std::sync::Arc::clone(&live.session),
-                SessionState::Browsing(session) => std::sync::Arc::clone(session),
-                SessionState::Connecting => return Err(anyhow!("A conexao ainda esta abrindo")),
-                SessionState::AwaitingHost(_) => {
-                    return Err(anyhow!("Confirme a chave do host antes de navegar"))
-                }
-                SessionState::Failed(reason) => return Err(anyhow!("{}", reason)),
-            }
-        };
+        let session = self.sftp_session(session_id)?;
 
         let requested = if path.trim().is_empty() {
             ".".to_string()

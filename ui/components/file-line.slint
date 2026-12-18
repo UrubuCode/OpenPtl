@@ -3,6 +3,30 @@ import { Type } from "../theme/typography.slint";
 import { FileRow } from "../models/file.slint";
 import { UiIcon, Icons } from "./icon.slint";
 
+/// Um botão de ação que só aparece quando a linha está sob o ponteiro.
+component LineAction inherits Rectangle {
+    in property <image> source;
+    in property <brush> tint: Theme.text-muted;
+    callback clicked();
+
+    width: 18px;
+    height: 18px;
+    border-radius: Theme.radius-sm;
+    background: touch.has-hover ? Theme.surface-hover : transparent;
+
+    UiIcon {
+        width: 11px;
+        height: 11px;
+        source: root.source;
+        tint: touch.has-hover ? root.tint : Theme.text-muted;
+    }
+
+    touch := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
 /// Uma linha do explorador remoto.
 ///
 /// Em arquivo proprio porque o bloco do workspace e a janela destacada
@@ -10,20 +34,33 @@ import { UiIcon, Icons } from "./icon.slint";
 export component FileLine inherits Rectangle {
     in property <FileRow> data;
     callback opened(FileRow);
+    callback download(FileRow);
+    callback deleted(FileRow);
 
     height: 24px;
     background: touch.has-hover ? Theme.surface-inset : transparent;
     animate background { duration: Theme.motion-fast; }
+
+    touch := TouchArea {
+        mouse-cursor: root.data.is-dir ? MouseCursor.pointer : MouseCursor.default;
+        clicked => {
+            if (root.data.is-dir) {
+                root.opened(root.data);
+            }
+        }
+    }
 
     HorizontalLayout {
         padding-left: Theme.space-sm;
         padding-right: Theme.space-sm;
         spacing: Theme.space-sm;
 
-        UiIcon {
-            y: (parent.height - self.height) / 2;
-            source: root.data.is-dir ? Icons.folder : Icons.file;
-            tint: root.data.is-dir ? Theme.accent : Theme.text-muted;
+        VerticalLayout {
+            alignment: center;
+            UiIcon {
+                source: root.data.is-dir ? Icons.folder : Icons.file;
+                tint: root.data.is-dir ? Theme.accent : Theme.text-muted;
+            }
         }
         Text {
             horizontal-stretch: 1;
@@ -39,13 +76,23 @@ export component FileLine inherits Rectangle {
             font-size: Type.caption;
             color: Theme.text-muted;
         }
-    }
 
-    touch := TouchArea {
-        mouse-cursor: root.data.is-dir ? MouseCursor.pointer : MouseCursor.default;
-        clicked => {
-            if (root.data.is-dir) {
-                root.opened(root.data);
+        // Acoes so com o ponteiro em cima: visiveis sempre, viram uma coluna
+        // de icones que compete com os nomes.
+        if touch.has-hover && root.data.path != "..": VerticalLayout {
+            alignment: center;
+            HorizontalLayout {
+                spacing: 2px;
+                if !root.data.is-dir: LineAction {
+                    source: Icons.download;
+                    tint: Theme.accent;
+                    clicked => { root.download(root.data); }
+                }
+                LineAction {
+                    source: Icons.trash;
+                    tint: Theme.danger;
+                    clicked => { root.deleted(root.data); }
+                }
             }
         }
     }

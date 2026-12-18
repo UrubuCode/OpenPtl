@@ -67,6 +67,10 @@ p256 = { version = "0.14", default-features = false, features = ["ecdh", "ecdsa"
 # Lista publica de sufixos, para saber que `exemplo.com.br` e um dominio so.
 psl = "2"
 open = "5"
+# Seletor de arquivo do sistema, so para escolher o que enviar por SFTP.
+# `default-features = false` porque o padrao traz GTK3: no Linux o portal do
+# XDG faz o mesmo pelo D-Bus, sem C novo na arvore.
+rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "tokio"] }
 minisign-verify = "0.2"
 semver = "1"
 unicode-normalization = "0.1"

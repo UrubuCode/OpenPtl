@@ -40,6 +40,67 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
     });
 }
 
+/// Uma listagem pronta para a tela: o caminho canônico e as linhas.
+pub(super) struct Listing {
+    pub path: String,
+    pub rows: Vec<FileRow>,
+}
+
+/// Lê um diretório remoto e monta as linhas.
+///
+/// Compartilhada entre o painel e a janela destacada. Cada um guarda o
+/// resultado no seu lugar — o `FileStore` da janela ou as propriedades da
+/// outra —, mas montar a lista duas vezes faria as duas divergirem no dia em
+/// que uma coluna mudar.
+pub(super) fn listing(backend: &Backend, session: &str, path: &str) -> anyhow::Result<Listing> {
+    let entries = backend.sftp_list(session, path)?;
+
+    // O caminho mostrado e o que o servidor devolveu, ja canonico: publicar o
+    // pedido faria "." e links aparecerem na barra.
+    let shown = entries
+        .first()
+        .map(|entry| Backend::sftp_parent(&entry.path))
+        .unwrap_or_else(|| path.to_string());
+
+    let mut rows = Vec::with_capacity(entries.len() + 1);
+
+    // O ".." e uma linha da lista, e nao so o botao da barra: subir e o gesto
+    // mais frequente do explorador, e e onde todo mundo procura por ele.
+    if shown != "/" {
+        rows.push(FileRow {
+            name: "..".into(),
+            path: "..".into(),
+            is_dir: true,
+            size: SharedString::new(),
+            modified_at: SharedString::new(),
+        });
+    }
+
+    rows.extend(entries.into_iter().map(|entry| FileRow {
+        name: entry.name.into(),
+        path: entry.path.into(),
+        is_dir: entry.is_dir,
+        size: if entry.is_dir {
+            SharedString::new()
+        } else {
+            human_size(entry.size).into()
+        },
+        modified_at: entry.modified_at.into(),
+    }));
+
+    Ok(Listing { path: shown, rows })
+}
+
+/// Relista a pasta que está aberta.
+///
+/// Depois de criar, apagar ou enviar: sem isto a tela segue mostrando o
+/// diretório como estava antes da operação, e o usuário repete o comando
+/// achando que falhou.
+pub(super) fn reload(window: &AppWindow, backend: &Backend) {
+    let current = window.global::<FileStore>().get_path().to_string();
+    load(window, backend, &current);
+}
+
 /// Lê um diretório remoto e publica as linhas.
 fn load(window: &AppWindow, backend: &Backend, path: &str) {
     let store = window.global::<FileStore>();
@@ -51,32 +112,10 @@ fn load(window: &AppWindow, backend: &Backend, path: &str) {
         return;
     }
 
-    match backend.sftp_list(&session, path) {
-        Ok(entries) => {
-            let rows: Vec<FileRow> = entries
-                .into_iter()
-                .map(|entry| FileRow {
-                    name: entry.name.into(),
-                    path: entry.path.clone().into(),
-                    is_dir: entry.is_dir,
-                    size: if entry.is_dir {
-                        SharedString::new()
-                    } else {
-                        human_size(entry.size).into()
-                    },
-                    modified_at: entry.modified_at.into(),
-                })
-                .collect();
-
-            // O caminho publicado e o que o servidor devolveu, ja canonico:
-            // publicar o pedido faria "." e links aparecerem na barra.
-            let shown = rows
-                .first()
-                .map(|row| Backend::sftp_parent(row.path.as_ref()))
-                .unwrap_or_else(|| path.to_string());
-
-            store.set_path(shown.into());
-            store.set_rows(ModelRc::new(VecModel::from(rows)));
+    match listing(backend, &session, path) {
+        Ok(found) => {
+            store.set_path(found.path.into());
+            store.set_rows(ModelRc::new(VecModel::from(found.rows)));
             store.set_message(SharedString::new());
         }
         Err(error) => {

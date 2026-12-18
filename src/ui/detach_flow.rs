@@ -15,9 +15,9 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, ModelRc, VecModel};
 
-use super::{AppWindow, BlockKind, BlockWindow, FileRow, TermLine};
+use super::{AppWindow, BlockKind, BlockWindow, TermLine};
 use crate::backend::Backend;
 
 thread_local! {
@@ -99,7 +99,7 @@ pub fn detach(
     });
 
     super::detach_chrome::bind(&window);
-    bind_files(&window, Arc::clone(&backend), session_id);
+    super::detach_files::bind(&window, Arc::clone(&backend), session_id);
 
     // Fechar a janela encerra a sessao, e nao so esconde a janela: deixar a
     // conexao viva sem nada que a mostre a tornaria impossivel de fechar.
@@ -113,7 +113,7 @@ pub fn detach(
     // Lista a raiz na abertura: a janela de arquivos nascia vazia, porque o
     // `FileStore` do painel nao atravessa para ca.
     if matches!(kind, BlockKind::Files) {
-        list(&window, &backend, session_id, ".");
+        super::detach_files::list(&window, &backend, session_id, ".");
     }
 
     let _ = window.show();
@@ -166,61 +166,4 @@ pub fn refresh(backend: &Backend) {
             window.set_cursor_row(row);
         }
     });
-}
-
-/// Liga navegação e fechamento da janela de arquivos.
-fn bind_files(window: &BlockWindow, backend: Arc<Backend>, session_id: &str) {
-    let handle = window.as_weak();
-    let facade = Arc::clone(&backend);
-    let id = session_id.to_string();
-    window.on_path_requested(move |path| {
-        if let Some(window) = handle.upgrade() {
-            list(&window, &facade, &id, &path);
-        }
-    });
-
-    let handle = window.as_weak();
-    let facade = Arc::clone(&backend);
-    let id = session_id.to_string();
-    window.on_parent_requested(move || {
-        if let Some(window) = handle.upgrade() {
-            let parent = Backend::sftp_parent(window.get_path().as_ref());
-            list(&window, &facade, &id, &parent);
-        }
-    });
-}
-
-/// Lê um diretório remoto e publica as linhas nesta janela.
-///
-/// A janela destacada tem a própria lista: ela e o painel podem estar em
-/// pastas diferentes, e compartilhar o `FileStore` faria uma arrastar a outra.
-fn list(window: &BlockWindow, backend: &Backend, session_id: &str, path: &str) {
-    match backend.sftp_list(session_id, path) {
-        Ok(entries) => {
-            let shown = entries
-                .first()
-                .map(|entry| Backend::sftp_parent(&entry.path))
-                .unwrap_or_else(|| path.to_string());
-
-            let rows: Vec<FileRow> = entries
-                .into_iter()
-                .map(|entry| FileRow {
-                    name: entry.name.into(),
-                    path: entry.path.into(),
-                    is_dir: entry.is_dir,
-                    size: if entry.is_dir {
-                        SharedString::new()
-                    } else {
-                        super::files_flow::human_size(entry.size).into()
-                    },
-                    modified_at: entry.modified_at.into(),
-                })
-                .collect();
-
-            window.set_path(shown.into());
-            window.set_rows(ModelRc::new(VecModel::from(rows)));
-            window.set_status(SharedString::new());
-        }
-        Err(error) => window.set_status(format!("{error}").into()),
-    }
 }

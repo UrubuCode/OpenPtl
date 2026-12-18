@@ -2,7 +2,8 @@ import { ScrollView } from "std-widgets.slint";
 import { Theme } from "theme/tokens.slint";
 import { Type } from "theme/typography.slint";
 import { TerminalView } from "components/terminal-view.slint";
-import { FileLine } from "components/file-line.slint";
+import { FileBrowser } from "components/file-browser.slint";
+import { TransferRow } from "models/transfer.slint";
 import { BlockTitleBar } from "components/block-titlebar.slint";
 import { UiIcon, Icons } from "components/icon.slint";
 import { TermLine } from "models/terminal.slint";
@@ -28,6 +29,8 @@ export component BlockWindow inherits Window {
     in property <string> status;
     in property <[FileRow]> rows;
     in property <string> path;
+    in property <string> message;
+    in property <[TransferRow]> transfers;
     /// Nao se chama `maximized` porque o `Window` ja tem uma assim embutida:
     /// sombrear deixaria qual delas vale dependendo do contexto.
     in property <bool> chrome-maximized: false;
@@ -37,6 +40,12 @@ export component BlockWindow inherits Window {
     callback reattach-requested();
     callback path-requested(string);
     callback parent-requested();
+    callback reload-requested();
+    callback folder-created(string);
+    callback download-requested(string);
+    callback delete-requested(string, bool);
+    callback upload-requested();
+    callback transfers-cleared();
 
     callback drag-started();
     callback dragged(length, length);
@@ -99,63 +108,22 @@ export component BlockWindow inherits Window {
                 surface-resized(w, h, cw, ch) => { root.surface-resized(w, h, cw, ch); }
             }
 
-            // Explorador remoto. Faltava: a janela so desenhava terminal, entao
+            // Explorador remoto. A janela so desenhava terminal, entao
             // destacar um bloco de arquivos abria uma janela vazia.
-            if root.kind == BlockKind.files: VerticalLayout {
+            if root.kind == BlockKind.files: FileBrowser {
                 vertical-stretch: 1;
-
-                Rectangle {
-                    height: 26px;
-                    vertical-stretch: 0;
-                    background: Theme.surface-inset;
-
-                    HorizontalLayout {
-                        padding-left: Theme.space-xs;
-                        padding-right: Theme.space-md;
-                        spacing: Theme.space-sm;
-
-                        VerticalLayout {
-                            alignment: center;
-                            Rectangle {
-                                width: 22px;
-                                height: 20px;
-                                border-radius: Theme.radius-sm;
-                                background: up.has-hover ? Theme.surface-hover : transparent;
-                                UiIcon {
-                                    width: 11px;
-                                    height: 11px;
-                                    source: Icons.folder;
-                                    tint: Theme.text-muted;
-                                }
-                                up := TouchArea {
-                                    mouse-cursor: MouseCursor.pointer;
-                                    clicked => { root.parent-requested(); }
-                                }
-                            }
-                        }
-
-                        Text {
-                            text: root.path;
-                            vertical-alignment: center;
-                            font-size: Type.caption;
-                            font-family: Type.mono-family;
-                            color: Theme.text-muted;
-                            horizontal-stretch: 1;
-                            overflow: elide;
-                        }
-                    }
-                }
-
-                ScrollView {
-                    vertical-stretch: 1;
-                    VerticalLayout {
-                        alignment: start;
-                        for entry in root.rows: FileLine {
-                            data: entry;
-                            opened(row) => { root.path-requested(row.path); }
-                        }
-                    }
-                }
+                rows: root.rows;
+                path: root.path;
+                message: root.message;
+                transfers: root.transfers;
+                path-requested(p) => { root.path-requested(p); }
+                parent-requested => { root.parent-requested(); }
+                reload-requested => { root.reload-requested(); }
+                folder-created(n) => { root.folder-created(n); }
+                download-requested(p) => { root.download-requested(p); }
+                delete-requested(p, d) => { root.delete-requested(p, d); }
+                upload-requested => { root.upload-requested(); }
+                transfers-cleared => { root.transfers-cleared(); }
             }
         }
     }
