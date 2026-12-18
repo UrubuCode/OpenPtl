@@ -1,5 +1,5 @@
 import { generate } from "./password.js";
-import { $, copy, recall, remember } from "./ui.js";
+import { $, copyPassword, paintPassword, recall, remember } from "./ui.js";
 
 const form = $("options");
 const TYPES = ["upper", "lower", "digits", "symbols"];
@@ -21,15 +21,7 @@ function render() {
   const options = read();
   const { password, bits } = generate(options);
   current = password;
-  $("password").replaceChildren(
-    ...[...password].map((char) => {
-      const span = document.createElement("span");
-      span.textContent = char;
-      if (/\d/.test(char)) span.className = "digit";
-      else if (/[^a-z]/i.test(char)) span.className = "symbol";
-      return span;
-    }),
-  );
+  paintPassword($("password"), password);
   const [level, text] = strength(bits);
   $("strength").dataset.level = level;
   $("strength").firstElementChild.style.width = `${Math.min(100, (bits / 128) * 100)}%`;
@@ -51,6 +43,6 @@ export function startGenerator() {
   });
   form.addEventListener("submit", (event) => event.preventDefault());
   $("again").addEventListener("click", render);
-  $("copy").addEventListener("click", () => copy(current, "Senha copiada."));
+  $("copy").addEventListener("click", () => copyPassword(current));
   render();
 }
