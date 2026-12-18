@@ -3,11 +3,34 @@
   "name": "OpenPtl",
   "version": "0.0.1",
   "description": "Preenche logins guardados no OpenPtl. Protótipo.",
-  "permissions": ["activeTab", "scripting", "nativeMessaging", "storage", "alarms", "clipboardRead", "clipboardWrite"],
-  "background": { "scripts": ["background.js"], "type": "module" },
-  "icons": { "48": "icon.svg", "96": "icon.svg" },
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "nativeMessaging",
+    "storage",
+    "alarms",
+    "clipboardRead",
+    "clipboardWrite",
+    "offscreen"
+  ],
+  "background": {
+    "scripts": [
+      "background.js"
+    ],
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "icons": {
+    "16": "icons/16.png",
+    "32": "icons/32.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  },
   "action": {
-    "default_icon": "icon.svg",
+    "default_icon": {
+      "16": "icons/16.png",
+      "32": "icons/32.png"
+    },
     "default_title": "OpenPtl",
     "default_popup": "popup.html"
   },
@@ -15,7 +38,13 @@
     "gecko": {
       "id": "openptl@urubucode.github.io",
       "strict_min_version": "140.0",
-      "data_collection_permissions": { "required": ["none"] }
+      "data_collection_permissions": {
+        "required": [
+          "none"
+        ]
+      }
     }
-  }
+  },
+  "minimum_chrome_version": "126",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAt37ckHYuCUSW9wr8XJjqAvrswDO3cY8WKUTMPWYVCj18VJ2QzTFAGurrGlFpu+56aUvbvOvhjiuuSHMZ/94jt9aDWmmI2AndsBJ7RmvfYbCtuIw+8iMwsPjwC/zA0OSmCxjLalmhNDuvT9cHlXzh+h44H7bneO3Gef7hVm0J1g6f7rQg6timIawo4H0/JPoBJ2nhbtaq66R2qDamPIdL+txDMMghErLmLUClRU0ERb/VWP6qnylCidvUsmYCtMec8+fqikUMVU0qA0HKEYzNlhY0o3a2w3H71ifHq1XTU/4InulQEq03hVIseoJalLdiq5bbkM6EO0fVGIafY+3PbQIDAQAB"
 }
