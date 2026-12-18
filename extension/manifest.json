@@ -1,0 +1,18 @@
+{
+  "manifest_version": 3,
+  "name": "OpenPtl",
+  "version": "0.0.1",
+  "description": "Preenche logins guardados no OpenPtl. Protótipo.",
+  "permissions": ["activeTab", "scripting", "nativeMessaging"],
+  "action": {
+    "default_title": "OpenPtl",
+    "default_popup": "popup.html"
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "openptl@urubucode.github.io",
+      "strict_min_version": "140.0",
+      "data_collection_permissions": { "required": ["none"] }
+    }
+  }
+}
