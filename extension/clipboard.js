@@ -25,13 +25,24 @@ export async function copySecret(text, seconds) {
   await api.alarms.create(ALARM, { when: Date.now() + seconds * 1000 });
 }
 
+export async function matches(text, pending) {
+  return (await digest(text, pending.salt)) === pending.hash;
+}
+
 /** Limpa só se ainda estiver lá o que copiamos: o usuário pode ter copiado outra coisa. */
 async function clearIfOurs() {
   const { [PENDING]: pending } = await api.storage.session.get(PENDING);
   await api.storage.session.remove(PENDING);
   if (!pending) return;
-  const current = await navigator.clipboard.readText();
-  if ((await digest(current, pending.salt)) === pending.hash) {
+  if (api.offscreen) {
+    await api.offscreen.createDocument({
+      url: "offscreen.html",
+      reasons: ["CLIPBOARD"],
+      justification: "Apagar a senha copiada depois do prazo.",
+    });
+    await api.runtime.sendMessage({ tipo: "limpar", pending });
+    await api.offscreen.closeDocument();
+  } else if (await matches(await navigator.clipboard.readText(), pending)) {
     await navigator.clipboard.writeText("");
   }
 }
