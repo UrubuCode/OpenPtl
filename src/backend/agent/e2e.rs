@@ -15,6 +15,14 @@ use crate::libs::vault::{VaultManager, VaultRegistry};
 async fn agent_e2e_world() {
     let dir = PathBuf::from(std::env::var("OPENPTL_E2E_DIR").expect("OPENPTL_E2E_DIR"));
     let server = TestServer::start().await;
+    // `porta:usuario:senha` de um servidor de verdade nesta máquina.
+    let real = std::env::var("OPENPTL_E2E_SSH").ok();
+    let mut real = real.iter().flat_map(|text| text.split(':'));
+    let port = real
+        .next()
+        .map_or(server.port, |port| port.parse().expect("porta"));
+    let user = real.next().unwrap_or(USER);
+    let password = real.next().unwrap_or(PASSWORD);
     {
         let mut registry = VaultRegistry::new_in(dir.clone()).expect("registro");
         registry.create("Ensaio").expect("cofre");
@@ -31,9 +39,9 @@ async fn agent_e2e_world() {
             let profile = ConnectionProfile {
                 name: name.into(),
                 host: "127.0.0.1".into(),
-                port: server.port,
-                username: USER.into(),
-                password: Some(PASSWORD.into()),
+                port,
+                username: user.into(),
+                password: Some(password.into()),
                 ..ConnectionProfile::default()
             };
             let connection_id = vault.connection_save(profile).expect("perfil").id;

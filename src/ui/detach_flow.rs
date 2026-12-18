@@ -116,6 +116,16 @@ pub fn detach(
         }
     });
 
+    // Alt+F4 e a barra de tarefas fecham pelo sistema, sem passar pelo nosso
+    // botão: sem isto a janela sumia e a sessão continuava, fora da vista.
+    let handle = window.as_weak();
+    window.window().on_close_requested(move || {
+        if let Some(window) = handle.upgrade() {
+            window.invoke_close_requested();
+        }
+        slint::CloseRequestResponse::HideWindow
+    });
+
     // Lista a raiz na abertura: a janela de arquivos nascia vazia, porque o
     // `FileStore` do painel nao atravessa para ca.
     if matches!(kind, BlockKind::Files) {

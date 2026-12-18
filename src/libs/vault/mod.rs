@@ -108,6 +108,9 @@ struct VaultRuntime {
     /// Prova de que este cofre está destrancado. Trocar de cofre ou trancar
     /// derruba a sessão, e com ela qualquer rodada de sincronia em voo.
     session: Option<SessionGuard>,
+    /// Dispara só ao trancar. `session` não serve para isso: cancelar uma
+    /// rodada de sincronia também a troca.
+    open: Option<CancelOnDrop>,
 }
 
 pub struct VaultManager {

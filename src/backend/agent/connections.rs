@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use crate::libs::cancel::CancelToken;
-use crate::libs::models::ConnectionProfile;
+use crate::libs::models::{AgentMode, ConnectionProfile};
 use crate::libs::ssh::SshSession;
 
 pub(super) const MAX_CONNECTIONS: usize = 4;
@@ -41,6 +41,8 @@ pub(super) struct Connection {
     pub session: SshSession,
     /// A ponte que a abriu; outra não a usa.
     pub client: u64,
+    /// O modo que o usuário viu ao confirmar.
+    pub mode: AgentMode,
     /// O usuário respondeu "permitir tudo".
     pub free: AtomicBool,
     pub cut: CancelToken,
@@ -96,6 +98,7 @@ impl Connections {
             tokio::select! {
                 () = until.wait() => {}
                 () = connection.cut.cancelled() => {}
+                () = dropped(&connection.session) => {}
             }
             connection.cut.cancel();
             lock(&open).remove(&id);
@@ -134,6 +137,13 @@ impl Connections {
         let mut names: Vec<_> = alive.map(|item| item.profile.name.clone()).collect();
         names.sort();
         names
+    }
+}
+
+/// Espera a conexão cair sozinha: servidor reiniciado ou rede perdida.
+async fn dropped(session: &SshSession) {
+    while !session.is_closed() {
+        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
     }
 }
 

@@ -175,6 +175,7 @@ impl AgentLink {
             profile,
             session,
             client: client.id,
+            mode,
             free: AtomicBool::new(false),
             cut: CancelToken::new(),
             busy: Default::default(),
@@ -299,6 +300,9 @@ impl AgentLink {
             .await;
         match outcome {
             Ok(output) => {
+                if output.ended == Ended::Lost {
+                    connection.cut.cancel();
+                }
                 let text = summary(&output);
                 self.screens.note(id, &text);
                 let shown = [output.stdout.text(), output.stderr.text()].join("\n");
@@ -330,7 +334,10 @@ impl AgentLink {
     ) -> Result<ExecOutput, Refusal> {
         let profile = &connection.profile;
         let (_, mode, _) = self.released(&profile.id)?;
-        if mode == AgentMode::Ask && !connection.is_free() {
+        // O mais cuidadoso dos dois: apertar vale na hora, afrouxar só para
+        // quem conectar de novo, vendo o aviso.
+        let asks = mode == AgentMode::Ask || connection.mode == AgentMode::Ask;
+        if asks && !connection.is_free() {
             self.screens.note(id, "Aguardando a sua confirmação…");
             let kind = QuestionKind::Command(command.to_string());
             let answer = self
@@ -341,7 +348,7 @@ impl AgentLink {
                 connection.free.store(true, Ordering::Relaxed);
             }
         }
-        if let Err(refusal) = self.still_released(profile, mode) {
+        if let Err(refusal) = self.still_released(profile, AgentMode::Free) {
             connection.cut.cancel();
             return Err(refusal);
         }
@@ -374,6 +381,7 @@ fn describe(profile: &ConnectionProfile) -> String {
 fn summary(output: &ExecOutput) -> String {
     match (output.ended, output.exit_code) {
         (Ended::TimedOut, _) => "prazo vencido; pode continuar no servidor".into(),
+        (Ended::Lost, _) => "conexão perdida; pode continuar no servidor".into(),
         (Ended::Cancelled, _) => "interrompido; pode continuar no servidor".into(),
         (Ended::Finished, Some(code)) => format!("terminou com código {code}"),
         (Ended::Finished, None) => "terminou sem código de saída".into(),

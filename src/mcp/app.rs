@@ -20,6 +20,11 @@ const CLOSED: &str = "O OpenPtl está fechado. Peça ao usuário para abrir o ap
 const DROPPED: &str = "O OpenPtl fechou antes de responder. O comando pode ter sido executado.";
 const OUTDATED: &str = "Esta ponte é de outra versão do OpenPtl. Peça ao usuário para refazer o \
                         cadastro com o comando da página IA do aplicativo.";
+/// O aplicativo fecha o canal a quem manda uma linha de 64 KiB, e com ele iriam
+/// todas as conexões desta IA.
+const MAX_REQUEST: usize = 60 * 1024;
+const TOO_BIG: &str = "O pedido é grande demais e não foi enviado. O comando precisa caber na \
+                       tela para o usuário conferir: divida em partes.";
 const HELLO_LIMIT: Duration = Duration::from_secs(5);
 
 /// Abre o canal na primeira vez que precisa, e de novo se ele cair.
@@ -54,7 +59,7 @@ impl<D> App<D> {
     pub(super) fn introduce(&self, client: &Value) {
         let name = client["title"].as_str().or(client["name"].as_str());
         if let Some(name) = name {
-            *lock(&self.agent) = name.to_string();
+            *lock(&self.agent) = name.chars().take(100).collect();
         }
     }
 
@@ -75,6 +80,9 @@ impl<D> App<D> {
     {
         static IDS: AtomicU64 = AtomicU64::new(1);
 
+        if request.to_string().len() > MAX_REQUEST {
+            return Some(Err(TOO_BIG.into()));
+        }
         let line = tokio::select! {
             () = call.cancelled() => return None,
             line = self.line() => line,

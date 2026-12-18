@@ -24,6 +24,8 @@ pub enum Ended {
     Finished,
     TimedOut,
     Cancelled,
+    /// A conexão caiu antes de o comando terminar.
+    Lost,
 }
 
 #[derive(Debug)]
@@ -157,7 +159,13 @@ impl SshSession {
                 Some(ChannelMsg::Failure) => {
                     return Err(anyhow!("O servidor não aceita executar comandos"));
                 }
-                Some(ChannelMsg::Close) | None => return Ok(output),
+                Some(ChannelMsg::Close) => return Ok(output),
+                None => {
+                    if output.exit_code.is_none() {
+                        output.ended = Ended::Lost;
+                    }
+                    return Ok(output);
+                }
                 Some(_) => {}
             }
         }
