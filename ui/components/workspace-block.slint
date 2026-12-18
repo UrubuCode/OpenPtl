@@ -69,6 +69,8 @@ component FileLine inherits Rectangle {
 /// mover a janela no sistema.
 export component WorkspaceBlock inherits BlockFrame {
     if root.data.kind == BlockKind.terminal: TerminalView {
+        // Sem moldura propria: quem emoldura e o bloco.
+        framed: false;
         lines: SessionStore.terminal-lines;
         focused: root.data.active;
         key-pressed(text, ctrl, alt) => { SessionStore.terminal-input-sent(text, ctrl, alt); }
