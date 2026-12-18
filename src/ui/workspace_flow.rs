@@ -224,14 +224,14 @@ fn bind_blocks(window: &AppWindow, backend: Arc<Backend>) {
                     .iter()
                     .position(|block| block.id == id.as_str())?;
                 let block = tab.blocks.remove(index);
-                Some((block.session, block.title))
+                Some((block.session, block.title, block.kind))
             });
 
-            let Some((session, title)) = found else {
+            let Some((session, title, kind)) = found else {
                 return;
             };
             publish(&window);
-            super::detach_flow::detach(&window, Arc::clone(&facade), &session, &title);
+            super::detach_flow::detach(&window, Arc::clone(&facade), &session, &title, kind);
         });
 
     let handle = window.as_weak();
