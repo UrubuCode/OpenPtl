@@ -30,6 +30,8 @@ pub const MANIFEST_FILE_NAME: &str = "manifest.bin";
 pub const KNOWN_HOSTS_FILE_NAME: &str = "known_hosts.bin";
 /// Notas do usuário, em arquivo próprio pelo mesmo motivo do known_hosts.
 pub const NOTES_FILE_NAME: &str = "notes.bin";
+/// Logins de site, em arquivo próprio pelo mesmo motivo.
+pub const SITE_LOGINS_FILE_NAME: &str = "site_logins.bin";
 /// Destino de sincronização do cofre (Drive ou GitHub). Local a este
 /// aparelho: não entra no log de mutações.
 pub const SYNC_TARGET_FILE_NAME: &str = "sync_target.bin";
@@ -55,7 +57,12 @@ pub const CURRENT_STORAGE_VERSION: u32 = 1;
 /// Versão do esquema do payload cifrado.
 pub const CURRENT_PAYLOAD_VERSION: u32 = 1;
 /// Versão do formato de lote de mutações trafegado entre dispositivos.
-pub const MUTATION_SCHEMA_VERSION: u32 = 1;
+///
+/// 2: existe `site_login`. Só o lote que o leva usa a versão 2, para aparelho
+/// desatualizado continuar sincronizando enquanto ninguém guardar um login.
+pub const MUTATION_SCHEMA_VERSION: u32 = 2;
+/// A versão de um lote sem nenhum domínio novo.
+pub const MUTATION_BASE_SCHEMA_VERSION: u32 = 1;
 
 /// Chaves auxiliares do keychain usadas pela sincronização.
 pub const KEYRING_REFRESH_TOKEN: &str = "google-drive-refresh-token";

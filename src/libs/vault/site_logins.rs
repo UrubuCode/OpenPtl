@@ -1,0 +1,168 @@
+//! Logins de site, em `site_logins.bin`.
+//!
+//! O arquivo é decifrado a cada pedido e zerado ao sair de escopo: ao
+//! contrário dos perfis, estes segredos não ficam na memória enquanto o cofre
+//! está aberto.
+
+use super::*;
+use crate::constants::SITE_LOGINS_FILE_NAME;
+use crate::libs::models::{SiteLogin, SiteLoginSummary, SiteLoginsBinPayload, SiteUri};
+use crate::libs::mutations::{EntityKind, MutationStore};
+
+impl VaultManager {
+    fn site_logins_path(&self) -> PathBuf {
+        self.storage_root.join(SITE_LOGINS_FILE_NAME)
+    }
+
+    /// Lista por título, sem segredos.
+    pub fn site_logins_list(&self) -> Result<Vec<SiteLoginSummary>> {
+        self.assert_unlocked()?;
+        let mut logins: Vec<_> = self
+            .read_site_logins_store()?
+            .logins
+            .iter()
+            .map(|login| SiteLoginSummary {
+                id: login.id.clone(),
+                title: login.title.clone(),
+                username: login.username.clone(),
+                uris: login.uris.clone(),
+            })
+            .collect();
+        logins.sort_by_key(|login| (login.title.to_lowercase(), login.username.to_lowercase()));
+        Ok(logins)
+    }
+
+    /// O login inteiro, com a senha: só para editar ou preencher.
+    pub fn site_login(&self, id: &str) -> Result<SiteLogin> {
+        self.assert_unlocked()?;
+        self.read_site_logins_store()?
+            .logins
+            .into_iter()
+            .find(|login| login.id == id)
+            .ok_or_else(|| anyhow!("Login não encontrado"))
+    }
+
+    pub fn site_login_save(&mut self, mut login: SiteLogin) -> Result<SiteLogin> {
+        self.assert_unlocked()?;
+        normalize(&mut login)?;
+        let now = Utc::now().timestamp();
+        login.updated_at = now;
+
+        let mut payload = self.read_site_logins_store()?;
+        if login.id.is_empty() {
+            login.id = uuid::Uuid::new_v4().to_string();
+            login.created_at = now;
+            payload.logins.push(login.clone());
+        } else {
+            // Id que sumiu foi removido em outro aparelho: recriar em silêncio
+            // desfaria a remoção.
+            let existing = payload
+                .logins
+                .iter_mut()
+                .find(|item| item.id == login.id)
+                .ok_or_else(|| anyhow!("Este login foi removido. Crie um novo."))?;
+            login.created_at = existing.created_at;
+            *existing = login.clone();
+        }
+
+        self.write_site_logins_store(&payload)?;
+        self.capture_mutations()?;
+        Ok(login)
+    }
+
+    pub fn site_login_delete(&mut self, id: &str) -> Result<()> {
+        self.assert_unlocked()?;
+        let mut payload = self.read_site_logins_store()?;
+        let before = payload.logins.len();
+        payload.logins.retain(|login| login.id != id);
+        if payload.logins.len() == before {
+            return Err(anyhow!("Login não encontrado"));
+        }
+        self.write_site_logins_store(&payload)?;
+        self.capture_mutations()
+    }
+
+    /// O diário tem logins, mas o arquivo nunca foi escrito aqui.
+    ///
+    /// Acontece ao atualizar um aparelho que já recebia o estado de outro mais
+    /// novo. Sem reconhecer o caso, a primeira captura compararia "nenhum
+    /// login" com o diário e apagaria todos, em todos os aparelhos.
+    pub(super) fn site_logins_unwritten(&self, store: &MutationStore) -> bool {
+        !self.site_logins_path().exists()
+            && !store.state.live_records(EntityKind::SiteLogin).is_empty()
+    }
+
+    pub(super) fn read_site_logins_store(&self) -> Result<SiteLoginsBinPayload> {
+        let path = self.site_logins_path();
+        if !path.exists() {
+            return Ok(SiteLoginsBinPayload {
+                version: CURRENT_PAYLOAD_VERSION,
+                logins: Vec::new(),
+            });
+        }
+        let key = self.local_file_key()?;
+        let encrypted: EncryptedBin = read_bin_file(&path)?;
+        decrypt_bin_payload(
+            &encrypted,
+            &key,
+            &self.aad_for(SITE_LOGINS_FILE_NAME, ""),
+            SITE_LOGINS_FILE_NAME,
+        )
+    }
+
+    pub(super) fn write_site_logins_store(&self, payload: &SiteLoginsBinPayload) -> Result<()> {
+        let key = self.local_file_key()?;
+        let encrypted = encrypt_bin_payload(
+            payload,
+            &key,
+            &self.aad_for(SITE_LOGINS_FILE_NAME, ""),
+            Utc::now().timestamp(),
+        )?;
+        write_bin_file(&self.site_logins_path(), &encrypted)
+    }
+}
+
+fn normalize(login: &mut SiteLogin) -> Result<()> {
+    let mut uris: Vec<SiteUri> = Vec::new();
+    for item in &login.uris {
+        let uri = normalize_site(&item.uri)?;
+        if !uris.iter().any(|known| known.uri == uri) {
+            let matching = item.matching;
+            uris.push(SiteUri { uri, matching });
+        }
+    }
+    login.uris = uris;
+    login.username = login.username.trim().to_string();
+    login.title = login.title.trim().to_string();
+    if login.title.is_empty() {
+        let first = login
+            .uris
+            .first()
+            .ok_or_else(|| anyhow!("Informe um nome ou o endereço do site"))?;
+        login.title = first
+            .uri
+            .split_once("://")
+            .map(|(_, host)| host.to_string())
+            .unwrap_or_default();
+    }
+    Ok(())
+}
+
+/// Reduz o que foi digitado à origem: `exemplo.com/entrar` vira
+/// `https://exemplo.com`.
+fn normalize_site(input: &str) -> Result<String> {
+    let typed = input.trim();
+    let invalid = || anyhow!("Endereço de site inválido: {typed}");
+    let full = if typed.contains("://") {
+        typed.to_string()
+    } else {
+        format!("https://{typed}")
+    };
+    let url = reqwest::Url::parse(&full).map_err(|_| invalid())?;
+    let web = matches!(url.scheme(), "http" | "https");
+    // `https://banco.com@outro.org` é outro.org, e engana quem lê.
+    if !web || url.host_str().is_none() || !url.username().is_empty() || url.password().is_some() {
+        return Err(invalid());
+    }
+    Ok(url.origin().ascii_serialization())
+}

@@ -191,6 +191,7 @@ impl VaultManager {
                 // `persist` depois de ativar, e o Ledger sumia em silêncio.
                 || name == crate::constants::LEDGER_FILE_NAME
                 || name == crate::constants::AUTO_SYNC_FILE_NAME
+                || name == crate::constants::SITE_LOGINS_FILE_NAME
             {
                 continue;
             }

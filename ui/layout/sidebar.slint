@@ -156,6 +156,13 @@ export component Sidebar inherits Rectangle {
             clicked => { ShellStore.section = Section.keychain; }
         }
         SidebarItem {
+            icon: Icons.globe;
+            label: "Logins";
+            collapsed: ShellStore.sidebar-collapsed;
+            active: ShellStore.section == Section.logins;
+            clicked => { ShellStore.section = Section.logins; }
+        }
+        SidebarItem {
             icon: Icons.shield;
             label: "Known Hosts";
             collapsed: ShellStore.sidebar-collapsed;

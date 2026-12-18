@@ -1,0 +1,18 @@
+export struct SiteLoginRow {
+    id: string,
+    title: string,
+    username: string,
+    sites: string,
+}
+
+export struct SiteLoginDraft {
+    id: string,
+    title: string,
+    username: string,
+    password: string,
+    notes: string,
+    /// Um endereço por linha.
+    sites: string,
+    /// Vale só no endereço exato, não nos subdomínios.
+    exact: bool,
+}

@@ -47,6 +47,7 @@ mod persistence;
 mod records;
 mod registry;
 mod session;
+mod site_logins;
 mod storage;
 mod sync_target;
 
@@ -189,6 +190,8 @@ mod isolation_tests;
 mod ledger_tests;
 #[cfg(test)]
 mod lifecycle_tests;
+#[cfg(test)]
+mod site_logins_tests;
 #[cfg(test)]
 mod sync_target_tests;
 #[cfg(test)]

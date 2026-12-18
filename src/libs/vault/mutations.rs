@@ -3,7 +3,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 
 use super::*;
-use crate::libs::models::NotesBinPayload;
+use crate::libs::models::{NotesBinPayload, SiteLogin, SiteLoginsBinPayload};
 use crate::libs::mutations::{
     EntityKind, LogicalSnapshot, MutationBatch, MutationStore, RemoteSnapshot,
 };
@@ -13,7 +13,7 @@ use crate::libs::mutations::{
 /// `window_state` e os metadados de sincronia ficam de fora de propósito: são
 /// estado do aparelho, e sincronizá-los faria o celular arrastar a janela do
 /// desktop.
-const SYNCED_KINDS: [EntityKind; 6] = [
+const SYNCED_KINDS: [EntityKind; 7] = [
     EntityKind::Connection,
     EntityKind::Keychain,
     EntityKind::Note,
@@ -22,6 +22,7 @@ const SYNCED_KINDS: [EntityKind; 6] = [
     // Um registro por host. Com `KnownHosts` aqui, o diário ignorava os hosts
     // em silêncio e a primeira mudança vinda de fora os apagava do cofre.
     EntityKind::KnownHost,
+    EntityKind::SiteLogin,
 ];
 
 impl VaultManager {
@@ -86,6 +87,10 @@ impl VaultManager {
             snapshot.insert(EntityKind::Note, &note.id, note)?;
         }
 
+        for login in &self.read_site_logins_store()?.logins {
+            snapshot.insert(EntityKind::SiteLogin, &login.id, login)?;
+        }
+
         // Um registro por host, não o arquivo inteiro num campo. Revogar um
         // host deixa de depender de reescrever a linha dos outros.
         for host in parse_trusted_hosts(&self.read_known_hosts_store()?) {
@@ -116,7 +121,7 @@ impl VaultManager {
         //
         // A marca de runtime não cobre este caso: ela volta a `false` quando a
         // materialização falha com erro, e não só quando o processo cai.
-        if store.needs_materialize {
+        if store.needs_materialize || self.site_logins_unwritten(&store) {
             self.materialize_from_store(&store)?;
             store = self.read_mutation_store()?;
         }
@@ -134,7 +139,7 @@ impl VaultManager {
     /// que este caminho exista.
     pub(super) fn recover_interrupted_materialization(&mut self) -> Result<()> {
         let store = self.read_mutation_store()?;
-        if !store.needs_materialize {
+        if !store.needs_materialize && !self.site_logins_unwritten(&store) {
             return Ok(());
         }
         self.materialize_from_store(&store)
@@ -195,6 +200,15 @@ impl VaultManager {
             notes.push(record_into::<Note>(Note::default(), &id, &object)?);
         }
 
+        let mut logins = Vec::new();
+        for (id, object) in state.live_records(EntityKind::SiteLogin) {
+            logins.push(record_into::<SiteLogin>(
+                SiteLogin::default(),
+                &id,
+                &object,
+            )?);
+        }
+
         let settings = match state.singleton(EntityKind::Settings) {
             Some(object) => record_into::<AppSettings>(AppSettings::default(), "", &object)?,
             None => self.payload()?.settings.clone(),
@@ -232,6 +246,10 @@ impl VaultManager {
         self.write_notes_store(&NotesBinPayload {
             version: CURRENT_PAYLOAD_VERSION,
             notes,
+        })?;
+        self.write_site_logins_store(&SiteLoginsBinPayload {
+            version: CURRENT_PAYLOAD_VERSION,
+            logins,
         })?;
         self.write_known_hosts_store(&known_hosts)?;
         self.write_known_hosts_file(&known_hosts)?;

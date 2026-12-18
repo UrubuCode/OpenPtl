@@ -1,0 +1,19 @@
+import { SiteLoginRow, SiteLoginDraft } from "../models/site-login.slint";
+
+/// Logins de site guardados no cofre.
+///
+/// Escrito por `src/ui/site_logins_flow.rs`. A lista não traz senha: ela só
+/// preenche `draft` ao abrir o formulário.
+export global SiteLoginStore {
+    in property <[SiteLoginRow]> rows;
+    in property <bool> form-open;
+    in property <SiteLoginDraft> draft;
+    in property <string> error;
+
+    callback create-requested();
+    callback edit-requested(string);
+    callback delete-requested(string);
+    callback saved(SiteLoginDraft);
+    callback form-dismissed();
+    callback generate-password() -> string;
+}
