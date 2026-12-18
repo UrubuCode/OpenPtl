@@ -1,0 +1,19 @@
+export struct GroupRow {
+    id: string,
+    name: string,
+    /// Conexões dentro dela, em qualquer nível.
+    count: int,
+}
+
+/// Uma linha da grade. Montada no Rust, como a das conexões.
+export struct GroupGridRow {
+    cells: [GroupRow],
+}
+
+export struct GroupDraft {
+    id: string,
+    name: string,
+    /// Vazio na raiz.
+    parent-id: string,
+    parent-label: string,
+}

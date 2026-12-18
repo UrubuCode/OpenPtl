@@ -8,7 +8,8 @@ use slint::winit_030::{winit::window::UserAttentionType, WinitWindowAccessor};
 use slint::{ComponentHandle, ModelRc, SharedString, Timer, TimerMode, VecModel};
 
 use super::{
-    agent_blocks, AgentAsk, AgentEventRow, AgentQuestionRow, AgentServerRow, AgentStore, AppWindow,
+    agent_blocks, connections_flow, keychain_flow, known_hosts_flow, AgentAsk, AgentEventRow,
+    AgentQuestionRow, AgentServerRow, AgentStore, AppWindow,
 };
 use crate::backend::{
     visible_command, AgentAnswer, AgentEvent, AgentQuestion, Backend, QuestionKind,
@@ -37,6 +38,18 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) -> Timer {
     store.on_enabled_changed(move |enabled| {
         if let Some(window) = handle.upgrade() {
             change(&window, &facade, |access| access.enabled = enabled);
+        }
+    });
+
+    let handle = window.as_weak();
+    let facade = Arc::clone(&backend);
+    store.on_manage_changed(move |allowed| {
+        if let Some(window) = handle.upgrade() {
+            let saved = facade.agent_manage_save(allowed);
+            refresh(&window, &facade);
+            if let Err(error) = saved {
+                show_error(&window, &error);
+            }
         }
     });
 
@@ -99,6 +112,7 @@ fn answer(backend: &Backend, id: i32, answer: AgentAnswer) {
 struct Seen {
     activity: Option<u64>,
     screens: Option<u64>,
+    changes: u64,
     blocks: agent_blocks::Shown,
 }
 
@@ -132,6 +146,14 @@ fn check(window: &AppWindow, backend: &Backend, seen: &mut Seen) {
         let rows: Vec<_> = backend.agent_activity().iter().map(to_event).collect();
         store.set_events(ModelRc::new(VecModel::from(rows)));
     }
+    let changes = backend.agent_changes();
+    if seen.changes != changes {
+        seen.changes = changes;
+        connections_flow::refresh(window, backend);
+        keychain_flow::refresh(window, backend);
+        known_hosts_flow::refresh(window, backend);
+        refresh(window, backend);
+    }
     // Sem tela nenhuma não há o que conferir; com alguma, o usuário pode ter
     // fechado o bloco, e isso não mexe na revisão.
     let revision = backend.agent_screens_revision();
@@ -154,6 +176,7 @@ fn change(window: &AppWindow, backend: &Backend, edit: impl FnOnce(&mut AgentAcc
 
 pub fn refresh(window: &AppWindow, backend: &Backend) {
     let store = window.global::<AgentStore>();
+    store.set_manage(backend.agent_manage().unwrap_or_default());
     match read(backend) {
         Ok((enabled, rows)) => {
             store.set_enabled(enabled);
@@ -196,6 +219,17 @@ fn to_question(question: AgentQuestion) -> AgentQuestionRow {
     let (kind, detail, free) = match &question.kind {
         QuestionKind::Connect { free } => (AgentAsk::Connect, String::new(), *free),
         QuestionKind::Command(command) => (AgentAsk::Command, visible_command(command), false),
+        QuestionKind::Change {
+            detail,
+            destructive,
+        } => {
+            let kind = if *destructive {
+                AgentAsk::Delete
+            } else {
+                AgentAsk::Change
+            };
+            (kind, detail.clone(), false)
+        }
         QuestionKind::Host { fingerprint } => (AgentAsk::Host, fingerprint.clone(), false),
     };
     AgentQuestionRow {
@@ -246,6 +280,11 @@ mod tests {
             (command.kind, command.detail.as_str()),
             (AgentAsk::Command, "a⏎\nb")
         );
+        let clear = row(QuestionKind::Change {
+            detail: "tudo".into(),
+            destructive: true,
+        });
+        assert!(clear.kind == AgentAsk::Delete && clear.detail == "tudo");
         assert_eq!(AgentQuestionRow::default().kind, AgentAsk::None);
     }
 }

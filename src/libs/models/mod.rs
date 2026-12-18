@@ -9,6 +9,7 @@
 
 pub mod agent_access;
 pub mod base;
+pub mod groups;
 pub mod notes;
 pub mod passkeys;
 pub mod runtime;
@@ -20,6 +21,7 @@ pub mod sync;
 
 pub use agent_access::*;
 pub use base::*;
+pub use groups::*;
 pub use notes::*;
 pub use passkeys::*;
 pub use runtime::*;

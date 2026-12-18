@@ -8,6 +8,9 @@ export struct ConnectionRow {
     remote-path: string,
     has-ssh: bool,
     has-sftp: bool,
+    group-id: string,
+    /// `Clientes / Marke`; vazio na raiz.
+    group: string,
 }
 
 export struct ConnectionDraft {
@@ -22,4 +25,6 @@ export struct ConnectionDraft {
     remote-path: string,
     use-ssh: bool,
     use-sftp: bool,
+    group-id: string,
+    group-label: string,
 }

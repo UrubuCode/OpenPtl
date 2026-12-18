@@ -82,7 +82,8 @@ No blocking work runs inside a Slint callback. Long operations go to the runtime
 | `ShellStore` | `bridge.rs` — section, sidebar, account panel, version, storage path |
 | `WindowStore` | `window_flow.rs` |
 | `VaultStore` | `bridge.rs` |
-| `ConnectionStore` | `bridge.rs` |
+| `ConnectionStore` | `connections_flow.rs` |
+| `GroupStore` | `groups_flow.rs` |
 | `KeychainStore` | `keychain_flow.rs` |
 | `KnownHostsStore` | `known_hosts_flow.rs` |
 | `NoteStore` | `notes_flow.rs` |
@@ -246,9 +247,17 @@ Initialization requires password confirmation. SSH connection blocks unknown hos
 
 **A connection always has a screen.** Each one gets a read-only terminal block (`BlockKind::Agent`) that opens by itself and shows commands and output live. `ui/agent_blocks.rs` cuts any connection whose block, tab or window was closed, so an AI is never connected out of sight. Escape sequences are stripped from that output: they could rewrite what the user is checking. These blocks read `AgentStore.screens` by session id, because `SessionStore` holds the lines of a single active session.
 
+**Organizing the vault is a separate permission**, in `agent_manage.bin`, off by default. With it the AI sees name, address and user of every connection and may create, edit, move, delete, clear and import from Termius (`backend/agent/manage.rs`), never a secret. Every change is confirmed with the exact list; the proposal is computed again after the yes and must be identical. Changing address, port or user drops that server's release, otherwise the AI could point a saved password at another host.
+
 Commands and output never go to the journal; they stay in memory for the AI page until the vault locks. `visible_command` in `ui/agent_flow.rs` spells out newlines, bidi and invisible characters so nobody approves a line they cannot see.
 
 With `OPENPTL_E2E_DIR` set, a development build uses that directory instead of the real data; `agent_e2e_world` fills one for a rehearsal with the real window.
+
+## Folders
+
+Connections live in nested folders, in `groups.bin`: the folders, and one `Placement` per connection, so two devices moving different connections never overwrite each other. `ConnectionProfile` is positional and could not take the field. `libs/groups.rs` turns the records into a tree. Records merged from several devices may not form one (a deleted parent, two folders moved into each other), and whatever has no place shows at the root: nothing disappears. Deleting a folder deletes no connection; its content moves up one level. `MUTATION_SCHEMA_VERSION` is 4 since folders, asked of other devices only once someone makes one.
+
+In Slint, editing a field of a property bound to its source breaks that binding. Forms copy the draft again every time they open (`changed shown`).
 
 ## Importing from Termius
 
@@ -287,7 +296,7 @@ An update reaches disk only after the minisign signature checks out, and install
 
 `bridge.rs` runs `backend.unlock` (Argon2id) inside the Slint callback for `VaultStore.submitted`, which blocks the event loop and violates the rule above. The `busy` flag set around it is never drawn. Fix this when extracting `vault_flow.rs` out of `bridge.rs`.
 
-`bridge.rs` is 422 lines and still owns `VaultStore` and `ConnectionStore`. Splitting it into `vault_flow.rs` and `connections_flow.rs` would restore one-global-per-flow and leave `bridge.rs` with `run()` alone.
+`bridge.rs` still owns `VaultStore`. Splitting it into `vault_flow.rs` would leave `bridge.rs` with `run()` alone.
 
 Detaching a block into its own window is designed for but not implemented: there is no `BlockWindow`, no `detach_flow.rs`, and `Block` has no field saying which window it belongs to.
 

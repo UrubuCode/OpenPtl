@@ -24,7 +24,7 @@ pub use convert::Found;
 #[cfg(test)]
 pub use convert::FoundHost;
 use indexeddb::Databases;
-pub use plan::{plan, Plan, PlannedHost};
+pub use plan::{plan, Existing, Plan, PlannedHost};
 
 /// Versão do envelope de cifra que conhecemos.
 const SEALED: u8 = 4;
@@ -147,6 +147,14 @@ mod tests {
             with(|h| h.password.is_none() && h.key.is_none()),
             with(|h| h.username.is_empty()),
             with(|h| h.port != 22),
+        );
+        let folders: std::collections::BTreeSet<_> =
+            found.hosts.iter().map(|host| &host.group).collect();
+        println!(
+            "dentro de grupo {} | grupos diferentes {} | niveis {}",
+            with(|h| !h.group.is_empty()),
+            folders.iter().filter(|path| !path.is_empty()).count(),
+            folders.iter().map(|path| path.len()).max().unwrap_or(0),
         );
         println!(
             "chaves {} (com frase {}) | confiaveis {} | ilegiveis {} | senha deixada de lado {}",

@@ -133,7 +133,15 @@ async fn the_greeting_the_tools_and_the_errors_follow_the_standard() {
         .filter_map(|tool| tool["name"].as_str())
         .collect();
     let expected = ["listar_servidores", "conectar", "executar", "desconectar"];
-    assert_eq!(names, expected);
+    assert_eq!(names[..4], expected);
+    assert_eq!(names.len(), 13);
+    for name in &names {
+        assert!(protocol::to_app(name, &json!({})).is_some(), "{name}");
+    }
+    let moved = protocol::to_app("mover_conexoes", &json!({ "conexoes": ["a"], "acao": "x" }));
+    let moved = moved.expect("pedido");
+    assert_eq!(moved["mudanca"]["acao"], "mover_conexoes");
+    assert_eq!(moved["mudanca"]["conexoes"][0], "a");
     assert!(tools
         .iter()
         .all(|tool| tool["inputSchema"]["type"] == "object"));

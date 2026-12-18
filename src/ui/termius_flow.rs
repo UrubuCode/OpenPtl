@@ -1,23 +1,33 @@
-//! Importar do Termius: a leitura e a gravação rodam fora do laço de eventos.
+//! Importar de outro programa, hoje o Termius: a leitura e a gravação rodam fora do laço de eventos.
 
 use std::sync::Arc;
 
 use anyhow::Result;
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
-use super::{bridge, keychain_flow, known_hosts_flow};
+use super::{connections_flow, keychain_flow, known_hosts_flow};
 use super::{AppWindow, TermiusRow, TermiusStep, TermiusStore};
 use crate::backend::{Backend, TermiusSummary};
 
 pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
     let store = window.global::<TermiusStore>();
-    store.set_available(backend.termius_available());
 
     let handle = window.as_weak();
+    let looking = Arc::clone(&backend);
     store.on_open_requested(move || {
         if let Some(window) = handle.upgrade() {
             reset(&window);
-            window.global::<TermiusStore>().set_open(true);
+            let store = window.global::<TermiusStore>();
+            store.set_available(looking.termius_available());
+            store.set_open(true);
+        }
+    });
+
+    let handle = window.as_weak();
+    store.on_termius_chosen(move || {
+        if let Some(window) = handle.upgrade() {
+            let store = window.global::<TermiusStore>();
+            store.set_step(TermiusStep::Intro);
         }
     });
 
@@ -52,8 +62,7 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
             backend.termius_import(move |outcome| {
                 let _ = handle.upgrade_in_event_loop(move |window| {
                     show(&window, outcome, TermiusStep::Done);
-                    bridge::refresh_connections(&window, &facade);
-                    bridge::refresh_picker(&window, &facade);
+                    connections_flow::refresh(&window, &facade);
                     keychain_flow::refresh(&window, &facade);
                     known_hosts_flow::refresh(&window, &facade);
                 });
@@ -78,7 +87,7 @@ fn begin(handle: &slint::Weak<AppWindow>) -> Option<AppWindow> {
 fn reset(window: &AppWindow) {
     let store = window.global::<TermiusStore>();
     store.set_open(false);
-    store.set_step(TermiusStep::Intro);
+    store.set_step(TermiusStep::Source);
     store.set_rows(ModelRc::default());
     store.set_error(SharedString::new());
 }
@@ -96,8 +105,7 @@ fn show(window: &AppWindow, outcome: Result<TermiusSummary>, step: TermiusStep) 
     store.set_step(step);
     store.set_summary(headline(&summary, step).into());
     store.set_notes(notes(&summary).into());
-    let nothing = summary.new_hosts + summary.new_keys + summary.new_trusted == 0;
-    store.set_nothing_new(nothing);
+    store.set_nothing_new(summary.nothing_new());
     let rows: Vec<TermiusRow> = summary
         .hosts
         .iter()
@@ -134,6 +142,14 @@ fn headline(summary: &TermiusSummary, step: TermiusStep) -> String {
         _ => "A importar",
     };
     match parts.as_slice() {
+        [] if summary.completed > 0 => match step {
+            TermiusStep::Done => "Credenciais completadas".into(),
+            _ => "Só falta completar credenciais".into(),
+        },
+        [] if summary.organized > 0 => match step {
+            TermiusStep::Done => "Pastas organizadas".into(),
+            _ => "Só falta organizar as pastas".into(),
+        },
         [] => "Nada novo: o que está no Termius já está neste cofre.".into(),
         [only] => format!("{verb}: {only}"),
         [first @ .., last] => format!("{verb}: {} e {last}", first.join(", ")),
@@ -142,11 +158,22 @@ fn headline(summary: &TermiusSummary, step: TermiusStep) -> String {
 
 fn notes(summary: &TermiusSummary) -> String {
     let repeated = summary.hosts.iter().filter(|host| host.repeated).count();
+    let repeated = repeated.saturating_sub(summary.organized + summary.completed);
     let bare = summary.hosts.iter().filter(|host| !host.repeated);
     let bare = bare
         .filter(|host| host.credential == "sem credencial")
         .count();
     let lines = [
+        (
+            summary.completed,
+            "já está no cofre sem credencial e recebe a do Termius.",
+            "já estão no cofre sem credencial e recebem a do Termius.",
+        ),
+        (
+            summary.organized,
+            "já está no cofre e vai para a pasta dela.",
+            "já estão no cofre e vão para as pastas delas.",
+        ),
         (
             repeated,
             "já está no cofre e fica como está.",
@@ -194,6 +221,8 @@ mod tests {
             conflicts: 1,
             unreadable: 0,
             dropped_passwords: 2,
+            organized: 0,
+            completed: 0,
         };
         assert_eq!(
             headline(&summary, TermiusStep::Preview),

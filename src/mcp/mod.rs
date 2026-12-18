@@ -4,6 +4,7 @@
 //! trava de instância e não lê o cofre. Em stdout só pode sair protocolo.
 
 mod app;
+mod organize;
 mod protocol;
 #[cfg(test)]
 mod tests;

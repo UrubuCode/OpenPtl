@@ -61,10 +61,20 @@ impl VaultManager {
     }
 
     pub fn connection_delete(&mut self, id: &str) -> Result<()> {
+        self.connections_delete(&[id.to_string()])
+    }
+
+    /// Várias de uma vez, num lote só.
+    pub fn connections_delete(&mut self, ids: &[String]) -> Result<()> {
         self.assert_unlocked()?;
         let payload = self.payload_mut()?;
-        payload.connections.retain(|item| item.id != id);
+        payload.connections.retain(|item| !ids.contains(&item.id));
         touch_local_change(payload);
+        let mut folders = self.read_groups_store()?;
+        if folders.places.iter().any(|place| ids.contains(&place.id)) {
+            folders.places.retain(|place| !ids.contains(&place.id));
+            self.write_groups_store(&folders)?;
+        }
         self.persist()
     }
 

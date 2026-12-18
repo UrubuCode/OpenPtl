@@ -3,7 +3,7 @@ import { ConnectionGridRow } from "../models/connection-grid.slint";
 
 /// Perfis de conexão guardados no cofre.
 ///
-/// Escrito por `src/ui/bridge.rs`. Os perfis são registros do cofre, não do
+/// Escrito por `src/ui/connections_flow.rs`. Os perfis são registros do cofre, não do
 /// transporte: o cadastro funciona por inteiro mesmo sem SSH, e sincroniza
 /// entre aparelhos pelo log de mutações.
 export global ConnectionStore {
@@ -27,6 +27,10 @@ export global ConnectionStore {
     in-out property <bool> picker-open;
     in-out property <string> picker-query;
 
+    in-out property <bool> clear-open;
+    in property <string> clear-error;
+
+    callback clear-confirmed();
     callback create-requested();
     callback opened(string);
     callback query-changed(string);

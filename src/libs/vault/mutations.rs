@@ -4,7 +4,8 @@ use serde_json::{Map, Value};
 
 use super::*;
 use crate::libs::models::{
-    NotesBinPayload, Passkey, PasskeysBinPayload, SiteLogin, SiteLoginsBinPayload,
+    Group, GroupsBinPayload, NotesBinPayload, Passkey, PasskeysBinPayload, Placement, SiteLogin,
+    SiteLoginsBinPayload,
 };
 use crate::libs::mutations::{
     EntityKind, LogicalSnapshot, MutationBatch, MutationStore, RemoteSnapshot,
@@ -15,7 +16,7 @@ use crate::libs::mutations::{
 /// `window_state` e os metadados de sincronia ficam de fora de propósito: são
 /// estado do aparelho, e sincronizá-los faria o celular arrastar a janela do
 /// desktop.
-const SYNCED_KINDS: [EntityKind; 8] = [
+const SYNCED_KINDS: [EntityKind; 10] = [
     EntityKind::Connection,
     EntityKind::Keychain,
     EntityKind::Note,
@@ -26,6 +27,8 @@ const SYNCED_KINDS: [EntityKind; 8] = [
     EntityKind::KnownHost,
     EntityKind::SiteLogin,
     EntityKind::Passkey,
+    EntityKind::Group,
+    EntityKind::Placement,
 ];
 
 impl VaultManager {
@@ -98,6 +101,14 @@ impl VaultManager {
             snapshot.insert(EntityKind::Passkey, &passkey.id, passkey)?;
         }
 
+        let folders = self.read_groups_store()?;
+        for group in &folders.groups {
+            snapshot.insert(EntityKind::Group, &group.id, group)?;
+        }
+        for place in &folders.places {
+            snapshot.insert(EntityKind::Placement, &place.id, place)?;
+        }
+
         // Um registro por host, não o arquivo inteiro num campo. Revogar um
         // host deixa de depender de reescrever a linha dos outros.
         for host in parse_trusted_hosts(&self.read_known_hosts_store()?) {
@@ -142,7 +153,9 @@ impl VaultManager {
 
     /// O diário conhece um domínio cujo arquivo este aparelho nunca escreveu.
     fn files_unwritten(&self, store: &MutationStore) -> bool {
-        self.site_logins_unwritten(store) || self.passkeys_unwritten(store)
+        self.site_logins_unwritten(store)
+            || self.passkeys_unwritten(store)
+            || self.groups_unwritten(store)
     }
 
     /// Refaz uma materialização que uma queda interrompeu.
@@ -226,6 +239,19 @@ impl VaultManager {
             passkeys.push(record_into::<Passkey>(Passkey::default(), &id, &object)?);
         }
 
+        let mut groups = Vec::new();
+        for (id, object) in state.live_records(EntityKind::Group) {
+            groups.push(record_into::<Group>(Group::default(), &id, &object)?);
+        }
+        let mut places = Vec::new();
+        for (id, object) in state.live_records(EntityKind::Placement) {
+            places.push(record_into::<Placement>(
+                Placement::default(),
+                &id,
+                &object,
+            )?);
+        }
+
         let settings = match state.singleton(EntityKind::Settings) {
             Some(object) => record_into::<AppSettings>(AppSettings::default(), "", &object)?,
             None => self.payload()?.settings.clone(),
@@ -271,6 +297,11 @@ impl VaultManager {
         self.write_passkeys_store(&PasskeysBinPayload {
             version: CURRENT_PAYLOAD_VERSION,
             passkeys,
+        })?;
+        self.write_groups_store(&GroupsBinPayload {
+            version: CURRENT_PAYLOAD_VERSION,
+            groups,
+            places,
         })?;
         self.write_known_hosts_store(&known_hosts)?;
         self.write_known_hosts_file(&known_hosts)?;

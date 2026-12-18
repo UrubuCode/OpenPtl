@@ -11,7 +11,8 @@ use std::collections::BTreeMap;
 use uuid::Uuid;
 
 use crate::constants::{
-    MUTATION_BASE_SCHEMA_VERSION, MUTATION_LOGIN_SCHEMA_VERSION, MUTATION_SCHEMA_VERSION,
+    MUTATION_BASE_SCHEMA_VERSION, MUTATION_LOGIN_SCHEMA_VERSION, MUTATION_PASSKEY_SCHEMA_VERSION,
+    MUTATION_SCHEMA_VERSION,
 };
 
 mod diff;
@@ -46,6 +47,10 @@ pub enum EntityKind {
     SiteLogin,
     /// Chave de acesso. Também com versão de esquema própria.
     Passkey,
+    /// Pasta de conexões.
+    Group,
+    /// Em que pasta está uma conexão.
+    Placement,
 }
 
 impl EntityKind {
@@ -60,13 +65,16 @@ impl EntityKind {
             EntityKind::KnownHost => "known_host",
             EntityKind::SiteLogin => "site_login",
             EntityKind::Passkey => "passkey",
+            EntityKind::Group => "group",
+            EntityKind::Placement => "placement",
         }
     }
 
     /// Primeira versão de esquema que conhece o domínio.
-    fn schema_version(self) -> u32 {
+    pub fn schema_version(self) -> u32 {
         match self {
-            EntityKind::Passkey => MUTATION_SCHEMA_VERSION,
+            EntityKind::Group | EntityKind::Placement => MUTATION_SCHEMA_VERSION,
+            EntityKind::Passkey => MUTATION_PASSKEY_SCHEMA_VERSION,
             EntityKind::SiteLogin => MUTATION_LOGIN_SCHEMA_VERSION,
             _ => MUTATION_BASE_SCHEMA_VERSION,
         }

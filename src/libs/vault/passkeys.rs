@@ -82,7 +82,8 @@ mod tests {
     use super::super::tests::test_vault_manager;
     use super::*;
     use crate::constants::{
-        MUTATION_BASE_SCHEMA_VERSION, MUTATION_LOGIN_SCHEMA_VERSION, MUTATION_SCHEMA_VERSION,
+        MUTATION_BASE_SCHEMA_VERSION, MUTATION_LOGIN_SCHEMA_VERSION,
+        MUTATION_PASSKEY_SCHEMA_VERSION,
     };
     use crate::libs::models::SiteLogin;
     use crate::libs::passkey::generate;
@@ -168,11 +169,11 @@ mod tests {
         };
         assert_eq!(snapshot(&vault), MUTATION_LOGIN_SCHEMA_VERSION);
         add(&mut vault);
-        assert_eq!(snapshot(&vault), MUTATION_SCHEMA_VERSION);
+        assert_eq!(snapshot(&vault), MUTATION_PASSKEY_SCHEMA_VERSION);
 
         for batch in vault.pending_batches(&session).expect("lotes") {
             let newest = batch.ops.iter().map(|op| match op.entity() {
-                EntityKind::Passkey => MUTATION_SCHEMA_VERSION,
+                EntityKind::Passkey => MUTATION_PASSKEY_SCHEMA_VERSION,
                 EntityKind::SiteLogin => MUTATION_LOGIN_SCHEMA_VERSION,
                 _ => MUTATION_BASE_SCHEMA_VERSION,
             });

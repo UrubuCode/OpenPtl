@@ -4,7 +4,7 @@
 //! servidor aqui não o libera nos outros.
 
 use super::*;
-use crate::constants::AGENT_ACCESS_FILE_NAME;
+use crate::constants::{AGENT_ACCESS_FILE_NAME, AGENT_MANAGE_FILE_NAME};
 use crate::libs::models::AgentAccess;
 
 impl VaultManager {
@@ -36,6 +36,27 @@ impl VaultManager {
             Utc::now().timestamp(),
         )?;
         write_bin_file(&self.agent_access_path(), &encrypted)
+    }
+
+    /// A IA pode organizar as conexões? Fica fora de `AgentAccess`, cujo
+    /// formato é posicional.
+    pub fn agent_manage(&self) -> Result<bool> {
+        self.assert_unlocked()?;
+        let path = self.storage_root.join(AGENT_MANAGE_FILE_NAME);
+        if !path.exists() {
+            return Ok(false);
+        }
+        let key = self.local_file_key()?;
+        let encrypted: EncryptedBin = read_bin_file(&path)?;
+        let aad = self.aad_for(AGENT_MANAGE_FILE_NAME, "");
+        decrypt_bin_payload(&encrypted, &key, &aad, AGENT_MANAGE_FILE_NAME)
+    }
+
+    pub fn agent_manage_save(&mut self, allowed: bool) -> Result<()> {
+        let key = self.local_file_key()?;
+        let aad = self.aad_for(AGENT_MANAGE_FILE_NAME, "");
+        let encrypted = encrypt_bin_payload(&allowed, &key, &aad, Utc::now().timestamp())?;
+        write_bin_file(&self.storage_root.join(AGENT_MANAGE_FILE_NAME), &encrypted)
     }
 
     /// Dispara quando este cofre tranca, por qualquer caminho: botão,
@@ -78,6 +99,8 @@ mod tests {
             mode: AgentMode::Free,
         });
         vault.agent_access_save(&access).expect("gravar");
+        assert!(!vault.agent_manage().expect("ler"), "começa desligado");
+        vault.agent_manage_save(true).expect("gravar");
         vault.seed_mutations().expect("capturar");
         assert_eq!(batches(&vault), before);
 
@@ -86,6 +109,7 @@ mod tests {
         assert!(vault.agent_access().is_err() && vault.agent_access_save(&access).is_err());
         vault.unlock(PASSWORD.into()).expect("abrir");
         assert_eq!(vault.agent_access().expect("ler"), access);
+        assert!(vault.agent_manage().expect("ler"));
         assert_eq!(access.mode_of("a"), Some(AgentMode::Free));
         assert_eq!(access.mode_of("b"), None);
         access.enabled = false;
