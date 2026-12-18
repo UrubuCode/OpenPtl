@@ -1,0 +1,15 @@
+/// Um atalho na tela de Controles.
+///
+/// `keys` e `default-keys` vêm prontos do Rust: montar o texto da combinação
+/// é a mesma regra que casa a tecla quando ela é pressionada, e as duas não
+/// podem divergir.
+export struct ShortcutRow {
+    id: string,
+    label: string,
+    scope: string,
+    keys: string,
+    // Verdadeiro quando o usuário trocou: só aí faz sentido oferecer
+    // "restaurar", e só aí o padrão interessa a alguém.
+    changed: bool,
+    default-keys: string,
+}

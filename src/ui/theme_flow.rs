@@ -14,7 +14,7 @@ use std::cell::Cell;
 use slint::ComponentHandle;
 
 use super::{AppWindow, BlockWindow, Theme};
-use crate::libs::preferences::{self, Preferences, ThemePreference};
+use crate::libs::preferences::{self, ThemePreference};
 
 thread_local! {
     /// O que vale agora, para as janelas que nascerem depois.
@@ -41,7 +41,7 @@ pub fn choose(window: &AppWindow, value: &str) -> ThemePreference {
     // Falhar ao gravar não desfaz a escolha: o tema já está na tela, e só a
     // memória entre sessões se perde. Dizer "não consegui" para uma cor seria
     // mais ruído do que ajuda.
-    let _ = preferences::save(&Preferences { theme: chosen });
+    let _ = preferences::set_theme(chosen);
 
     chosen
 }

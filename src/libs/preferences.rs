@@ -11,12 +11,14 @@
 //! Em texto simples, e não cifrado como aqueles: qual tema alguém escolheu
 //! não diz nada sobre o cofre, e cifrar exigiria a chave que ainda não temos.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
 use crate::constants::PREFERENCES_FILE_NAME;
+use crate::libs::shortcuts::Binding;
 
 /// O tema escolhido.
 ///
@@ -56,6 +58,11 @@ impl ThemePreference {
 pub struct Preferences {
     #[serde(default)]
     pub theme: ThemePreference,
+    /// Só o que o usuário trocou. Guardar os padrões também congelaria
+    /// escolhas que ele nunca fez: mudar um padrão depois não chegaria a
+    /// quem já abriu o aplicativo uma vez.
+    #[serde(default)]
+    pub shortcuts: BTreeMap<String, Binding>,
 }
 
 fn path() -> Option<PathBuf> {
@@ -89,6 +96,23 @@ pub fn save(preferences: &Preferences) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Grava só o tema, preservando o resto.
+///
+/// Existe para que nenhum chamador monte um `Preferences` do zero: montar um
+/// e gravar apagaria os atalhos que o outro acabou de escrever. Ler, mudar o
+/// campo e gravar é a única forma correta enquanto for um arquivo só.
+pub fn set_theme(theme: ThemePreference) -> anyhow::Result<()> {
+    let mut preferences = load();
+    preferences.theme = theme;
+    save(&preferences)
+}
+
+/// Grava só os atalhos trocados, preservando o resto.
+pub fn set_shortcuts(shortcuts: BTreeMap<String, Binding>) -> anyhow::Result<()> {
+    let mut preferences = load();
+    preferences.shortcuts = shortcuts;
+    save(&preferences)
+}
 #[cfg(test)]
 mod tests {
     use super::*;

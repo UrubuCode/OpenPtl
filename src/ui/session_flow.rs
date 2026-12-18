@@ -311,19 +311,37 @@ pub(super) fn send_key(
     alt: bool,
     shift: bool,
 ) {
-    use crate::libs::terminal_keys::{resolve, Action};
+    use crate::libs::shortcuts::Shortcut;
+    use crate::libs::terminal_keys::encode;
 
-    match resolve(text, ctrl, alt, shift) {
-        Action::Send(bytes) => backend.session_send(session, bytes),
-        Action::Paste => {
-            let bytes = super::clipboard::paste_bytes();
-            if !bytes.is_empty() {
-                backend.session_paste(session, bytes);
-            }
-        }
+    // O atalho configurado vem primeiro: se o usuário trocou "colar" para
+    // outra tecla, é a dele que vale, e não a combinação de fábrica que
+    // estava embutida no tradutor de teclas.
+    match super::shortcuts_flow::terminal_action(text, ctrl, shift, alt) {
+        Some(Shortcut::TerminalPaste) => return paste(backend, session),
         // Copiar espera a seleção de texto, que ainda não existe no terminal.
-        Action::Copy => {}
-        Action::Ignore => {}
+        Some(Shortcut::TerminalCopy) => return,
+        _ => {}
+    }
+
+    // Shift+Insert cola e fica fora da tabela: é o atalho tradicional do X, e
+    // muita gente só conhece esse. Oferecê-lo para redefinição seria oferecer
+    // também a chance de perder um costume que não é nosso.
+    if shift && text == "\u{F727}" {
+        return paste(backend, session);
+    }
+
+    let bytes = encode(text, ctrl, alt);
+    if !bytes.is_empty() {
+        backend.session_send(session, bytes);
+    }
+}
+
+/// Cola o conteúdo da área de transferência na sessão.
+fn paste(backend: &Backend, session: &str) {
+    let bytes = super::clipboard::paste_bytes();
+    if !bytes.is_empty() {
+        backend.session_paste(session, bytes);
     }
 }
 

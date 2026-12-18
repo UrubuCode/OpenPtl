@@ -1,0 +1,145 @@
+import { SectionCard, UiAlert, AlertTone } from "section-card.slint";
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+import { UiIcon, Icons } from "../components/icon.slint";
+import { ShortcutRow } from "../models/shortcut.slint";
+import { ShortcutStore } from "../state/shortcuts.slint";
+
+/// Uma linha de atalho: o que faz, e a tecla que o dispara.
+component ShortcutLine inherits Rectangle {
+    in property <ShortcutRow> data;
+    in property <bool> capturing: false;
+
+    min-height: 34px;
+    background: hover.has-hover ? Theme.surface-inset : transparent;
+    border-radius: Theme.radius-sm;
+    animate background { duration: Theme.motion-fast; }
+
+    hover := TouchArea { }
+
+    HorizontalLayout {
+        padding-left: Theme.space-md;
+        padding-right: Theme.space-sm;
+        spacing: Theme.space-sm;
+
+        Text {
+            horizontal-stretch: 1;
+            text: root.data.label;
+            vertical-alignment: center;
+            font-size: Type.body;
+            color: Theme.text-secondary;
+            overflow: elide;
+        }
+
+        // Restaurar so aparece quando ha o que restaurar: um botao permanente
+        // que na maioria das linhas nao faz nada e so ruido.
+        if root.data.changed && !root.capturing: VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 24px;
+                height: 22px;
+                border-radius: Theme.radius-sm;
+                background: reset.has-hover ? Theme.surface-hover : transparent;
+                UiIcon {
+                    width: 12px;
+                    height: 12px;
+                    source: Icons.reload;
+                    tint: Theme.text-muted;
+                }
+                reset := TouchArea {
+                    mouse-cursor: MouseCursor.pointer;
+                    clicked => { ShortcutStore.reset-requested(root.data.id); }
+                }
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                min-width: 108px;
+                height: 24px;
+                border-radius: Theme.radius-sm;
+                background: root.capturing ? Theme.accent.with-alpha(0.18) : Theme.surface-inset;
+                border-width: 1px;
+                border-color: root.capturing ? Theme.accent : Theme.border;
+
+                HorizontalLayout {
+                    padding-left: Theme.space-sm;
+                    padding-right: Theme.space-sm;
+                    Text {
+                        text: root.capturing ? "pressione as teclas" : root.data.keys;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        font-size: Type.caption;
+                        font-family: root.capturing ? Type.family : Type.mono-family;
+                        color: root.capturing ? Theme.accent : Theme.text-primary;
+                    }
+                }
+
+                keys := TouchArea {
+                    mouse-cursor: MouseCursor.pointer;
+                    clicked => {
+                        if (root.capturing) {
+                            ShortcutStore.capture-cancelled();
+                        } else {
+                            ShortcutStore.capture-started(root.data.id);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A lista de atalhos, agrupada por onde cada um vale.
+export component ControlsSection inherits VerticalLayout {
+    in property <string> scope;
+
+    spacing: 2px;
+
+    for item in ShortcutStore.rows: ShortcutLine {
+        // Um `for` por escopo, filtrando: o Slint nao tem lista aninhada, e
+        // duas listas no Rust fariam a tela saber a ordem dos grupos.
+        visible: item.scope == root.scope;
+        height: item.scope == root.scope ? 34px : 0px;
+        data: item;
+        capturing: ShortcutStore.capturing == item.id;
+    }
+}
+
+/// A aba inteira de Controles.
+///
+/// Os cartões moram aqui e não na página porque a página já não cabia no
+/// limite de linhas, e porque os dois grupos e o aviso são uma coisa só:
+/// quem mexer num mexe nos outros.
+export component ControlsTab inherits VerticalLayout {
+    spacing: Theme.space-md;
+
+    SectionCard {
+        title: "Atalhos do painel";
+        icon: Icons.app;
+
+        ControlsSection { scope: "Painel"; }
+    }
+
+    SectionCard {
+        title: "Atalhos do terminal";
+        icon: Icons.terminal;
+
+        ControlsSection { scope: "Terminal"; }
+
+        Text {
+            // Explica a escolha antes de ela parecer arbitraria: no terminal
+            // quase toda tecla pertence ao servidor.
+            text: "No terminal, Ctrl+C e Ctrl+V pertencem ao servidor — por isso copiar e colar levam Shift. Shift+Insert tambem cola.";
+            font-size: Type.caption;
+            color: Theme.text-muted;
+            wrap: word-wrap;
+        }
+    }
+
+    if ShortcutStore.message != "": UiAlert {
+        tone: AlertTone.warning;
+        message: ShortcutStore.message;
+    }
+}

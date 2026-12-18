@@ -21,6 +21,7 @@ mod mappers;
 mod notes_flow;
 mod session_flow;
 mod settings_flow;
+mod shortcuts_flow;
 mod site_logins_flow;
 #[cfg(test)]
 #[path = "slint_lint_tests.rs"]

@@ -18,6 +18,7 @@ pub mod passkey;
 pub mod password;
 pub mod preferences;
 pub mod secret_store;
+pub mod shortcuts;
 pub mod site_match;
 pub mod ssh;
 pub mod sync;

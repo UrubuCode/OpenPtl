@@ -12,11 +12,18 @@ export component AppearanceSection inherits VerticalLayout {
     UiSelect {
         label: "Tema";
         options: [
-            { id: "system", label: "Seguir o sistema" },
+            { id: "system", label: "Padrao do sistema" },
             { id: "dark", label: "Escuro" },
             { id: "light", label: "Claro" },
         ];
         current: SettingsStore.theme;
+        // O Slint nao tem laco dentro de funcao, entao quem usa o seletor
+        // informa o rotulo do que esta escolhido. Sem isto o campo caia no
+        // texto de "nada escolhido", que aqui nunca e verdade: sempre ha um
+        // tema, e o padrao e seguir o sistema.
+        current-label: SettingsStore.theme == "dark" ? "Escuro"
+            : SettingsStore.theme == "light" ? "Claro"
+            : "Padrao do sistema";
         selected(id) => { SettingsStore.theme-chosen(id); }
     }
 

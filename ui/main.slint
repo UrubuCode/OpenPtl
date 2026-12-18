@@ -50,6 +50,8 @@ export { SessionStore } from "state/session.slint";
 export { FileStore } from "state/files.slint";
 export { WindowStore } from "state/window.slint";
 export { WorkspaceStore } from "state/workspace.slint";
+export { ShortcutStore } from "state/shortcuts.slint";
+export { ShortcutRow } from "models/shortcut.slint";
 export { ShellStore } from "state/shell.slint";
 export { SettingsStore } from "state/settings.slint";
 export { SyncStore } from "state/sync.slint";
@@ -101,6 +103,18 @@ export component AppWindow inherits Window {
     capture-key-pressed(event) => {
         ShellStore.activity();
         reject
+    }
+    // Atalhos do painel. `key-pressed` e nao `capture-key-pressed`: a tecla
+    // so chega aqui depois de o item focado recusa-la, e e isso que impede um
+    // Ctrl+W do painel de fechar o bloco enquanto o terminal esperava
+    // exatamente essa tecla.
+    key-pressed(event) => {
+        ShellStore.shortcut-pressed(
+            event.text,
+            event.modifiers.control,
+            event.modifiers.shift,
+            event.modifiers.alt,
+        ) ? accept : reject
     }
 
     // Sidebar e barra de titulo dividem o mesmo fundo, sem costura entre elas:
