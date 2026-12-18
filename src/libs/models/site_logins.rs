@@ -27,8 +27,8 @@ pub struct SiteUri {
 /// Um login de site.
 ///
 /// O formato em disco é posicional, então o conjunto de campos fecha aqui.
-/// `totp` e `favorite` ainda não têm tela: já nascem na struct porque
-/// acrescentá-los depois invalidaria os arquivos existentes. Dado que surgir
+/// `favorite` ainda não tem tela: já nasce na struct porque acrescentá-lo
+/// depois invalidaria os arquivos existentes. Dado que surgir
 /// mais tarde, como chave de acesso, vai para outro `.bin`.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
 #[serde(default)]
@@ -52,6 +52,7 @@ pub struct SiteLoginSummary {
     pub title: String,
     pub username: String,
     pub uris: Vec<SiteUri>,
+    pub has_totp: bool,
 }
 
 /// Conteúdo de `site_logins.bin`. Arquivo próprio, como o das notas, para não

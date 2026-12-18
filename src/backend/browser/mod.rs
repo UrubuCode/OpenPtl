@@ -4,6 +4,7 @@
 //! mesmo usuário também consegue. Em claro só passam o estado do cofre e o
 //! pareamento; o resto exige o canal cifrado (`libs::browser_channel`).
 
+mod items;
 mod pairing;
 mod requests;
 mod server;
@@ -11,6 +12,7 @@ mod server;
 mod tests;
 
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
 use anyhow::{anyhow, Context, Result};
@@ -40,6 +42,8 @@ pub(super) struct BrowserLink {
     pending: Mutex<Option<pairing::Pending>>,
     /// Senhas erradas seguidas vindas do navegador.
     failures: Mutex<u32>,
+    /// Cresce a cada login mudado pela extensão.
+    revision: AtomicU64,
 }
 
 impl BrowserLink {
@@ -58,6 +62,7 @@ impl BrowserLink {
             identity_name: format!("{KEYRING_BROWSER_IDENTITY}:{}", channel.display()),
             pending: Mutex::new(None),
             failures: Mutex::new(0),
+            revision: AtomicU64::new(0),
         }
     }
 
@@ -121,6 +126,11 @@ impl Backend {
 
     pub fn browser_pairing_refuse(&self) {
         self.browser.refuse();
+    }
+
+    /// Muda quando a extensão mexe nos logins: a janela relê a lista.
+    pub fn browser_revision(&self) -> u64 {
+        self.browser.revision.load(Ordering::Relaxed)
     }
 
     pub fn browser_pairings(&self) -> Result<Vec<BrowserPairing>> {

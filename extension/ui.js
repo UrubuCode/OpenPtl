@@ -1,6 +1,7 @@
 // Peças comuns às telas do popup.
 
-import { copySecret } from "./clipboard.js";
+import { copySecret, copyText } from "./clipboard.js";
+import { pref } from "./prefs.js";
 
 export const $ = (id) => document.getElementById(id);
 
@@ -17,6 +18,7 @@ export function show(name, { title, back } = {}) {
   $("back").hidden = !back;
   $("back").onclick = back ?? null;
   $("toast").hidden = true;
+  document.body.dataset.screen = name;
   for (const tab of document.querySelectorAll("nav button")) {
     if (tab.dataset.tab === screen.dataset.tab) tab.setAttribute("aria-current", "page");
     else tab.removeAttribute("aria-current");
@@ -36,17 +38,16 @@ export function toast(text, problem = false) {
   hiding = setTimeout(() => (box.hidden = true), TOAST_MS);
 }
 
-export async function copyText(text, done) {
-  await navigator.clipboard.writeText(text);
-  toast(done);
+export async function copyUser(text) {
+  await copyText(text);
+  toast("Usuário copiado.");
 }
 
-export const DEFAULT_CLEAR_SECONDS = 30;
-
-export async function copyPassword(text) {
-  const seconds = recall("clear") ?? DEFAULT_CLEAR_SECONDS;
+/** Também serve ao código 2FA: some do mesmo jeito. */
+export async function copyPassword(text, done = "Senha copiada") {
+  const seconds = pref("clear");
   await copySecret(text, seconds);
-  toast(seconds ? `Senha copiada. Some em ${seconds} segundos.` : "Senha copiada.");
+  toast(seconds ? `${done}. Some em ${seconds} segundos.` : `${done}.`);
 }
 
 /** Uma senha com números e símbolos coloridos, sem interpretar como HTML. */
@@ -60,17 +61,4 @@ export function paintPassword(box, password) {
       return span;
     }),
   );
-}
-
-/** Preferências deste navegador. Nunca um login nem uma senha. */
-export function remember(key, value) {
-  localStorage.setItem(key, JSON.stringify(value));
-}
-
-export function recall(key) {
-  try {
-    return JSON.parse(localStorage.getItem(key));
-  } catch {
-    return null;
-  }
 }

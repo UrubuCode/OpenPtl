@@ -7,12 +7,13 @@ use serde_json::{json, Value};
 use std::sync::Arc;
 use zeroize::Zeroizing;
 
+use super::items::{Answer, Draft};
 use super::pairing::Offer;
 use super::BrowserLink;
 use crate::libs::browser_channel::{public_bytes, Channel, PublicBytes};
 use crate::libs::browser_link::{reply, PROTOCOL_VERSION};
-use crate::libs::models::{SecretString, SiteUri};
-use crate::libs::{ledger, site_match};
+use crate::libs::ledger;
+use crate::libs::models::SecretString;
 
 /// Senhas erradas seguidas antes de só aceitar o destravamento no aplicativo.
 const MAX_FAILURES: u32 = 5;
@@ -55,8 +56,13 @@ enum Request {
     Estado,
     Destrancar { senha: SecretString },
     DestrancarLedger,
+    Trancar,
     Listar { origem: String },
     Segredo { origem: String, item: String },
+    Codigo { origem: String, item: String },
+    Editar { origem: String, item: String },
+    Salvar { origem: String, login: Draft },
+    Excluir { origem: String, item: String },
 }
 
 pub(super) struct Conversation {
@@ -94,7 +100,7 @@ impl Conversation {
         }
     }
 
-    fn handle(&mut self, message: Message) -> Result<(&'static str, Value)> {
+    fn handle(&mut self, message: Message) -> Result<Answer> {
         match message {
             // Quem não se identificou não sabe se há Ledger nem pareamentos.
             Message::Estado => Ok(("estado", state(self.link.plain_state()))),
@@ -150,7 +156,7 @@ impl BrowserLink {
 
     /// Só chega aqui quem provou ter a chave `key`. Ter a chave não basta: ela
     /// precisa estar na lista do cofre, que só se lê aberto.
-    fn serve_request(&self, key: &PublicBytes, request: Request) -> Result<(&'static str, Value)> {
+    fn serve_request(&self, key: &PublicBytes, request: Request) -> Result<Answer> {
         match request {
             Request::Destrancar { ref senha } if !self.is_open() => {
                 if let Some(refusal) = self.unlock_with_password(senha)? {
@@ -180,41 +186,21 @@ impl BrowserLink {
         match request {
             Request::Listar { origem } => self.list(&origem),
             Request::Segredo { origem, item } => self.secret(&origem, &item),
+            Request::Codigo { origem, item } => self.code(&origem, &item),
+            Request::Editar { origem, item } => self.editable(&origem, &item),
+            Request::Salvar { origem, login } => self.save(&origem, login.check()?),
+            Request::Excluir { origem, item } => self.delete(&origem, &item),
+            Request::Trancar => {
+                self.vault()?.lock();
+                self.journal.info("Cofre trancado pela extensão");
+                Ok(("estado", self.locked_state()))
+            }
             _ => Ok(("estado", state("pronto"))),
         }
     }
 
-    fn list(&self, origin: &str) -> Result<(&'static str, Value)> {
-        let found: Vec<Value> = self
-            .vault()?
-            .site_logins_list()?
-            .iter()
-            .filter(|login| allowed(&login.uris, origin))
-            .map(
-                |login| json!({ "id": login.id, "titulo": login.title, "usuario": login.username }),
-            )
-            .collect();
-        Ok(("logins", json!(found)))
-    }
-
-    /// Compara a origem de novo: ter aparecido na lista não autoriza a senha.
-    fn secret(&self, origin: &str, id: &str) -> Result<(&'static str, Value)> {
-        let found = self.vault()?.site_login(id);
-        let Some(login) = found.ok().filter(|login| allowed(&login.uris, origin)) else {
-            return Ok(("nao_encontrado", Value::Null));
-        };
-        self.idle.touch();
-        self.journal
-            .info(format!("Login entregue ao navegador: {origin}"));
-        let dados = json!({ "usuario": login.username, "senha": login.password.expose() });
-        Ok(("segredo", dados))
-    }
-
     /// `Some` é a resposta de recusa; `None`, cofre aberto.
-    fn unlock_with_password(
-        &self,
-        password: &SecretString,
-    ) -> Result<Option<(&'static str, Value)>> {
+    fn unlock_with_password(&self, password: &SecretString) -> Result<Option<Answer>> {
         let mut failures = self
             .failures
             .lock()
@@ -256,10 +242,6 @@ impl BrowserLink {
         let ledger = has_ledger && ledger::transport_available();
         json!({ "estado": "trancado", "ledger": ledger })
     }
-}
-
-fn allowed(uris: &[SiteUri], origin: &str) -> bool {
-    uris.iter().any(|uri| site_match::matches(uri, origin))
 }
 
 fn state(name: &str) -> Value {

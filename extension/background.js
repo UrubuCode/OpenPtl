@@ -3,6 +3,7 @@
 import { api } from "./api.js";
 import { watchAlarms } from "./clipboard.js";
 import { ALL_SITES } from "./inline-option.js";
+import { openWindow, watchQuickActions } from "./quick.js";
 
 const SCRIPT = { id: "icone-nos-campos", matches: ALL_SITES, js: ["inline.js"], runAt: "document_idle" };
 
@@ -31,8 +32,7 @@ for (const event of [api.permissions.onAdded, api.permissions.onRemoved, api.run
 
 api.runtime.onMessage.addListener((message, sender, reply) => {
   if (message?.tipo !== "abrir" || !sender.tab?.active) return false;
-  api.action
-    .openPopup({ windowId: sender.tab.windowId })
+  openWindow(sender.tab)
     .then(() => reply(true))
     .catch((error) => {
       console.error(error);
@@ -42,3 +42,4 @@ api.runtime.onMessage.addListener((message, sender, reply) => {
 });
 
 watchAlarms();
+watchQuickActions();

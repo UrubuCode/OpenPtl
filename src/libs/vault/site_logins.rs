@@ -8,6 +8,7 @@ use super::*;
 use crate::constants::SITE_LOGINS_FILE_NAME;
 use crate::libs::models::{SiteLogin, SiteLoginSummary, SiteLoginsBinPayload, SiteUri};
 use crate::libs::mutations::{EntityKind, MutationStore};
+use crate::libs::totp::Totp;
 
 impl VaultManager {
     fn site_logins_path(&self) -> PathBuf {
@@ -26,6 +27,7 @@ impl VaultManager {
                 title: login.title.clone(),
                 username: login.username.clone(),
                 uris: login.uris.clone(),
+                has_totp: !login.totp.is_empty(),
             })
             .collect();
         logins.sort_by_key(|login| (login.title.to_lowercase(), login.username.to_lowercase()));
@@ -132,6 +134,10 @@ fn normalize(login: &mut SiteLogin) -> Result<()> {
         }
     }
     login.uris = uris;
+    // Chave ruim aparece agora, e não na hora de entrar no site.
+    if !login.totp.is_empty() {
+        Totp::parse(login.totp.expose())?;
+    }
     login.username = login.username.trim().to_string();
     login.title = login.title.trim().to_string();
     if login.title.is_empty() {

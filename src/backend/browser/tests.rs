@@ -207,6 +207,62 @@ fn a_locked_vault_opens_with_the_password_and_nothing_else_leaks() {
     assert_eq!(*link.failures.lock().expect("contagem"), 0);
 }
 
+fn draft(item: &str, title: &str, site: &str, totp: &str) -> Value {
+    json!({
+        "item": item, "titulo": title, "usuario": "maria", "senha": "nova-senha",
+        "totp": totp, "notas": "", "enderecos": [site], "exato": false,
+    })
+}
+
+#[test]
+fn the_extension_creates_edits_and_deletes_only_for_the_open_site() {
+    let (_dir, link, mut extension) = paired();
+    let key = "GEZDGNBVGY3TQOJQ";
+    let saved = extension.ask(json!({
+        "tipo": "salvar", "origem": SITE, "login": draft("", "Novo", "exemplo.com", key)
+    }));
+    assert_eq!(saved["tipo"], "salvo", "{saved}");
+    let id = saved["dados"]["item"].as_str().expect("id").to_string();
+    assert_eq!(link.revision.load(Ordering::Relaxed), 1);
+
+    let code = extension.ask(json!({ "tipo": "codigo", "origem": SITE, "item": id }));
+    assert_eq!(code["dados"]["codigo"].as_str().map(str::len), Some(6));
+    let form = extension.ask(json!({ "tipo": "editar", "origem": SITE, "item": id }));
+    assert_eq!(form["dados"]["totp"], key);
+    assert_eq!(form["dados"]["enderecos"], json!(["https://exemplo.com"]));
+
+    let other = "https://outro.org";
+    for tipo in ["editar", "codigo", "excluir"] {
+        let refused = extension.ask(json!({ "tipo": tipo, "origem": other, "item": id }));
+        assert_eq!(refused["tipo"], "nao_encontrado", "{tipo}");
+    }
+    let refused = extension.ask(json!({
+        "tipo": "salvar", "origem": other, "login": draft(&id, "Roubado", "outro.org", "")
+    }));
+    assert_eq!(refused["tipo"], "nao_encontrado");
+
+    let invalid = extension.ask(json!({
+        "tipo": "salvar", "origem": SITE, "login": draft(&id, "Novo", "exemplo.com", "0189")
+    }));
+    assert_eq!(invalid["tipo"], "invalido");
+    let edited = extension.ask(json!({
+        "tipo": "salvar", "origem": SITE, "login": draft(&id, "Editado", "exemplo.com", "")
+    }));
+    assert_eq!(edited["dados"]["item"], json!(id));
+    let gone = extension.ask(json!({ "tipo": "excluir", "origem": SITE, "item": id }));
+    assert_eq!(gone["tipo"], "excluido");
+    let logins = extension.ask(json!({ "tipo": "listar", "origem": SITE }));
+    assert_eq!(logins["dados"].as_array().expect("lista").len(), 1);
+}
+
+#[test]
+fn the_extension_can_lock_the_vault() {
+    let (_dir, link, mut extension) = paired();
+    let answer = extension.ask(json!({ "tipo": "trancar" }));
+    assert_eq!(answer["dados"]["estado"], "trancado");
+    assert!(!link.is_open());
+}
+
 #[test]
 fn guessing_stops_after_five_mistakes() {
     let (_dir, link, mut extension) = paired();

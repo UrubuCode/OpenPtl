@@ -7,6 +7,7 @@
     "activeTab",
     "scripting",
     "nativeMessaging",
+    "contextMenus",
     "storage",
     "alarms",
     "clipboardRead",
@@ -37,6 +38,28 @@
     },
     "default_title": "OpenPtl",
     "default_popup": "popup.html"
+  },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": {
+        "default": "Alt+Shift+O"
+      }
+    },
+    "preencher": {
+      "suggested_key": {
+        "default": "Alt+Shift+L"
+      },
+      "description": "Preencher o login do site"
+    },
+    "gerar_senha": {
+      "suggested_key": {
+        "default": "Alt+Shift+G"
+      },
+      "description": "Gerar e copiar uma senha"
+    },
+    "trancar": {
+      "description": "Trancar o cofre"
+    }
   },
   "web_accessible_resources": [
     {
