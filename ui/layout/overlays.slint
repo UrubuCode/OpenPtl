@@ -2,7 +2,6 @@ import { AccountPanel } from "account-menu.slint";
 import { ConnectionForm } from "../pages/connection-form.slint";
 import { ConnectionPicker } from "../pages/connection-picker.slint";
 import { ConnectionDetail } from "../pages/connection-detail.slint";
-import { HostChallengeDialog } from "../pages/host-challenge.slint";
 import { BrowserPairingDialog } from "../pages/browser-pairing.slint";
 import { BrowserApprovalDialog } from "../pages/browser-approval.slint";
 import { BrowserPresenceDialog } from "../pages/browser-presence.slint";
@@ -48,11 +47,9 @@ export component Overlays inherits Rectangle {
         cancelled => { ConnectionStore.form-dismissed(); }
     }
 
-    HostChallengeDialog {
-        challenge: SessionStore.challenge;
-        accepted => { SessionStore.challenge-accepted(); }
-        rejected => { SessionStore.challenge-rejected(); }
-    }
+    // A pergunta sobre a chave do host saiu daqui para DENTRO do bloco, em
+    // `BlockStatus`: ela e sobre aquele servidor, e um modal por cima de tudo
+    // bloqueava as sessoes que ja estavam abertas.
 
     GroupForm { }
 

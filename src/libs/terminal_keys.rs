@@ -202,7 +202,6 @@ mod tests {
     }
 }
 
-
 // A escolha entre "atalho do aplicativo" e "entrada para o shell" vivia aqui,
 // numa função `resolve` com as combinações fixas no código. Saiu para
 // `libs/shortcuts.rs` quando os atalhos passaram a ser configuráveis: duas

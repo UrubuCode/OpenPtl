@@ -10,6 +10,7 @@ import { SessionStore } from "../state/session.slint";
 import { FileStore } from "../state/files.slint";
 import { AgentStore } from "../state/agent.slint";
 import { FileBrowser } from "./file-browser.slint";
+import { BlockStatus } from "./block-status.slint";
 
 /// Uma linha da listagem remota dentro de um bloco de arquivos.
 /// Bloco do workspace: a moldura do `BlockFrame` mais o corpo que corresponde
@@ -26,7 +27,26 @@ import { FileBrowser } from "./file-browser.slint";
 /// significa coisas diferentes nos dois hosts — mover o bloco no canvas, ou
 /// mover a janela no sistema.
 export component WorkspaceBlock inherits BlockFrame {
-    if root.data.kind == BlockKind.terminal: TerminalView {
+    // Enquanto a sessao nao esta pronta, o bloco MOSTRA a sessao: conectando,
+    // a pergunta sobre a chave do host, ou a falha. Antes isso virava um modal
+    // por cima de tudo, que escondia os outros blocos e, com duas conexoes
+    // subindo juntas, nao dizia de qual delas estava falando.
+    if root.data.phase != "" && root.data.phase != "ready": BlockStatus {
+        phase: root.data.phase;
+        status: root.data.status;
+        label: root.data.title;
+        // A pergunta so aparece no bloco a quem ela pertence.
+        challenge: SessionStore.challenge.id == root.data.session
+            ? SessionStore.challenge
+            : { active: false };
+        accepted => { SessionStore.challenge-accepted(); }
+        rejected => { SessionStore.challenge-rejected(); }
+        retried => {
+            SessionStore.retry-requested(root.data.session, root.data.kind == BlockKind.files);
+        }
+    }
+
+    if root.data.phase == "ready" && root.data.kind == BlockKind.terminal: TerminalView {
         // Sem moldura propria: quem emoldura e o bloco.
         framed: false;
         // O terminal consome o clique para pegar o foco, entao a area de
@@ -65,7 +85,7 @@ export component WorkspaceBlock inherits BlockFrame {
         }
     }
 
-    if root.data.kind == BlockKind.files: FileBrowser {
+    if root.data.phase == "ready" && root.data.kind == BlockKind.files: FileBrowser {
         rows: FileStore.rows;
         path: FileStore.path;
         message: FileStore.message;

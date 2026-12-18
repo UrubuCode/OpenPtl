@@ -44,6 +44,7 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
             // precisa alcancar todas, senao a destacada abre e congela.
             super::detach_flow::refresh(&facade);
             super::files_flow::refresh(&window, &facade);
+            super::workspace_flow::refresh_status(&window, &facade);
         });
     });
 
@@ -117,6 +118,26 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
                 store.set_challenge(HostChallenge::default());
                 store.set_status_message("Conexao cancelada pelo usuario.".into());
             }
+        });
+
+    let handle = window.as_weak();
+    let facade = Arc::clone(&backend);
+    let waiting = Arc::clone(&pending);
+    window
+        .global::<SessionStore>()
+        .on_retry_requested(move |session, browse| {
+            let Some(window) = handle.upgrade() else {
+                return;
+            };
+            // O perfil vem da sessão que falhou: o bloco só conhece o id dela,
+            // e pedir o perfil à interface obrigaria a carregá-lo num campo só
+            // para este botão.
+            let Some(profile) = facade.session_profile(&session) else {
+                return;
+            };
+            facade.session_close(&session);
+            super::workspace_flow::close_session_block(&window, &session);
+            start_session(&window, &facade, &waiting, &profile, browse);
         });
 
     let handle = window.as_weak();

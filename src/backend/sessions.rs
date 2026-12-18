@@ -484,6 +484,25 @@ impl Backend {
             SessionState::Open(_) => None,
         }
     }
+
+    /// Em que pé está a sessão, para o bloco saber o que desenhar.
+    ///
+    /// Texto e não enum: atravessa para o Slint, e um enum repetido dos dois
+    /// lados custaria mais em sincronia do que a comparação que ele evita.
+    /// Sessão que não existe devolve vazio — é o bloco que ainda não tem uma.
+    pub fn session_phase(&self, session_id: &str) -> &'static str {
+        let Ok(sessions) = self.sessions.lock() else {
+            return "";
+        };
+
+        match sessions.get(session_id).map(|open| &open.state) {
+            Some(SessionState::Connecting) => "connecting",
+            Some(SessionState::AwaitingHost(_)) => "challenge",
+            Some(SessionState::Failed(_)) => "failed",
+            Some(SessionState::Open(_)) | Some(SessionState::Browsing(_)) => "ready",
+            None => "",
+        }
+    }
 }
 
 impl Backend {
