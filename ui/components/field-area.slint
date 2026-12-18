@@ -1,0 +1,58 @@
+import { UiTextArea } from "text-area.slint";
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+
+/// Campo de texto LONGO, irmão do `UiField`.
+///
+/// Mesma moldura, mesmo rótulo, mesma borda de foco — só a caixa é alta e
+/// quebra linha. Separado em vez de virar uma propriedade do `UiField` porque
+/// os dois têm alturas e comportamentos de rolagem diferentes, e um componente
+/// que faz as duas coisas acaba com metade das propriedades inativas em cada
+/// uso.
+///
+/// Serve para o que não cabe numa linha: chave privada, chave pública,
+/// segredo multilinha. Colar uma chave PEM num campo de uma linha obrigava o
+/// usuário a confiar que o conteúdo estava inteiro, sem poder conferir.
+export component UiFieldArea inherits VerticalLayout {
+    in property <string> label;
+    in property <string> placeholder;
+    in property <bool> enabled: true;
+    /// Altura da caixa. O padrão mostra umas seis linhas, o bastante para
+    /// reconhecer uma chave sem ocupar o formulário inteiro.
+    in property <length> box-height: 132px;
+    in-out property <string> value;
+
+    spacing: Theme.space-xs;
+    vertical-stretch: 0;
+
+    if root.label != "": Text {
+        text: root.label;
+        font-family: Type.family;
+        font-size: Type.caption;
+        color: Theme.text-muted;
+    }
+
+    Rectangle {
+        height: root.box-height;
+        vertical-stretch: 0;
+        background: root.enabled ? Theme.surface-inset : Theme.surface;
+        border-radius: Theme.radius-md;
+        border-width: 1px;
+        border-color: area.has-focus ? Theme.accent : Theme.border;
+        animate border-color { duration: Theme.motion-fast; }
+
+        area := UiTextArea {
+            x: Theme.space-md;
+            y: Theme.space-sm;
+            width: parent.width - 2 * Theme.space-md;
+            height: parent.height - 2 * Theme.space-sm;
+            placeholder: root.placeholder;
+            enabled: root.enabled;
+            // Monoespaçada: chave e segredo são conferidos caractere a
+            // caractere, e fonte proporcional esconde diferença entre l, 1 e I.
+            font-family: Type.mono-family;
+            font-size: Type.mono-size;
+            text <=> root.value;
+        }
+    }
+}

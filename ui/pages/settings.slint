@@ -14,7 +14,7 @@ import { UiField } from "../components/field.slint";
 import { UiToggle } from "../components/toggle.slint";
 import { UiIcon, Icons } from "../components/icon.slint";
 import { PageHeader } from "../patterns/page-header.slint";
-import { TabBar } from "../patterns/tab-bar.slint";
+import { TabBar, TabContent } from "../patterns/tab-bar.slint";
 import { SectionCard, UiAlert, AlertTone } from "../patterns/section-card.slint";
 
 export component SettingsPage inherits VerticalLayout {
@@ -43,8 +43,10 @@ export component SettingsPage inherits VerticalLayout {
     ScrollView {
         vertical-stretch: 1;
 
-        VerticalLayout {
-            spacing: Theme.space-md;
+        // `TabContent` da o mesmo respiro e a mesma separacao do controle que
+        // o formulario do chaveiro usa: duas telas com abas tem de parecer a
+        // mesma coisa.
+        TabContent {
             alignment: start;
 
             if root.tab == 0: SectionCard {

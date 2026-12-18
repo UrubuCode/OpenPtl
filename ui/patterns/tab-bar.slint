@@ -3,67 +3,102 @@ import { Type } from "../theme/typography.slint";
 import { UiIcon } from "../components/icon.slint";
 
 /// Barra de abas de conteúdo, para dividir uma página longa em seções.
-export component TabBar inherits HorizontalLayout {
+///
+/// O desenho é pílula sobre trilho, não sublinhado solto: o trilho delimita o
+/// grupo, e a pílula diz qual item está ativo. A versão anterior punha um
+/// sublinhado de 2px sob um fundo quase igual ao da página, e as abas pareciam
+/// três palavras avulsas em vez de um controle.
+///
+/// A pílula desliza entre as posições em vez de aparecer de uma vez. Isso não é
+/// enfeite: o movimento liga visualmente a aba que saiu à que entrou, e evita o
+/// pisca que um controle sem transição produz.
+export component TabBar inherits Rectangle {
     in property <[string]> tabs;
     in property <[image]> icons;
     in-out property <int> current: 0;
 
-    spacing: Theme.space-xs;
-    alignment: start;
-    vertical-stretch: 0;
+    /// Largura de cada aba. Todas iguais, para que a pílula deslize sem mudar
+    /// de tamanho e o grupo não dance quando os rótulos têm tamanhos diferentes.
+    property <length> tab-width: (root.width - 2 * Theme.space-xxs) / max(root.tabs.length, 1);
 
-    for label[index] in root.tabs: Rectangle {
-        width: caption.min-width + (root.icons.length > index ? 60px : 2 * Theme.space-lg);
-        height: 32px;
-        border-radius: Theme.radius-md;
-        background: index == root.current ? Theme.surface-inset
-            : touch.has-hover ? Theme.surface
-            : transparent;
-        animate background {
-            duration: Theme.motion-fast;
-            easing: Theme.ease-smooth;
-        }
+    height: 40px;
+    horizontal-stretch: 1;
+    border-radius: Theme.radius-md;
+    background: Theme.surface-inset;
+    border-width: 1px;
+    border-color: Theme.border;
 
-        // Sublinhado que cresce ao ativar, em vez de aparecer de uma vez.
-        Rectangle {
-            x: (parent.width - self.width) / 2;
-            y: parent.height - 2px;
-            width: index == root.current ? parent.width - 2 * Theme.space-md : 0px;
-            height: 2px;
-            border-radius: 1px;
-            background: Theme.accent;
-            animate width {
-                duration: Theme.motion-base;
-                easing: Theme.ease-out-soft;
-            }
-        }
+    // A pílula do item ativo. Uma só, que se move — não uma por aba.
+    Rectangle {
+        x: Theme.space-xxs + root.current * root.tab-width;
+        y: Theme.space-xxs;
+        width: root.tab-width;
+        height: parent.height - 2 * Theme.space-xxs;
+        border-radius: Theme.radius-sm;
+        background: Theme.surface-raised;
+        border-width: 1px;
+        border-color: Theme.border-strong;
 
-        HorizontalLayout {
-            padding-left: Theme.space-md;
-            padding-right: Theme.space-md;
-            spacing: Theme.space-sm;
-
-            if root.icons.length > index: UiIcon {
-                width: 14px;
-                height: 14px;
-                y: (parent.height - self.height) / 2;
-                source: root.icons[index];
-                tint: index == root.current ? Theme.accent : Theme.text-muted;
-            }
-
-        caption := Text {
-            text: label;
-            vertical-alignment: center;
-            horizontal-alignment: center;
-            font-size: Type.label;
-            font-weight: index == root.current ? Type.weight-medium : Type.weight-regular;
-            color: index == root.current ? Theme.text-primary : Theme.text-muted;
-        }
-        }
-
-        touch := TouchArea {
-            mouse-cursor: MouseCursor.pointer;
-            clicked => { root.current = index; }
+        animate x {
+            duration: Theme.motion-base;
+            easing: Theme.ease-out-soft;
         }
     }
+
+    // `x`, `y` e tamanho explicitos: sem isso o trilho se dimensiona pelos
+    // filhos, que dependem da largura dele, e o Slint recusa o laco.
+    HorizontalLayout {
+        x: Theme.space-xxs;
+        y: Theme.space-xxs;
+        width: parent.width - 2 * Theme.space-xxs;
+        height: parent.height - 2 * Theme.space-xxs;
+
+        for label[index] in root.tabs: Rectangle {
+            width: root.tab-width;
+            background: transparent;
+
+            HorizontalLayout {
+                alignment: center;
+                spacing: Theme.space-sm;
+
+                if root.icons.length > index: UiIcon {
+                    width: 14px;
+                    height: 14px;
+                    y: (parent.height - self.height) / 2;
+                    source: root.icons[index];
+                    tint: index == root.current ? Theme.accent : Theme.text-muted;
+                }
+
+                Text {
+                    text: label;
+                    vertical-alignment: center;
+                    horizontal-alignment: center;
+                    font-size: Type.label;
+                    font-weight: index == root.current ? Type.weight-medium : Type.weight-regular;
+                    color: index == root.current ? Theme.text-primary
+                        : touch.has-hover ? Theme.text-secondary
+                        : Theme.text-muted;
+                    animate color {
+                        duration: Theme.motion-fast;
+                        easing: Theme.ease-smooth;
+                    }
+                }
+            }
+
+            touch := TouchArea {
+                mouse-cursor: MouseCursor.pointer;
+                clicked => { root.current = index; }
+            }
+        }
+    }
+}
+
+/// O conteúdo que uma aba revela.
+///
+/// Existe para que toda aba do produto tenha o mesmo respiro e a mesma
+/// separação do controle acima. Antes cada página escolhia o próprio
+/// espaçamento, e duas telas com abas não pareciam a mesma coisa.
+export component TabContent inherits VerticalLayout {
+    spacing: Theme.space-md;
+    padding-top: Theme.space-lg;
 }

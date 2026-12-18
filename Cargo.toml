@@ -36,6 +36,9 @@ russh = { version = "0.66.2", default-features = false, features = [
     "hash-sha1",
 ] }
 russh-sftp = "4.0.0"
+# So para o gerador de chaves: o russh nao liga a feature `getrandom` do
+# `ssh-key`, e e ela que da o RNG do sistema compativel com os traits dele.
+ssh-key = { version = "0.7", default-features = false, features = ["alloc", "ed25519", "ecdsa", "rsa", "encryption", "getrandom", "rand_core"] }
 hkdf = "0.12"
 zeroize = { version = "1", features = ["derive"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }

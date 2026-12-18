@@ -4581,6 +4581,7 @@ dependencies = [
  "sha2 0.10.9",
  "slint",
  "slint-build",
+ "ssh-key",
  "tempfile",
  "tokio",
  "unicode-normalization",
