@@ -13,6 +13,7 @@ use crate::backend::Backend;
 use crate::libs::models::AppSettings;
 
 pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
+    bind_theme(window);
     bind_master_password(window, Arc::clone(&backend));
     let handle = window.as_weak();
     let saving = Arc::clone(&backend);
@@ -117,4 +118,24 @@ fn bind_master_password(window: &AppWindow, backend: Arc<Backend>) {
             }
         },
     );
+}
+
+/// Tema de cores. Fora de `SettingsDraft` porque vive fora do cofre.
+fn bind_theme(window: &AppWindow) {
+    super::theme_flow::bind(window);
+    window
+        .global::<SettingsStore>()
+        .set_theme(super::theme_flow::current().as_str().into());
+
+    let handle = window.as_weak();
+    window
+        .global::<SettingsStore>()
+        .on_theme_chosen(move |value| {
+            if let Some(window) = handle.upgrade() {
+                let chosen = super::theme_flow::choose(&window, &value);
+                window
+                    .global::<SettingsStore>()
+                    .set_theme(chosen.as_str().into());
+            }
+        });
 }

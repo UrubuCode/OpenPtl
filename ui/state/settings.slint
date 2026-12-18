@@ -13,4 +13,9 @@ export global SettingsStore {
     callback saved(SettingsDraft);
     callback master-password-changed(string, string, string);
     callback lock-requested();
+
+    // O tema nao vem de `SettingsDraft`: ele vive fora do cofre, porque tem
+    // de valer na tela de destravar, onde ainda nao ha chave.
+    in property <string> theme: "system";
+    callback theme-chosen(string);
 }

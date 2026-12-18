@@ -15,6 +15,7 @@ pub mod models;
 pub mod mutations;
 pub mod passkey;
 pub mod password;
+pub mod preferences;
 pub mod secret_store;
 pub mod site_match;
 pub mod ssh;

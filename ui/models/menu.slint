@@ -1,0 +1,11 @@
+/// Uma entrada de menu de contexto.
+///
+/// `id` é o que volta no callback: o rótulo é texto de tela e muda com a
+/// tradução, então decidir a ação por ele amarraria comportamento a redação.
+export struct MenuEntry {
+    id: string,
+    label: string,
+    // Risco separador: uma entrada que não é clicável, só desenha a linha.
+    separator: bool,
+    danger: bool,
+}
