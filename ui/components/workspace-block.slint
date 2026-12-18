@@ -9,7 +9,7 @@ import { FileRow } from "../models/file.slint";
 import { SessionStore } from "../state/session.slint";
 import { FileStore } from "../state/files.slint";
 import { AgentStore } from "../state/agent.slint";
-import { FileLine } from "./file-line.slint";
+import { FileBrowser } from "./file-browser.slint";
 
 /// Uma linha da listagem remota dentro de um bloco de arquivos.
 /// Bloco do workspace: a moldura do `BlockFrame` mais o corpo que corresponde
@@ -65,14 +65,19 @@ export component WorkspaceBlock inherits BlockFrame {
         }
     }
 
-    if root.data.kind == BlockKind.files: ScrollView {
-        VerticalLayout {
-            alignment: start;
-            for entry in FileStore.rows: FileLine {
-                data: entry;
-                opened(row) => { FileStore.path-requested(row.path); }
-            }
-        }
+    if root.data.kind == BlockKind.files: FileBrowser {
+        rows: FileStore.rows;
+        path: FileStore.path;
+        message: FileStore.message;
+        transfers: FileStore.transfers;
+        path-requested(p) => { FileStore.path-requested(p); }
+        parent-requested => { FileStore.parent-requested(); }
+        reload-requested => { FileStore.reload-requested(); }
+        folder-created(n) => { FileStore.folder-created(n); }
+        download-requested(p) => { FileStore.download-requested(p); }
+        delete-requested(p, d) => { FileStore.delete-requested(p, d); }
+        upload-requested => { FileStore.upload-requested(); }
+        transfers-cleared => { FileStore.transfers-cleared(); }
     }
 
     if root.data.kind == BlockKind.editor: Image {

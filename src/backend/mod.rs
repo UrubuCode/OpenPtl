@@ -14,6 +14,7 @@ mod local_channel;
 mod session_view;
 pub mod sessions;
 mod sftp;
+mod sftp_ops;
 mod site_logins;
 mod sync;
 mod termius;

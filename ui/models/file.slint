@@ -1,4 +1,7 @@
 export struct FileRow {
+    // Familia do arquivo (secret, config, js, ts...). A cor sai dela na
+    // paleta: classificar e Rust, escolher o tom e do tema.
+    kind: string,
     name: string,
     path: string,
     is-dir: bool,

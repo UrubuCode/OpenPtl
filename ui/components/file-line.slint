@@ -2,50 +2,168 @@ import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
 import { FileRow } from "../models/file.slint";
 import { UiIcon, Icons } from "./icon.slint";
+import { FileTint } from "../theme/palette.slint";
 
-/// Uma linha do explorador remoto.
-///
-/// Em arquivo proprio porque o bloco do workspace e a janela destacada
-/// mostram a MESMA lista: duplicar a linha faria as duas divergirem.
-export component FileLine inherits Rectangle {
-    in property <FileRow> data;
-    callback opened(FileRow);
+/// Um botão de ação que só aparece quando a linha está sob o ponteiro.
+component LineAction inherits Rectangle {
+    in property <image> source;
+    in property <brush> tint: Theme.text-muted;
+    callback clicked();
 
-    height: 24px;
-    background: touch.has-hover ? Theme.surface-inset : transparent;
-    animate background { duration: Theme.motion-fast; }
+    width: 18px;
+    height: 18px;
+    border-radius: Theme.radius-sm;
+    background: touch.has-hover ? Theme.surface-hover : transparent;
 
-    HorizontalLayout {
-        padding-left: Theme.space-sm;
-        padding-right: Theme.space-sm;
-        spacing: Theme.space-sm;
-
-        UiIcon {
-            y: (parent.height - self.height) / 2;
-            source: root.data.is-dir ? Icons.folder : Icons.file;
-            tint: root.data.is-dir ? Theme.accent : Theme.text-muted;
-        }
-        Text {
-            horizontal-stretch: 1;
-            text: root.data.name;
-            vertical-alignment: center;
-            font-size: Type.caption;
-            color: Theme.text-secondary;
-            overflow: elide;
-        }
-        Text {
-            text: root.data.size;
-            vertical-alignment: center;
-            font-size: Type.caption;
-            color: Theme.text-muted;
-        }
+    UiIcon {
+        width: 11px;
+        height: 11px;
+        source: root.source;
+        tint: touch.has-hover ? root.tint : Theme.text-muted;
     }
 
     touch := TouchArea {
-        mouse-cursor: root.data.is-dir ? MouseCursor.pointer : MouseCursor.default;
-        clicked => {
-            if (root.data.is-dir) {
-                root.opened(root.data);
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component FileLine inherits Rectangle {
+    in property <FileRow> data;
+    callback opened(FileRow);
+    callback download(FileRow);
+    callback deleted(FileRow);
+
+    property <bool> confirming: false;
+    /// Segurando de verdade, e nao so clicando: o atraso abaixo separa as
+    /// duas coisas, senao todo clique daria um tranco na linha.
+    property <bool> held: false;
+
+    height: 24px;
+    background: transparent;
+
+    // O atraso e a propria definicao de "segurar". Sem ele, abrir uma pasta
+    // (um clique curto) acenderia a animacao de pegar no caminho.
+    hold := Timer {
+        interval: 180ms;
+        running: touch.pressed && !root.confirming;
+        triggered => {
+            root.held = true;
+            self.running = false;
+        }
+    }
+
+    // A superficie e separada da raiz porque o deslocamento e a sombra
+    // precisam de um retangulo proprio: a raiz e a celula do layout, e layout
+    // manda no `x` dela.
+    surface := Rectangle {
+        width: parent.width;
+        height: parent.height;
+        x: root.held ? 6px : 0px;
+        border-radius: root.held ? Theme.radius-sm : 0px;
+        background: root.held
+            ? Theme.accent.with-alpha(0.18)
+            : (touch.has-hover ? Theme.surface-inset : transparent);
+        drop-shadow-blur: root.held ? 10px : 0px;
+        drop-shadow-offset-y: root.held ? 2px : 0px;
+        drop-shadow-color: #00000066;
+
+        animate x, background, border-radius, drop-shadow-blur, drop-shadow-offset-y {
+            duration: Theme.motion-base;
+            easing: ease-out-quad;
+        }
+
+        touch := TouchArea {
+            mouse-cursor: root.held
+                ? MouseCursor.grabbing
+                : (root.data.is-dir ? MouseCursor.pointer : MouseCursor.default);
+            pointer-event(event) => {
+                if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) {
+                    root.held = false;
+                    hold.running = false;
+                }
+            }
+            clicked => {
+                // Segurou: foi um gesto de pegar, nao um pedido de abrir.
+                if (root.data.is-dir && !root.held) {
+                    root.opened(root.data);
+                }
+            }
+        }
+
+        HorizontalLayout {
+            padding-left: Theme.space-sm;
+            padding-right: Theme.space-sm;
+            spacing: Theme.space-sm;
+
+            VerticalLayout {
+                alignment: center;
+                UiIcon {
+                    source: root.held
+                        ? Icons.grip
+                        : Icons.for-file(root.data.kind);
+                    // A familia decide icone e cor: numa pasta cheia, achar o
+                    // `.env` ou o `nginx.conf` passa a ser olhar, nao ler.
+                    tint: root.held ? Theme.accent : FileTint.of(root.data.kind);
+                }
+            }
+            Text {
+                horizontal-stretch: 1;
+                text: root.data.name;
+                vertical-alignment: center;
+                font-size: Type.caption;
+                color: root.held ? Theme.text-primary
+                    : (root.data.kind == "secret" ? FileTint.secret : Theme.text-secondary);
+                overflow: elide;
+            }
+            Text {
+                text: root.data.size;
+                vertical-alignment: center;
+                font-size: Type.caption;
+                color: Theme.text-muted;
+            }
+
+            // Acoes so com o ponteiro em cima: visiveis sempre, viram uma coluna
+            // de icones que compete com os nomes. Somem enquanto a linha esta
+            // sendo segurada, para nao receberem o clique de soltar.
+            if (touch.has-hover || root.confirming) && !root.held && root.data.path != "..": VerticalLayout {
+                alignment: center;
+                HorizontalLayout {
+                    spacing: 2px;
+
+                    // Apagar remoto nao tem lixeira nem desfazer, e o botao fica a
+                    // dois pixels do de baixar: a confirmacao mora na propria linha
+                    // porque um dialogo modal so ensina a clicar em "sim" sem ler.
+                    if root.confirming: Text {
+                        text: "Apagar?";
+                        vertical-alignment: center;
+                        font-size: Type.caption;
+                        color: Theme.danger;
+                    }
+                    if root.confirming: LineAction {
+                        source: Icons.check;
+                        tint: Theme.danger;
+                        clicked => {
+                            root.confirming = false;
+                            root.deleted(root.data);
+                        }
+                    }
+                    if root.confirming: LineAction {
+                        source: Icons.close;
+                        clicked => { root.confirming = false; }
+                    }
+
+                    if !root.confirming && !root.data.is-dir: LineAction {
+                        source: Icons.download;
+                        tint: Theme.accent;
+                        clicked => { root.download(root.data); }
+                    }
+                    if !root.confirming: LineAction {
+                        source: Icons.trash;
+                        tint: Theme.danger;
+                        clicked => { root.confirming = true; }
+                    }
+                }
             }
         }
     }
