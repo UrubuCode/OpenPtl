@@ -1,0 +1,134 @@
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+import { ConnectLine } from "../models/session.slint";
+import { UiButton, ButtonTone } from "button.slint";
+
+/// O registro da conexão, com cara de terminal: hora, o que foi feito e, se
+/// ainda segue, o cursor esperando a próxima linha.
+///
+/// Mostra só o que o backend gravou. Segredo nenhum chega aqui.
+export component ConnectLog inherits Rectangle {
+    in property <[ConnectLine]> lines;
+    /// Por que parou; vira a última linha.
+    in property <string> failure;
+    in property <bool> running;
+    callback copy-requested();
+
+    background: Theme.terminal-bg;
+    border-radius: Theme.radius-md;
+    border-width: 1px;
+    border-color: Theme.border;
+    clip: true;
+
+    // A coluna da hora tem a largura de uma hora, seja qual for a fonte.
+    probe := Text {
+        visible: false;
+        text: "00:00:00";
+        font-family: Type.mono-family;
+        font-size: Type.label;
+    }
+
+    VerticalLayout {
+        HorizontalLayout {
+            height: 32px;
+            padding-left: Theme.space-md;
+            padding-right: Theme.space-xs;
+            spacing: Theme.space-sm;
+
+            Text {
+                horizontal-stretch: 1;
+                text: "REGISTRO";
+                vertical-alignment: center;
+                font-size: Type.caption;
+                font-weight: Type.weight-medium;
+                letter-spacing: 0.6px;
+                color: Theme.text-muted;
+            }
+            VerticalLayout {
+                alignment: center;
+                UiButton {
+                    label: "Copiar registro";
+                    tone: ButtonTone.ghost;
+                    compact: true;
+                    clicked => { root.copy-requested(); }
+                }
+            }
+        }
+
+        Rectangle {
+            height: 1px;
+            background: Theme.border;
+        }
+
+        // Sem espaço para tudo, ficam à vista as linhas mais novas; a roda
+        // do mouse volta às antigas.
+        body := Flickable {
+            vertical-stretch: 1;
+            min-height: 64px;
+            content-height: max(self.height, rows.min-height);
+            content-y: self.height - self.content-height;
+
+            rows := VerticalLayout {
+                width: body.width;
+                height: body.content-height;
+                alignment: start;
+                padding: Theme.space-md;
+                spacing: Theme.space-xs;
+
+                for line[index] in root.lines: HorizontalLayout {
+                    spacing: Theme.space-md;
+                    Text {
+                        width: probe.preferred-width;
+                        text: line.time;
+                        font-family: Type.mono-family;
+                        font-size: Type.label;
+                        color: Theme.text-muted;
+                    }
+                    Text {
+                        horizontal-stretch: 1;
+                        text: line.text;
+                        font-family: Type.mono-family;
+                        font-size: Type.label;
+                        color: index == root.lines.length - 1 && root.failure == ""
+                            ? Theme.text-primary : Theme.text-secondary;
+                        wrap: word-wrap;
+                    }
+                }
+
+                if root.failure != "": HorizontalLayout {
+                    spacing: Theme.space-md;
+                    Text {
+                        width: probe.preferred-width;
+                        text: "parou";
+                        font-family: Type.mono-family;
+                        font-size: Type.label;
+                        color: Theme.danger;
+                    }
+                    Text {
+                        horizontal-stretch: 1;
+                        text: root.failure;
+                        font-family: Type.mono-family;
+                        font-size: Type.label;
+                        color: Theme.text-primary;
+                        wrap: word-wrap;
+                    }
+                }
+
+                // Só enquanto segue: o cursor pisca lendo o relógio de animação.
+                if root.running: HorizontalLayout {
+                    spacing: Theme.space-md;
+                    alignment: start;
+                    Rectangle {
+                        width: probe.preferred-width;
+                    }
+                    Rectangle {
+                        width: 7px;
+                        height: probe.preferred-height;
+                        background: Theme.accent;
+                        opacity: Math.mod(animation-tick() / 1ms, 1000) < 550 ? 1 : 0;
+                    }
+                }
+            }
+        }
+    }
+}

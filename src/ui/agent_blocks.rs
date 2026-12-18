@@ -46,7 +46,7 @@ pub fn sync(window: &AppWindow, backend: &Backend, shown: &mut Shown) {
         visible
     });
     draw(window, backend, &screens);
-    detach_flow::refresh(backend);
+    detach_flow::refresh(window, backend);
 }
 
 /// Alguma conexão perdeu o bloco desde a última conferência?

@@ -1,0 +1,234 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+import { ConnectProgress, HostChallenge } from "../models/session.slint";
+import { UiButton, ButtonTone } from "button.slint";
+import { UiBadge, BadgeTone } from "badge.slint";
+import { Icons } from "icon.slint";
+import { ConnectEmblem, ConnectMood, ConnectRail } from "connect-parts.slint";
+import { ConnectLog } from "connect-log.slint";
+
+/// O aviso de quando a conexão para: o motivo, o que conferir e o que fazer.
+/// A faixa lateral dá o tom; o texto fica na cor de leitura, sem gritar.
+component ConnectNotice inherits Rectangle {
+    in property <color> tone;
+    in property <string> title;
+    in property <string> detail;
+    in property <bool> compact;
+
+    background: Theme.surface-raised;
+    border-radius: Theme.radius-md;
+    border-width: 1px;
+    border-color: Theme.border;
+    clip: true;
+
+    Rectangle {
+        x: 0px;
+        width: 3px;
+        background: root.tone;
+    }
+
+    VerticalLayout {
+        padding: Theme.space-md;
+        padding-left: self.padding-top + 3px;
+        spacing: Theme.space-md;
+
+        VerticalLayout {
+            spacing: Theme.space-xs;
+            Text {
+                text: root.title;
+                font-size: Type.body;
+                font-weight: Type.weight-semibold;
+                color: Theme.text-primary;
+                wrap: word-wrap;
+            }
+            Text {
+                text: root.detail;
+                font-size: Type.label;
+                color: Theme.text-secondary;
+                wrap: word-wrap;
+            }
+        }
+        @children
+    }
+}
+
+/// Uma conexão sendo aberta: em que etapa está e, se parou, por quê.
+///
+/// Ocupa o lugar do terminal até ele existir.
+export component ConnectView inherits Rectangle {
+    in property <ConnectProgress> data;
+    /// Na janela destacada não há formulário de conexão.
+    in property <bool> can-edit: true;
+    callback retry-requested();
+    callback edit-requested();
+    callback copy-requested();
+    /// A pergunta sobre a chave do host, se for desta sessao.
+    in property <HostChallenge> challenge;
+    callback accepted();
+    callback rejected();
+
+    property <bool> failed: root.data.failure != "";
+    property <ConnectMood> mood: root.failed ? ConnectMood.failed
+        : root.data.waiting ? ConnectMood.waiting : ConnectMood.running;
+    property <[string]> stages: ["Credencial", "Servidor", "Identidade", "Acesso", "Sessão"];
+    // Num bloco pequeno tudo encolhe um passo, para o registro ainda caber.
+    property <bool> compact: root.width < 480px;
+    property <length> pad: root.compact ? Theme.space-md
+        : root.height < 440px ? Theme.space-md + Theme.space-xs : Theme.space-lg;
+
+    background: Theme.canvas;
+
+    // O terminal por baixo não recebe o clique.
+    TouchArea { }
+
+    scroll := ScrollView {
+        width: 100%;
+        height: 100%;
+        content-width: self.visible-width;
+        content-height: max(self.visible-height, column.min-height + 2 * root.pad);
+
+        // Maximizado, o conteúdo não estica: fica numa coluna, no meio.
+        column := VerticalLayout {
+            x: (scroll.content-width - self.width) / 2;
+            y: (scroll.content-height - self.height) / 2;
+            width: min(scroll.content-width - 2 * root.pad, 640px);
+            height: min(scroll.content-height - 2 * root.pad, max(self.min-height, 540px));
+            spacing: root.pad;
+
+            HorizontalLayout {
+                spacing: Theme.space-md;
+
+                VerticalLayout {
+                    alignment: center;
+                    ConnectEmblem {
+                        mood: root.mood;
+                        size: root.compact ? 32px : 40px;
+                    }
+                }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    spacing: 2px;
+                    Text {
+                        text: root.failed ? "Não foi possível conectar"
+                            : root.data.waiting ? "Confirme o servidor" : "Conectando";
+                        font-size: root.compact ? Type.title : Type.display;
+                        font-weight: Type.weight-semibold;
+                        color: Theme.text-primary;
+                        overflow: elide;
+                    }
+                    Text {
+                        text: root.data.label;
+                        font-family: Type.mono-family;
+                        font-size: Type.label;
+                        color: Theme.text-muted;
+                        overflow: elide;
+                    }
+                }
+                if !root.compact: VerticalLayout {
+                    alignment: center;
+                    UiBadge {
+                        label: root.failed ? "Parou em " + root.stages[root.data.stage]
+                            : root.data.waiting ? "Aguardando você"
+                            : "Etapa " + (root.data.stage + 1) + " de 5";
+                        tone: root.data.waiting && !root.failed ? BadgeTone.warning : BadgeTone.neutral;
+                    }
+                }
+            }
+
+            ConnectRail {
+                stages: root.stages;
+                current: root.data.stage;
+                mood: root.mood;
+                compact: root.compact;
+            }
+
+            if root.failed: ConnectNotice {
+                tone: Theme.danger;
+                title: root.data.failure;
+                detail: root.data.hint;
+                compact: root.compact;
+
+                HorizontalLayout {
+                    spacing: Theme.space-sm;
+                    alignment: start;
+                    UiButton {
+                        label: "Tentar de novo";
+                        tone: ButtonTone.primary;
+                        icon: Icons.reload;
+                        compact: root.compact;
+                        clicked => { root.retry-requested(); }
+                    }
+                    if root.can-edit: UiButton {
+                        label: "Editar conexão";
+                        icon: Icons.pencil;
+                        compact: root.compact;
+                        clicked => { root.edit-requested(); }
+                    }
+                }
+            }
+            // A pergunta em si, e nao so o aviso de que ela existe: ate aqui
+            // o bloco dizia "este servidor pede a sua confirmacao" sem
+            // oferecer com que confirmar.
+            if root.data.waiting && !root.failed: ConnectNotice {
+                tone: Theme.warning;
+                title: "Este servidor pede a sua confirmação";
+                detail: root.challenge.active
+                    ? "Confira a impressão digital. Aceite só se ela bater com a do servidor."
+                    : "A conexão continua assim que você aceitar.";
+                compact: root.compact;
+
+                if root.challenge.active: Rectangle {
+                    background: Theme.surface-inset;
+                    border-radius: Theme.radius-sm;
+                    VerticalLayout {
+                        padding: Theme.space-sm;
+                        spacing: 2px;
+                        Text {
+                            text: root.challenge.host + ":" + root.challenge.port
+                                + "  " + root.challenge.key-type;
+                            font-size: Type.label;
+                            color: Theme.text-muted;
+                        }
+                        // Inteira e em mono: e o unico dado que o usuario tem
+                        // para comparar, e reflui-la tiraria dele a chance de
+                        // conferir caractere a caractere.
+                        Text {
+                            text: root.challenge.fingerprint;
+                            font-size: Type.label;
+                            font-family: Type.mono-family;
+                            color: Theme.text-primary;
+                            wrap: char-wrap;
+                        }
+                    }
+                }
+
+                if root.challenge.active: HorizontalLayout {
+                    spacing: Theme.space-sm;
+                    alignment: start;
+                    UiButton {
+                        label: "Confio nesta chave";
+                        tone: ButtonTone.primary;
+                        compact: root.compact;
+                        clicked => { root.accepted(); }
+                    }
+                    UiButton {
+                        label: "Recusar";
+                        tone: ButtonTone.ghost;
+                        compact: root.compact;
+                        clicked => { root.rejected(); }
+                    }
+                }
+            }
+
+            ConnectLog {
+                vertical-stretch: 1;
+                lines: root.data.lines;
+                failure: root.data.failure;
+                running: root.mood == ConnectMood.running;
+                copy-requested => { root.copy-requested(); }
+            }
+        }
+    }
+}

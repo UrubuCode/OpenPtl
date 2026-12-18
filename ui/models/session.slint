@@ -22,5 +22,25 @@ export struct HostChallenge {
     port: string,
     key-type: string,
     fingerprint: string,
-    known-hosts-path: string,
+    /// O servidor tinha outra identidade. Nunca pode parecer um servidor novo.
+    changed: bool,
+    known-fingerprint: string,
+}
+
+export struct ConnectLine {
+    time: string,
+    text: string,
+}
+
+/// Uma conexão que ainda não abriu. Cada bloco acha a sua pela sessão.
+export struct ConnectProgress {
+    session: string,
+    label: string,
+    /// Credencial, servidor, identidade, acesso, sessão.
+    stage: int,
+    /// Por que parou; vazio enquanto segue.
+    failure: string,
+    hint: string,
+    waiting: bool,
+    lines: [ConnectLine],
 }

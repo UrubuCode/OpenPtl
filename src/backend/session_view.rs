@@ -5,7 +5,6 @@
 
 use std::sync::Arc;
 
-use super::sessions::SessionState;
 use super::Backend;
 use crate::libs::models::ConnectionProtocol;
 
@@ -35,11 +34,7 @@ impl Backend {
         self.sessions
             .lock()
             .ok()
-            .and_then(|sessions| {
-                sessions
-                    .get(session_id)
-                    .map(|open| matches!(open.state, SessionState::Browsing(_)))
-            })
+            .and_then(|sessions| sessions.get(session_id).map(|open| open.browse))
             .unwrap_or(false)
     }
 

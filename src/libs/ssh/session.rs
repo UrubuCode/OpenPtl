@@ -11,13 +11,17 @@
 //! seria mais parecido com o OpenSSH, mas exigiria um encontro assíncrono entre
 //! o handler e a interface para ganhar pouco: a reconexão custa um handshake.
 
+use std::io::ErrorKind;
 use std::sync::Arc;
+use std::time::Duration;
 
 use anyhow::{anyhow, Context, Result};
 use russh::client::{self, Handle};
 use russh::keys::{Algorithm, PublicKey};
 use russh::Disconnect;
+use tokio::net::TcpStream;
 
+use super::progress::{silent, Report, Stage};
 use super::verify::{preferred_key_types, verify_host_key, HostVerdict};
 use crate::libs::known_hosts::TrustedHost;
 use crate::libs::models::SecretString;
@@ -60,11 +64,11 @@ impl std::fmt::Display for ConnectError {
                 if detail.changed {
                     write!(f, "A chave de {} mudou", detail.host)
                 } else {
-                    write!(f, "Host {} ainda nao confirmado", detail.host)
+                    write!(f, "Host {} ainda não confirmado", detail.host)
                 }
             }
             ConnectError::HostRevoked { host, .. } => {
-                write!(f, "A chave de {} esta revogada", host)
+                write!(f, "A chave de {} está revogada no seu cofre", host)
             }
             ConnectError::Failed(error) => write!(f, "{}", error),
         }
@@ -138,7 +142,40 @@ pub enum Credential {
     PrivateKey {
         key: SecretString,
         passphrase: Option<SecretString>,
+        /// A chave pública, que pode ser um certificado.
+        public: Option<String>,
     },
+}
+
+/// Por endereço: um nome pode ter vários.
+const REACH_LIMIT: Duration = Duration::from_secs(10);
+const GREETING_LIMIT: Duration = Duration::from_secs(20);
+
+async fn reach(host: &str, port: u16, report: Report<'_>) -> Result<TcpStream> {
+    report(Stage::Reach, format!("Procurando {host}"));
+    let found = tokio::net::lookup_host((host, port)).await;
+    let found: Vec<_> = found
+        .map_err(|_| anyhow!("O endereço {host} não foi encontrado"))?
+        .collect();
+    let mut reason = format!("O endereço {host} não foi encontrado");
+    for address in found {
+        report(Stage::Reach, format!("Abrindo {address}"));
+        reason = match tokio::time::timeout(REACH_LIMIT, TcpStream::connect(address)).await {
+            Ok(Ok(stream)) => {
+                report(Stage::Reach, "O servidor respondeu".into());
+                return Ok(stream);
+            }
+            Err(_) => "O servidor não respondeu".into(),
+            Ok(Err(error)) => match error.kind() {
+                ErrorKind::ConnectionRefused => {
+                    format!("A porta {port} está fechada: não há SSH nela")
+                }
+                ErrorKind::TimedOut => "O servidor não respondeu".into(),
+                _ => format!("Não deu para chegar ao servidor: {error}"),
+            },
+        };
+    }
+    Err(anyhow!(reason))
 }
 
 impl SshSession {
@@ -149,6 +186,18 @@ impl SshSession {
         username: &str,
         credential: Credential,
         hosts: &[TrustedHost],
+    ) -> std::result::Result<Self, ConnectError> {
+        Self::connect_with(host, port, username, credential, hosts, &silent).await
+    }
+
+    /// O mesmo, contando cada etapa.
+    pub async fn connect_with(
+        host: &str,
+        port: u16,
+        username: &str,
+        credential: Credential,
+        hosts: &[TrustedHost],
+        report: Report<'_>,
     ) -> std::result::Result<Self, ConnectError> {
         let mut preferred = russh::Preferred::DEFAULT;
 
@@ -184,12 +233,32 @@ impl SshSession {
             outcome: Arc::clone(&outcome),
         };
 
-        let connected = client::connect(config, (host, port), handler).await;
+        let stream = reach(host, port, report).await?;
+        if config.nodelay {
+            let _ = stream.set_nodelay(true);
+        }
+        report(Stage::Identity, "Negociando a conexão segura".into());
+        let greeting = client::connect_stream(config, stream, handler);
+        let connected = tokio::time::timeout(GREETING_LIMIT, greeting)
+            .await
+            .map_err(|_| anyhow!("A porta abriu, mas o servidor não respondeu como SSH"))?;
 
         // O veredito importa mais que o erro: um handshake recusado por host
         // desconhecido não é falha de rede, e a interface precisa da diferença.
         let verdict = outcome.lock().ok().and_then(|slot| slot.verdict.clone());
         let presented = outcome.lock().ok().and_then(|slot| slot.presented.clone());
+
+        if let Some(key) = &presented {
+            let print = key.fingerprint(russh::keys::HashAlg::Sha256);
+            let text = match verdict {
+                Some(HostVerdict::Trusted) => "Identidade conferida",
+                _ => "Identidade apresentada",
+            };
+            report(
+                Stage::Identity,
+                format!("{text}: {} {print}", key.algorithm()),
+            );
+        }
 
         match verdict {
             Some(HostVerdict::Revoked { .. }) => {
@@ -224,41 +293,7 @@ impl SshSession {
         let mut handle = connected
             .map_err(|error| ConnectError::Failed(anyhow!("Falha ao conectar: {}", error)))?;
 
-        let authenticated = match credential {
-            Credential::Password(secret) => handle
-                .authenticate_password(username, secret.expose())
-                .await
-                .map_err(|error| anyhow!("Falha na autenticacao por senha: {}", error))?,
-            Credential::PrivateKey { key, passphrase } => {
-                // A chave vem do cofre, em memória: nenhum caminho em disco.
-                let decoded = russh::keys::decode_secret_key(
-                    key.expose(),
-                    passphrase.as_ref().map(|value| value.expose()),
-                )
-                .map_err(|error| anyhow!("Chave privada invalida: {}", error))?;
-
-                let hash = handle
-                    .best_supported_rsa_hash()
-                    .await
-                    .map_err(|error| anyhow!("Falha ao negociar hash: {}", error))?
-                    .flatten();
-
-                handle
-                    .authenticate_publickey(
-                        username,
-                        russh::keys::PrivateKeyWithHashAlg::new(Arc::new(decoded), hash),
-                    )
-                    .await
-                    .map_err(|error| anyhow!("Falha na autenticacao por chave: {}", error))?
-            }
-        };
-
-        if !authenticated.success() {
-            return Err(ConnectError::Failed(anyhow!(
-                "Servidor recusou as credenciais"
-            )));
-        }
-
+        super::auth::enter(&mut handle, username, credential, report).await?;
         Ok(Self { handle })
     }
 

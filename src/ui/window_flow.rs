@@ -6,6 +6,7 @@
 
 use std::cell::Cell;
 
+use slint::winit_030::WinitWindowAccessor;
 use slint::{ComponentHandle, LogicalPosition, LogicalSize};
 
 use super::{AppWindow, WindowStore};
@@ -134,21 +135,49 @@ fn bind_buttons(window: &AppWindow) {
     });
 }
 
-/// Centraliza a janela na tela. Chamado uma vez na abertura, para o aplicativo
-/// não nascer no canto ou fora da área visível.
-pub fn center(window: &AppWindow) {
-    let size = window.window().size();
-    let scale = window.window().scale_factor();
-    let width = size.width as f32 / scale;
-    let height = size.height as f32 / scale;
+/// O tamanho com que a janela nasce, em `ui/main.slint`.
+const BORN: (f64, f64) = (1180.0, 760.0);
 
-    // Sem API de tamanho de tela no Slint, a referência é a resolução lógica
-    // mais comum; a posição é corrigida pelo gerenciador se não couber.
-    let position = LogicalPosition::new(
-        ((1920.0 / scale) - width).max(0.0) / 2.0,
-        ((1080.0 / scale) - height).max(0.0) / 2.0,
-    );
-    window.window().set_position(position);
+/// Centraliza a janela na tela principal. Chamado uma vez, antes de ela abrir.
+pub fn center(window: &AppWindow) {
+    // A janela ainda não existe, e o tamanho dela lê zero: usá-lo punha o canto,
+    // e não o meio, no centro da tela. Este primeiro palpite evita que ela
+    // apareça num lugar e pule para outro na resolução mais comum.
+    let (x, y) = centered((0.0, 0.0), (1920.0, 1080.0), BORN);
+    let guess = slint::PhysicalPosition::new(x as i32, y as i32);
+    window.window().set_position(guess);
+
+    let handle = window.as_weak();
+    let placing = slint::spawn_local(async move {
+        let Some(window) = handle.upgrade() else {
+            return;
+        };
+        let Ok(native) = window.window().winit_window().await else {
+            return;
+        };
+        let screen = native
+            .primary_monitor()
+            .or_else(|| native.current_monitor());
+        let Some(screen) = screen else {
+            return;
+        };
+        let (at, area, size) = (screen.position(), screen.size(), native.outer_size());
+        let (x, y) = centered(
+            (f64::from(at.x), f64::from(at.y)),
+            (f64::from(area.width), f64::from(area.height)),
+            (f64::from(size.width), f64::from(size.height)),
+        );
+        let place = slint::PhysicalPosition::new(x as i32, y as i32);
+        window.window().set_position(place);
+    });
+    drop(placing);
+}
+
+/// Onde fica o canto da janela. Maior que a tela, ela começa na borda: a barra
+/// de título precisa ficar ao alcance.
+fn centered(at: (f64, f64), area: (f64, f64), size: (f64, f64)) -> (f64, f64) {
+    let axis = |at: f64, area: f64, size: f64| at + ((area - size) / 2.0).max(0.0);
+    (axis(at.0, area.0, size.0), axis(at.1, area.1, size.1))
 }
 
 fn frame_of(window: &AppWindow) -> Frame {
@@ -194,6 +223,15 @@ fn resize(frame: Frame, dx: f32, dy: f32, from_left: bool, from_top: bool) -> Fr
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_window_opens_in_the_middle_of_its_screen() {
+        assert_eq!(centered((0.0, 0.0), (1920.0, 1080.0), BORN), (370.0, 160.0));
+        // Segunda tela, ao lado e mais baixa.
+        let second = centered((1920.0, 307.0), (1366.0, 768.0), (1180.0, 760.0));
+        assert_eq!(second, (2013.0, 311.0));
+        assert_eq!(centered((0.0, 0.0), (800.0, 600.0), BORN), (0.0, 0.0));
+    }
 
     fn frame() -> Frame {
         Frame {
