@@ -40,7 +40,11 @@ impl Backend {
         };
         let just_opened = open && !schedule.was_open;
         schedule.was_open = open;
-        if !open || self.sync_user().is_none() || super::sync::sync_running() {
+        if !open
+            || !self.auto_sync_enabled()
+            || self.sync_user().is_none()
+            || super::sync::sync_running()
+        {
             return;
         }
 
@@ -62,5 +66,33 @@ impl Backend {
         drop(schedule);
         self.journal().info("Sincronização automática");
         self.sync_now();
+    }
+}
+
+impl Backend {
+    /// A sincronização automática está ligada no cofre aberto. Trancado ou
+    /// ilegível, conta como ligada: é o padrão.
+    pub fn auto_sync_enabled(&self) -> bool {
+        self.vault()
+            .and_then(|vault| vault.auto_sync_enabled())
+            .unwrap_or(true)
+    }
+
+    pub fn set_auto_sync(&self, enabled: bool) -> anyhow::Result<()> {
+        self.vault()?.set_auto_sync(enabled)
+    }
+
+    /// Linha de estado do painel: rodando, última vez que deu certo ou nada.
+    pub fn sync_status_line(&self) -> String {
+        if super::sync::sync_running() {
+            return "Sincronizando…".to_owned();
+        }
+        super::sync::last_sync_ok()
+            .and_then(|at| chrono::DateTime::from_timestamp(at, 0))
+            .map(|at| {
+                let local = at.with_timezone(&chrono::Local);
+                format!("Última sincronização às {}", local.format("%H:%M"))
+            })
+            .unwrap_or_default()
     }
 }

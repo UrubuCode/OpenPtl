@@ -28,6 +28,8 @@ use crate::libs::vault::SyncSession;
 /// Uma rodada por vez. Um pedido durante uma rodada liga `SYNC_RERUN` em vez
 /// de criar outra tarefa com contexto que pode envelhecer.
 static SYNC_RUNNING: AtomicBool = AtomicBool::new(false);
+/// Quando a última rodada terminou sem erro, em segundos Unix; zero, nunca.
+static LAST_SYNC_OK: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
 static SYNC_RERUN: AtomicBool = AtomicBool::new(false);
 
 impl Backend {
@@ -208,6 +210,8 @@ impl Backend {
                     report_failure(&reporter, &journal, Some(error));
                 } else {
                     reporter.clear_progress();
+                    LAST_SYNC_OK.store(chrono::Local::now().timestamp(), Ordering::SeqCst);
+                    journal.info("Sincronização concluída");
                 }
 
                 // O pedido feito DURANTE a rodada precisa rodar agora. Antes a
@@ -485,4 +489,9 @@ fn report_upload_progress(reporter: &Reporter, done: usize, total: usize) {
 /// Há uma rodada em andamento. A automática não dispara por cima dela.
 pub(super) fn sync_running() -> bool {
     SYNC_RUNNING.load(Ordering::SeqCst)
+}
+
+/// Quando a última rodada deste processo terminou bem.
+pub(super) fn last_sync_ok() -> Option<i64> {
+    Some(LAST_SYNC_OK.load(Ordering::SeqCst)).filter(|at| *at > 0)
 }
