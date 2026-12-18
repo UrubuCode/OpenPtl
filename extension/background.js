@@ -5,7 +5,7 @@ import { watchAlarms } from "./clipboard.js";
 import { ALL_SITES } from "./inline-option.js";
 import { openWindow, watchQuickActions } from "./quick.js";
 
-const SCRIPT = { id: "icone-nos-campos", matches: ALL_SITES, js: ["inline.js"], runAt: "document_idle" };
+const SCRIPT = { id: "icone-nos-campos", matches: ALL_SITES, js: ["detect.js", "inline.js"], runAt: "document_idle" };
 
 /** Deixa o ícone nos campos de acordo com a permissão que existe agora. */
 async function syncInline() {

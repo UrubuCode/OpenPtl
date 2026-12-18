@@ -18,10 +18,11 @@ const MENU = [
   ["gerar_senha", "Gerar e copiar uma senha"],
 ];
 
+const FILLED = ["preenchido", "so_senha", "so_usuario", "codigo"];
+
 /** Uma ação sobre o único login do site. Devolve se deu certo. */
 export const ACTIONS = {
-  preencher: async (tab, origin, login) =>
-    (await fillTab(tab.id, origin, login)).outcome === "preenchido",
+  preencher: async (tab, origin, login) => FILLED.includes((await fillTab(tab.id, origin, login)).outcome),
   copiar_usuario: async (_tab, _origin, login) => {
     await copyText(login.usuario);
     return true;
@@ -38,13 +39,16 @@ export const ACTIONS = {
 };
 
 const BADGE_MS = 2500;
+let clearing;
 
 /** Sem janela aberta, o ícone da barra é onde dá para responder. */
 async function flash(tab, ok) {
   const tabId = tab.id;
+  // Senão o prazo do aviso anterior apagaria este.
+  clearTimeout(clearing);
   await api.action.setBadgeBackgroundColor({ tabId, color: ok ? "#13824f" : "#b3261e" });
   await api.action.setBadgeText({ tabId, text: ok ? "ok" : "!" });
-  setTimeout(() => api.action.setBadgeText({ tabId, text: "" }).catch(() => {}), BADGE_MS);
+  clearing = setTimeout(() => api.action.setBadgeText({ tabId, text: "" }).catch(() => {}), BADGE_MS);
 }
 
 export function openWindow(tab) {
