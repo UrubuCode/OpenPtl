@@ -60,11 +60,15 @@ export component BlockFrame inherits Rectangle {
     y: root.data.y;
     width: root.data.width;
     height: root.data.minimized ? root.bar-height : root.data.height;
-
     background: Theme.surface;
-    // Raio menor e sem borda: a moldura some e o bloco fica mais perto do
-    // conteudo. O foco passa a ser dito pela barra, nao por um contorno.
     border-radius: Theme.radius-md;
+    // Cinza sempre, azul no bloco ativo. A borda separa um bloco do outro
+    // quando eles se encostam no canvas, que a barra sozinha nao fazia; e o
+    // azul diz onde o teclado vai cair, que num canvas com varios blocos
+    // abertos nao se adivinha.
+    border-width: 1px;
+    border-color: root.data.active ? Theme.accent : Theme.border;
+    animate border-color { duration: Theme.motion-fast; }
     clip: true;
 
     // Clicar em QUALQUER ponto do bloco traz ele a frente. Declarada antes do

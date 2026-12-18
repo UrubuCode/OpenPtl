@@ -1,0 +1,113 @@
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+import { UiIcon, Icons } from "./icon.slint";
+import { FileStore } from "../state/files.slint";
+
+/// O editor de texto remoto.
+///
+/// O conteúdo é uma imagem: o Slint não estiliza texto por trecho, então o
+/// `cosmic-text` rasteriza no Rust e aqui só se mostra o resultado. Teclas e
+/// cliques voltam para lá pelo `FileStore`.
+export component EditorView inherits Rectangle {
+    background: Theme.terminal-bg;
+
+    VerticalLayout {
+        Rectangle {
+            min-height: 26px;
+            vertical-stretch: 0;
+            background: Theme.surface-inset;
+
+            HorizontalLayout {
+                padding-left: Theme.space-md;
+                padding-right: Theme.space-xs;
+                spacing: Theme.space-sm;
+
+                Text {
+                    horizontal-stretch: 1;
+                    // O ponto de alterado fica junto do nome, como em todo
+                    // editor: e ali que o olho procura antes de fechar.
+                    text: FileStore.editor-path + (FileStore.editor-dirty ? " •" : "");
+                    vertical-alignment: center;
+                    font-size: Type.caption;
+                    font-family: Type.mono-family;
+                    color: FileStore.editor-dirty ? Theme.warning : Theme.text-muted;
+                    overflow: elide;
+                }
+
+                Text {
+                    text: FileStore.editor-cursor;
+                    vertical-alignment: center;
+                    font-size: Type.caption;
+                    font-family: Type.mono-family;
+                    color: Theme.text-muted;
+                }
+
+                if FileStore.editor-message != "": Text {
+                    text: FileStore.editor-message;
+                    vertical-alignment: center;
+                    font-size: Type.caption;
+                    color: Theme.text-muted;
+                }
+
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 24px;
+                        height: 20px;
+                        border-radius: Theme.radius-sm;
+                        background: save.has-hover ? Theme.surface-hover : transparent;
+                        UiIcon {
+                            width: 12px;
+                            height: 12px;
+                            source: Icons.save;
+                            tint: FileStore.editor-dirty ? Theme.accent : Theme.text-muted;
+                        }
+                        save := TouchArea {
+                            mouse-cursor: MouseCursor.pointer;
+                            clicked => { FileStore.editor-save-requested(); }
+                        }
+                    }
+                }
+            }
+        }
+
+        surface := Rectangle {
+            vertical-stretch: 1;
+            clip: true;
+
+            Image {
+                width: 100%;
+                height: 100%;
+                source: FileStore.editor-surface;
+                // Sem suavizar: a imagem ja esta na resolucao da tela, e
+                // interpolar so borraria as letras.
+                image-rendering: pixelated;
+            }
+
+            // O tamanho vai para o Rust, que e quem desenha: sem isto o
+            // editor rasterizaria num buffer de tamanho zero.
+            changed width => { FileStore.editor-resized(self.width / 1px, self.height / 1px); }
+            changed height => { FileStore.editor-resized(self.width / 1px, self.height / 1px); }
+            init => { FileStore.editor-resized(self.width / 1px, self.height / 1px); }
+
+            touch := TouchArea {
+                mouse-cursor: MouseCursor.text;
+                clicked => {
+                    keys.focus();
+                    FileStore.editor-clicked(self.mouse-x / 1px, self.mouse-y / 1px);
+                }
+            }
+
+            keys := FocusScope {
+                key-pressed(event) => {
+                    FileStore.editor-key-pressed(
+                        event.text,
+                        event.modifiers.control,
+                        event.modifiers.shift,
+                    );
+                    accept
+                }
+            }
+        }
+    }
+}

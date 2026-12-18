@@ -9,6 +9,7 @@ mod detach_chrome;
 mod detach_files;
 mod detach_flow;
 mod dev_unlock;
+mod editor_flow;
 mod files_flow;
 mod files_ops;
 mod files_perms;

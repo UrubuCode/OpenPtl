@@ -25,6 +25,7 @@ export component FileBrowser inherits VerticalLayout {
     callback rename-requested(string, string);
     callback permissions-requested(string, int, bool);
     callback copy-path-requested(string);
+    callback edit-requested(string);
     callback upload-requested();
     callback transfers-cleared();
 
@@ -43,7 +44,8 @@ export component FileBrowser inherits VerticalLayout {
     /// As entradas mudam com o alvo: numa pasta a primeira abre, num arquivo
     /// baixa, e `..` nao se renomeia nem se apaga.
     property <[MenuEntry]> menu-entries: [
-        { id: "open", label: root.acting.is-dir ? "Abrir" : "Baixar" },
+        { id: "open", label: root.acting.is-dir ? "Abrir" : "Abrir no editor" },
+        { id: "download", label: "Baixar" },
         { id: "rename", label: "Renomear ou mover" },
         { id: "perms", label: "Permissoes" },
         { id: "copy-path", label: "Copiar caminho" },
@@ -94,8 +96,10 @@ export component FileBrowser inherits VerticalLayout {
                 } else if (root.acting.is-dir) {
                     root.path-requested(root.acting.path);
                 } else {
-                    root.download-requested(root.acting.path);
+                    root.edit-requested(root.acting.path);
                 }
+            } else if (id == "download") {
+                root.download-requested(root.acting.path);
             } else if (id == "rename") {
                 root.naming = false;
                 root.renaming = root.acting.path;
@@ -138,7 +142,10 @@ export component FileBrowser inherits VerticalLayout {
                     } else if (row.is-dir) {
                         root.path-requested(row.path);
                     } else {
-                        root.download-requested(row.path);
+                        // Dois cliques num arquivo ABREM, nao baixam: abrir e
+                        // o que dois cliques fazem em todo lugar, e baixar
+                        // ficou no menu, onde se escolhe o destino.
+                        root.edit-requested(row.path);
                     }
                 }
             }
