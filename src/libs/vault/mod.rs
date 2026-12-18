@@ -33,6 +33,7 @@ use crate::libs::models::{
     NotesBinPayload, ProfileBinPayload, SyncMetadata, VaultPayload, VaultStatus, WindowState,
 };
 
+mod auto_sync;
 mod crypto;
 mod files;
 mod known_hosts;

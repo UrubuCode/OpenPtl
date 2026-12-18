@@ -176,6 +176,7 @@ pub fn after_unlock(window: &AppWindow, backend: &Backend, status: VaultStatus) 
     known_hosts_flow::refresh(window, backend);
     settings_flow::refresh(window, backend);
     notes_flow::refresh(window, backend);
+    sync_flow::refresh_auto_sync(window, backend);
     apply_startup_link(window);
 }
 

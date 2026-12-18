@@ -33,6 +33,8 @@ pub const NOTES_FILE_NAME: &str = "notes.bin";
 /// Destino de sincronização do cofre (Drive ou GitHub). Local a este
 /// aparelho: não entra no log de mutações.
 pub const SYNC_TARGET_FILE_NAME: &str = "sync_target.bin";
+/// Preferência de sincronização automática do cofre.
+pub const AUTO_SYNC_FILE_NAME: &str = "auto_sync.bin";
 /// Estado do log de mutações: relógio lógico, fila de envio e mapa CRDT.
 /// Nunca vai para o Drive: é o diário local do dispositivo.
 pub const MUTATIONS_FILE_NAME: &str = "mutations.bin";

@@ -21,6 +21,10 @@ export global SyncStore {
     in property <string> device-url;
     /// Página de instalação do app do GitHub; vazia enquanto não registrado.
     in property <string> install-url;
+    /// Sincronização automática ligada no cofre aberto.
+    in property <bool> auto-sync: true;
+    /// "Sincronizando…", "Última sincronização às 21:25" ou vazio.
+    in property <string> status-line;
 
     callback login-requested();
     callback logout-requested();
@@ -32,4 +36,5 @@ export global SyncStore {
     callback destination-selected(bool);
     /// Abre uma página do GitHub: `new-repository`, `install` ou `device`.
     callback github-page-requested(string);
+    callback auto-sync-toggled(bool);
 }

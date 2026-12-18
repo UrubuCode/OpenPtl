@@ -2,6 +2,7 @@ import { SyncStore } from "../state/sync.slint";
 import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
 import { UiButton, ButtonTone } from "../components/button.slint";
+import { UiToggle } from "../components/toggle.slint";
 
 /// Escolha do destino da sincronização e os passos do GitHub.
 ///
@@ -31,6 +32,19 @@ export component SyncDestination inherits VerticalLayout {
             enabled: !SyncStore.busy;
             clicked => { SyncStore.destination-selected(true); }
         }
+    }
+
+    if SyncStore.connected: UiToggle {
+        label: "Sincronizar automaticamente";
+        checked: SyncStore.auto-sync;
+        enabled: !SyncStore.busy;
+        toggled => { SyncStore.auto-sync-toggled(self.checked); }
+    }
+
+    if SyncStore.connected && SyncStore.status-line != "": Text {
+        text: SyncStore.status-line;
+        font-size: Type.caption;
+        color: Theme.text-muted;
     }
 
     if SyncStore.github && !SyncStore.connected && SyncStore.device-code == "": VerticalLayout {

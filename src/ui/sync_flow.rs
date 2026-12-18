@@ -106,6 +106,24 @@ fn bind_github(window: &AppWindow, backend: Arc<Backend>) {
             refresh(&window, &choosing);
         });
 
+    let toggling = Arc::clone(&backend);
+    let handle = window.as_weak();
+    window
+        .global::<SyncStore>()
+        .on_auto_sync_toggled(move |enabled| {
+            let Some(window) = handle.upgrade() else {
+                return;
+            };
+            if let Err(error) = toggling.set_auto_sync(enabled) {
+                window
+                    .global::<SyncStore>()
+                    .set_message(format!("{error}").into());
+            }
+            window
+                .global::<SyncStore>()
+                .set_auto_sync(toggling.auto_sync_enabled());
+        });
+
     let handle = window.as_weak();
     window
         .global::<SyncStore>()
@@ -175,6 +193,7 @@ pub fn refresh(window: &AppWindow, backend: &Backend) {
     let store = window.global::<SyncStore>();
     store.set_github(github);
     store.set_install_url(backend.github_install_url().unwrap_or_default().into());
+    store.set_status_line(backend.sync_status_line().into());
 
     // O código só vale enquanto o login espera: conectado, ele some.
     let state = reporter.state().filter(|state| github && !state.connected);
@@ -213,6 +232,15 @@ fn account_label(user: &crate::libs::models::SyncLoggedUser) -> String {
         return name;
     }
     user.email.as_deref().unwrap_or_default().trim().to_owned()
+}
+
+/// Preferência de sincronização automática do cofre que acabou de abrir. Lida
+/// só na abertura e na troca: ler o arquivo cifrado a cada meio segundo seria
+/// trabalho à toa.
+pub fn refresh_auto_sync(window: &AppWindow, backend: &Backend) {
+    window
+        .global::<SyncStore>()
+        .set_auto_sync(backend.auto_sync_enabled());
 }
 
 /// Lista de servidores de autenticação e qual está escolhido.
