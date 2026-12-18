@@ -19,6 +19,8 @@ export global WorkspaceStore {
     callback block-settled();
     callback block-minimize-toggled(string);
     callback block-closed(string);
+    /// Tira o bloco do canvas e abre numa janela propria.
+    callback block-detached(string);
     callback block-open-connection();
     callback canvas-resized(length, length);
 }

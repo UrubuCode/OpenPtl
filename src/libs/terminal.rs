@@ -128,8 +128,6 @@ impl Emulator {
 
     /// Onde está o cursor, em (coluna, linha).
     ///
-    /// Ainda sem consumidor: entra quando a interface desenhar o cursor.
-    #[allow(dead_code)]
     pub fn cursor(&self) -> (i32, i32) {
         let Point { line, column } = self.term.grid().cursor.point;
         (column.0 as i32, line.0)

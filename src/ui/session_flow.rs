@@ -39,6 +39,9 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
         let slot_for_redraw = Arc::clone(&slot_for_redraw);
         let _ = handle.upgrade_in_event_loop(move |window| {
             refresh_terminal(&window, &facade, &slot_for_redraw);
+            // As janelas destacadas mostram a MESMA sessao: o aviso e um so e
+            // precisa alcancar todas, senao a destacada abre e congela.
+            super::detach_flow::refresh(&facade);
         });
     });
 
@@ -271,28 +274,15 @@ fn refresh_terminal(window: &AppWindow, backend: &Backend, pending: &Mutex<Pendi
     let lines: Vec<TermLine> = backend
         .terminal_rows(&session)
         .into_iter()
-        .map(|row| TermLine {
-            spans: ModelRc::new(VecModel::from(
-                row.spans
-                    .into_iter()
-                    .map(|span| TermSpan {
-                        text: span.text.into(),
-                        foreground: span.foreground,
-                        background: span.background,
-                        foreground_rgb: rgb(span.foreground_rgb),
-                        background_rgb: rgb(span.background_rgb),
-                        bold: span.bold,
-                        inverse: span.inverse,
-                        cells: span.cells,
-                    })
-                    .collect::<Vec<_>>(),
-            )),
-        })
+        .map(to_term_line)
         .collect();
 
-    window
-        .global::<SessionStore>()
-        .set_terminal_lines(ModelRc::new(VecModel::from(lines)));
+    let store = window.global::<SessionStore>();
+    store.set_terminal_lines(ModelRc::new(VecModel::from(lines)));
+
+    let (col, row) = backend.terminal_cursor(&session);
+    store.set_terminal_cursor_col(col);
+    store.set_terminal_cursor_row(row);
 }
 
 fn rgb((r, g, b): (u8, u8, u8)) -> slint::Color {
@@ -300,7 +290,7 @@ fn rgb((r, g, b): (u8, u8, u8)) -> slint::Color {
 }
 
 /// Uma linha de texto sem cor, para mostrar estado onde a grade ainda não há.
-fn plain_line(text: &str) -> TermLine {
+pub(super) fn plain_line(text: &str) -> TermLine {
     TermLine {
         spans: ModelRc::new(VecModel::from(vec![TermSpan {
             text: text.into(),
@@ -312,5 +302,26 @@ fn plain_line(text: &str) -> TermLine {
             inverse: false,
             cells: text.chars().count() as i32,
         }])),
+    }
+}
+
+/// Uma linha da grade, como o Slint a desenha.
+pub(super) fn to_term_line(row: crate::libs::terminal::Row) -> TermLine {
+    TermLine {
+        spans: ModelRc::new(VecModel::from(
+            row.spans
+                .into_iter()
+                .map(|span| TermSpan {
+                    text: span.text.into(),
+                    foreground: span.foreground,
+                    background: span.background,
+                    foreground_rgb: rgb(span.foreground_rgb),
+                    background_rgb: rgb(span.background_rgb),
+                    bold: span.bold,
+                    inverse: span.inverse,
+                    cells: span.cells,
+                })
+                .collect::<Vec<_>>(),
+        )),
     }
 }

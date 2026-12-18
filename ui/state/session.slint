@@ -15,6 +15,9 @@ export global SessionStore {
     in property <[SessionRow]> rows;
     in property <string> active;
     in property <[TermLine]> terminal-lines;
+    /// Posicao do cursor na grade, em celulas.
+    in property <int> terminal-cursor-col;
+    in property <int> terminal-cursor-row;
     in property <string> status-message;
 
     callback connect-requested(string);

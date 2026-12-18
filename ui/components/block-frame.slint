@@ -41,10 +41,16 @@ export component BlockFrame inherits Rectangle {
     callback raised();
     /// O gesto terminou: e a hora de reordenar sem interromper a captura.
     callback settled();
+    /// Vira janela propria. O Slint nao reparenta componente vivo, entao isto
+    /// destroi o bloco aqui e cria um equivalente la -- a sessao sobrevive
+    /// porque mora em Rust, nao no bloco.
+    callback detached();
     callback minimize-toggled();
     callback closed();
 
-    property <length> bar-height: 32px;
+    // Barra enxuta: ela e cromo, nao conteudo. Cada pixel aqui sai do
+    // terminal, que e o que o usuario veio ver.
+    property <length> bar-height: 24px;
 
     x: root.data.x;
     y: root.data.y;
@@ -52,14 +58,13 @@ export component BlockFrame inherits Rectangle {
     height: root.data.minimized ? root.bar-height : root.data.height;
 
     background: Theme.surface;
-    border-radius: Theme.radius-lg;
-    border-width: 1px;
-    border-color: root.data.active ? Theme.accent : Theme.border;
+    // Raio menor e sem borda: a moldura some e o bloco fica mais perto do
+    // conteudo. O foco passa a ser dito pela barra, nao por um contorno.
+    border-radius: Theme.radius-md;
     clip: true;
 
     // A altura não é animada: durante o redimensionamento a animação persegue
     // o alvo e o bloco parece não acompanhar o ponteiro.
-    animate border-color { duration: Theme.motion-fast; }
 
     VerticalLayout {
         Rectangle {
@@ -109,6 +114,10 @@ export component BlockFrame inherits Rectangle {
                     overflow: elide;
                 }
 
+                FrameButton {
+                    icon: Icons.detach;
+                    clicked => { root.detached(); }
+                }
                 FrameButton {
                     icon: root.data.minimized ? Icons.plus : Icons.minimize;
                     clicked => { root.minimize-toggled(); }

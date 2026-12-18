@@ -55,9 +55,8 @@ thread_local! {
 
 pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
     bind_tabs(window);
-    bind_blocks(window);
+    bind_blocks(window, backend);
     bind_canvas(window);
-    let _ = backend;
 
     publish(window);
 }
@@ -108,7 +107,7 @@ fn bind_tabs(window: &AppWindow) {
     });
 }
 
-fn bind_blocks(window: &AppWindow) {
+fn bind_blocks(window: &AppWindow, backend: Arc<Backend>) {
     let handle = window.as_weak();
     window
         .global::<WorkspaceStore>()
@@ -194,6 +193,36 @@ fn bind_blocks(window: &AppWindow) {
                 }
             });
             publish(&window);
+        });
+
+    // Destacar remove o bloco do canvas e abre a janela: o Slint nao reparenta
+    // componente vivo, entao e destruir aqui e criar la. Nada se perde porque
+    // a sessao mora em Rust.
+    let handle = window.as_weak();
+    let facade = Arc::clone(&backend);
+    window
+        .global::<WorkspaceStore>()
+        .on_block_detached(move |id| {
+            let Some(window) = handle.upgrade() else {
+                return;
+            };
+
+            let found = STATE.with(|state| {
+                let mut state = state.borrow_mut();
+                let tab = active_tab_mut(&mut state)?;
+                let index = tab
+                    .blocks
+                    .iter()
+                    .position(|block| block.id == id.as_str())?;
+                let block = tab.blocks.remove(index);
+                Some((block.session, block.title))
+            });
+
+            let Some((session, title)) = found else {
+                return;
+            };
+            publish(&window);
+            super::detach_flow::detach(&window, Arc::clone(&facade), &session, &title);
         });
 
     let handle = window.as_weak();

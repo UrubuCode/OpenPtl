@@ -40,6 +40,10 @@ export component TerminalView inherits Rectangle {
     /// aquela borda dupla com o canto comido, porque o pai recorta em cantos
     /// arredondados e o filho e quadrado.
     in property <bool> framed: true;
+    /// Onde desenhar o cursor, em celulas. Vem do emulador: so ele sabe onde
+    /// o shell deixou o ponto de insercao.
+    in property <int> cursor-col: 0;
+    in property <int> cursor-row: 0;
 
     background: Theme.overlay;
     border-radius: root.framed ? Theme.radius-md : 0px;
@@ -52,7 +56,9 @@ export component TerminalView inherits Rectangle {
     /// pela area onde o texto cabe, nao pela superficie inteira -- senao o PTY
     /// remoto recebe mais colunas e linhas do que ha espaco, e sobra rolagem
     /// onde nao deveria haver.
-    property <length> gutter: Theme.space-sm;
+    /// Sem respiro: o terminal ocupa a caixa inteira. Cada pixel aqui e uma
+    /// coluna ou uma linha a menos do PTY remoto.
+    property <length> gutter: 0px;
 
     function report-size() {
         root.surface-resized(
@@ -100,6 +106,33 @@ export component TerminalView inherits Rectangle {
                     }
                 }
             }
+        }
+    }
+
+    // Cursor. Pisca para dizer onde o texto entra -- sem ele o terminal nao da
+    // nenhum sinal de onde esta o ponto de insercao, e com a grade ainda sem
+    // atributo de cursor nao ha outro jeito de mostrar.
+    //
+    // So pisca com o foco no bloco: um cursor piscando em painel inativo diz
+    // que a digitacao vai para la, e nao vai.
+    Rectangle {
+        x: root.gutter + root.cursor-col * root.cell-width;
+        y: root.gutter + root.cursor-row * root.cell-height;
+        width: root.cell-width;
+        height: root.cell-height;
+        background: Theme.accent;
+        opacity: root.focused ? blink.opacity : 0.35;
+
+        blink := Rectangle {
+            width: 0px;
+            height: 0px;
+            opacity: 1.0;
+            animate opacity {
+                duration: 1000ms;
+                iteration-count: -1;
+                easing: cubic-bezier(1, 0, 1, 0);
+            }
+            init => { self.opacity = 0.0; }
         }
     }
 

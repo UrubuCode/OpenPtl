@@ -1,0 +1,141 @@
+//! Blocos destacados em janelas próprias.
+//!
+//! O Slint impõe duas coisas que moldam este arquivo:
+//!
+//! **Globais não são compartilhados entre janelas.** Cada janela tem a própria
+//! instância, então a janela destacada não lê o `SessionStore` do `AppWindow`.
+//! Ela recebe tudo por propriedade, e quem as preenche é o Rust.
+//!
+//! **O Slint não reparenta componente vivo.** Destacar não é mover o bloco: é
+//! destruí-lo no canvas e criar um equivalente na janela nova. Isso só não
+//! perde nada porque a sessão mora em Rust — a grade pertence à sessão, não ao
+//! bloco, exatamente para suportar isto.
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use slint::{ComponentHandle, ModelRc, VecModel};
+
+use super::{AppWindow, BlockWindow, TermLine};
+use crate::backend::Backend;
+
+thread_local! {
+    /// Janelas abertas, por id de sessão.
+    ///
+    /// `thread_local` e não global: janela do Slint só existe na thread do
+    /// laço de eventos, e tentar guardá-la em outro lugar seria mentir sobre
+    /// onde ela pode ser tocada.
+    static DETACHED: RefCell<HashMap<String, BlockWindow>> = RefCell::new(HashMap::new());
+}
+
+/// Tira um bloco do canvas e abre a janela dele.
+pub fn detach(main: &AppWindow, backend: Arc<Backend>, session_id: &str, label: &str) {
+    // Já destacado: traz a janela existente para a frente em vez de abrir
+    // outra para a mesma sessão.
+    let already = DETACHED.with(|open| {
+        open.borrow()
+            .get(session_id)
+            .map(|window| {
+                let _ = window.show();
+                true
+            })
+            .unwrap_or(false)
+    });
+    if already {
+        return;
+    }
+
+    let Ok(window) = BlockWindow::new() else {
+        return;
+    };
+
+    window.set_session(session_id.into());
+    window.set_label(label.into());
+
+    let facade = Arc::clone(&backend);
+    let id = session_id.to_string();
+    window.on_input_sent(move |text, ctrl, _alt| {
+        let bytes = if ctrl {
+            text.chars()
+                .next()
+                .map(|ch| vec![(ch.to_ascii_uppercase() as u8).wrapping_sub(64)])
+                .unwrap_or_default()
+        } else {
+            text.as_bytes().to_vec()
+        };
+        if !bytes.is_empty() {
+            facade.session_send(&id, bytes);
+        }
+    });
+
+    let facade = Arc::clone(&backend);
+    let id = session_id.to_string();
+    window.on_surface_resized(move |width, height, cell_w, cell_h| {
+        let cols = if cell_w > 0.0 {
+            (width / cell_w) as u32
+        } else {
+            80
+        };
+        let rows = if cell_h > 0.0 {
+            (height / cell_h) as u32
+        } else {
+            24
+        };
+        facade.session_resize(&id, cols.max(1), rows.max(1));
+    });
+
+    let main_handle = main.as_weak();
+    let id = session_id.to_string();
+    let label_owned = label.to_string();
+    window.on_reattach_requested(move || {
+        close(&id);
+        if let Some(main) = main_handle.upgrade() {
+            super::workspace_flow::open_session_block(&main, &id, &label_owned);
+        }
+    });
+
+    let _ = window.show();
+    DETACHED.with(|open| {
+        open.borrow_mut().insert(session_id.to_string(), window);
+    });
+
+    refresh(&backend);
+}
+
+/// Fecha a janela de uma sessão, se houver.
+pub fn close(session_id: &str) {
+    DETACHED.with(|open| {
+        if let Some(window) = open.borrow_mut().remove(session_id) {
+            let _ = window.hide();
+        }
+    });
+}
+
+/// Empurra a grade para todas as janelas destacadas.
+///
+/// Chamado no mesmo aviso de redesenho da janela principal: a sessão é uma só,
+/// e quem a desenha são todas as janelas que a mostram.
+pub fn refresh(backend: &Backend) {
+    DETACHED.with(|open| {
+        for (session_id, window) in open.borrow().iter() {
+            let status = backend.session_status(session_id);
+            window.set_status(status.clone().unwrap_or_default().into());
+
+            let lines: Vec<TermLine> = match &status {
+                // Enquanto não há grade, o estado é o conteúdo.
+                Some(text) => vec![super::session_flow::plain_line(text)],
+                None => backend
+                    .terminal_rows(session_id)
+                    .into_iter()
+                    .map(super::session_flow::to_term_line)
+                    .collect(),
+            };
+            window.set_lines(ModelRc::new(VecModel::from(lines)));
+
+            let (col, row) = backend.terminal_cursor(session_id);
+            window.set_cursor_col(col);
+            window.set_cursor_row(row);
+        }
+    });
+}

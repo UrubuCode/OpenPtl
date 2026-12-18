@@ -1,0 +1,99 @@
+import { Theme } from "theme/tokens.slint";
+import { Type } from "theme/typography.slint";
+import { TerminalView } from "components/terminal-view.slint";
+import { TermLine } from "models/terminal.slint";
+
+/// Um bloco destacado, em janela própria.
+///
+/// Não reaproveita o `WorkspaceBlock`: aquele lê os globais do `AppWindow`, e
+/// **globais não são compartilhados entre janelas no Slint** — cada janela tem
+/// a própria instância. Por isso esta janela recebe tudo por propriedade, e
+/// quem as preenche é o Rust, que é a fonte única da sessão.
+///
+/// É também por isso que a grade vive na sessão e não no bloco: assim qualquer
+/// janela desenha a mesma sessão sem duplicar estado.
+export component BlockWindow inherits Window {
+    in property <string> session;
+    in property <string> label;
+    in property <[TermLine]> lines;
+    in property <int> cursor-col;
+    in property <int> cursor-row;
+    in property <string> status;
+
+    callback input-sent(string, bool, bool);
+    callback surface-resized(length, length, length, length);
+    callback reattach-requested();
+
+    title: root.label == "" ? "OpenPtl" : root.label;
+    background: Theme.surface;
+    preferred-width: 820px;
+    preferred-height: 480px;
+
+    VerticalLayout {
+        Rectangle {
+            height: 28px;
+            vertical-stretch: 0;
+            background: Theme.surface-inset;
+
+            HorizontalLayout {
+                padding-left: Theme.space-md;
+                padding-right: Theme.space-xs;
+                spacing: Theme.space-sm;
+
+                Text {
+                    text: root.label;
+                    vertical-alignment: center;
+                    font-size: Type.label;
+                    color: Theme.text-primary;
+                    horizontal-stretch: 1;
+                    overflow: elide;
+                }
+
+                Rectangle {
+                    width: 96px;
+                    y: 4px;
+                    height: parent.height - 8px;
+                    border-radius: Theme.radius-sm;
+                    background: back.has-hover ? Theme.surface-hover : transparent;
+
+                    Text {
+                        text: "Voltar ao painel";
+                        vertical-alignment: center;
+                        horizontal-alignment: center;
+                        font-size: Type.caption;
+                        color: Theme.text-muted;
+                    }
+
+                    back := TouchArea {
+                        mouse-cursor: MouseCursor.pointer;
+                        clicked => { root.reattach-requested(); }
+                    }
+                }
+            }
+        }
+
+        if root.status != "": Rectangle {
+            height: 24px;
+            vertical-stretch: 0;
+            background: Theme.surface-inset;
+            Text {
+                x: Theme.space-md;
+                text: root.status;
+                vertical-alignment: center;
+                font-size: Type.caption;
+                color: Theme.text-muted;
+            }
+        }
+
+        TerminalView {
+            vertical-stretch: 1;
+            framed: false;
+            focused: true;
+            lines: root.lines;
+            cursor-col: root.cursor-col;
+            cursor-row: root.cursor-row;
+            key-pressed(text, ctrl, alt) => { root.input-sent(text, ctrl, alt); }
+            surface-resized(w, h, cw, ch) => { root.surface-resized(w, h, cw, ch); }
+        }
+    }
+}

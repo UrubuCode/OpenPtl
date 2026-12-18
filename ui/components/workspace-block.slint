@@ -72,6 +72,8 @@ export component WorkspaceBlock inherits BlockFrame {
         // Sem moldura propria: quem emoldura e o bloco.
         framed: false;
         lines: SessionStore.terminal-lines;
+        cursor-col: SessionStore.terminal-cursor-col;
+        cursor-row: SessionStore.terminal-cursor-row;
         focused: root.data.active;
         key-pressed(text, ctrl, alt) => { SessionStore.terminal-input-sent(text, ctrl, alt); }
         surface-resized(w, h, cw, ch) => {

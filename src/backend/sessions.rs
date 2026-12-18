@@ -470,3 +470,20 @@ impl Backend {
         Some(sessions.get(session_id)?.profile_id.clone())
     }
 }
+
+impl Backend {
+    /// Onde está o cursor da sessão, em (coluna, linha).
+    pub fn terminal_cursor(&self, session_id: &str) -> (i32, i32) {
+        let emulator = {
+            let Ok(sessions) = self.sessions.lock() else {
+                return (0, 0);
+            };
+            match sessions.get(session_id) {
+                Some(open) => Arc::clone(&open.emulator),
+                None => return (0, 0),
+            }
+        };
+
+        emulator.lock().map(|term| term.cursor()).unwrap_or((0, 0))
+    }
+}
