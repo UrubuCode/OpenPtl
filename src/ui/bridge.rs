@@ -44,6 +44,7 @@ pub fn run() -> Result<()> {
     super::files_ops::bind(&window, Arc::clone(&backend));
     super::files_perms::bind(&window, Arc::clone(&backend));
     settings_flow::bind(&window, Arc::clone(&backend));
+    super::shortcuts_flow::bind(&window);
     notes_flow::bind(&window, Arc::clone(&backend));
     site_logins_flow::bind(&window, Arc::clone(&backend));
     super::termius_flow::bind(&window, Arc::clone(&backend));
