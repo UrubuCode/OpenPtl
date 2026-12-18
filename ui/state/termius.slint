@@ -1,0 +1,30 @@
+export struct TermiusRow {
+    name: string,
+    address: string,
+    credential: string,
+    /// Já existe no cofre e fica de fora.
+    repeated: bool,
+}
+
+export enum TermiusStep { intro, preview, done }
+
+/// Importação do Termius instalado neste computador.
+///
+/// Escrito por `src/ui/termius_flow.rs`.
+export global TermiusStore {
+    in property <bool> available;
+    in property <bool> open;
+    in property <bool> busy;
+    in property <TermiusStep> step;
+    in property <[TermiusRow]> rows;
+    in property <string> summary;
+    /// O que fica de fora ou merece atenção; vazio sem nada a dizer.
+    in property <string> notes;
+    in property <bool> nothing-new;
+    in property <string> error;
+
+    callback open-requested();
+    callback read-requested();
+    callback import-requested();
+    callback dismissed();
+}

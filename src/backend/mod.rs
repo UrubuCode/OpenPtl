@@ -16,6 +16,7 @@ pub mod sessions;
 mod sftp;
 mod site_logins;
 mod sync;
+mod termius;
 mod update;
 mod vaults;
 
@@ -39,6 +40,8 @@ use crate::libs::vault::{VaultManager, VaultRegistry};
 pub use agent::{
     visible_command, AgentAnswer, AgentEvent, AgentQuestion, AgentScreen, QuestionKind,
 };
+
+pub use termius::TermiusSummary;
 
 pub struct Backend {
     registry: Arc<Mutex<VaultRegistry>>,

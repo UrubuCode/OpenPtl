@@ -57,6 +57,7 @@ async fn agent_e2e_world() {
         };
         vault.agent_access_save(&access).expect("permissões");
     }
+    crate::libs::termius::write_sample(&dir.join("termius"));
     std::fs::write(dir.join("pronto"), "").expect("pronto");
     while !dir.join("parar").exists() {
         let seen = server.commands().join("\n");

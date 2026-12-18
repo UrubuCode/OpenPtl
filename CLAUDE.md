@@ -250,6 +250,10 @@ Commands and output never go to the journal; they stay in memory for the AI page
 
 With `OPENPTL_E2E_DIR` set, a development build uses that directory instead of the real data; `agent_e2e_world` fills one for a rehearsal with the real window.
 
+## Importing from Termius
+
+`libs/termius/` reads the local data of an installed Termius, which has no export. It is an IndexedDB over LevelDB with each sensitive field sealed (XSalsa20-Poly1305) by a key Termius keeps in the system keychain. The reader never writes to that folder, which is why it is ours: a LevelDB library recovers the database on open. Plain text exists only in memory, and the preview keeps none of it: importing reads again. `plan.rs` only adds, and never replaces a trusted host key the vault already has. Works on Windows; macOS is written but untested, Linux is refused.
+
 ## Protocols and libraries
 
 | Area | Library | Why |

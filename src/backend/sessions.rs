@@ -12,14 +12,13 @@ use anyhow::{anyhow, Result};
 use tokio::sync::mpsc;
 
 use crate::libs::known_hosts::TrustedHost;
-use crate::libs::models::{ConnectionProfile, ConnectionProtocol};
+use crate::libs::models::{ConnectionProfile, ConnectionProtocol, SecretString};
 use crate::libs::ssh::session::UntrustedHost;
 use crate::libs::ssh::{ConnectError, Credential, SshSession};
 use crate::libs::vault::VaultManager;
 
 use super::Backend;
 
-/// O que uma sessão aberta guarda.
 /// Em que ponto a sessão está.
 ///
 /// O bloco abre ANTES de a conexão existir, mostrando `Connecting`. Conectar
@@ -161,7 +160,11 @@ pub(super) fn credential_of(
         if let Some(key) = entry.private_key.clone() {
             return Ok(Credential::PrivateKey {
                 key,
-                passphrase: entry.password.clone(),
+                passphrase: entry
+                    .passphrase
+                    .clone()
+                    .map(SecretString::from)
+                    .or(entry.password.clone()),
             });
         }
         if let Some(password) = entry.password.clone() {
