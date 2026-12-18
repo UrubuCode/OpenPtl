@@ -21,6 +21,8 @@ pub(super) struct Pending {
     browser: String,
     code: String,
     attempts: u32,
+    /// Código certo com o cofre trancado: falta a senha mestre, pela extensão.
+    confirmed: bool,
     since: Instant,
 }
 
@@ -70,6 +72,7 @@ impl BrowserLink {
             key,
             browser: offer.browser,
             attempts: 0,
+            confirmed: false,
             since: Instant::now(),
         };
         *self.lock_pending()? = Some(pending);
@@ -77,13 +80,16 @@ impl BrowserLink {
     }
 
     pub(super) fn is_pending(&self, key: &PublicBytes) -> bool {
-        self.lock_pending()
-            .is_ok_and(|pending| pending.as_ref().is_some_and(|item| item.key == *key))
+        self.lock_pending().is_ok_and(|pending| {
+            let waiting = pending.as_ref().filter(|item| !item.confirmed);
+            waiting.is_some_and(|item| item.key == *key)
+        })
     }
 
     pub(super) fn pending_browser(&self) -> Option<String> {
         let pending = self.lock_pending().ok()?;
-        pending.as_ref().map(|item| item.browser.clone())
+        let waiting = pending.as_ref().filter(|item| !item.confirmed)?;
+        Some(waiting.browser.clone())
     }
 
     pub(super) fn refuse(&self) {
@@ -106,11 +112,33 @@ impl BrowserLink {
             }
             return Err(anyhow!("O código não é o que a extensão mostra."));
         }
+        if !self.is_open() {
+            // Só passa a poder pedir a senha. A lista de autorizadas fica no
+            // cofre, e entrar nela exige abri-lo por esta extensão.
+            self.known.remember(&pending.key)?;
+            pending.confirmed = true;
+            pending.since = Instant::now();
+            return Ok(());
+        }
         self.vault()?.browser_pair(&pending.key, &pending.browser)?;
         self.known.remember(&pending.key)?;
         self.journal
             .info(format!("Extensão pareada: {}", pending.browser));
         *slot = None;
+        Ok(())
+    }
+
+    /// A extensão `key` acabou de abrir o cofre: conclui a conexão confirmada
+    /// enquanto ele estava trancado.
+    pub(super) fn finish_pairing(&self, key: &PublicBytes) -> Result<()> {
+        let mut slot = self.lock_pending()?;
+        let Some(done) = slot.take_if(|item| item.confirmed && item.key == *key) else {
+            return Ok(());
+        };
+        drop(slot);
+        self.vault()?.browser_pair(&done.key, &done.browser)?;
+        self.journal
+            .info(format!("Extensão pareada: {}", done.browser));
         Ok(())
     }
 

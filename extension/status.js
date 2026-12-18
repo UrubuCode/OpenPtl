@@ -11,7 +11,7 @@ const RETRY_MS = 2000;
 const NOTICE = {
   app_fechado: ["app", "closed", "O OpenPtl está fechado", "Abra o aplicativo neste computador para usar os seus logins."],
   trancado: ["lock", "locked", "O cofre está trancado", "Destranque por aqui ou na janela do OpenPtl."],
-  trancado_sem_par: ["lock", "locked", "O cofre está trancado", "Destranque na janela do OpenPtl para conectar esta extensão."],
+  trancado_sem_par: ["lock", "locked", "O cofre está trancado", "Na primeira vez, conecte esta extensão. Em seguida você digita a senha mestre aqui mesmo."],
   nao_pareado: ["app", "empty", "Conecte ao OpenPtl", "Só depois de você confirmar no aplicativo esta extensão vê os seus logins."],
   aguardando: ["key", "empty", "Digite este código no OpenPtl", "A janela do aplicativo está pedindo. Se fechar aqui, o código continua valendo."],
 };
@@ -68,7 +68,7 @@ async function wait(error, again) {
   if (shown !== estado + code) {
     showState(estado);
     shown = estado + code;
-    const extra = { nao_pareado: "connect", aguardando: "code", trancado: "unlock" }[estado];
+    const extra = { nao_pareado: "connect", trancado_sem_par: "connect", aguardando: "code", trancado: "unlock" }[estado];
     showNotice(NOTICE[estado], extra);
     if (extra === "code") $("code").textContent = `${code.slice(0, 3)} ${code.slice(3)}`;
     if (extra === "unlock") {

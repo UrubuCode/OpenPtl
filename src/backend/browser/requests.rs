@@ -155,7 +155,6 @@ impl Conversation {
         match message {
             // Quem não se identificou não sabe se há Ledger nem pareamentos.
             Message::Estado => Ok(("estado", state(self.link.plain_state()))),
-            Message::Parear { .. } if !self.link.is_open() => Ok(("estado", state("trancado"))),
             Message::Parear {
                 compromisso,
                 navegador,
@@ -210,13 +209,18 @@ impl BrowserLink {
     fn serve_request(&self, key: &PublicBytes, request: Request) -> Result<Answer> {
         // Trancado, a lista do cofre não se lê: vale a do chaveiro.
         if !self.is_open() && !self.known.contains(key) {
-            return Ok(("estado", state("trancado")));
+            let waiting = self.is_pending(key);
+            return Ok((
+                "estado",
+                state(if waiting { "aguardando" } else { "trancado" }),
+            ));
         }
         match request {
             Request::Destrancar { ref senha } if !self.is_open() => {
                 if let Some(refusal) = self.unlock_with_password(senha)? {
                     return Ok(refusal);
                 }
+                self.finish_pairing(key)?;
             }
             Request::DestrancarLedger if !self.is_open() => {
                 if let Err(error) =
@@ -225,6 +229,7 @@ impl BrowserLink {
                     return Ok(("ledger", json!({ "mensagem": error.to_string() })));
                 }
                 self.unlocked();
+                self.finish_pairing(key)?;
             }
             _ => {}
         }
