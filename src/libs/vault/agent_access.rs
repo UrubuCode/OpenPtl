@@ -41,8 +41,8 @@ impl VaultManager {
     /// Dispara quando este cofre tranca, por qualquer caminho: botão,
     /// inatividade, extensão, troca de cofre ou fim do aplicativo.
     pub fn lock_signal(&self) -> Result<CancelToken> {
-        let session = self.runtime.session.as_ref();
-        Ok(session.ok_or_else(|| anyhow!("Cofre trancado"))?.token())
+        let open = self.runtime.open.as_ref();
+        Ok(open.ok_or_else(|| anyhow!("Cofre trancado"))?.token())
     }
 
     fn agent_access_path(&self) -> PathBuf {

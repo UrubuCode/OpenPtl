@@ -307,6 +307,10 @@ impl SshSession {
             .context("Falha ao iniciar sessao SFTP")
     }
 
+    pub fn is_closed(&self) -> bool {
+        self.handle.is_closed()
+    }
+
     pub async fn disconnect(&self) {
         let _ = self
             .handle

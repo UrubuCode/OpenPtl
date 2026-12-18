@@ -242,7 +242,7 @@ Initialization requires password confirmation. SSH connection blocks unknown hos
 
 **The user is the only barrier.** Any program of the same user can open the channel and nothing it says about itself can be proved, so everything starts off, only released servers are visible, every connection is confirmed in the window, and every command too unless the user chose otherwise. Permissions live in `agent_access.bin`, per vault and per device, never synced. There is no read-only mode, because filtering commands cannot guarantee one.
 
-**Losing access closes the connections.** They watch `VaultManager::lock_signal`, the session guard that every way of locking drops, so a new path that locks the vault needs no extra hook. The user's own SSH sessions still survive a lock.
+**Losing access closes the connections.** They watch `VaultManager::lock_signal`, a guard in `VaultRuntime` that every way of locking drops and cancelling a sync does not, so a new path that locks the vault needs no extra hook. The user's own SSH sessions still survive a lock.
 
 **A connection always has a screen.** Each one gets a read-only terminal block (`BlockKind::Agent`) that opens by itself and shows commands and output live. `ui/agent_blocks.rs` cuts any connection whose block, tab or window was closed, so an AI is never connected out of sight. Escape sequences are stripped from that output: they could rewrite what the user is checking. These blocks read `AgentStore.screens` by session id, because `SessionStore` holds the lines of a single active session.
 

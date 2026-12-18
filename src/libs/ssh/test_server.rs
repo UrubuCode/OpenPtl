@@ -17,6 +17,7 @@ pub struct TestServer {
     pub port: u16,
     pub host_key: TrustedHost,
     commands: Arc<Mutex<Vec<String>>>,
+    clients: Arc<Mutex<Vec<server::Handle>>>,
 }
 
 impl TestServer {
@@ -35,12 +36,16 @@ impl TestServer {
         });
         let commands = Arc::new(Mutex::new(Vec::new()));
         let seen = Arc::clone(&commands);
+        let clients: Arc<Mutex<Vec<server::Handle>>> = Default::default();
+        let joined = Arc::clone(&clients);
         tokio::spawn(async move {
             while let Ok((stream, _)) = listener.accept().await {
                 let handler = Handler(Arc::clone(&seen));
                 let config = Arc::clone(&config);
+                let joined = Arc::clone(&joined);
                 tokio::spawn(async move {
                     if let Ok(running) = server::run_stream(config, stream, handler).await {
+                        joined.lock().expect("clientes").push(running.handle());
                         let _ = running.await;
                     }
                 });
@@ -50,6 +55,18 @@ impl TestServer {
             port,
             host_key,
             commands,
+            clients,
+        }
+    }
+
+    /// Como um servidor que reinicia.
+    pub async fn drop_all(&self) {
+        let clients = std::mem::take(&mut *self.clients.lock().expect("clientes"));
+        for client in clients {
+            let reason = russh::Disconnect::ByApplication;
+            let _ = client
+                .disconnect(reason, "reiniciando".into(), "pt".into())
+                .await;
         }
     }
 
@@ -96,7 +113,7 @@ impl server::Handler for Handler {
         Ok(())
     }
 
-    /// `misto` responde e sai com 3; `parado` não termina; `enxurrada` escreve
+    /// `derrubar` fecha a conexão; `misto` responde e sai com 3; `parado` não termina; `enxurrada` escreve
     /// sem parar; `gotas` escreve aos poucos; o resto devolve o próprio comando.
     async fn exec_request(
         &mut self,
@@ -109,6 +126,7 @@ impl server::Handler for Handler {
         session.channel_success(channel)?;
         let (text, code) = match command.as_str() {
             "parado" => return Ok(()),
+            "derrubar" => return Err(russh::Error::Disconnect),
             "enxurrada" => {
                 let handle = session.handle();
                 tokio::spawn(async move {

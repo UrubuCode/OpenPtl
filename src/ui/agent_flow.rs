@@ -105,7 +105,13 @@ struct Seen {
 fn check(window: &AppWindow, backend: &Backend, seen: &mut Seen) {
     let store = window.global::<AgentStore>();
     let question = backend.agent_question().map(to_question);
-    let question = question.unwrap_or_default();
+    let mut question = question.unwrap_or_default();
+    let shown = store.get_question().id;
+    if shown != 0 && shown != question.id {
+        // Uma pergunta nunca vira outra sob o ponteiro: a caixa fecha, e a
+        // próxima abre do começo, com o prazo de segurança inteiro.
+        question = AgentQuestionRow::default();
+    }
     if store.get_question().id != question.id {
         if question.kind != AgentAsk::None {
             // O usuário está olhando a IA, e não esta janela.

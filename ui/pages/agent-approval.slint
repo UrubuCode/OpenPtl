@@ -25,6 +25,7 @@ export component AgentApprovalDialog inherits Modal {
     }
 
     open: root.kind != AgentAsk.none;
+    content-id: root.asked;
     panel-width: 600px;
     title: root.kind == AgentAsk.connect ? "Deixar a IA conectar?"
         : root.kind == AgentAsk.command ? "Deixar a IA executar?"

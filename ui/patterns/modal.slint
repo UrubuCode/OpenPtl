@@ -14,7 +14,12 @@ export component Modal inherits Rectangle {
     in property <length> panel-width: 460px;
     in property <[string]> stepper-steps;
     in property <int> stepper-current: 0;
+    /// Muda quando o conteúdo é outro com o painel aberto: volta ao topo.
+    in property <int> content-id;
     callback dismissed();
+
+    changed content-id => { scroll.viewport-y = 0; }
+    changed open => { scroll.viewport-y = 0; }
 
     // Fica na árvore mesmo fechado para a transição ter de onde partir.
     visible: root.open || root.veil > 0.01;
@@ -105,7 +110,7 @@ export component Modal inherits Rectangle {
                 background: Theme.border;
             }
 
-            ScrollView {
+            scroll := ScrollView {
                 vertical-stretch: 1;
                 // Sem isto o conteudo recebe apenas a largura minima dele: as
                 // colunas de cartoes ficavam estreitas em vez de dividir o painel.

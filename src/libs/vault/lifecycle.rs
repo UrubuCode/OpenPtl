@@ -46,6 +46,7 @@ impl VaultManager {
             created_at: Some(Utc::now().timestamp()),
             materializing: false,
             session: Some(SessionGuard::new()),
+            open: Some(CancelOnDrop::new(CancelToken::new())),
         };
 
         self.write_header(&pass, &kdf)?;
@@ -108,6 +109,7 @@ impl VaultManager {
             created_at: Some(header.created_at),
             materializing: false,
             session: Some(SessionGuard::new()),
+            open: Some(CancelOnDrop::new(CancelToken::new())),
         };
 
         let mut payload = match self.read_payload_from_disk() {
@@ -172,6 +174,7 @@ impl VaultManager {
             // Drive tudo o que ainda vai ser baixado.
             materializing: true,
             session: Some(SessionGuard::new()),
+            open: Some(CancelOnDrop::new(CancelToken::new())),
         };
 
         // O cabeçalho local reaproveita o embrulho remoto: é o mesmo segredo,

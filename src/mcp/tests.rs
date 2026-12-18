@@ -211,6 +211,11 @@ async fn a_refusal_is_an_answer_and_a_cancelled_call_has_none() {
     assert_eq!(answer["result"]["isError"], true);
     assert_eq!(text(&answer), "O usuário recusou.");
 
+    // Grande demais nem sai da ponte, e o canal segue de pé.
+    let huge = json!({ "conexao": "c", "comando": "x".repeat(70_000) });
+    world.call(9, "executar", huge).await;
+    assert!(text(&world.hear().await).contains("grande demais"));
+
     world.call(2, "conectar", json!({ "servidor": "a" })).await;
     let asked = app.read().await.expect("pedido");
     let cancel = json!({ "method": "notifications/cancelled", "params": { "requestId": 2 } });
