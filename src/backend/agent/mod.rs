@@ -6,6 +6,8 @@
 
 mod activity;
 mod connections;
+#[cfg(test)]
+mod e2e;
 mod questions;
 mod requests;
 mod server;

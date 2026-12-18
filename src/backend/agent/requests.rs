@@ -56,6 +56,13 @@ pub(super) struct Client {
 /// O texto vai para a IA: diz o que houve e o que ela pode fazer.
 pub(super) struct Refusal(pub String);
 
+impl Refusal {
+    /// A primeira frase: o resto é conselho para a IA, e não para o usuário.
+    fn reason(&self) -> &str {
+        self.0.split(". ").next().unwrap_or_default()
+    }
+}
+
 impl From<&str> for Refusal {
     fn from(text: &str) -> Self {
         Self(text.to_string())
@@ -155,7 +162,7 @@ impl AgentLink {
         let session = match self.open(client, &profile, mode, &stop).await {
             Ok(session) => session,
             Err(refusal) => {
-                self.activity.update(event, &refusal.0, "");
+                self.activity.update(event, refusal.reason(), "");
                 self.journal
                     .warning(format!("IA não conectou em {}", profile.name));
                 return Err(refusal);
@@ -288,7 +295,7 @@ impl AgentLink {
                 Ok(report(&output))
             }
             Err(refusal) => {
-                self.activity.update(event, &refusal.0, "");
+                self.activity.update(event, refusal.reason(), "");
                 self.journal
                     .warning(format!("Comando da IA em {server} não executado"));
                 Err(refusal)

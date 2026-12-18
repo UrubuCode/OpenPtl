@@ -1,6 +1,6 @@
 # Uso por IA via MCP: plano de construção
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Objetivo:** uma IA lista, conecta, executa comandos e desconecta de servidores SSH pelo OpenPtl aberto, sem ver credencial.
 
@@ -37,9 +37,9 @@
 - `ExecOutput { stdout: Captured, stderr: Captured, exit_code: Option<u32>, ended: Ended }`, `Ended { Finished, TimedOut, Cancelled }`
 - `Captured::new(limit: usize)`, `push(&mut self, &[u8])`, `text(&self) -> String`, `omitted(&self) -> u64`
 
-- [ ] Testes de `Captured`: abaixo do limite devolve tudo; 10 MiB empurrados guardam no máximo 64 KiB, com começo, fim e total omitido certos; UTF-8 partido não quebra.
-- [ ] Testes com servidor russh em memória na porta 0 de `127.0.0.1`: saída, erros e código separados; comando sem fim termina em `TimedOut`; cancelar termina em `Cancelled`.
-- [ ] Implementar: canal de sessão, `exec(true, command)`, laço com `select!`; ao cortar, sinal TERM e fechar o canal.
+- [x] Testes de `Captured`: abaixo do limite devolve tudo; 10 MiB empurrados guardam no máximo 64 KiB, com começo, fim e total omitido certos; UTF-8 partido não quebra.
+- [x] Testes com servidor russh em memória na porta 0 de `127.0.0.1`: saída, erros e código separados; comando sem fim termina em `TimedOut`; cancelar termina em `Cancelled`.
+- [x] Implementar: canal de sessão, `exec(true, command)`, laço com `select!`; ao cortar, sinal TERM e fechar o canal.
 
 ### Tarefa 2: permissões no cofre
 
@@ -49,8 +49,8 @@
 - `AgentMode { Ask, Free }` (padrão `Ask`), `AgentServer { connection_id: String, mode: AgentMode }`, `AgentAccess { version: u32, enabled: bool, servers: Vec<AgentServer> }`
 - `VaultManager::agent_access(&self) -> Result<AgentAccess>`, `agent_access_save(&mut self, &AgentAccess) -> Result<()>`
 
-- [ ] Testes: nasce desligado e vazio; sobrevive a `persist` e a trancar; não gera lote de sincronização; bytes da versão 1 fixos.
-- [ ] Implementar como `browser_pairings.rs`.
+- [x] Testes: nasce desligado e vazio; sobrevive a `persist` e a trancar; não gera lote de sincronização; bytes da versão 1 fixos.
+- [x] Implementar como `browser_pairings.rs`.
 
 ### Tarefa 3: o lado do aplicativo
 
@@ -61,10 +61,10 @@
 - `Backend::agent_access()`, `agent_access_save()`, `agent_question() -> Option<AgentQuestion>`, `agent_answer(id: u64, AgentAnswer)`, `agent_activity() -> Vec<AgentEvent>`, `agent_cut()`
 - `AgentQuestion { id, kind: Connect{free} | Command(String) | Host{fingerprint}, server, agent }`, `AgentAnswer { Refuse, Allow, AllowAll }`
 
-- [ ] Testes: desligado e trancado respondem só isso; servidor não liberado não aparece nem conecta; conectar pergunta; comando recusado não chega ao servidor; "permitir tudo" vale só naquela conexão; pergunta vencida não executa; cliente que sai retira a pergunta; resposta com `id` velho é ignorada.
-- [ ] Testes de corte: trancar pelo aplicativo, pela extensão, trocar de cofre, desligar, tirar a liberação, botão. Conexão em andamento ao trancar não sobrevive.
-- [ ] Testes: host desconhecido pergunta e só grava a chave; chave trocada recusa sem perguntar; nenhuma resposta contém a credencial.
-- [ ] Implementar. O corte observa o estado do cofre a partir de `VaultManager` (sessão aberta), para valer em todos os caminhos de trancar.
+- [x] Testes: desligado e trancado respondem só isso; servidor não liberado não aparece nem conecta; conectar pergunta; comando recusado não chega ao servidor; "permitir tudo" vale só naquela conexão; pergunta vencida não executa; cliente que sai retira a pergunta; resposta com `id` velho é ignorada.
+- [x] Testes de corte: trancar pelo aplicativo, pela extensão, trocar de cofre, desligar, tirar a liberação, botão. Conexão em andamento ao trancar não sobrevive.
+- [x] Testes: host desconhecido pergunta e só grava a chave; chave trocada recusa sem perguntar; nenhuma resposta contém a credencial.
+- [x] Implementar. O corte observa o estado do cofre a partir de `VaultManager` (sessão aberta), para valer em todos os caminhos de trancar.
 
 ### Tarefa 4: `openptl mcp`
 
@@ -72,19 +72,19 @@
 
 **Produz:** `mcp::run() -> anyhow::Result<()>`; JSON-RPC por linha com `initialize`, `notifications/initialized`, `notifications/cancelled`, `ping`, `tools/list`, `tools/call`.
 
-- [ ] Testes: negocia a versão; lista as 4 ações com esquema; erro de ação volta com `isError`; método desconhecido dá -32601; cancelar fecha o pedido no aplicativo; aplicativo fechado explica o que fazer; stdout só tem protocolo.
-- [ ] Implementar sem abrir janela, sem trava de instância e sem ler o cofre.
+- [x] Testes: negocia a versão; lista as 4 ações com esquema; erro de ação volta com `isError`; método desconhecido dá -32601; cancelar fecha o pedido no aplicativo; aplicativo fechado explica o que fazer; stdout só tem protocolo.
+- [x] Implementar sem abrir janela, sem trava de instância e sem ler o cofre.
 
 ### Tarefa 5: telas
 
 **Arquivos:** criar `src/ui/agent_flow.rs`, `ui/state/agent.slint`, `ui/pages/agent.slint`, `ui/pages/agent-approval.slint`; mudar `main.slint`, `overlays.slint`, barra lateral, `ui/mod.rs`, `bridge.rs`.
 
-- [ ] Página "IA": chave geral, riscos, comando de cadastro com copiar, servidores com liberar e modo, atividade e "Cortar acesso".
-- [ ] Pergunta: servidor, "diz ser", comando inteiro com rolagem; permitir só habilita após 500 ms e não responde a Enter; pede atenção na barra de tarefas.
-- [ ] Teste: caracteres de controle e de direção saem visíveis (`visible_command(&str) -> String`).
+- [x] Página "IA": chave geral, riscos, comando de cadastro com copiar, servidores com liberar e modo, atividade e "Cortar acesso".
+- [x] Pergunta: servidor, "diz ser", comando inteiro com rolagem; permitir só habilita após 500 ms e não responde a Enter; pede atenção na barra de tarefas.
+- [x] Teste: caracteres de controle e de direção saem visíveis (`visible_command(&str) -> String`).
 
 ### Tarefa 6: prova de ponta a ponta e documentos
 
-- [ ] Roteiro com cofre descartável, servidor SSH de teste e cliente MCP de verdade: lista, conecta, executa, recusa, corta.
-- [ ] Claude Code lista e executa contra o mesmo ambiente.
-- [ ] `CLAUDE.md`, fmt, Clippy, testes, compilação final e revisão independente.
+- [x] Roteiro com cofre descartável, servidor SSH de teste e cliente MCP de verdade: lista, conecta, executa, recusa, corta.
+- [x] Claude Code lista e executa contra o mesmo ambiente.
+- [x] `CLAUDE.md`, fmt, Clippy, testes, compilação final e revisão independente.

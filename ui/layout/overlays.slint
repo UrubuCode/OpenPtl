@@ -6,6 +6,7 @@ import { HostChallengeDialog } from "../pages/host-challenge.slint";
 import { BrowserPairingDialog } from "../pages/browser-pairing.slint";
 import { BrowserApprovalDialog } from "../pages/browser-approval.slint";
 import { BrowserPresenceDialog } from "../pages/browser-presence.slint";
+import { AgentApprovalDialog } from "../pages/agent-approval.slint";
 import { KeychainForm } from "../pages/keychain-form.slint";
 import { NoteForm } from "../pages/note-form.slint";
 import { SiteLoginForm } from "../pages/site-login-form.slint";
@@ -51,6 +52,8 @@ export component Overlays inherits Rectangle {
     BrowserApprovalDialog { }
 
     BrowserPresenceDialog { }
+
+    AgentApprovalDialog { }
 
     KeychainForm {
         open: KeychainStore.form-open;
