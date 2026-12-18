@@ -15,9 +15,9 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use slint::{ComponentHandle, ModelRc, VecModel};
+use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
-use super::{AppWindow, BlockKind, BlockWindow, TermLine};
+use super::{AppWindow, BlockKind, BlockWindow, FileRow, TermLine};
 use crate::backend::Backend;
 
 thread_local! {
@@ -30,7 +30,13 @@ thread_local! {
 }
 
 /// Tira um bloco do canvas e abre a janela dele.
-pub fn detach(main: &AppWindow, backend: Arc<Backend>, session_id: &str, label: &str) {
+pub fn detach(
+    main: &AppWindow,
+    backend: Arc<Backend>,
+    session_id: &str,
+    label: &str,
+    kind: BlockKind,
+) {
     // Já destacado: traz a janela existente para a frente em vez de abrir
     // outra para a mesma sessão.
     let already = DETACHED.with(|open| {
@@ -52,6 +58,7 @@ pub fn detach(main: &AppWindow, backend: Arc<Backend>, session_id: &str, label: 
 
     window.set_session(session_id.into());
     window.set_label(label.into());
+    window.set_kind(kind);
 
     let facade = Arc::clone(&backend);
     let id = session_id.to_string();
@@ -91,6 +98,24 @@ pub fn detach(main: &AppWindow, backend: Arc<Backend>, session_id: &str, label: 
         }
     });
 
+    super::detach_chrome::bind(&window);
+    bind_files(&window, Arc::clone(&backend), session_id);
+
+    // Fechar a janela encerra a sessao, e nao so esconde a janela: deixar a
+    // conexao viva sem nada que a mostre a tornaria impossivel de fechar.
+    let facade = Arc::clone(&backend);
+    let id = session_id.to_string();
+    window.on_close_requested(move || {
+        close(&id);
+        facade.session_close(&id);
+    });
+
+    // Lista a raiz na abertura: a janela de arquivos nascia vazia, porque o
+    // `FileStore` do painel nao atravessa para ca.
+    if matches!(kind, BlockKind::Files) {
+        list(&window, &backend, session_id, ".");
+    }
+
     let _ = window.show();
     DETACHED.with(|open| {
         open.borrow_mut().insert(session_id.to_string(), window);
@@ -115,6 +140,13 @@ pub fn close(session_id: &str) {
 pub fn refresh(backend: &Backend) {
     DETACHED.with(|open| {
         for (session_id, window) in open.borrow().iter() {
+            // Uma janela de arquivos nao tem grade: escrever o estado por cima
+            // apagaria a listagem a cada aviso de redesenho, e a mensagem de
+            // erro dela vem do proprio SFTP.
+            if matches!(window.get_kind(), BlockKind::Files) {
+                continue;
+            }
+
             let status = backend.session_status(session_id);
             window.set_status(status.clone().unwrap_or_default().into());
 
@@ -134,4 +166,61 @@ pub fn refresh(backend: &Backend) {
             window.set_cursor_row(row);
         }
     });
+}
+
+/// Liga navegação e fechamento da janela de arquivos.
+fn bind_files(window: &BlockWindow, backend: Arc<Backend>, session_id: &str) {
+    let handle = window.as_weak();
+    let facade = Arc::clone(&backend);
+    let id = session_id.to_string();
+    window.on_path_requested(move |path| {
+        if let Some(window) = handle.upgrade() {
+            list(&window, &facade, &id, &path);
+        }
+    });
+
+    let handle = window.as_weak();
+    let facade = Arc::clone(&backend);
+    let id = session_id.to_string();
+    window.on_parent_requested(move || {
+        if let Some(window) = handle.upgrade() {
+            let parent = Backend::sftp_parent(window.get_path().as_ref());
+            list(&window, &facade, &id, &parent);
+        }
+    });
+}
+
+/// Lê um diretório remoto e publica as linhas nesta janela.
+///
+/// A janela destacada tem a própria lista: ela e o painel podem estar em
+/// pastas diferentes, e compartilhar o `FileStore` faria uma arrastar a outra.
+fn list(window: &BlockWindow, backend: &Backend, session_id: &str, path: &str) {
+    match backend.sftp_list(session_id, path) {
+        Ok(entries) => {
+            let shown = entries
+                .first()
+                .map(|entry| Backend::sftp_parent(&entry.path))
+                .unwrap_or_else(|| path.to_string());
+
+            let rows: Vec<FileRow> = entries
+                .into_iter()
+                .map(|entry| FileRow {
+                    name: entry.name.into(),
+                    path: entry.path.into(),
+                    is_dir: entry.is_dir,
+                    size: if entry.is_dir {
+                        SharedString::new()
+                    } else {
+                        super::files_flow::human_size(entry.size).into()
+                    },
+                    modified_at: entry.modified_at.into(),
+                })
+                .collect();
+
+            window.set_path(shown.into());
+            window.set_rows(ModelRc::new(VecModel::from(rows)));
+            window.set_status(SharedString::new());
+        }
+        Err(error) => window.set_status(format!("{error}").into()),
+    }
 }

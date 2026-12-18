@@ -1,0 +1,121 @@
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+import { WindowControl } from "./window-control.slint";
+import { UiIcon, Icons } from "./icon.slint";
+import { BlockKind } from "../models/workspace.slint";
+
+/// Barra de titulo da janela de bloco destacado.
+///
+/// Em arquivo proprio porque a janela roda com `no-frame`: arrastar e os
+/// tres botoes precisam existir aqui, e sao peca suficiente para pesar no
+/// limite de linhas da janela.
+export component BlockTitleBar inherits Rectangle {
+    in property <string> label;
+    in property <BlockKind> kind;
+    in property <bool> chrome-maximized: false;
+
+    callback drag-started();
+    callback dragged(length, length);
+    callback minimize-requested();
+    callback maximize-toggled();
+    callback close-requested();
+    callback reattach-requested();
+
+    height: 34px;
+    background: Theme.surface-inset;
+
+    // Arrastar a barra move a janela. Declarada antes dos botões
+    // para ficar atrás deles: senão engoliria o clique de fechar.
+    TouchArea {
+        mouse-cursor: MouseCursor.move;
+        moved => {
+            root.dragged(self.mouse-x - self.pressed-x, self.mouse-y - self.pressed-y);
+        }
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down) {
+                root.drag-started();
+            }
+        }
+        double-clicked => { root.maximize-toggled(); }
+    }
+
+    HorizontalLayout {
+        padding-left: Theme.space-md;
+        spacing: Theme.space-sm;
+
+        VerticalLayout {
+            alignment: center;
+            UiIcon {
+                width: 13px;
+                height: 13px;
+                source: root.kind == BlockKind.files ? Icons.files : Icons.terminal;
+                tint: Theme.accent;
+            }
+        }
+
+        Text {
+            text: root.label;
+            vertical-alignment: center;
+            font-size: Type.caption;
+            font-weight: Type.weight-medium;
+            color: Theme.text-primary;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+
+        // Devolver o bloco ao painel. Fica longe do fechar de
+        // proposito: sao as duas unicas formas de a janela sumir, e
+        // uma delas encerra a sessao.
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 118px;
+                height: 22px;
+                border-radius: Theme.radius-sm;
+                background: back.has-hover ? Theme.surface-hover : transparent;
+
+                HorizontalLayout {
+                    padding-left: Theme.space-xs;
+                    padding-right: Theme.space-xs;
+                    spacing: Theme.space-xxs;
+                    alignment: center;
+
+                    VerticalLayout {
+                        alignment: center;
+                        UiIcon {
+                            width: 11px;
+                            height: 11px;
+                            source: Icons.workspace;
+                            tint: Theme.text-muted;
+                        }
+                    }
+                    Text {
+                        text: "Voltar ao painel";
+                        vertical-alignment: center;
+                        font-size: Type.caption;
+                        color: Theme.text-muted;
+                    }
+                }
+
+                back := TouchArea {
+                    mouse-cursor: MouseCursor.pointer;
+                    clicked => { root.reattach-requested(); }
+                }
+            }
+        }
+
+        WindowControl {
+            icon: Icons.minimize;
+            clicked => { root.minimize-requested(); }
+        }
+        WindowControl {
+            icon: root.chrome-maximized ? Icons.restore : Icons.maximize;
+            clicked => { root.maximize-toggled(); }
+        }
+        WindowControl {
+            icon: Icons.close;
+            destructive: true;
+            clicked => { root.close-requested(); }
+        }
+    }
+}

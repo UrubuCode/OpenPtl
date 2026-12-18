@@ -1,0 +1,52 @@
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+import { FileRow } from "../models/file.slint";
+import { UiIcon, Icons } from "./icon.slint";
+
+/// Uma linha do explorador remoto.
+///
+/// Em arquivo proprio porque o bloco do workspace e a janela destacada
+/// mostram a MESMA lista: duplicar a linha faria as duas divergirem.
+export component FileLine inherits Rectangle {
+    in property <FileRow> data;
+    callback opened(FileRow);
+
+    height: 24px;
+    background: touch.has-hover ? Theme.surface-inset : transparent;
+    animate background { duration: Theme.motion-fast; }
+
+    HorizontalLayout {
+        padding-left: Theme.space-sm;
+        padding-right: Theme.space-sm;
+        spacing: Theme.space-sm;
+
+        UiIcon {
+            y: (parent.height - self.height) / 2;
+            source: root.data.is-dir ? Icons.folder : Icons.file;
+            tint: root.data.is-dir ? Theme.accent : Theme.text-muted;
+        }
+        Text {
+            horizontal-stretch: 1;
+            text: root.data.name;
+            vertical-alignment: center;
+            font-size: Type.caption;
+            color: Theme.text-secondary;
+            overflow: elide;
+        }
+        Text {
+            text: root.data.size;
+            vertical-alignment: center;
+            font-size: Type.caption;
+            color: Theme.text-muted;
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: root.data.is-dir ? MouseCursor.pointer : MouseCursor.default;
+        clicked => {
+            if (root.data.is-dir) {
+                root.opened(root.data);
+            }
+        }
+    }
+}
