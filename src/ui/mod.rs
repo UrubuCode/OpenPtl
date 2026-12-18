@@ -34,6 +34,7 @@ mod window_flow;
 mod workspace_actions;
 mod workspace_flow;
 mod workspace_layout;
+mod workspace_session;
 
 slint::include_modules!();
 
