@@ -193,6 +193,7 @@ impl VaultManager {
                 || name == crate::constants::AUTO_SYNC_FILE_NAME
                 || name == crate::constants::SITE_LOGINS_FILE_NAME
                 || name == crate::constants::SITE_ARCHIVE_FILE_NAME
+                || name == crate::constants::PASSKEYS_FILE_NAME
                 || name == crate::constants::BROWSER_PAIRINGS_FILE_NAME
             {
                 continue;

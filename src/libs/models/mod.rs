@@ -9,6 +9,7 @@
 
 pub mod base;
 pub mod notes;
+pub mod passkeys;
 pub mod runtime;
 pub mod secret;
 pub mod settings;
@@ -18,6 +19,7 @@ pub mod sync;
 
 pub use base::*;
 pub use notes::*;
+pub use passkeys::*;
 pub use runtime::*;
 pub use secret::SecretString;
 pub use settings::*;

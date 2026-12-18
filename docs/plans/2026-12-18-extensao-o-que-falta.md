@@ -56,3 +56,20 @@ segurança: lá mesmo é desligado por padrão e vem com aviso.
 3. Cofre inteiro com busca e favoritos, conforme a decisão.
 4. Detecção de formulários mais ampla, testada em sites reais.
 5. Chaves de acesso.
+
+## Situação em 2026-12-18
+
+Feito: senhas anteriores e lixeira; rascunho e ação retomada ao destrancar;
+detecção em duas etapas, componentes e 2FA; cofre inteiro com busca e
+favoritos; salvar e atualizar; lista no campo, senha nova em cadastro e número
+no ícone; chaves de acesso (ES256).
+
+Falta:
+
+- Chaves de acesso: pedidos dentro de quadros, origens relacionadas
+  (`/.well-known/webauthn`), verificar com o Ledger, importar e exportar.
+- Cartões, identidades, notas e chaves SSH na extensão.
+- Importar de outros gerenciadores; desligar o gerenciador do navegador.
+- Instalador levar a ponte e canal ligado fora do desenvolvimento.
+- Revisão externa do protocolo do canal.
+- Ensaio em sites reais, no Edge, no Linux e no macOS.

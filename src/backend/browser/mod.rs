@@ -8,6 +8,9 @@ mod approval;
 mod items;
 mod known;
 mod pairing;
+mod passkeys;
+#[cfg(test)]
+mod passkeys_tests;
 mod requests;
 mod server;
 #[cfg(test)]
@@ -28,6 +31,7 @@ use crate::constants::{APP_KEYRING_SERVICE, KEYRING_BROWSER_IDENTITY, KEYRING_BR
 use crate::libs::browser_channel::new_key;
 use crate::libs::browser_link::channel_path;
 use crate::libs::journal::Journal;
+use crate::libs::models::SecretString;
 use crate::libs::secret_store;
 use crate::libs::vault::{BrowserPairing, VaultManager};
 
@@ -44,6 +48,7 @@ pub(super) struct BrowserLink {
     known: known::KnownExtensions,
     pending: Mutex<Option<pairing::Pending>>,
     approval: Mutex<Option<approval::Approval>>,
+    presence: Mutex<Option<passkeys::Presence>>,
     /// Senhas erradas seguidas vindas do navegador.
     failures: Mutex<u32>,
     /// Cresce a cada login mudado pela extensão.
@@ -70,6 +75,7 @@ impl BrowserLink {
             )),
             pending: Mutex::new(None),
             approval: Mutex::new(None),
+            presence: Mutex::new(None),
             failures: Mutex::new(0),
             revision: AtomicU64::new(0),
         }
@@ -144,6 +150,28 @@ impl Backend {
 
     pub fn browser_answer(&self, allow: bool) {
         self.browser.answer_approval(allow);
+    }
+
+    /// Verificação que um site exige: o pedido e o erro da última tentativa.
+    pub fn browser_presence(&self) -> Option<(String, String)> {
+        self.browser.presence_asked()
+    }
+
+    /// Confere a senha fora da interface e chama `done` ao terminar.
+    pub fn browser_presence_verify(
+        &self,
+        password: SecretString,
+        done: impl FnOnce() + Send + 'static,
+    ) {
+        let link = Arc::clone(&self.browser);
+        self.runtime.spawn_blocking(move || {
+            link.presence_verify(&password);
+            done();
+        });
+    }
+
+    pub fn browser_presence_refuse(&self) {
+        self.browser.presence_refuse();
     }
 
     /// Muda quando a extensão mexe nos logins: a janela relê a lista.

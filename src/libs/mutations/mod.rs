@@ -10,7 +10,9 @@ use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use uuid::Uuid;
 
-use crate::constants::{MUTATION_BASE_SCHEMA_VERSION, MUTATION_SCHEMA_VERSION};
+use crate::constants::{
+    MUTATION_BASE_SCHEMA_VERSION, MUTATION_LOGIN_SCHEMA_VERSION, MUTATION_SCHEMA_VERSION,
+};
 
 mod diff;
 mod hlc;
@@ -42,6 +44,8 @@ pub enum EntityKind {
     /// Login de site. Quem não conhece a variante não lê o lote, por isso ele
     /// sai com a versão de esquema nova.
     SiteLogin,
+    /// Chave de acesso. Também com versão de esquema própria.
+    Passkey,
 }
 
 impl EntityKind {
@@ -55,6 +59,16 @@ impl EntityKind {
             EntityKind::KnownHosts => "known_hosts",
             EntityKind::KnownHost => "known_host",
             EntityKind::SiteLogin => "site_login",
+            EntityKind::Passkey => "passkey",
+        }
+    }
+
+    /// Primeira versão de esquema que conhece o domínio.
+    fn schema_version(self) -> u32 {
+        match self {
+            EntityKind::Passkey => MUTATION_SCHEMA_VERSION,
+            EntityKind::SiteLogin => MUTATION_LOGIN_SCHEMA_VERSION,
+            _ => MUTATION_BASE_SCHEMA_VERSION,
         }
     }
 }
@@ -176,12 +190,11 @@ impl MutationBatch {
         let created_at = chrono::Utc::now().timestamp();
         let chain = chain_of(vault_id, device_id, seq, &prev, mutation_id, &ops);
 
-        let has_login = ops.iter().any(|op| op.entity() == EntityKind::SiteLogin);
-        let schema_version = if has_login {
-            MUTATION_SCHEMA_VERSION
-        } else {
-            MUTATION_BASE_SCHEMA_VERSION
-        };
+        let schema_version = ops
+            .iter()
+            .map(|op| op.entity().schema_version())
+            .max()
+            .unwrap_or(MUTATION_BASE_SCHEMA_VERSION);
 
         Self {
             schema_version,

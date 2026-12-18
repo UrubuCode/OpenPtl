@@ -96,11 +96,14 @@ globalThis.openptlOverlay ??= (() => {
       if (event.key === "Escape") self.close();
     };
     const self = {
+      /** Chamado ao fechar, por qualquer motivo. */
+      onclose: null,
       close() {
         host.remove();
         removeEventListener("pointerdown", outside, true);
         removeEventListener("keydown", escape, true);
         if (panel === self) panel = null;
+        self.onclose?.();
       },
       text: (text, className = "") => box.append(add("p", className, text)),
       buttons(items) {

@@ -13,6 +13,8 @@ const DEFAULTS = {
   icon: true,
   /** Perguntar se salva ou atualiza a senha. */
   offerSave: true,
+  /** Criar e usar chaves de acesso. */
+  passkeys: true,
   /** Número de logins do site no ícone da barra. */
   count: true,
   /** Sites em que não se pergunta. */

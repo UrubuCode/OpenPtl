@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <title>Chaves de acesso, para testar a extensão</title>
+    <style>
+      body { max-width: 420px; margin: 60px auto; font: 16px/1.5 system-ui, sans-serif; }
+      input, button { display: block; box-sizing: border-box; width: 100%; margin: 4px 0 14px; padding: 10px; font: inherit; }
+      output { white-space: pre-wrap; overflow-wrap: anywhere; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <!-- Abra por http://localhost:8765/chaves.html: a norma não aceita IP. -->
+      <h1>Chaves de acesso</h1>
+      <label>Usuário <input name="user" autocomplete="username webauthn" /></label>
+      <button id="criar">Criar</button>
+      <button id="entrar">Entrar</button>
+      <button id="exigir">Entrar com verificação obrigatória</button>
+      <output></output>
+    </main>
+    <script>
+      const desafio = () => crypto.getRandomValues(new Uint8Array(32));
+      const texto = (bytes) =>
+        btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
+
+      // Cada resultado sai com o desafio usado, para ser conferido fora daqui.
+      window.resultado = null;
+      async function rodar(acao, challenge) {
+        window.resultado = null;
+        try {
+          const credential = await acao;
+          const nativo = credential instanceof PublicKeyCredential;
+          window.resultado = { desafio: texto(challenge), nativo, resposta: credential.toJSON() };
+        } catch (error) {
+          window.resultado = { erro: error.name };
+        }
+        document.querySelector("output").textContent = JSON.stringify(window.resultado, null, 2);
+      }
+      function criar(extra = {}, verificar = "preferred") {
+        const challenge = desafio();
+        const publicKey = {
+          challenge,
+          rp: { name: "Site de teste" },
+          user: { id: new TextEncoder().encode("conta-1"), name: "maria", displayName: "Maria" },
+          pubKeyCredParams: [{ type: "public-key", alg: -7 }],
+          authenticatorSelection: { residentKey: "required", userVerification: verificar },
+          extensions: { credProps: true },
+          ...extra,
+        };
+        rodar(navigator.credentials.create({ publicKey }), challenge);
+      }
+      function entrar(verificar = "preferred", resto = {}) {
+        const challenge = desafio();
+        rodar(navigator.credentials.get({ publicKey: { challenge, userVerification: verificar }, ...resto }), challenge);
+      }
+      document.querySelector("#criar").onclick = () => criar();
+      document.querySelector("#entrar").onclick = () => entrar();
+      document.querySelector("#exigir").onclick = () => entrar("required");
+    </script>
+  </body>
+</html>

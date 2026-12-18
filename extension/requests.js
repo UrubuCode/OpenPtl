@@ -98,6 +98,14 @@ export async function updatePassword(origem, item, senha) {
   if (tipo !== "salvo") throw new Problem("Este login não existe mais no cofre.");
 }
 
+/**
+ * Chaves de acesso. Devolve `{ tipo, dados }` como o aplicativo respondeu: quem
+ * decide o que fazer é `passkeys.js`, na página.
+ */
+export async function passkey(tipo, campos) {
+  return ready(await call(tipo, campos));
+}
+
 export async function deleteLogin(origem, item) {
   ready(await call("excluir", { origem, item }));
 }

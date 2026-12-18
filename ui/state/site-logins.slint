@@ -8,6 +8,8 @@ export global SiteLoginStore {
     in property <[SiteLoginRow]> rows;
     /// Excluídos há menos de 30 dias; em `sites` vai a data da exclusão.
     in property <[SiteLoginRow]> trash;
+    /// Chaves de acesso; em `sites` vai o domínio e a data.
+    in property <[SiteLoginRow]> passkeys;
     /// Senhas anteriores do login aberto no formulário.
     in property <[OldPasswordRow]> history;
     in property <bool> form-open;
@@ -23,4 +25,5 @@ export global SiteLoginStore {
     callback restore-requested(string);
     /// Apaga de vez; id vazio esvazia a lixeira.
     callback erase-requested(string);
+    callback passkey-delete-requested(string);
 }
