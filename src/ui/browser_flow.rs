@@ -29,6 +29,9 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) -> Timer {
             .set_error(message.unwrap_or_default().into());
     });
 
+    let answering = Arc::clone(&backend);
+    store.on_asked_answered(move |allow| answering.browser_answer(allow));
+
     let refusing = Arc::clone(&backend);
     store.on_pairing_refused(move || refusing.browser_pairing_refuse());
 
@@ -71,6 +74,11 @@ fn check(window: &AppWindow, backend: &Backend) {
     if store.get_pending() != pending {
         store.set_error(SharedString::new());
         store.set_pending(pending);
+    }
+
+    let asked: SharedString = backend.browser_asked().unwrap_or_default().into();
+    if store.get_asked() != asked {
+        store.set_asked(asked);
     }
 
     // A extensão destrancou ou trancou o cofre por fora da janela: acompanha.

@@ -4,6 +4,7 @@
 //! mesmo usuário também consegue. Em claro só passam o estado do cofre e o
 //! pareamento; o resto exige o canal cifrado (`libs::browser_channel`).
 
+mod approval;
 mod items;
 mod known;
 mod pairing;
@@ -42,6 +43,7 @@ pub(super) struct BrowserLink {
     identity_name: String,
     known: known::KnownExtensions,
     pending: Mutex<Option<pairing::Pending>>,
+    approval: Mutex<Option<approval::Approval>>,
     /// Senhas erradas seguidas vindas do navegador.
     failures: Mutex<u32>,
     /// Cresce a cada login mudado pela extensão.
@@ -67,6 +69,7 @@ impl BrowserLink {
                 channel.display()
             )),
             pending: Mutex::new(None),
+            approval: Mutex::new(None),
             failures: Mutex::new(0),
             revision: AtomicU64::new(0),
         }
@@ -132,6 +135,15 @@ impl Backend {
 
     pub fn browser_pairing_refuse(&self) {
         self.browser.refuse();
+    }
+
+    /// Login de outro site que a extensão quer, se houver pedido.
+    pub fn browser_asked(&self) -> Option<String> {
+        self.browser.asked()
+    }
+
+    pub fn browser_answer(&self, allow: bool) {
+        self.browser.answer_approval(allow);
     }
 
     /// Muda quando a extensão mexe nos logins: a janela relê a lista.

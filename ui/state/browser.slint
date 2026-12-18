@@ -11,9 +11,12 @@ export global BrowserStore {
     /// Navegador que pediu para parear; vazio quando não há pedido.
     in property <string> pending;
     in property <string> error;
+    /// Login de outro site cuja senha a extensão pediu; vazio sem pedido.
+    in property <string> asked;
     in property <[BrowserRow]> rows;
 
     callback pairing-confirmed(string);
     callback pairing-refused();
     callback revoked(int);
+    callback asked-answered(bool);
 }

@@ -30,6 +30,32 @@ export async function listLogins(origem) {
   return ready(await call("listar", { origem })).dados;
 }
 
+/** Nomes, usuários e endereços do cofre inteiro. */
+export async function listAll() {
+  return ready(await call("listar_tudo")).dados;
+}
+
+export async function setFavorite(item, favorito) {
+  ready(await call("favoritar", { item, favorito }));
+}
+
+const ASK_MS = 800;
+
+/**
+ * Senha e código de um login de outro site. Espera o usuário confirmar na
+ * janela do OpenPtl; `asking` roda quando a pergunta aparece lá.
+ */
+export async function anySecret(item, asking) {
+  for (let first = true; ; first = false) {
+    const { tipo, dados } = ready(await call("revelar_outro", { item }));
+    if (tipo === "segredo") return dados;
+    if (tipo === "ocupado") throw new Problem("O OpenPtl já está pedindo outra confirmação.");
+    if (tipo !== "aguardando_confirmacao") throw new Problem("Este login não existe mais no cofre.");
+    if (first) asking();
+    await new Promise((resolve) => setTimeout(resolve, ASK_MS));
+  }
+}
+
 export async function secretOf(origem, item) {
   const { tipo, dados } = ready(await call("segredo", { origem, item }));
   if (tipo !== "segredo") throw new Problem("Este login não vale mais para este site.");

@@ -14,7 +14,7 @@ export function show(name, { title, back } = {}) {
   const screen = $(name);
   for (const other of document.querySelectorAll("main")) other.hidden = other !== screen;
   document.querySelector("h1").textContent = title ?? screen.dataset.title;
-  $("count").hidden = name !== "vault" || $("suggestions").hidden;
+  $("count").hidden = name !== "vault" || $("browse").hidden;
   $("back").hidden = !back;
   $("back").onclick = back ?? null;
   $("toast").hidden = true;

@@ -271,6 +271,43 @@ fn the_extension_can_lock_the_vault() {
 }
 
 #[test]
+fn another_site_needs_a_yes_in_the_window() {
+    let (_dir, link, mut extension) = paired();
+    let all = extension.ask(json!({ "tipo": "listar_tudo" }));
+    assert_eq!(all["dados"].as_array().expect("lista").len(), 3);
+    assert!(!all.to_string().contains("senha-de-teste"));
+    let find = |title: &str| {
+        let list = all["dados"].as_array().expect("lista").iter();
+        let found = list.clone().find(|login| login["titulo"] == title);
+        found.expect("login")["id"].clone()
+    };
+    let (wanted, other) = (find("Outro"), find("Local"));
+    let mut ask = |id: &Value| extension.ask(json!({ "tipo": "revelar_outro", "item": id }));
+
+    assert_eq!(ask(&wanted)["tipo"], "aguardando_confirmacao");
+    assert_eq!(link.asked().as_deref(), Some("Outro (usuario.teste)"));
+    assert_eq!(
+        ask(&other)["tipo"],
+        "ocupado",
+        "não troca o que está na tela"
+    );
+    link.answer_approval(false);
+    assert_eq!(
+        ask(&wanted)["tipo"],
+        "aguardando_confirmacao",
+        "pergunta de novo"
+    );
+    link.answer_approval(true);
+    assert_eq!(ask(&wanted)["dados"]["senha"], "senha-de-teste-123");
+    assert!(link.asked().is_none());
+    assert_eq!(
+        ask(&other)["tipo"],
+        "aguardando_confirmacao",
+        "o sim vale para um"
+    );
+}
+
+#[test]
 fn an_unknown_program_cannot_try_to_unlock() {
     let (_dir, link, mut extension) = paired();
     link.vault().expect("cofre").lock();
@@ -383,6 +420,9 @@ async fn e2e_server() {
                 .map_or_else(|e| e.to_string(), |()| "ok".into());
             std::fs::write(dir.join("confirmado"), outcome).expect("resposta");
             let _ = std::fs::remove_file(dir.join("codigo"));
+        }
+        if std::fs::remove_file(dir.join("permitir")).is_ok() {
+            link.answer_approval(true);
         }
         if std::fs::remove_file(dir.join("trancar")).is_ok() {
             link.vault().expect("cofre").lock();
