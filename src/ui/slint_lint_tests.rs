@@ -84,3 +84,28 @@ fn modal_and_drawer_clip_their_panel() {
         );
     }
 }
+
+/// Linha de lista deve ter altura mínima, e não só altura.
+///
+/// Dentro de um layout quem decide é a altura preferida, e um `Rectangle`
+/// cujos filhos estão todos posicionados à mão não tem nenhuma: o layout
+/// esmaga a linha para zero. Foi o que aconteceu com a tabela do explorador
+/// quando o corpo da linha passou a viver dentro de um retângulo próprio,
+/// para poder deslizar e ganhar sombra ao ser segurado.
+///
+/// O Slint recusa `height` e `min-height` juntos, então quem é item de lista
+/// declara só `min-height`. Esta verificação é estreita de propósito: vale
+/// para os componentes que um `for` instancia dentro de um layout.
+#[test]
+fn a_list_row_declares_a_minimum_height() {
+    const ROWS: [&str; 1] = ["ui/components/file-line.slint"];
+
+    for path in ROWS {
+        let source = fs::read_to_string(path).expect("linha de lista sumiu do projeto");
+
+        assert!(
+            source.contains("min-height:"),
+            "{path} nao declara min-height: dentro de um layout a linha vira 0px",
+        );
+    }
+}
