@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <title>Entrar, para testar a oferta de salvar</title>
+    <style>
+      body { max-width: 360px; margin: 60px auto; font: 16px/1.5 system-ui, sans-serif; }
+      input, button { display: block; box-sizing: border-box; width: 100%; margin: 4px 0 14px; padding: 10px; font: inherit; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Entrar</h1>
+      <form>
+        <label>Usuário <input name="user" /></label>
+        <label>Senha <input name="pass" type="password" /></label>
+        <button>Entrar</button>
+      </form>
+      <output></output>
+    </main>
+    <script>
+      // entrar.html#pagina vai para outra página; sem isso troca a tela no
+      // lugar, como um aplicativo. A senha "errada" deixa o formulário.
+      const form = document.querySelector("form");
+      const painel = "<h1>Painel</h1><p>Você entrou.</p>";
+      form.addEventListener("submit", (event) => {
+        event.preventDefault();
+        if (form.pass.value === "errada") {
+          document.querySelector("output").textContent = "Senha incorreta.";
+        } else if (location.hash === "#pagina") {
+          location.href = "painel.html";
+        } else {
+          document.querySelector("main").innerHTML = painel;
+        }
+      });
+    </script>
+  </body>
+</html>

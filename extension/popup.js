@@ -26,6 +26,30 @@ function startSettings() {
   $("version").textContent = api.runtime.getManifest().version;
 }
 
+function startPageSettings() {
+  for (const box of document.querySelectorAll("[data-pref]")) {
+    const { pref: name } = box.dataset;
+    box.checked = pref(name);
+    box.addEventListener("change", () => setPref(name, box.checked));
+  }
+  const showIgnored = () => {
+    const sites = pref("ignored");
+    $("ignored").hidden = !sites.length;
+    $("ignored-list").replaceChildren(
+      ...sites.map((site) => {
+        const row = $("ignored-site").content.cloneNode(true).firstElementChild;
+        row.querySelector(".field").textContent = site;
+        row.querySelector("button").addEventListener("click", async () => {
+          await setPref("ignored", pref("ignored").filter((other) => other !== site));
+          showIgnored();
+        });
+        return row;
+      }),
+    );
+  };
+  showIgnored();
+}
+
 /** Mostra a tecla de verdade: o usuário pode ter trocado no navegador. */
 async function showShortcuts() {
   const rows = (await api.commands.getAll()).map(({ name, description, shortcut }) => {
@@ -53,6 +77,7 @@ function startTabs() {
 startTheme();
 await loadPrefs();
 startSettings();
+startPageSettings();
 startTabs();
 startGenerator();
 bindInlineOption($("inline")).catch(console.error);

@@ -43,9 +43,10 @@ export async function resumeDraft(origin, done) {
   const draft = await readDraft();
   if (draft?.origin !== origin) return false;
   await openEditor(origin, draft.item, done);
-  for (const name of TEXTS) field(name).value = draft.values[name];
-  for (const name of CHECKS) field(name).checked = draft.values[name];
-  toast("Retomei o que você estava digitando.");
+  // O rascunho pode trazer só uma parte: o resto é o que está no cofre.
+  for (const name of TEXTS) if (name in draft.values) field(name).value = draft.values[name];
+  for (const name of CHECKS) if (name in draft.values) field(name).checked = draft.values[name];
+  toast("Confira e salve.");
   return true;
 }
 

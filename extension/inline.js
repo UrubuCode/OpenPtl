@@ -1,8 +1,8 @@
-// Ícone do OpenPtl dentro dos campos de login. Só roda se o usuário ligar a
-// opção, que pede permissão para todos os sites. Vem depois de `detect.js`.
+// Ícone do OpenPtl dentro dos campos de login, e a lista que ele abre. Vem
+// depois de `detect.js` e `overlay.js`.
 //
-// Não conhece login nenhum e não fala com o OpenPtl: o clique só abre a janela
-// da extensão, que a página não alcança. Por isso não há o que roubar aqui.
+// A lista traz só nome e usuário. Escolher um manda o id ao fundo, e é ele que
+// pede a senha e preenche.
 
 (() => {
   // Ligar a opção injeta nas abas abertas, que podem já ter o ícone.
@@ -10,36 +10,65 @@
   globalThis.openptlInline = true;
 
   const api = globalThis.browser ?? globalThis.chrome;
-  const { find } = globalThis.openptlForms;
+  const { find, write } = globalThis.openptlForms;
+  const { createHost, createPanel, honest, LOGO } = globalThis.openptlOverlay;
   const SIZE = 22;
   const GAP = 8;
   const WAIT_MS = 250;
-  // Desenhado aqui: um arquivo da extensão alcançável pela página diria a
-  // qualquer site que o OpenPtl está instalado. Pelo mesmo motivo o nome do
-  // elemento é sorteado.
-  const ICON = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#4589f7"/><g fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2"><rect x="6" y="7" width="20" height="14" rx="2.5"/><path d="M12 25.500h8M16 14.500v2.500"/></g><circle cx="16" cy="12.600" r="1.900" fill="#fff"/></svg>')}")`;
-  const letters = [...crypto.getRandomValues(new Uint8Array(10))].map((byte) => String.fromCharCode(97 + (byte % 26)));
 
-  const host = document.createElement(`${letters.slice(0, 5).join("")}-${letters.slice(5).join("")}`);
-  host.style.cssText = "all:initial;position:absolute;top:0;left:0;z-index:2147483647";
-  // Fechado: a página não lê nem mexe no que há dentro.
-  const root = host.attachShadow({ mode: "closed" });
+  const { host, root } = createHost(false);
   const icons = new Map();
+  const shownAt = performance.now();
+  const ask = (message) => api.runtime.sendMessage(message).catch(() => null);
 
-  function createIcon() {
+  const CLOSED = {
+    app_fechado: ["O OpenPtl está fechado", "Abra o aplicativo neste computador"],
+    trancado: ["O cofre está trancado", "Clique para destrancar"],
+    nao_pareado: ["Extensão não conectada", "Clique para conectar ao OpenPtl"],
+    aguardando: ["Falta confirmar no OpenPtl", "Clique para ver o código"],
+  };
+
+  async function openMenu(field) {
+    const { logins, estado } = (await ask({ tipo: "lista" })) ?? { estado: "app_fechado" };
+    const { fresh = [] } = find();
+    const panel = createPanel(field);
+    const then = (action) => () => {
+      panel.close();
+      action();
+    };
+    const openWindow = then(async () => {
+      if (await ask({ tipo: "abrir" })) return;
+      const note = createPanel(field);
+      note.text("Clique no ícone do OpenPtl na barra do navegador.");
+    });
+
+    if (estado) {
+      panel.row(...(CLOSED[estado] ?? CLOSED.app_fechado), openWindow);
+    } else if (fresh.includes(field)) {
+      panel.row("Usar uma senha nova", "Gera, preenche e guarda no histórico do Gerador", then(async () => {
+        const password = await ask({ tipo: "gerar" });
+        if (password) for (const target of fresh) write(target, password);
+      }));
+    } else {
+      for (const { id, titulo, usuario } of logins) {
+        panel.row(titulo, usuario || "Sem usuário", then(() => ask({ tipo: "usar", item: id })));
+      }
+      if (!logins.length) panel.row("Nenhum login para este site", "Abrir o OpenPtl para adicionar", openWindow);
+    }
+    if (!estado) panel.link("Abrir o OpenPtl", openWindow);
+    panel.focus();
+  }
+
+  function createIcon(field) {
     const button = document.createElement("button");
     button.type = "button";
     button.title = "Preencher com o OpenPtl";
     button.setAttribute("aria-label", button.title);
-    button.style.cssText = `all:initial;position:absolute;width:${SIZE}px;height:${SIZE}px;cursor:pointer;background:center/contain no-repeat`;
-    button.style.backgroundImage = ICON;
+    button.style.cssText = `all:initial;position:absolute;width:${SIZE}px;height:${SIZE}px;cursor:pointer;background:url("${LOGO}") center/contain no-repeat`;
     // Sem isto o campo perde o foco antes do clique.
     button.addEventListener("mousedown", (event) => event.preventDefault());
-    button.addEventListener("click", async (event) => {
-      // Só gente: script da página não abre a janela.
-      if (!event.isTrusted) return;
-      const opened = await api.runtime.sendMessage({ tipo: "abrir" }).catch(() => false);
-      if (!opened) button.title = "Clique no ícone do OpenPtl na barra do navegador";
+    button.addEventListener("click", (event) => {
+      if (honest(host, event, shownAt)) openMenu(field);
     });
     root.append(button);
     return button;
@@ -66,7 +95,7 @@
     // A origem do `absolute` depende do site; mede em vez de supor.
     const base = host.getBoundingClientRect();
     for (const field of fields) {
-      const button = icons.get(field) ?? createIcon();
+      const button = icons.get(field) ?? createIcon(field);
       icons.set(field, button);
       const box = field.getBoundingClientRect();
       button.style.left = `${box.right - base.left - SIZE - GAP}px`;

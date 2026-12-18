@@ -271,6 +271,45 @@ fn the_extension_can_lock_the_vault() {
 }
 
 #[test]
+fn a_typed_login_is_compared_without_revealing_the_saved_one() {
+    let (_dir, link, mut extension) = paired();
+    let mut compare = |site: &str, user: &str, password: &str| {
+        let answer = extension.ask(json!({
+            "tipo": "conferir", "origem": site, "usuario": user, "senha": password
+        }));
+        assert!(!answer.to_string().contains("senha-de-teste"));
+        answer["dados"].clone()
+    };
+    let saved = "senha-de-teste-123";
+    assert_eq!(compare(SITE, "Usuario.Teste ", saved)["resultado"], "igual");
+    assert_eq!(compare(SITE, "", saved)["resultado"], "igual");
+    assert_eq!(compare(SITE, "outra", "x")["resultado"], "novo");
+    assert_eq!(compare("https://novo.net", "", "x")["resultado"], "novo");
+    let changed = compare(SITE, "usuario.teste", "trocada");
+    assert_eq!(
+        (&changed["resultado"], &changed["titulo"]),
+        (&json!("mudou"), &json!("Exemplo"))
+    );
+
+    let id = changed["item"].as_str().expect("id");
+    let mut update = |site: &str| {
+        extension.ask(json!({
+            "tipo": "atualizar_senha", "origem": site, "item": id, "senha": "trocada"
+        }))["tipo"]
+            .clone()
+    };
+    assert_eq!(update("https://outro.org"), "nao_encontrado");
+    assert_eq!(update(SITE), "salvo");
+    let vault = link.vault().expect("cofre");
+    assert_eq!(
+        vault.site_login(id).expect("login").password.expose(),
+        "trocada"
+    );
+    let old = vault.site_login_history(id).expect("historico");
+    assert_eq!(old[0].password.expose(), saved, "a anterior fica guardada");
+}
+
+#[test]
 fn another_site_needs_a_yes_in_the_window() {
     let (_dir, link, mut extension) = paired();
     let all = extension.ask(json!({ "tipo": "listar_tudo" }));

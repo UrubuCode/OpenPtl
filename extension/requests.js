@@ -88,6 +88,16 @@ export async function saveLogin(origem, login) {
   return { id: dados.item };
 }
 
+/** `{ resultado: "igual" | "novo" | "mudou", item, titulo }`. */
+export async function compareLogin(origem, usuario, senha) {
+  return ready(await call("conferir", { origem, usuario, senha })).dados;
+}
+
+export async function updatePassword(origem, item, senha) {
+  const { tipo } = ready(await call("atualizar_senha", { origem, item, senha }));
+  if (tipo !== "salvo") throw new Problem("Este login não existe mais no cofre.");
+}
+
 export async function deleteLogin(origem, item) {
   ready(await call("excluir", { origem, item }));
 }

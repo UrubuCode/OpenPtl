@@ -8,6 +8,15 @@ const DEFAULTS = {
   clear: 30,
   /** Copiar o código 2FA depois de preencher. */
   copyCode: true,
+  // Os três só valem com a permissão de rodar nos sites.
+  /** Ícone e lista nos campos de login. */
+  icon: true,
+  /** Perguntar se salva ou atualiza a senha. */
+  offerSave: true,
+  /** Número de logins do site no ícone da barra. */
+  count: true,
+  /** Sites em que não se pergunta. */
+  ignored: [],
   generator: { length: 20, upper: true, lower: true, digits: true, symbols: true, clear: false },
 };
 

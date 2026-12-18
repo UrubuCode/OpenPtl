@@ -40,6 +40,12 @@ export const ACTIONS = {
 
 const BADGE_MS = 2500;
 let clearing;
+/** O que volta ao ícone depois do aviso: a contagem de logins. */
+let after = async () => {};
+
+export function onFlashEnd(restore) {
+  after = restore;
+}
 
 /** Sem janela aberta, o ícone da barra é onde dá para responder. */
 async function flash(tab, ok) {
@@ -48,7 +54,7 @@ async function flash(tab, ok) {
   clearTimeout(clearing);
   await api.action.setBadgeBackgroundColor({ tabId, color: ok ? "#13824f" : "#b3261e" });
   await api.action.setBadgeText({ tabId, text: ok ? "ok" : "!" });
-  clearing = setTimeout(() => api.action.setBadgeText({ tabId, text: "" }).catch(() => {}), BADGE_MS);
+  clearing = setTimeout(() => after(tab).catch(() => {}), BADGE_MS);
 }
 
 export function openWindow(tab) {
