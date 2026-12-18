@@ -17,4 +17,9 @@ export global KeychainStore {
     callback delete-requested(string);
     callback saved(KeychainDraft);
     callback form-dismissed();
+    /// Gera um par de chaves e preenche o rascunho aberto.
+    ///
+    /// A chave nasce no backend e vai direto para o formulario: nao passa por
+    /// arquivo temporario nem pela area de transferencia.
+    callback key-generate-requested(string, string, string);
 }

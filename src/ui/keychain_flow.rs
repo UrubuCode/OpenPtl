@@ -11,6 +11,7 @@ use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use super::{AppWindow, KeychainDraft, KeychainRow, KeychainStore, SelectOption};
 use crate::backend::Backend;
 use crate::libs::models::{KeychainEntry, KeychainEntryType, SecretString};
+use crate::libs::ssh::keygen::{self, KeyAlgorithm};
 
 const KIND_PASSWORD: &str = "password";
 const KIND_SSH_KEY: &str = "ssh_key";
@@ -80,6 +81,46 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
                 .set_error(format!("{error}").into()),
         }
     });
+
+    // Gera o par e preenche o rascunho ABERTO, sem salvar: o usuario ainda
+    // revisa o nome e decide. A chave nao passa por arquivo nem pela area de
+    // transferencia a caminho do cofre.
+    let handle = window.as_weak();
+    window.global::<KeychainStore>().on_key_generate_requested(
+        move |algorithm, name, passphrase| {
+            let Some(window) = handle.upgrade() else {
+                return;
+            };
+            let store = window.global::<KeychainStore>();
+
+            let Some(algorithm) = KeyAlgorithm::from_label(&algorithm) else {
+                store.set_error("Algoritmo de chave desconhecido".into());
+                return;
+            };
+
+            // O comentario identifica a chave no `authorized_keys` do servidor;
+            // sem nome, um rotulo generico e melhor que vazio.
+            let comment = if name.trim().is_empty() {
+                "openptl".to_string()
+            } else {
+                name.trim().to_string()
+            };
+
+            match keygen::generate(algorithm, &comment, Some(passphrase.as_str())) {
+                Ok(generated) => {
+                    let mut draft = store.get_draft();
+                    draft.private_key = generated.private_key.expose().into();
+                    draft.public_key = generated.public_key.clone().into();
+                    draft.kind = "ssh_key".into();
+                    store.set_draft(draft);
+                    store.set_error(
+                        format!("Par gerado. Impressao digital: {}", generated.fingerprint).into(),
+                    );
+                }
+                Err(error) => store.set_error(format!("{error}").into()),
+            }
+        },
+    );
 }
 
 pub fn refresh(window: &AppWindow, backend: &Backend) {

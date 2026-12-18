@@ -14,6 +14,10 @@ export component UiTextArea inherits Rectangle {
     in property <string> placeholder;
     in property <bool> enabled: true;
     in property <length> font-size: Type.body;
+    /// Monoespacada para chave e segredo: fonte proporcional esconde a
+    /// diferenca entre l, 1 e I, e esses conteudos sao conferidos caractere a
+    /// caractere.
+    in property <string> font-family: Type.family;
     in-out property <string> text;
 
     out property <bool> has-focus: input.has-focus;
@@ -29,7 +33,7 @@ export component UiTextArea inherits Rectangle {
         y: 0;
         width: parent.width - 2 * Theme.space-xs;
         text: root.placeholder;
-        font-family: Type.family;
+        font-family: root.font-family;
         font-size: root.font-size;
         color: Theme.text-muted;
         wrap: word-wrap;
@@ -44,7 +48,7 @@ export component UiTextArea inherits Rectangle {
             enabled: root.enabled;
             single-line: false;
             wrap: word-wrap;
-            font-family: Type.family;
+            font-family: root.font-family;
             font-size: root.font-size;
             color: root.enabled ? Theme.text-primary : Theme.text-muted;
             selection-background-color: Theme.accent;
