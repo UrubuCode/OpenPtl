@@ -157,6 +157,10 @@ impl BrowserLink {
     /// Só chega aqui quem provou ter a chave `key`. Ter a chave não basta: ela
     /// precisa estar na lista do cofre, que só se lê aberto.
     fn serve_request(&self, key: &PublicBytes, request: Request) -> Result<Answer> {
+        // Trancado, a lista do cofre não se lê: vale a do chaveiro.
+        if !self.is_open() && !self.known.contains(key) {
+            return Ok(("estado", state("trancado")));
+        }
         match request {
             Request::Destrancar { ref senha } if !self.is_open() => {
                 if let Some(refusal) = self.unlock_with_password(senha)? {
@@ -183,6 +187,7 @@ impl BrowserLink {
                 state(if waiting { "aguardando" } else { "nao_pareado" }),
             ));
         }
+        self.known.remember(key)?;
         match request {
             Request::Listar { origem } => self.list(&origem),
             Request::Segredo { origem, item } => self.secret(&origem, &item),

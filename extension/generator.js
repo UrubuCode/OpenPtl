@@ -1,3 +1,4 @@
+import { clearHistory, generatedHistory, rememberGenerated } from "./history.js";
 import { generate } from "./password.js";
 import { pref, setPref } from "./prefs.js";
 import { $, copyPassword, paintPassword } from "./ui.js";
@@ -30,6 +31,20 @@ function render() {
   $("length-text").textContent = options.length;
 }
 
+async function showHistory() {
+  const entries = await generatedHistory();
+  $("history").hidden = !entries.length;
+  $("history-list").replaceChildren(
+    ...entries.map(({ password, at }) => {
+      const row = $("generated").content.cloneNode(true).firstElementChild;
+      row.querySelector("small").textContent = new Date(at).toLocaleTimeString("pt-BR", { timeStyle: "short" });
+      paintPassword(row.querySelector(".secret"), password);
+      row.querySelector("button").addEventListener("click", () => copyPassword(password));
+      return row;
+    }),
+  );
+}
+
 export function startGenerator() {
   const saved = pref("generator");
   form.length.value = saved.length;
@@ -42,6 +57,12 @@ export function startGenerator() {
   });
   form.addEventListener("submit", (event) => event.preventDefault());
   $("again").addEventListener("click", render);
-  $("copy").addEventListener("click", () => copyPassword(current));
+  $("copy").addEventListener("click", async () => {
+    await rememberGenerated(current);
+    await copyPassword(current);
+    await showHistory();
+  });
+  $("history-clear").addEventListener("click", () => clearHistory().then(showHistory));
+  document.querySelector("nav [data-tab=generator]").addEventListener("click", showHistory);
   render();
 }

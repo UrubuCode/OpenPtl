@@ -5,6 +5,7 @@
 //! pareamento; o resto exige o canal cifrado (`libs::browser_channel`).
 
 mod items;
+mod known;
 mod pairing;
 mod requests;
 mod server;
@@ -22,7 +23,7 @@ use zeroize::Zeroizing;
 
 use super::idle::IdleClock;
 use super::Backend;
-use crate::constants::{APP_KEYRING_SERVICE, KEYRING_BROWSER_IDENTITY};
+use crate::constants::{APP_KEYRING_SERVICE, KEYRING_BROWSER_IDENTITY, KEYRING_BROWSER_KNOWN};
 use crate::libs::browser_channel::new_key;
 use crate::libs::browser_link::channel_path;
 use crate::libs::journal::Journal;
@@ -39,6 +40,7 @@ pub(super) struct BrowserLink {
     identity: OnceLock<SecretKey>,
     /// Entrada do chaveiro: uma por diretório de dados.
     identity_name: String,
+    known: known::KnownExtensions,
     pending: Mutex<Option<pairing::Pending>>,
     /// Senhas erradas seguidas vindas do navegador.
     failures: Mutex<u32>,
@@ -60,6 +62,10 @@ impl BrowserLink {
             journal,
             identity: OnceLock::new(),
             identity_name: format!("{KEYRING_BROWSER_IDENTITY}:{}", channel.display()),
+            known: known::KnownExtensions::new(format!(
+                "{KEYRING_BROWSER_KNOWN}:{}",
+                channel.display()
+            )),
             pending: Mutex::new(None),
             failures: Mutex::new(0),
             revision: AtomicU64::new(0),
@@ -138,7 +144,8 @@ impl Backend {
     }
 
     pub fn browser_unpair(&self, key: &[u8]) -> Result<()> {
-        self.vault()?.browser_unpair(key)
+        self.vault()?.browser_unpair(key)?;
+        self.browser.known.forget(key)
     }
 
     /// Se o cofre está aberto, sem esperar: abrir pela extensão segura o cofre

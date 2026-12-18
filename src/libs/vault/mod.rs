@@ -56,6 +56,7 @@ pub use browser_pairings::BrowserPairing;
 pub(crate) use crypto::*;
 pub use crypto::{remote_aad, KdfParams, RemoteObjectKind};
 pub(crate) use helpers::*;
+pub use site_logins::{replace_sites, sites_are_exact};
 pub(crate) use storage::*;
 
 /// Identidade da sessão aberta, com o token que a derruba.

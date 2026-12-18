@@ -107,6 +107,7 @@ impl BrowserLink {
             return Err(anyhow!("O código não é o que a extensão mostra."));
         }
         self.vault()?.browser_pair(&pending.key, &pending.browser)?;
+        self.known.remember(&pending.key)?;
         self.journal
             .info(format!("Extensão pareada: {}", pending.browser));
         *slot = None;

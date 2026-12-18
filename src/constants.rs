@@ -36,6 +36,8 @@ pub const SITE_LOGINS_FILE_NAME: &str = "site_logins.bin";
 pub const BROWSER_PAIRINGS_FILE_NAME: &str = "browser_pairings.bin";
 /// Chave que identifica este aplicativo para as extensões.
 pub const KEYRING_BROWSER_IDENTITY: &str = "browser-identity";
+/// Resumos das chaves já pareadas, para reconhecê-las com o cofre trancado.
+pub const KEYRING_BROWSER_KNOWN: &str = "browser-known";
 /// Destino de sincronização do cofre (Drive ou GitHub). Local a este
 /// aparelho: não entra no log de mutações.
 pub const SYNC_TARGET_FILE_NAME: &str = "sync_target.bin";

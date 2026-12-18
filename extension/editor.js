@@ -1,3 +1,4 @@
+import { rememberGenerated } from "./history.js";
 import { generate } from "./password.js";
 import { pref } from "./prefs.js";
 import { deleteLogin, editableLogin, saveLogin } from "./requests.js";
@@ -40,11 +41,15 @@ function leave() {
 export async function openEditor(origin, item, done) {
   const login = item
     ? await editableLogin(origin, item)
-    : { item: "", titulo: "", usuario: "", senha: "", totp: "", notas: "", enderecos: [origin], exato: false };
-  session = { origin, item: login.item, done };
-  for (const name of ["titulo", "usuario", "senha", "totp", "notas"]) field(name).value = login[name];
+    : { item: "", titulo: "", usuario: "", senha: "", tem_codigo: false, notas: "", enderecos: [origin], exato: false };
+  session = { origin, item: login.item, done, hasCode: login.tem_codigo };
+  for (const name of ["titulo", "usuario", "senha", "notas"]) field(name).value = login[name];
   field("enderecos").value = login.enderecos.map(shortSite).join("\n");
   field("exato").checked = login.exato;
+  field("totp").placeholder = login.tem_codigo
+    ? "Já há uma chave. Digite outra para trocar."
+    : "Opcional: a chave que o site mostra com o QR code";
+  $("editor-drop-code").hidden = !login.tem_codigo;
   reveal(false);
   resetDelete();
   $("editor-delete").hidden = !item;
@@ -54,13 +59,16 @@ export async function openEditor(origin, item, done) {
 }
 
 async function save(fill) {
-  const { origin, item, done } = session;
+  const { origin, item, done, hasCode } = session;
+  const dropCode = hasCode && field("sem_codigo").checked;
+  const typedCode = field("totp").value.trim();
   const { mensagem, id } = await saveLogin(origin, {
     item,
     titulo: field("titulo").value,
     usuario: field("usuario").value,
     senha: field("senha").value,
-    totp: field("totp").value.trim(),
+    // Ausente mantém a chave do cofre, que nunca vem para cá.
+    ...(typedCode || dropCode ? { totp: typedCode } : {}),
     notas: field("notas").value,
     enderecos: field("enderecos").value.split(/\s+/).filter(Boolean),
     exato: field("exato").checked,
@@ -69,7 +77,7 @@ async function save(fill) {
     $("editor-error").textContent = mensagem;
     return;
   }
-  const login = { id, tem_codigo: Boolean(field("totp").value.trim()) };
+  const login = { id, tem_codigo: Boolean(typedCode) || (hasCode && !dropCode) };
   leave();
   toast("Login salvo.");
   await done(login, fill);
@@ -83,8 +91,10 @@ export function bindEditor(guard) {
   });
   $("editor-reveal").addEventListener("click", () => reveal(field("senha").type === "password"));
   $("editor-generate").addEventListener("click", () => {
-    field("senha").value = generate(pref("generator")).password;
+    const { password } = generate(pref("generator"));
+    field("senha").value = password;
     reveal(true);
+    rememberGenerated(password).catch(console.error);
   });
   $("editor-delete").addEventListener(
     "click",

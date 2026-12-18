@@ -6,7 +6,7 @@
 
 use super::*;
 use crate::constants::SITE_LOGINS_FILE_NAME;
-use crate::libs::models::{SiteLogin, SiteLoginSummary, SiteLoginsBinPayload, SiteUri};
+use crate::libs::models::{SiteLogin, SiteLoginSummary, SiteLoginsBinPayload, SiteMatch, SiteUri};
 use crate::libs::mutations::{EntityKind, MutationStore};
 use crate::libs::totp::Totp;
 
@@ -152,6 +152,41 @@ fn normalize(login: &mut SiteLogin) -> Result<()> {
             .unwrap_or_default();
     }
     Ok(())
+}
+
+/// Há uma chave só na tela para todos os endereços: ela está ligada quando
+/// nenhum vale para subdomínio.
+pub fn sites_are_exact(uris: &[SiteUri]) -> bool {
+    let wide = |item: &SiteUri| item.matching == SiteMatch::BaseDomain;
+    !uris.is_empty() && !uris.iter().any(wide)
+}
+
+/// Troca os endereços pelos digitados, sem perder a regra de cada um.
+///
+/// Só muda a regra de quem já estava lá se o usuário mexeu na chave, e mesmo
+/// assim "nunca" continua "nunca": a tela não o mostra, então ninguém pediu
+/// para tirá-lo.
+pub fn replace_sites(login: &mut SiteLogin, typed: Vec<String>, exact: bool) {
+    let chosen = if exact {
+        SiteMatch::Host
+    } else {
+        SiteMatch::BaseDomain
+    };
+    let untouched = sites_are_exact(&login.uris) == exact;
+    let before = std::mem::take(&mut login.uris);
+    login.uris = typed
+        .into_iter()
+        .map(|uri| {
+            let known = normalize_site(&uri)
+                .ok()
+                .and_then(|origin| before.iter().find(|item| item.uri == origin));
+            let matching = match known.map(|item| item.matching) {
+                Some(rule) if untouched || rule == SiteMatch::Never => rule,
+                _ => chosen,
+            };
+            SiteUri { uri, matching }
+        })
+        .collect();
 }
 
 /// Reduz o que foi digitado à origem: `exemplo.com/entrar` vira
