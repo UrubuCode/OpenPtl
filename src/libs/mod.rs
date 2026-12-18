@@ -6,6 +6,7 @@ pub mod browser_channel;
 pub mod browser_link;
 pub mod cancel;
 pub mod deeplink;
+pub mod file_kind;
 pub mod instance_lock;
 pub mod journal;
 pub mod known_hosts;

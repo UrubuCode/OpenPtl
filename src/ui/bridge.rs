@@ -47,6 +47,7 @@ pub fn run() -> Result<()> {
     let _logs_refresh = logs_flow::bind(&window, Arc::clone(&backend));
     super::session_flow::bind(&window, Arc::clone(&backend));
     super::files_flow::bind(&window, Arc::clone(&backend));
+    super::files_ops::bind(&window, Arc::clone(&backend));
     settings_flow::bind(&window, Arc::clone(&backend));
     notes_flow::bind(&window, Arc::clone(&backend));
     site_logins_flow::bind(&window, Arc::clone(&backend));

@@ -72,6 +72,10 @@ psl = "2"
 crypto_secretbox = "0.1"
 snap = "1"
 open = "5"
+# Seletor de arquivo do sistema, so para escolher o que enviar por SFTP.
+# `default-features = false` porque o padrao traz GTK3: no Linux o portal do
+# XDG faz o mesmo pelo D-Bus, sem C novo na arvore.
+rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "tokio"] }
 minisign-verify = "0.2"
 semver = "1"
 unicode-normalization = "0.1"
