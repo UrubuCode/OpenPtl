@@ -247,6 +247,8 @@ Initialization requires password confirmation. SSH connection blocks unknown hos
 
 **A connection always has a screen.** Each one gets a read-only terminal block (`BlockKind::Agent`) that opens by itself and shows commands and output live. `ui/agent_blocks.rs` cuts any connection whose block, tab or window was closed, so an AI is never connected out of sight. Escape sequences are stripped from that output: they could rewrite what the user is checking. These blocks read `AgentStore.screens` by session id, because `SessionStore` holds the lines of a single active session.
 
+**Organizing the vault is a separate permission**, in `agent_manage.bin`, off by default. With it the AI sees name, address and user of every connection and may create, edit, move, delete, clear and import from Termius (`backend/agent/manage.rs`), never a secret. Every change is confirmed with the exact list; the proposal is computed again after the yes and must be identical. Changing address, port or user drops that server's release, otherwise the AI could point a saved password at another host.
+
 Commands and output never go to the journal; they stay in memory for the AI page until the vault locks. `visible_command` in `ui/agent_flow.rs` spells out newlines, bidi and invisible characters so nobody approves a line they cannot see.
 
 With `OPENPTL_E2E_DIR` set, a development build uses that directory instead of the real data; `agent_e2e_world` fills one for a rehearsal with the real window.

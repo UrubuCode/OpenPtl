@@ -21,6 +21,11 @@ impl Backend {
         self.vault()?.group_delete(id)
     }
 
+    /// Exclui todas as conexões e pastas.
+    pub fn connections_clear(&self) -> Result<()> {
+        self.vault()?.connections_clear()
+    }
+
     pub fn connection_place(&self, connection_id: &str, group_id: &str) -> Result<()> {
         self.vault()?.connection_place(connection_id, group_id)
     }

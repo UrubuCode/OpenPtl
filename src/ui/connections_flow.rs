@@ -48,6 +48,24 @@ fn put_in_group(
 
 fn bind_connections(window: &AppWindow, backend: Arc<Backend>) {
     let handle = window.as_weak();
+    let clearing = Arc::clone(&backend);
+    let store = window.global::<ConnectionStore>();
+    store.on_clear_confirmed(move || {
+        let Some(window) = handle.upgrade() else {
+            return;
+        };
+        let store = window.global::<ConnectionStore>();
+        match clearing.connections_clear() {
+            Ok(()) => {
+                store.set_clear_error(SharedString::new());
+                store.set_clear_open(false);
+                refresh(&window, &clearing);
+            }
+            Err(error) => store.set_clear_error(report(&error)),
+        }
+    });
+
+    let handle = window.as_weak();
     window
         .global::<ConnectionStore>()
         .on_delete_requested(move |id| {

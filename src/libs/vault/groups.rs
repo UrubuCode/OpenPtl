@@ -66,25 +66,64 @@ impl VaultManager {
         self.capture_mutations()
     }
 
+    /// Exclui todas as conexões e pastas, num lote só. Chaves, confiáveis,
+    /// logins e notas ficam.
+    pub fn connections_clear(&mut self) -> Result<()> {
+        let mut folders = self.read_groups_store()?;
+        folders.groups.clear();
+        folders.places.clear();
+        self.write_groups_store(&folders)?;
+        let payload = self.payload_mut()?;
+        payload.connections.clear();
+        touch_local_change(payload);
+        self.persist()
+    }
+
     /// Põe a conexão numa pasta, ou na raiz.
     pub fn connection_place(&mut self, connection_id: &str, group_id: &str) -> Result<()> {
+        self.connections_place(&[connection_id.to_string()], group_id)
+    }
+
+    /// Várias de uma vez, num lote só.
+    pub fn connections_place(&mut self, ids: &[String], group_id: &str) -> Result<()> {
         let mut payload = self.read_groups_store()?;
         if group_id != ROOT && !payload.groups.iter().any(|group| group.id == group_id) {
             return Err(anyhow!("A pasta de destino não existe mais"));
         }
         let before = payload.places.clone();
-        payload.places.retain(|place| place.id != connection_id);
+        payload.places.retain(|place| !ids.contains(&place.id));
         if group_id != ROOT {
-            payload.places.push(Placement {
-                id: connection_id.into(),
+            let ids: std::collections::BTreeSet<_> = ids.iter().collect();
+            payload.places.extend(ids.into_iter().map(|id| Placement {
+                id: id.clone(),
                 group_id: group_id.into(),
-            });
+            }));
         }
         if payload.places == before {
             return Ok(());
         }
         self.write_groups_store(&payload)?;
         self.capture_mutations()
+    }
+
+    /// A pasta deste caminho, criando o que faltar. Vazio é a raiz.
+    pub fn group_at(&mut self, path: &[String]) -> Result<String> {
+        let mut parent = ROOT.to_string();
+        for name in path {
+            let known = self.group_tree()?.find(&parent, name).map(|g| g.id.clone());
+            parent = match known {
+                Some(id) => id,
+                None => {
+                    let group = Group {
+                        name: name.clone(),
+                        parent_id: parent,
+                        ..Group::default()
+                    };
+                    self.group_save(group)?.id
+                }
+            };
+        }
+        Ok(parent)
     }
 
     /// O diário tem pastas, mas o arquivo nunca foi escrito aqui. O mesmo caso
@@ -226,6 +265,34 @@ mod tests {
         vault.connection_place(&id, &deep).expect("guardar");
         vault.connection_delete(&id).expect("excluir");
         assert!(vault.read_groups_store().expect("ler").places.is_empty());
+    }
+
+    #[test]
+    fn clearing_takes_connections_and_folders_and_nothing_else() {
+        let (_a, mut first) = open_vault();
+        let (_b, mut second) = open_vault();
+        let folder = first.group_save(group("Clientes", ROOT)).expect("criar").id;
+        let id = host(&mut first, "Servidor");
+        first.connection_place(&id, &folder).expect("guardar");
+        let key = KeychainEntry {
+            name: "Chave".into(),
+            private_key: Some("segredo".into()),
+            ..KeychainEntry::default()
+        };
+        first.keychain_save(key).expect("chave");
+        deliver(&first, &mut second);
+        assert_eq!(second.connections_list().expect("lista").len(), 1);
+
+        first.connections_clear().expect("limpar");
+        first.lock();
+        assert!(first.connections_clear().is_err(), "trancado");
+        first.unlock(PASSWORD.into()).expect("abrir");
+        deliver(&first, &mut second);
+        for vault in [&first, &second] {
+            assert!(vault.connections_list().expect("lista").is_empty());
+            assert!(vault.group_tree().expect("ler").all().is_empty());
+            assert_eq!(vault.keychain_list().expect("chaves").len(), 1);
+        }
     }
 
     #[test]

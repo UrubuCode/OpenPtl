@@ -26,6 +26,31 @@ pub struct TermiusSummary {
     pub organized: usize,
 }
 
+impl TermiusSummary {
+    pub fn nothing_new(&self) -> bool {
+        self.new_hosts + self.new_keys + self.new_trusted + self.organized == 0
+    }
+}
+
+/// O mesmo que a prévia da janela, para a IA.
+pub(super) fn preview(vault: &Mutex<VaultManager>) -> Result<TermiusSummary> {
+    prepare(vault).map(|(_, summary)| summary)
+}
+
+/// Importa só se ainda é o que o usuário viu.
+pub(super) fn import_as_shown(
+    vault: &Mutex<VaultManager>,
+    shown: &TermiusSummary,
+) -> Result<TermiusSummary> {
+    let (plan, summary) = prepare(vault)?;
+    if summary != *shown {
+        return Err(anyhow!("Os dados mudaram. Nada foi importado."));
+    }
+    let mut vault = vault.lock().map_err(|_| anyhow!("Cofre indisponível"))?;
+    vault.add_all(plan.additions)?;
+    Ok(summary)
+}
+
 impl Backend {
     /// Há dados do Termius neste computador?
     pub fn termius_available(&self) -> bool {
