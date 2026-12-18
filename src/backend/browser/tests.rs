@@ -14,7 +14,7 @@ use crate::libs::models::{SiteLogin, SiteMatch, SiteUri};
 pub(super) const PASSWORD: &str = "senha-mestra-longa";
 const SITE: &str = "https://conta.exemplo.com";
 
-fn link_in(dir: &Path) -> Arc<BrowserLink> {
+pub(super) fn link_in(dir: &Path) -> Arc<BrowserLink> {
     let mut vault = VaultManager::open_at(dir.join("cofre")).expect("abrir");
     vault.init(PASSWORD.to_string()).expect("init");
     for (title, site) in [
@@ -53,7 +53,7 @@ pub(super) struct Extension {
 }
 
 impl Extension {
-    fn new(link: &Arc<BrowserLink>) -> Self {
+    pub(super) fn new(link: &Arc<BrowserLink>) -> Self {
         Self {
             key: new_key(),
             talk: Conversation::new(Arc::clone(link)),
@@ -68,7 +68,7 @@ impl Extension {
     }
 
     /// Pede o pareamento e devolve o código que mostraria.
-    fn ask_to_pair(&mut self) -> String {
+    pub(super) fn ask_to_pair(&mut self) -> String {
         let key = public_bytes(&self.key);
         let salt = [9u8; 32];
         let commit = STANDARD.encode(commitment(&key, &salt));
@@ -83,7 +83,7 @@ impl Extension {
         pairing_code(&key, &salt, &app, &challenge)
     }
 
-    fn greet(&mut self, app: &PublicBytes) {
+    pub(super) fn greet(&mut self, app: &PublicBytes) {
         let once = new_key();
         let hello = self.send(json!({
             "tipo": "ola",
@@ -106,7 +106,7 @@ impl Extension {
         serde_json::from_slice(&channel.open(&sealed).expect("abrir")).expect("json")
     }
 
-    fn state(&mut self) -> String {
+    pub(super) fn state(&mut self) -> String {
         let answer = self.ask(json!({ "tipo": "estado" }));
         answer["dados"]["estado"].as_str().expect("estado").into()
     }
@@ -117,7 +117,7 @@ fn bytes<const N: usize>(value: &Value) -> [u8; N] {
     decoded.expect("base64").try_into().expect("tamanho")
 }
 
-fn app_key(link: &BrowserLink) -> PublicBytes {
+pub(super) fn app_key(link: &BrowserLink) -> PublicBytes {
     public_bytes(link.identity().expect("identidade"))
 }
 

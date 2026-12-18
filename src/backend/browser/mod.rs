@@ -5,6 +5,8 @@
 //! pareamento; o resto exige o canal cifrado (`libs::browser_channel`).
 
 mod approval;
+#[cfg(test)]
+mod first_unlock_tests;
 mod items;
 mod known;
 mod pairing;
