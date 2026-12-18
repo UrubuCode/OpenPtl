@@ -58,7 +58,7 @@ export component FileLine inherits Rectangle {
                 : (touch.has-hover ? Theme.surface-inset : transparent));
         drop-shadow-blur: root.held ? 10px : 0px;
         drop-shadow-offset-y: root.held ? 2px : 0px;
-        drop-shadow-color: #00000066;
+        drop-shadow-color: Theme.shadow;
 
         animate x, background, border-radius, drop-shadow-blur, drop-shadow-offset-y {
             duration: Theme.motion-base;
