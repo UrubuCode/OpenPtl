@@ -49,7 +49,7 @@ impl Backend {
     /// Usa a MESMA conexão do shell: um canal novo, não uma conexão nova. Sem
     /// isso cada painel de arquivos custaria outro handshake e outra
     /// autenticação.
-    pub fn sftp_list(&self, session_id: &str, path: &str) -> Result<Vec<RemoteEntry>> {
+    pub fn sftp_list(&self, session_id: &str, path: &str) -> Result<(String, Vec<RemoteEntry>)> {
         let session = self.sftp_session(session_id)?;
 
         let requested = if path.trim().is_empty() {
@@ -60,10 +60,10 @@ impl Backend {
 
         self.runtime.block_on(async move {
             let sftp = session.open_sftp().await?;
-            let canonical = sftp
-                .canonicalize(&requested)
-                .await
-                .unwrap_or_else(|_| requested.clone());
+            // O caminho canonico vem do servidor, e nao e deduzido das entradas:
+            // numa pasta vazia nao ha entrada de onde deduzir, e a barra mostrava
+            // "." enquanto subir levava para a raiz em vez do pai real.
+            let canonical = sftp.canonicalize(&requested).await?.to_string();
 
             let mut out = Vec::new();
             for entry in sftp.read_dir(&canonical).await? {
@@ -98,9 +98,15 @@ impl Backend {
                 });
             }
 
-            // Pastas antes de arquivos, cada grupo em ordem alfabetica.
-            out.sort_by(|a, b| b.is_dir.cmp(&a.is_dir).then(a.name.cmp(&b.name)));
-            Ok(out)
+            // Pastas antes de arquivos; dentro de cada grupo, ordem alfabetica que
+            // ignora maiuscula: por bytes, `Zebra` vinha antes de `abacate`.
+            out.sort_by(|a, b| {
+                b.is_dir
+                    .cmp(&a.is_dir)
+                    .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+                    .then_with(|| a.name.cmp(&b.name))
+            });
+            Ok((canonical, out))
         })
     }
 

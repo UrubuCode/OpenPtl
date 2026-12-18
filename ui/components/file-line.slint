@@ -37,6 +37,8 @@ export component FileLine inherits Rectangle {
     callback download(FileRow);
     callback deleted(FileRow);
 
+    property <bool> confirming: false;
+
     height: 24px;
     background: touch.has-hover ? Theme.surface-inset : transparent;
     animate background { duration: Theme.motion-fast; }
@@ -79,19 +81,42 @@ export component FileLine inherits Rectangle {
 
         // Acoes so com o ponteiro em cima: visiveis sempre, viram uma coluna
         // de icones que compete com os nomes.
-        if touch.has-hover && root.data.path != "..": VerticalLayout {
+        if (touch.has-hover || root.confirming) && root.data.path != "..": VerticalLayout {
             alignment: center;
             HorizontalLayout {
                 spacing: 2px;
-                if !root.data.is-dir: LineAction {
+
+                // Apagar remoto nao tem lixeira nem desfazer, e o botao fica a
+                // dois pixels do de baixar: a confirmacao mora na propria linha
+                // porque um dialogo modal so ensina a clicar em "sim" sem ler.
+                if root.confirming: Text {
+                    text: "Apagar?";
+                    vertical-alignment: center;
+                    font-size: Type.caption;
+                    color: Theme.danger;
+                }
+                if root.confirming: LineAction {
+                    source: Icons.check;
+                    tint: Theme.danger;
+                    clicked => {
+                        root.confirming = false;
+                        root.deleted(root.data);
+                    }
+                }
+                if root.confirming: LineAction {
+                    source: Icons.close;
+                    clicked => { root.confirming = false; }
+                }
+
+                if !root.confirming && !root.data.is-dir: LineAction {
                     source: Icons.download;
                     tint: Theme.accent;
                     clicked => { root.download(root.data); }
                 }
-                LineAction {
+                if !root.confirming: LineAction {
                     source: Icons.trash;
                     tint: Theme.danger;
-                    clicked => { root.deleted(root.data); }
+                    clicked => { root.confirming = true; }
                 }
             }
         }
