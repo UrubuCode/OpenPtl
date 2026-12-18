@@ -1,0 +1,99 @@
+//! Extensão do navegador: confirmar o pareamento, listar e revogar.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use slint::{ComponentHandle, ModelRc, SharedString, Timer, TimerMode, VecModel};
+
+use super::{AppWindow, BrowserRow, BrowserStore, VaultStore};
+use crate::backend::Backend;
+use crate::libs::vault::BrowserPairing;
+
+/// Os pedidos chegam por outra thread; aqui só se consulta se há algum.
+const CHECK_INTERVAL: Duration = Duration::from_millis(400);
+
+pub fn bind(window: &AppWindow, backend: Arc<Backend>) -> Timer {
+    let store = window.global::<BrowserStore>();
+
+    let handle = window.as_weak();
+    let confirming = Arc::clone(&backend);
+    store.on_pairing_confirmed(move |code| {
+        let Some(window) = handle.upgrade() else {
+            return;
+        };
+        let outcome = confirming.browser_pairing_confirm(&code);
+        refresh(&window, &confirming);
+        let message = outcome.err().map(|error| error.to_string());
+        window
+            .global::<BrowserStore>()
+            .set_error(message.unwrap_or_default().into());
+    });
+
+    let refusing = Arc::clone(&backend);
+    store.on_pairing_refused(move || refusing.browser_pairing_refuse());
+
+    let handle = window.as_weak();
+    let revoking = Arc::clone(&backend);
+    store.on_revoked(move |index| {
+        let Some(window) = handle.upgrade() else {
+            return;
+        };
+        let revoked = revoking.browser_pairings().and_then(|pairings| {
+            let chosen = usize::try_from(index).ok().and_then(|i| pairings.get(i));
+            chosen.map_or(Ok(()), |pairing| revoking.browser_unpair(&pairing.key))
+        });
+        refresh(&window, &revoking);
+        if let Err(error) = revoked {
+            let store = window.global::<BrowserStore>();
+            store.set_error(format!("{error}").into());
+        }
+    });
+
+    let timer = Timer::default();
+    let handle = window.as_weak();
+    timer.start(TimerMode::Repeated, CHECK_INTERVAL, move || {
+        if let Some(window) = handle.upgrade() {
+            check(&window, &backend);
+        }
+    });
+    timer
+}
+
+fn check(window: &AppWindow, backend: &Backend) {
+    let store = window.global::<BrowserStore>();
+    let pending: SharedString = backend.browser_pairing_pending().unwrap_or_default().into();
+    if store.get_pending() != pending {
+        store.set_error(SharedString::new());
+        store.set_pending(pending);
+    }
+
+    // A extensão destrancou o cofre por fora da janela: acompanha.
+    let shown = window.global::<VaultStore>().get_state();
+    if shown.locked && backend.is_open_now() == Some(true) {
+        if let Ok(status) = backend.status() {
+            super::bridge::after_unlock(window, backend, status);
+        }
+    }
+}
+
+pub fn refresh(window: &AppWindow, backend: &Backend) {
+    let rows: Vec<BrowserRow> = backend
+        .browser_pairings()
+        .unwrap_or_default()
+        .iter()
+        .map(to_row)
+        .collect();
+    let store = window.global::<BrowserStore>();
+    store.set_rows(ModelRc::new(VecModel::from(rows)));
+}
+
+fn to_row(pairing: &BrowserPairing) -> BrowserRow {
+    let since = chrono::DateTime::from_timestamp(pairing.created_at, 0)
+        .map(|at| at.with_timezone(&chrono::Local).format("%d/%m/%Y"))
+        .map(|date| date.to_string())
+        .unwrap_or_default();
+    BrowserRow {
+        browser: pairing.browser.as_str().into(),
+        since: since.into(),
+    }
+}

@@ -1,7 +1,8 @@
 import { api } from "./api.js";
 import { startGenerator } from "./generator.js";
 import { $, DEFAULT_CLEAR_SECONDS, recall, remember, show } from "./ui.js";
-import { startVault } from "./vault.js";
+import { bindInlineOption } from "./inline-option.js";
+import { bindVault, startVault } from "./vault.js";
 
 function applyTheme(theme) {
   document.documentElement.dataset.theme = theme;
@@ -34,4 +35,6 @@ function startTabs() {
 startSettings();
 startTabs();
 startGenerator();
+bindInlineOption($("inline")).catch(console.error);
+bindVault();
 startVault();

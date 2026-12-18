@@ -1,0 +1,71 @@
+import { BrowserStore } from "../state/browser.slint";
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+import { UiButton, ButtonTone } from "../components/button.slint";
+import { UiField } from "../components/field.slint";
+import { Modal } from "../patterns/modal.slint";
+
+/// Pede o código que a extensão mostra.
+///
+/// Digitar, em vez de só comparar e aceitar, garante que o usuário olhou: um
+/// programa que se passasse pela extensão mostraria outro código.
+export component BrowserPairingDialog inherits Modal {
+    property <string> code;
+
+    open: BrowserStore.pending != "";
+    title: "Conectar extensão do navegador";
+    dismissed => {
+        root.code = "";
+        BrowserStore.pairing-refused();
+    }
+
+    Text {
+        text: "A extensão do " + BrowserStore.pending + " quer usar os logins deste cofre. Digite o código de 6 números que ela mostra.";
+        font-size: Type.body;
+        color: Theme.text-secondary;
+        wrap: word-wrap;
+    }
+
+    UiField {
+        label: "Código";
+        placeholder: "000 000";
+        value <=> root.code;
+        accepted => {
+            BrowserStore.pairing-confirmed(root.code);
+            root.code = "";
+        }
+    }
+
+    if BrowserStore.error != "": Text {
+        text: BrowserStore.error;
+        font-size: Type.label;
+        color: Theme.danger;
+        wrap: word-wrap;
+    }
+
+    Text {
+        text: "Se você não abriu a extensão agora, recuse.";
+        font-size: Type.caption;
+        color: Theme.text-muted;
+        wrap: word-wrap;
+    }
+
+    HorizontalLayout {
+        spacing: Theme.space-sm;
+        alignment: end;
+        UiButton {
+            label: "Recusar";
+            tone: ButtonTone.ghost;
+            clicked => { root.dismissed(); }
+        }
+        UiButton {
+            label: "Conectar";
+            tone: ButtonTone.primary;
+            enabled: root.code != "";
+            clicked => {
+                BrowserStore.pairing-confirmed(root.code);
+                root.code = "";
+            }
+        }
+    }
+}

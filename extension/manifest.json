@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "OpenPtl",
   "version": "0.0.1",
-  "description": "Preenche logins guardados no OpenPtl. Protótipo.",
+  "description": "Preenche logins guardados no cofre do OpenPtl.",
   "permissions": [
     "activeTab",
     "scripting",
@@ -12,6 +12,10 @@
     "clipboardRead",
     "clipboardWrite",
     "offscreen"
+  ],
+  "optional_host_permissions": [
+    "https://*/*",
+    "http://*/*"
   ],
   "background": {
     "scripts": [
@@ -34,6 +38,17 @@
     "default_title": "OpenPtl",
     "default_popup": "popup.html"
   },
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "icons/48.png"
+      ],
+      "matches": [
+        "https://*/*",
+        "http://*/*"
+      ]
+    }
+  ],
   "browser_specific_settings": {
     "gecko": {
       "id": "openptl@urubucode.github.io",

@@ -78,7 +78,10 @@ impl Backend {
 
 type Opened = Result<Box<dyn Transport>>;
 
-fn unlock(vault: &Mutex<VaultManager>, open: impl FnOnce() -> Opened) -> Result<VaultStatus> {
+pub(super) fn unlock(
+    vault: &Mutex<VaultManager>,
+    open: impl FnOnce() -> Opened,
+) -> Result<VaultStatus> {
     let challenge = locked(vault)?.ledger_challenge()?;
 
     let mut transport = open()?;

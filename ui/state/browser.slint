@@ -1,0 +1,19 @@
+export struct BrowserRow {
+    browser: string,
+    since: string,
+}
+
+/// Extensões de navegador pareadas com o cofre aberto.
+///
+/// Escrito por `src/ui/browser_flow.rs`. O código nunca vem do Rust para cá:
+/// quem o mostra é a extensão, e o usuário o digita.
+export global BrowserStore {
+    /// Navegador que pediu para parear; vazio quando não há pedido.
+    in property <string> pending;
+    in property <string> error;
+    in property <[BrowserRow]> rows;
+
+    callback pairing-confirmed(string);
+    callback pairing-refused();
+    callback revoked(int);
+}

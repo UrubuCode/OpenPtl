@@ -15,14 +15,18 @@ impl IdleClock {
     pub(super) fn new() -> Self {
         Self(Mutex::new(Instant::now()))
     }
+
+    pub(super) fn touch(&self) {
+        if let Ok(mut last) = self.0.lock() {
+            *last = Instant::now();
+        }
+    }
 }
 
 impl Backend {
     /// Registra atividade do usuário. Barato: chamado a cada movimento.
     pub fn touch_activity(&self) {
-        if let Ok(mut last) = self.idle.0.lock() {
-            *last = Instant::now();
-        }
+        self.idle.touch();
     }
 
     /// Tranca o cofre se ele está aberto e o prazo de inatividade passou.
