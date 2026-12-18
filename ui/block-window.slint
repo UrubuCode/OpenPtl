@@ -37,6 +37,12 @@ export component BlockWindow inherits Window {
     callback log-copied();
     in property <[FileRow]> rows;
     in property <string> path;
+    /// Ja tentou listar esta sessao.
+    ///
+    /// Marca propria, e nao "o caminho esta vazio": uma pasta sem permissao
+    /// tambem deixa o caminho vazio, e aí a janela pediria de novo a cada
+    /// quadro, inundando o servidor com o pedido que ele acabou de negar.
+    in property <bool> listed: false;
     in property <string> message;
     in property <[TransferRow]> transfers;
     /// Nao se chama `maximized` porque o `Window` ja tem uma assim embutida:
