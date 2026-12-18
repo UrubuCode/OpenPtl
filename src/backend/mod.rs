@@ -5,16 +5,19 @@
 //! recebe de volta apenas modelos de domínio.
 #![allow(dead_code)]
 
+mod agent;
 mod autosync;
 mod browser;
 mod idle;
 mod ledger;
+mod local_channel;
 mod session_view;
 pub mod sessions;
 mod sftp;
 mod sftp_ops;
 mod site_logins;
 mod sync;
+mod termius;
 mod update;
 mod vaults;
 
@@ -34,6 +37,12 @@ use crate::libs::models::{
 };
 use crate::libs::sync::{Reporter as SyncReporter, SyncManager};
 use crate::libs::vault::{VaultManager, VaultRegistry};
+
+pub use agent::{
+    visible_command, AgentAnswer, AgentEvent, AgentQuestion, AgentScreen, QuestionKind,
+};
+
+pub use termius::TermiusSummary;
 
 pub struct Backend {
     registry: Arc<Mutex<VaultRegistry>>,
@@ -56,6 +65,7 @@ pub struct Backend {
     sessions: sessions::SharedSessions,
     idle: Arc<idle::IdleClock>,
     browser: Arc<browser::BrowserLink>,
+    agent: Arc<agent::AgentLink>,
     auto_sync: autosync::AutoSync,
 }
 
@@ -92,6 +102,8 @@ impl Backend {
             &storage_root,
         ));
 
+        let agent = Arc::new(agent::AgentLink::new(Arc::clone(&vault), journal.clone()));
+
         let backend = Self {
             registry: Arc::new(Mutex::new(registry)),
             vault,
@@ -105,6 +117,7 @@ impl Backend {
             sessions: Default::default(),
             idle,
             browser,
+            agent,
             auto_sync: autosync::AutoSync::default(),
         };
         // Só em desenvolvimento até o instalador levar a ponte: versão publicada
@@ -112,6 +125,9 @@ impl Backend {
         if cfg!(debug_assertions) {
             backend.serve_browser(&storage_root);
         }
+        // Sempre: a chave que liga o uso por IA está no cofre, e trancado não se
+        // lê. Desligado, o canal só responde isso.
+        backend.serve_agent(&storage_root);
         Ok(backend)
     }
 

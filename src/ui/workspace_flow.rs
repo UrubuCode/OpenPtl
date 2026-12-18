@@ -20,7 +20,7 @@ pub(super) const MIN_HEIGHT: f32 = 160.0;
 
 #[derive(Default)]
 pub(super) struct Workspaces {
-    tabs: Vec<Tab>,
+    pub(super) tabs: Vec<Tab>,
     active: String,
     /// Bloco em foco. Guardado a parte da ordem de desenho para que focar nao
     /// precise reordenar a lista durante um gesto.
@@ -41,7 +41,7 @@ pub(super) struct Block {
     kind: BlockKind,
     title: String,
     subtitle: String,
-    session: String,
+    pub(super) session: String,
     pub(super) x: f32,
     pub(super) y: f32,
     pub(super) width: f32,

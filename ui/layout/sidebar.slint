@@ -176,6 +176,13 @@ export component Sidebar inherits Rectangle {
             active: ShellStore.section == Section.notes;
             clicked => { ShellStore.section = Section.notes; }
         }
+        SidebarItem {
+            icon: Icons.bot;
+            label: "IA";
+            collapsed: ShellStore.sidebar-collapsed;
+            active: ShellStore.section == Section.agent;
+            clicked => { ShellStore.section = Section.agent; }
+        }
 
         Rectangle { height: Theme.space-md; }
 

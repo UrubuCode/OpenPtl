@@ -105,7 +105,7 @@ export component BlockWindow inherits Window {
                 }
             }
 
-            if root.kind == BlockKind.terminal: TerminalView {
+            if root.kind == BlockKind.terminal || root.kind == BlockKind.agent: TerminalView {
                 vertical-stretch: 1;
                 framed: false;
                 focused: true;

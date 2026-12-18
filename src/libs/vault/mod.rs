@@ -34,6 +34,8 @@ use crate::libs::models::{
     WindowState,
 };
 
+mod additions;
+mod agent_access;
 mod auto_sync;
 mod browser_pairings;
 mod crypto;
@@ -54,6 +56,7 @@ mod site_logins;
 mod storage;
 mod sync_target;
 
+pub use additions::Additions;
 pub use browser_pairings::BrowserPairing;
 pub(crate) use crypto::*;
 pub use crypto::{remote_aad, KdfParams, RemoteObjectKind};
@@ -107,6 +110,9 @@ struct VaultRuntime {
     /// Prova de que este cofre está destrancado. Trocar de cofre ou trancar
     /// derruba a sessão, e com ela qualquer rodada de sincronia em voo.
     session: Option<SessionGuard>,
+    /// Dispara só ao trancar. `session` não serve para isso: cancelar uma
+    /// rodada de sincronia também a troca.
+    open: Option<CancelOnDrop>,
 }
 
 pub struct VaultManager {

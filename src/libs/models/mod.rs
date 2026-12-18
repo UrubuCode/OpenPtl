@@ -7,6 +7,7 @@
 //! trafega entre dispositivos é o log de mutações, em JSON cifrado, e esse
 //! não depende de posição.
 
+pub mod agent_access;
 pub mod base;
 pub mod notes;
 pub mod passkeys;
@@ -17,6 +18,7 @@ pub mod site_logins;
 pub mod storage;
 pub mod sync;
 
+pub use agent_access::*;
 pub use base::*;
 pub use notes::*;
 pub use passkeys::*;
