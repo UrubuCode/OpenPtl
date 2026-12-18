@@ -3,7 +3,8 @@ import { VaultStore } from "../state/vault.slint";
 import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
 import { UiButton, ButtonTone } from "../components/button.slint";
-import { Icons } from "../components/icon.slint";
+import { UiIcon, Icons } from "../components/icon.slint";
+import { UiCard } from "../components/card.slint";
 import { Modal } from "../patterns/modal.slint";
 import { UiAlert, AlertTone } from "../patterns/section-card.slint";
 
@@ -41,13 +42,72 @@ component HostLine inherits HorizontalLayout {
     }
 }
 
-/// Traz servidores, chaves e servidores confiáveis do Termius.
+/// Um programa de onde importar.
+component SourceCard inherits UiCard {
+    in property <string> name;
+    in property <string> detail;
+    in property <bool> enabled: true;
+    callback chosen();
+
+    height: 68px;
+    interactive: root.enabled;
+    opacity: root.enabled ? 1.0 : 0.5;
+
+    HorizontalLayout {
+        padding: Theme.space-md;
+        spacing: Theme.space-md;
+
+        UiIcon {
+            width: 20px;
+            height: 20px;
+            y: (parent.height - self.height) / 2;
+            source: Icons.terminal;
+            tint: Theme.accent-bright;
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: Theme.space-xs;
+            Text {
+                text: root.name;
+                font-size: Type.body;
+                font-weight: Type.weight-semibold;
+                color: Theme.text-primary;
+            }
+            Text {
+                text: root.detail;
+                font-size: Type.caption;
+                color: Theme.text-muted;
+                overflow: elide;
+            }
+        }
+    }
+
+    TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? MouseCursor.pointer : MouseCursor.default;
+        clicked => { root.chosen(); }
+    }
+}
+
+/// Escolhe o programa e traz servidores, chaves e servidores confiáveis dele.
 export component TermiusImportDialog inherits Modal {
     // Trancar esconde a lista: nomes e endereços também são do cofre.
     open: TermiusStore.open && !VaultStore.state.locked;
     panel-width: 600px;
-    title: "Importar do Termius";
+    title: TermiusStore.step == TermiusStep.source ? "Importar" : "Importar do Termius";
     dismissed => { TermiusStore.dismissed(); }
+
+    if TermiusStore.step == TermiusStep.source: Body {
+        text: "De onde você quer trazer os seus servidores?";
+    }
+    if TermiusStore.step == TermiusStep.source: SourceCard {
+        name: "Termius";
+        detail: TermiusStore.available ? "Servidores, senhas, chaves SSH e servidores confiáveis"
+            : "Não encontrado neste computador";
+        enabled: TermiusStore.available;
+        chosen => { TermiusStore.termius-chosen(); }
+    }
 
     if TermiusStore.step == TermiusStep.intro: Body {
         text: "O OpenPtl lê os servidores, as senhas, as chaves SSH e os servidores confiáveis que o Termius guarda neste computador. Nada é alterado no Termius, e você vê a lista antes de gravar.";
@@ -59,14 +119,14 @@ export component TermiusImportDialog inherits Modal {
         message: "Ela fica no cofre de credenciais do sistema. O conteúdo é aberto só na memória e vai direto para este cofre. Feche o Termius antes de continuar.";
     }
 
-    if TermiusStore.step != TermiusStep.intro: Text {
+    if TermiusStore.step == TermiusStep.preview || TermiusStore.step == TermiusStep.done: Text {
         text: TermiusStore.summary;
         font-size: Type.title;
         font-weight: Type.weight-semibold;
         color: Theme.text-primary;
         wrap: word-wrap;
     }
-    if TermiusStore.step != TermiusStep.intro && TermiusStore.notes != "": Body {
+    if (TermiusStore.step == TermiusStep.preview || TermiusStore.step == TermiusStep.done) && TermiusStore.notes != "": Body {
         text: TermiusStore.notes;
     }
 
