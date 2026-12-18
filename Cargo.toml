@@ -16,6 +16,25 @@ anyhow = "1"
 argon2 = "0.5"
 base64 = "0.22"
 chacha20poly1305 = "0.10"
+
+# SSH e SFTP. `default-features = false` e backend `ring` de proposito: o padrao
+# do russh e `aws-lc-rs`, que traria C novo a arvore. O `ring` ja esta aqui por
+# causa do rustls, entao esta pilha nao acrescenta nenhum build C.
+russh = { version = "0.66.2", default-features = false, features = [
+    "ring",
+    "flate2",
+    "cipher-aes-cbc",
+    "cipher-aes-ctr",
+    "cipher-aes-gcm",
+    "kex-dh",
+    "kex-ecdh",
+    "kex-mlkem",
+    "key-ecdsa",
+    "key-rsa",
+    "key-encryption",
+    "hash-sha1",
+] }
+russh-sftp = "4.0.0"
 hkdf = "0.12"
 zeroize = { version = "1", features = ["derive"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }

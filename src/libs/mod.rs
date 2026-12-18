@@ -8,6 +8,7 @@ pub mod known_hosts;
 pub mod models;
 pub mod mutations;
 pub mod secret_store;
+pub mod ssh;
 pub mod sync;
 pub mod updater;
 pub mod vault;

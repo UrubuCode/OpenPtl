@@ -6,6 +6,7 @@
 #![allow(dead_code)]
 
 mod idle;
+pub mod sessions;
 mod sync;
 mod update;
 mod vaults;
@@ -40,6 +41,8 @@ pub struct Backend {
     /// Soltar a trava ao encerrar fica a cargo do `Drop`.
     #[allow(dead_code)]
     instance_lock: InstanceLock,
+    /// Sessoes SSH abertas, por id.
+    sessions: sessions::SharedSessions,
     idle: idle::IdleClock,
 }
 
@@ -75,6 +78,7 @@ impl Backend {
             login_cancel: Arc::new(Mutex::new(CancelToken::new())),
             journal: Journal::new(),
             instance_lock,
+            sessions: Default::default(),
             idle: idle::IdleClock::new(),
         })
     }
