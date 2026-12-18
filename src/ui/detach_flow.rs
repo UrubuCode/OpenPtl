@@ -55,15 +55,8 @@ pub fn detach(main: &AppWindow, backend: Arc<Backend>, session_id: &str, label: 
 
     let facade = Arc::clone(&backend);
     let id = session_id.to_string();
-    window.on_input_sent(move |text, ctrl, _alt| {
-        let bytes = if ctrl {
-            text.chars()
-                .next()
-                .map(|ch| vec![(ch.to_ascii_uppercase() as u8).wrapping_sub(64)])
-                .unwrap_or_default()
-        } else {
-            text.as_bytes().to_vec()
-        };
+    window.on_input_sent(move |text, ctrl, alt| {
+        let bytes = crate::libs::terminal_keys::encode(&text, ctrl, alt);
         if !bytes.is_empty() {
             facade.session_send(&id, bytes);
         }

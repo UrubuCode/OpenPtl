@@ -134,7 +134,7 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
     let facade = Arc::clone(&backend);
     window
         .global::<SessionStore>()
-        .on_terminal_input_sent(move |text, ctrl, _alt| {
+        .on_terminal_input_sent(move |text, ctrl, alt| {
             let Some(window) = handle.upgrade() else {
                 return;
             };
@@ -145,16 +145,7 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
                 return;
             }
 
-            let bytes = if ctrl {
-                // Ctrl+letra vira o caractere de controle correspondente: e o
-                // que faz Ctrl+C interromper em vez de digitar a letra c.
-                text.chars()
-                    .next()
-                    .map(|ch| vec![(ch.to_ascii_uppercase() as u8).wrapping_sub(64)])
-                    .unwrap_or_default()
-            } else {
-                text.as_bytes().to_vec()
-            };
+            let bytes = crate::libs::terminal_keys::encode(&text, ctrl, alt);
 
             if !bytes.is_empty() {
                 facade.session_send(&session, bytes);
