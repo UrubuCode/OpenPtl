@@ -54,19 +54,56 @@ enum Message {
 #[serde(tag = "tipo", rename_all = "snake_case")]
 enum Request {
     Estado,
-    Destrancar { senha: SecretString },
+    Destrancar {
+        senha: SecretString,
+    },
     DestrancarLedger,
     Trancar,
-    Listar { origem: String },
+    Listar {
+        origem: String,
+    },
     ListarTudo,
-    RevelarOutro { item: String },
-    Favoritar { item: String, favorito: bool },
-    Segredo { origem: String, item: String },
-    Codigo { origem: String, item: String },
-    Historico { origem: String, item: String },
-    Editar { origem: String, item: String },
-    Salvar { origem: String, login: Draft },
-    Excluir { origem: String, item: String },
+    RevelarOutro {
+        item: String,
+    },
+    Favoritar {
+        item: String,
+        favorito: bool,
+    },
+    Segredo {
+        origem: String,
+        item: String,
+    },
+    Codigo {
+        origem: String,
+        item: String,
+    },
+    Historico {
+        origem: String,
+        item: String,
+    },
+    Conferir {
+        origem: String,
+        usuario: String,
+        senha: SecretString,
+    },
+    AtualizarSenha {
+        origem: String,
+        item: String,
+        senha: SecretString,
+    },
+    Editar {
+        origem: String,
+        item: String,
+    },
+    Salvar {
+        origem: String,
+        login: Draft,
+    },
+    Excluir {
+        origem: String,
+        item: String,
+    },
 }
 
 pub(super) struct Conversation {
@@ -200,6 +237,16 @@ impl BrowserLink {
             Request::Segredo { origem, item } => self.secret(&origem, &item),
             Request::Codigo { origem, item } => self.code(&origem, &item),
             Request::Historico { origem, item } => self.history(&origem, &item),
+            Request::Conferir {
+                origem,
+                usuario,
+                senha,
+            } => self.compare(&origem, &usuario, &senha),
+            Request::AtualizarSenha {
+                origem,
+                item,
+                senha,
+            } => self.update_password(&origem, &item, senha),
             Request::Editar { origem, item } => self.editable(&origem, &item),
             Request::Salvar { origem, login } => self.save(&origem, login.check()?),
             Request::Excluir { origem, item } => self.delete(&origem, &item),

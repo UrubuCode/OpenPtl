@@ -159,9 +159,19 @@
       <div class="heading"><h2>Preenchimento</h2></div>
       <div class="card options">
         <label>Copiar o código 2FA ao preencher<input type="checkbox" id="copy-code" /></label>
-        <label>Ícone nos campos de login<input type="checkbox" id="inline" /></label>
       </div>
-      <p class="hint">Para o ícone, o navegador pede permissão em todos os sites. Ele só abre esta janela; nada é preenchido sozinho.</p>
+      <div class="heading"><h2>Dentro dos sites</h2></div>
+      <div class="card options">
+        <label>Ligar nos sites<input type="checkbox" id="inline" /></label>
+        <label class="sub">Ícone e lista nos campos de login<input type="checkbox" data-pref="icon" /></label>
+        <label class="sub">Perguntar se salva ou atualiza a senha<input type="checkbox" data-pref="offerSave" /></label>
+        <label class="sub">Número de logins no ícone da barra<input type="checkbox" data-pref="count" /></label>
+      </div>
+      <p class="hint">O navegador pede permissão para todos os sites. Nada é preenchido sem o seu clique.</p>
+      <section id="ignored" hidden>
+        <div class="heading"><h2>Sites em que não pergunto</h2></div>
+        <div id="ignored-list" class="card fields"></div>
+      </section>
       <div class="heading"><h2>Segurança</h2></div>
       <div class="card options">
         <label for="clear">Apagar senha copiada
@@ -196,6 +206,10 @@
         <div class="field"><small></small><span class="secret"></span></div>
         <button class="icon" title="Copiar senha" aria-label="Copiar senha"><svg><use href="#i-copy" /></svg></button>
       </div>
+    </template>
+
+    <template id="ignored-site">
+      <div><span class="field"></span><button class="link">Voltar a perguntar</button></div>
     </template>
 
     <template id="login">

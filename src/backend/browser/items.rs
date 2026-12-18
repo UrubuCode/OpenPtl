@@ -71,6 +71,61 @@ impl BrowserLink {
         Ok(("logins", json!(all)))
     }
 
+    /// O que foi digitado no site já está no cofre? A resposta nunca traz a
+    /// senha guardada, nem diz por que não é igual.
+    pub(super) fn compare(
+        &self,
+        origin: &str,
+        username: &str,
+        password: &SecretString,
+    ) -> Result<Answer> {
+        let vault = self.vault()?;
+        let here: Vec<_> = vault
+            .site_logins_list()?
+            .into_iter()
+            .filter(|login| allowed(&login.uris, origin))
+            .collect();
+        let same_user = |name: &str| name.trim().eq_ignore_ascii_case(username.trim());
+        // Só senha na tela: com um login só para o site, é dele.
+        let alone = username.trim().is_empty() && here.len() == 1;
+        let known = here
+            .iter()
+            .filter(|login| alone || same_user(&login.username));
+
+        let mut changed = None;
+        for login in known {
+            if vault.site_login(&login.id)?.password == *password {
+                return Ok(("comparado", json!({ "resultado": "igual" })));
+            }
+            changed.get_or_insert(login);
+        }
+        let dados = match changed {
+            Some(login) => {
+                json!({ "resultado": "mudou", "item": login.id, "titulo": login.title })
+            }
+            None => json!({ "resultado": "novo" }),
+        };
+        Ok(("comparado", dados))
+    }
+
+    pub(super) fn update_password(
+        &self,
+        origin: &str,
+        id: &str,
+        password: SecretString,
+    ) -> Result<Answer> {
+        let Some(mut login) = self.login_for(origin, id)? else {
+            return Ok(NOT_FOUND);
+        };
+        if password.is_empty() || password.expose().len() > MAX_FIELD {
+            return Err(anyhow!("senha_invalida"));
+        }
+        login.password = password;
+        self.vault()?.site_login_save(login)?;
+        self.changed("Senha atualizada pela extensão");
+        Ok(("salvo", json!({ "item": id })))
+    }
+
     pub(super) fn set_favorite(&self, id: &str, favorite: bool) -> Result<Answer> {
         let mut vault = self.vault()?;
         let Ok(mut login) = vault.site_login(id) else {
