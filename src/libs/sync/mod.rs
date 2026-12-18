@@ -46,6 +46,7 @@ use crate::{
 
 mod auth;
 mod drive;
+mod drive_store;
 mod github;
 mod github_auth;
 #[cfg(test)]
@@ -72,10 +73,11 @@ pub use servers::fetch_official_servers;
 
 pub(crate) use auth::*;
 pub(crate) use drive::*;
+pub(crate) use drive_store::DriveStore;
 pub(crate) use github::GitHubStore;
 pub(crate) use remote::*;
 pub use steps::RemoteFetch;
-pub(crate) use store::{RemoteFile, RemoteStore};
+pub(crate) use store::RemoteStore;
 
 static PENDING_AUTH_CLIENT_ID: OnceLock<StdMutex<Option<String>>> = OnceLock::new();
 static AUTH_ENDPOINTS: OnceLock<StdMutex<(String, Vec<String>)>> = OnceLock::new();

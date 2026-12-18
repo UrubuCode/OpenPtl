@@ -37,6 +37,7 @@ use crate::libs::models::{
 mod auto_sync;
 mod crypto;
 mod files;
+mod helpers;
 mod known_hosts;
 mod ledger;
 mod lifecycle;
@@ -51,6 +52,7 @@ mod sync_target;
 
 pub(crate) use crypto::*;
 pub use crypto::{remote_aad, KdfParams, RemoteObjectKind};
+pub(crate) use helpers::*;
 pub(crate) use storage::*;
 
 /// Identidade da sessão aberta, com o token que a derruba.

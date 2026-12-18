@@ -138,6 +138,39 @@ impl VaultManager {
         self.capture_mutations()
     }
 
+    /// Hosts confiaveis do cofre, ja decifrados.
+    ///
+    /// E isto que a verificacao de chave de host consome: a decisao sai daqui,
+    /// nao de um arquivo em disco que outro processo do mesmo usuario pode
+    /// editar durante a sessao.
+    pub fn trusted_hosts(&self) -> Result<Vec<crate::libs::known_hosts::TrustedHost>> {
+        self.assert_unlocked()?;
+        Ok(crate::libs::known_hosts::parse_trusted_hosts(
+            &self.read_known_hosts_store()?,
+        ))
+    }
+
+    /// Grava um host que o usuario acabou de confirmar.
+    ///
+    /// Aditivo: nunca remove o que ja estava la. Remover e `revoke_known_host`.
+    pub fn trust_host(&mut self, host: &crate::libs::known_hosts::TrustedHost) -> Result<()> {
+        self.assert_unlocked()?;
+
+        let mut hosts = self.trusted_hosts()?;
+        if hosts
+            .iter()
+            .any(|known| known.record_id() == host.record_id())
+        {
+            return Ok(());
+        }
+        hosts.push(host.clone());
+
+        let content = crate::libs::known_hosts::render_trusted_hosts(&hosts);
+        self.write_known_hosts_store(&content)?;
+        self.write_known_hosts_file(&content)?;
+        self.capture_mutations()
+    }
+
     /// Apaga o arquivo de trabalho em claro.
     ///
     /// Ele é o inventário completo de servidores — nomes, portas e chaves de
