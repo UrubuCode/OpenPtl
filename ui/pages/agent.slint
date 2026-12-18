@@ -149,6 +149,19 @@ export component AgentPage inherits VerticalLayout {
             }
 
             SectionCard {
+                title: "Organizar conexões";
+                icon: Icons.group;
+
+                UiToggle {
+                    label: "Permitir que a IA organize as conexões deste cofre";
+                    enabled: AgentStore.enabled;
+                    checked: AgentStore.manage;
+                    toggled => { AgentStore.manage-changed(!AgentStore.manage); }
+                }
+                Hint { text: "Criar, editar, mover, excluir, pastas e importar do Termius. Ela vê nome, endereço e usuário de todas as conexões, mas nunca senha ou chave. Cada alteração pede a sua confirmação."; }
+            }
+
+            SectionCard {
                 title: "Servidores";
                 icon: Icons.server;
 

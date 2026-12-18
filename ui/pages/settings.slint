@@ -1,6 +1,8 @@
 import { MasterPasswordForm } from "../patterns/master-password.slint";
 import { LedgerSection } from "../patterns/ledger-section.slint";
 import { BrowserSection } from "../patterns/browser-section.slint";
+import { ClearSection } from "../patterns/clear-section.slint";
+import { ImportSection } from "../patterns/import-section.slint";
 import { ConnectionStore } from "../state/connections.slint";
 import { SettingsStore } from "../state/settings.slint";
 import { KeychainStore } from "../state/keychain.slint";
@@ -17,7 +19,7 @@ import { UiIcon, Icons } from "../components/icon.slint";
 import { PageHeader } from "../patterns/page-header.slint";
 import { TabBar, TabContent } from "../patterns/tab-bar.slint";
 import { SectionCard, UiAlert, AlertTone } from "../patterns/section-card.slint";
-import { UiSelect } from "../components/select.slint";
+import { AppearanceSection } from "../patterns/appearance-section.slint";
 
 export component SettingsPage inherits VerticalLayout {
     in property <string> version;
@@ -67,22 +69,27 @@ export component SettingsPage inherits VerticalLayout {
                 }
             }
 
-
             if root.tab == 0: SectionCard {
                 title: "Aparência";
                 icon: Icons.app;
 
-                UiSelect {
-                    label: "Tema";
-                    options: [
-                        { id: "system", label: "Seguir o sistema" },
-                        { id: "dark", label: "Escuro" },
-                        { id: "light", label: "Claro" },
-                    ];
-                    current: SettingsStore.theme;
-                    selected(id) => { SettingsStore.theme-chosen(id); }
-                }
+                AppearanceSection { }
             }
+
+            if root.tab == 0: SectionCard {
+                title: "Importar";
+                icon: Icons.download;
+
+                ImportSection { }
+            }
+
+            if root.tab == 0: SectionCard {
+                title: "Limpar conexões";
+                icon: Icons.trash;
+
+                ClearSection { }
+            }
+
             if root.tab == 1: SectionCard {
                 title: "Terminal";
                 icon: Icons.terminal;

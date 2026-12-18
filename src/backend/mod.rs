@@ -8,6 +8,7 @@
 mod agent;
 mod autosync;
 mod browser;
+mod groups;
 mod idle;
 mod ledger;
 mod local_channel;

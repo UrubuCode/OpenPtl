@@ -1,0 +1,78 @@
+import { ConnectionStore } from "../state/connections.slint";
+import { VaultStore } from "../state/vault.slint";
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+import { UiButton, ButtonTone } from "../components/button.slint";
+import { Icons } from "../components/icon.slint";
+import { Modal } from "modal.slint";
+
+/// Começar a lista de conexões do zero.
+export component ClearSection inherits HorizontalLayout {
+    spacing: Theme.space-lg;
+
+    Text {
+        horizontal-stretch: 1;
+        text: "Exclui todas as conexões e pastas deste cofre, para cadastrar ou importar de novo.";
+        vertical-alignment: center;
+        font-size: Type.body;
+        color: Theme.text-secondary;
+        wrap: word-wrap;
+    }
+    VerticalLayout {
+        alignment: center;
+        UiButton {
+            label: "Excluir todas";
+            tone: ButtonTone.danger;
+            icon: Icons.trash;
+            enabled: ConnectionStore.total > 0;
+            clicked => { ConnectionStore.clear-open = true; }
+        }
+    }
+}
+
+export component ClearConnectionsDialog inherits Modal {
+    open: ConnectionStore.clear-open && !VaultStore.state.locked;
+    title: "Excluir todas as conexões?";
+    dismissed => { ConnectionStore.clear-open = false; }
+
+    Text {
+        text: ConnectionStore.total == 1 ? "1 conexão será excluída"
+            : ConnectionStore.total + " conexões serão excluídas";
+        font-size: Type.title;
+        font-weight: Type.weight-semibold;
+        color: Theme.text-primary;
+        wrap: word-wrap;
+    }
+    Text {
+        text: "As pastas e as senhas guardadas nas conexões vão junto, também nos aparelhos que sincronizam este cofre. Não dá para desfazer.";
+        font-size: Type.body;
+        color: Theme.text-secondary;
+        wrap: word-wrap;
+    }
+    Text {
+        text: "Keychain, Known Hosts, logins e notas ficam como estão.";
+        font-size: Type.body;
+        color: Theme.text-secondary;
+        wrap: word-wrap;
+    }
+    if ConnectionStore.clear-error != "": Text {
+        text: ConnectionStore.clear-error;
+        font-size: Type.label;
+        color: Theme.danger;
+        wrap: word-wrap;
+    }
+    HorizontalLayout {
+        spacing: Theme.space-sm;
+        alignment: end;
+        UiButton {
+            label: "Cancelar";
+            tone: ButtonTone.ghost;
+            clicked => { ConnectionStore.clear-open = false; }
+        }
+        UiButton {
+            label: "Excluir todas";
+            tone: ButtonTone.danger;
+            clicked => { ConnectionStore.clear-confirmed(); }
+        }
+    }
+}

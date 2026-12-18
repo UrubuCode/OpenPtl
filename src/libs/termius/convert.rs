@@ -11,8 +11,9 @@ use crate::libs::known_hosts::{parse_trusted_hosts, TrustedHost};
 use crate::libs::models::SecretString;
 
 pub struct FoundHost {
-    /// Com o grupo na frente: `Cliente / Servidor`.
     pub name: String,
+    /// Nomes das pastas, da raiz até a dele.
+    pub group: Vec<String>,
     pub host: String,
     pub port: u16,
     pub username: String,
@@ -91,7 +92,9 @@ pub(super) fn convert(databases: &Databases, key: &Key) -> Result<Found> {
             Err(_) => found.unreadable += 1,
         }
     }
-    found.hosts.sort_by_key(|host| host.name.to_lowercase());
+    found
+        .hosts
+        .sort_by_key(|host| (host.group.clone(), host.name.to_lowercase()));
     Ok(found)
 }
 
@@ -99,6 +102,12 @@ pub(super) fn convert(databases: &Databases, key: &Key) -> Result<Found> {
 fn is_deleted(record: &Value) -> bool {
     let status = record["status"].as_str().unwrap_or_default();
     status.starts_with("DELETE")
+}
+
+fn points_to(reference: &Value, record: &Value) -> bool {
+    ["local_id", "id"]
+        .iter()
+        .any(|name| !reference[name].is_null() && reference[name] == record[name])
 }
 
 struct Records<'a> {
@@ -113,11 +122,36 @@ impl<'a> Records<'a> {
     fn follow(&self, table: &str, reference: &Value) -> Option<(usize, &'a Value)> {
         let rows = self.databases.rows(table).iter().enumerate();
         let mut rows = rows.filter(|(_, record)| !is_deleted(record));
-        rows.find(|(_, record)| {
-            ["local_id", "id"]
-                .iter()
-                .any(|name| !reference[name].is_null() && reference[name] == record[name])
-        })
+        rows.find(|(_, record)| points_to(reference, record))
+    }
+
+    /// Com o que se entra no servidor.
+    ///
+    /// A referência da configuração pode apontar para uma identidade que não
+    /// existe mais, e então a que vale está em `ssh_config_identities`.
+    fn identity(&self, config: &Value) -> Result<Option<&'a Value>> {
+        let direct = self.follow("ssh_identities", &config["identity"]);
+        let direct = direct.map(|(_, identity)| identity);
+        let links = self.databases.rows("ssh_config_identities").iter();
+        let links =
+            links.filter(|link| !is_deleted(link) && points_to(&link["ssh_config"], config));
+        let linked = links.filter_map(|link| self.follow("ssh_identities", &link["identity"]));
+        let mut password_only = None;
+        for identity in direct
+            .into_iter()
+            .chain(linked.map(|(_, identity)| identity))
+        {
+            let direct = direct.is_some_and(|direct| std::ptr::eq(direct, identity));
+            let has_key = self.follow("keys", &identity["ssh_key"]).is_some();
+            let has_password = self.secret(identity, "password")?.is_some();
+            if has_key || (direct && has_password) {
+                return Ok(Some(identity));
+            }
+            if has_password {
+                password_only.get_or_insert(identity);
+            }
+        }
+        Ok(password_only.or(direct))
     }
 
     /// O campo, aberto. Vazio quando não existe.
@@ -180,7 +214,11 @@ impl<'a> Records<'a> {
         };
         let port = port.as_u64().and_then(|port| u16::try_from(port).ok());
         let mut host = FoundHost {
-            name: self.name(record, &address)?,
+            name: match self.text(record, "label")?.trim() {
+                "" => address.clone(),
+                label => label.to_string(),
+            },
+            group: self.group(record)?,
             host: address,
             port: port.filter(|port| *port != 0).unwrap_or(22),
             username: String::new(),
@@ -188,7 +226,7 @@ impl<'a> Records<'a> {
             key: None,
         };
         let mut dropped = false;
-        if let Some((_, identity)) = self.follow("ssh_identities", &config["identity"]) {
+        if let Some(identity) = self.identity(config)? {
             host.username = self.text(identity, "username")?;
             host.password = self.secret(identity, "password")?;
             let key = self.follow("keys", &identity["ssh_key"]);
@@ -200,25 +238,21 @@ impl<'a> Records<'a> {
         Ok(Some((host, dropped)))
     }
 
-    fn name(&self, record: &Value, address: &str) -> Result<String> {
-        let label = self.text(record, "label")?;
-        let mut parts = vec![match label.trim() {
-            "" => address.to_string(),
-            label => label.to_string(),
-        }];
+    fn group(&self, record: &Value) -> Result<Vec<String>> {
+        let mut path = Vec::new();
         let mut group = self.follow("groups", &record["group"]);
         while let Some((_, found)) = group {
             let label = self.text(found, "label")?.trim().to_string();
             if !label.is_empty() {
-                parts.insert(0, label);
+                path.insert(0, label);
             }
             // Um ciclo não deveria existir, e não pode prender a leitura.
-            if parts.len() > 8 {
+            if path.len() > 8 {
                 break;
             }
             group = self.follow("groups", &found["parent_group"]);
         }
-        Ok(parts.join(" / "))
+        Ok(path)
     }
 
     /// Uma linha de `known_hosts`.
@@ -339,13 +373,15 @@ pub(super) mod tests {
     fn hosts_come_with_their_group_port_and_credential() {
         let found = load(&sample(), KEY).expect("ler");
         let names: Vec<_> = found.hosts.iter().map(|host| host.name.as_str()).collect();
-        assert_eq!(names, ["Clientes / Marke / Loja", "srv.exemplo"]);
+        assert_eq!(names, ["srv.exemplo", "Loja"]);
 
-        let shop = &found.hosts[0];
+        let shop = &found.hosts[1];
+        assert_eq!(shop.group, ["Clientes", "Marke"]);
         assert_eq!((shop.host.as_str(), shop.port), ("10.0.0.1", 2222));
         assert_eq!(shop.username, "maria");
         assert_eq!(shop.password.as_ref().expect("senha").expose(), "senha");
-        let other = &found.hosts[1];
+        let other = &found.hosts[0];
+        assert!(other.group.is_empty());
         assert_eq!((other.port, other.username.as_str()), (22, "joão"));
         assert!(other.password.is_none(), "a chave fica no lugar da senha");
         assert_eq!(found.dropped_passwords, 1);
@@ -360,6 +396,32 @@ pub(super) mod tests {
             .collect();
         assert_eq!(trusted, [("10.0.0.1", 22), ("srv", 2222)]);
         assert_eq!(found.unreadable, 1, "a linha com quebra não entra");
+    }
+
+    #[test]
+    fn a_lost_identity_is_found_through_the_links() {
+        let mut data = sample();
+        let reference = |id: u32| json!({ "local_id": id, "id": id + 100 });
+        let table = |data: &mut Vec<(&str, Vec<Value>)>, name: &str| {
+            data.iter()
+                .position(|(table, _)| *table == name)
+                .expect(name)
+        };
+        let configs = table(&mut data, "ssh_configs");
+        data[configs].1[0]["identity"] = reference(99);
+        let link = |config: u32, identity: u32| json!({ "ssh_config": reference(config), "identity": reference(identity) });
+        // A com chave vale mais que a só com senha, em qualquer ordem.
+        data.push(("ssh_config_identities", vec![link(1, 1), link(1, 2)]));
+        let found = load(&data, KEY).expect("ler");
+        let shop = found.hosts.iter().find(|host| host.name == "Loja");
+        let shop = shop.expect("Loja");
+        assert_eq!(shop.username, "joão");
+        assert!(shop.key.is_some() && shop.password.is_none());
+        // A ligação não troca a identidade que existe e serve.
+        data[configs].1[0]["identity"] = reference(1);
+        let found = load(&data, KEY).expect("ler");
+        let shop = found.hosts.iter().find(|host| host.name == "Loja");
+        assert_eq!(shop.expect("Loja").username, "maria");
     }
 
     #[test]

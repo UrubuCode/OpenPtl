@@ -9,7 +9,7 @@ use anyhow::{anyhow, Result};
 
 use super::Backend;
 use crate::libs::models::KeychainEntry;
-use crate::libs::termius::{self, Plan, PlannedHost};
+use crate::libs::termius::{self, Existing, Plan, PlannedHost};
 use crate::libs::vault::VaultManager;
 
 /// O que muda no cofre, em números e nomes. Sem segredo.
@@ -22,6 +22,35 @@ pub struct TermiusSummary {
     pub conflicts: usize,
     pub unreadable: usize,
     pub dropped_passwords: usize,
+    /// Conexões do cofre que vão para a pasta que têm no Termius.
+    pub organized: usize,
+    /// Conexões do cofre que ganham o usuário e a credencial que faltavam.
+    pub completed: usize,
+}
+
+impl TermiusSummary {
+    pub fn nothing_new(&self) -> bool {
+        self.new_hosts + self.new_keys + self.new_trusted + self.organized + self.completed == 0
+    }
+}
+
+/// O mesmo que a prévia da janela, para a IA.
+pub(super) fn preview(vault: &Mutex<VaultManager>) -> Result<TermiusSummary> {
+    prepare(vault).map(|(_, summary)| summary)
+}
+
+/// Importa só se ainda é o que o usuário viu.
+pub(super) fn import_as_shown(
+    vault: &Mutex<VaultManager>,
+    shown: &TermiusSummary,
+) -> Result<TermiusSummary> {
+    let (plan, summary) = prepare(vault)?;
+    if summary != *shown {
+        return Err(anyhow!("Os dados mudaram. Nada foi importado."));
+    }
+    let mut vault = vault.lock().map_err(|_| anyhow!("Cofre indisponível"))?;
+    vault.add_all(plan.additions)?;
+    Ok(summary)
 }
 
 impl Backend {
@@ -73,8 +102,18 @@ fn prepare(vault: &Mutex<VaultManager>) -> Result<(Plan, TermiusSummary)> {
         .iter()
         .map(|entry| vault.keychain_by_id(&entry.id))
         .collect::<Result<_>>()?;
-    let connections = vault.connections_list()?;
-    let plan = termius::plan(found, &connections, &keychain, &vault.trusted_hosts()?);
+    let connections = vault
+        .connections_list()?
+        .iter()
+        .map(|item| vault.profile_by_id(&item.id))
+        .collect::<Result<_>>()?;
+    let existing = Existing {
+        connections,
+        keychain,
+        trusted: vault.trusted_hosts()?,
+        groups: vault.group_tree()?,
+    };
+    let plan = termius::plan(found, &existing);
     let summary = TermiusSummary {
         hosts: plan.hosts.clone(),
         new_hosts: plan.additions.connections.len(),
@@ -83,6 +122,8 @@ fn prepare(vault: &Mutex<VaultManager>) -> Result<(Plan, TermiusSummary)> {
         conflicts: plan.conflicts,
         unreadable: plan.unreadable,
         dropped_passwords: plan.dropped_passwords,
+        organized: plan.organized,
+        completed: plan.completed,
     };
     Ok((plan, summary))
 }

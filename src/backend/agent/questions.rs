@@ -21,6 +21,11 @@ pub enum QuestionKind {
         free: bool,
     },
     Command(String),
+    /// Alterar o cofre: o que muda, linha a linha.
+    Change {
+        detail: String,
+        destructive: bool,
+    },
     /// Servidor que este cofre ainda não conhece.
     Host {
         fingerprint: String,

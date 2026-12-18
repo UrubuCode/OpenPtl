@@ -40,6 +40,7 @@ mod auto_sync;
 mod browser_pairings;
 mod crypto;
 mod files;
+mod groups;
 mod helpers;
 mod known_hosts;
 mod ledger;

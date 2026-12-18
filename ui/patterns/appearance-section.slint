@@ -1,0 +1,31 @@
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+import { UiSelect } from "../components/select.slint";
+import { SettingsStore } from "../state/settings.slint";
+
+/// Escolha do tema de cores.
+///
+/// Em arquivo próprio como as outras seções da página, que já não cabia.
+export component AppearanceSection inherits VerticalLayout {
+    spacing: Theme.space-sm;
+
+    UiSelect {
+        label: "Tema";
+        options: [
+            { id: "system", label: "Seguir o sistema" },
+            { id: "dark", label: "Escuro" },
+            { id: "light", label: "Claro" },
+        ];
+        current: SettingsStore.theme;
+        selected(id) => { SettingsStore.theme-chosen(id); }
+    }
+
+    Text {
+        // Dizer onde a escolha mora responde a pergunta antes de ela existir:
+        // o tema e deste aparelho, e nao acompanha o cofre para outro.
+        text: "A escolha fica neste aparelho e vale tambem na tela de destravar.";
+        font-size: Type.caption;
+        color: Theme.text-muted;
+        wrap: word-wrap;
+    }
+}

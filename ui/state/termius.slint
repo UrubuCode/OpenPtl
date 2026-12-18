@@ -6,12 +6,15 @@ export struct TermiusRow {
     repeated: bool,
 }
 
-export enum TermiusStep { intro, preview, done }
+/// `source` é a escolha do programa; os outros são do Termius.
+export enum TermiusStep { source, intro, preview, done }
 
-/// Importação do Termius instalado neste computador.
+/// Importação de outro programa. Por enquanto, só do Termius instalado neste
+/// computador.
 ///
 /// Escrito por `src/ui/termius_flow.rs`.
 export global TermiusStore {
+    /// Há dados do Termius aqui?
     in property <bool> available;
     in property <bool> open;
     in property <bool> busy;
@@ -24,6 +27,7 @@ export global TermiusStore {
     in property <string> error;
 
     callback open-requested();
+    callback termius-chosen();
     callback read-requested();
     callback import-requested();
     callback dismissed();

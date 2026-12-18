@@ -8,6 +8,7 @@ mod activity;
 mod connections;
 #[cfg(test)]
 mod e2e;
+mod manage;
 mod questions;
 mod requests;
 mod screens;
@@ -17,6 +18,7 @@ mod tests;
 mod visible;
 
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use anyhow::{anyhow, Result};
@@ -43,6 +45,8 @@ pub(super) struct AgentLink {
     /// Dispara em "Cortar acesso" e é trocado em seguida. Alcança também o que
     /// ainda está conectando, e por isso não está em `connections`.
     cut: Mutex<CancelToken>,
+    /// Anda a cada alteração que a IA fez no cofre.
+    changes: AtomicU64,
 }
 
 impl AgentLink {
@@ -55,6 +59,7 @@ impl AgentLink {
             questions: Default::default(),
             activity: Default::default(),
             cut: Default::default(),
+            changes: Default::default(),
         }
     }
 
@@ -73,6 +78,10 @@ impl AgentLink {
             self.cut();
         }
         Ok(())
+    }
+
+    fn save_manage(&self, allowed: bool) -> Result<()> {
+        self.vault()?.agent_manage_save(allowed)
     }
 
     fn cut(&self) {
@@ -115,6 +124,20 @@ impl Backend {
 
     pub fn agent_access_save(&self, access: &AgentAccess) -> Result<()> {
         self.agent.save_access(access)
+    }
+
+    /// A IA pode organizar as conexões?
+    pub fn agent_manage(&self) -> Result<bool> {
+        self.vault()?.agent_manage()
+    }
+
+    pub fn agent_manage_save(&self, allowed: bool) -> Result<()> {
+        self.agent.save_manage(allowed)
+    }
+
+    /// Muda quando a IA altera o cofre, e a janela precisa reler as listas.
+    pub fn agent_changes(&self) -> u64 {
+        self.agent.changes.load(Ordering::Relaxed)
     }
 
     /// O que a IA pediu e espera resposta na janela.

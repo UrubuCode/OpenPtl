@@ -29,6 +29,8 @@ export component AgentApprovalDialog inherits Modal {
     panel-width: 600px;
     title: root.kind == AgentAsk.connect ? "Deixar a IA conectar?"
         : root.kind == AgentAsk.command ? "Deixar a IA executar?"
+        : root.kind == AgentAsk.change ? "Deixar a IA alterar o cofre?"
+        : root.kind == AgentAsk.delete ? "Deixar a IA excluir?"
         : "Confiar neste servidor?";
     dismissed => { AgentStore.refused(root.asked); }
 
@@ -86,6 +88,13 @@ export component AgentApprovalDialog inherits Modal {
         wrap: word-wrap;
     }
 
+    if root.kind == AgentAsk.delete: Text {
+        text: "Não dá para desfazer, e vale também nos aparelhos que sincronizam este cofre.";
+        font-size: Type.label;
+        color: Theme.danger;
+        wrap: word-wrap;
+    }
+
     HorizontalLayout {
         spacing: Theme.space-sm;
         alignment: end;
@@ -101,8 +110,9 @@ export component AgentApprovalDialog inherits Modal {
             clicked => { AgentStore.all-allowed(root.asked); }
         }
         UiButton {
-            label: root.kind == AgentAsk.host ? "Confiar e conectar" : "Permitir";
-            tone: ButtonTone.primary;
+            label: root.kind == AgentAsk.host ? "Confiar e conectar"
+                : root.kind == AgentAsk.delete ? "Excluir" : "Permitir";
+            tone: root.kind == AgentAsk.delete ? ButtonTone.danger : ButtonTone.primary;
             enabled: root.ready;
             clicked => { AgentStore.allowed(root.asked); }
         }

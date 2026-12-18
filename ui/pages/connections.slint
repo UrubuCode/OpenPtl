@@ -1,116 +1,21 @@
 import { ConnectionStore } from "../state/connections.slint";
-import { TermiusStore } from "../state/termius.slint";
+import { GroupStore } from "../state/groups.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
-import { ConnectionRow } from "../models/connection.slint";
-import { ConnectionGridRow } from "../models/connection-grid.slint";
 import { UiButton, ButtonTone } from "../components/button.slint";
-import { UiCard } from "../components/card.slint";
-import { UiBadge, BadgeTone } from "../components/badge.slint";
-import { UiIcon, Icons } from "../components/icon.slint";
+import { ConnectionCard } from "../components/connection-card.slint";
+import { GroupCard, PathStep } from "../components/group-card.slint";
+import { Icons } from "../components/icon.slint";
 import { UiStatCard, StatTone } from "../components/stat-card.slint";
 import { UiSearchField } from "../components/search-field.slint";
-import { UiSelect, SelectOption } from "../components/select.slint";
+import { UiSelect } from "../components/select.slint";
 import { PageHeader } from "../patterns/page-header.slint";
 
-/// Cartão de um perfil. Compacto e clicável: as ações só aparecem depois do
-/// clique, para a grade continuar legível com muitos perfis.
-component ConnectionCard inherits UiCard {
-    in property <ConnectionRow> data;
-    callback opened(string);
-
-    interactive: true;
-
-    TouchArea {
-        mouse-cursor: MouseCursor.pointer;
-        clicked => { root.opened(root.data.id); }
-    }
-
-    VerticalLayout {
-        padding: Theme.space-md;
-        spacing: Theme.space-sm;
-
-        HorizontalLayout {
-            spacing: Theme.space-md;
-            height: 38px;
-
-            Rectangle {
-                width: 38px;
-                height: 38px;
-                horizontal-stretch: 0;
-                border-radius: Theme.radius-md;
-                background: Theme.accent.with-alpha(0.14);
-
-                UiIcon {
-                    width: 18px;
-                    height: 18px;
-                    source: Icons.server;
-                    tint: Theme.accent-bright;
-                }
-            }
-
-            VerticalLayout {
-                horizontal-stretch: 1;
-                alignment: center;
-                spacing: 2px;
-
-                Text {
-                    text: root.data.name;
-                    font-size: Type.body;
-                    font-weight: Type.weight-semibold;
-                    color: Theme.text-primary;
-                    overflow: elide;
-                }
-                Text {
-                    text: root.data.host + ":" + root.data.port;
-                    font-size: Type.caption;
-                    color: Theme.text-muted;
-                    overflow: elide;
-                }
-            }
-
-            VerticalLayout {
-                alignment: start;
-                HorizontalLayout {
-                    spacing: Theme.space-xs;
-                    if root.data.has-ssh: UiBadge { label: "SSH"; tone: BadgeTone.positive; }
-                    if root.data.has-sftp: UiBadge { label: "SFTP"; tone: BadgeTone.neutral; }
-                }
-            }
-        }
-
-        Rectangle {
-            height: 1px;
-            vertical-stretch: 0;
-            background: Theme.border;
-        }
-
-        HorizontalLayout {
-            height: 18px;
-            spacing: Theme.space-sm;
-
-            UiIcon {
-                width: 13px;
-                height: 13px;
-                y: (parent.height - self.height) / 2;
-                source: Icons.user;
-                tint: Theme.text-muted;
-            }
-            Text {
-                horizontal-stretch: 1;
-                text: root.data.username;
-                vertical-alignment: center;
-                font-size: Type.caption;
-                color: Theme.text-muted;
-                overflow: elide;
-            }
-        }
-
-    }
-}
-
 export component ConnectionsPage inherits VerticalLayout {
+    property <bool> searching: ConnectionStore.query != "";
+    property <bool> inside: GroupStore.path.length > 0 && !root.searching;
+    property <bool> has-folders: GroupStore.grid.length > 0 && !root.searching;
 
     padding: Theme.space-lg;
     spacing: Theme.space-lg;
@@ -123,11 +28,11 @@ export component ConnectionsPage inherits VerticalLayout {
             title: "Conexões";
             subtitle: "Gerencie conexões SSH e SFTP em um único painel.";
         }
-        if TermiusStore.available: UiButton {
-            label: "Importar do Termius";
+        UiButton {
+            label: "Nova pasta";
             tone: ButtonTone.ghost;
-            icon: Icons.download;
-            clicked => { TermiusStore.open-requested(); }
+            icon: Icons.group;
+            clicked => { GroupStore.create-requested(); }
         }
         UiButton {
             label: "Nova conexão";
@@ -173,18 +78,68 @@ export component ConnectionsPage inherits VerticalLayout {
         UiStatCard { label: "PROTOCOLOS"; value: 2; tone: StatTone.warning; }
     }
 
-    if ConnectionStore.empty: Rectangle {
+    // O caminho até a pasta aberta, e o que dá para fazer com ela.
+    if root.inside: HorizontalLayout {
+        height: Theme.control-height;
+        vertical-stretch: 0;
+        spacing: Theme.space-xs;
+
+        VerticalLayout {
+            alignment: center;
+            PathStep {
+                label: "Todas";
+                clicked => { GroupStore.opened(""); }
+            }
+        }
+        for step[index] in GroupStore.path: HorizontalLayout {
+            spacing: Theme.space-xs;
+            Text {
+                text: "/";
+                vertical-alignment: center;
+                font-size: Type.body;
+                color: Theme.text-muted;
+            }
+            VerticalLayout {
+                alignment: center;
+                PathStep {
+                    label: step.name;
+                    last: index == GroupStore.path.length - 1;
+                    clicked => { GroupStore.opened(step.id); }
+                }
+            }
+        }
+        Rectangle { horizontal-stretch: 1; }
+        UiButton {
+            label: "Editar pasta";
+            tone: ButtonTone.ghost;
+            icon: Icons.pencil;
+            clicked => { GroupStore.edit-requested(GroupStore.current); }
+        }
+        UiButton {
+            label: "Excluir";
+            tone: ButtonTone.ghost;
+            icon: Icons.trash;
+            clicked => { GroupStore.delete-open = true; }
+        }
+    }
+
+    if ConnectionStore.empty && !root.has-folders: Rectangle {
         vertical-stretch: 1;
         Text {
-            text: ConnectionStore.query == ""
-                ? "Nenhuma conexão cadastrada. Crie a primeira."
-                : "Nenhuma conexão encontrada para esta busca.";
+            text: root.searching ? "Nenhuma conexão encontrada para esta busca."
+                : ConnectionStore.filter != "" ? "Nenhuma conexão deste protocolo aqui."
+                : root.inside ? "Esta pasta está vazia."
+                : "Nenhuma conexão cadastrada. Crie a primeira.";
             font-size: Type.body;
             color: Theme.text-muted;
         }
     }
 
-    if !ConnectionStore.empty: ScrollView {
+    if !ConnectionStore.empty || root.has-folders: scroll := ScrollView {
+        // Três colunas iguais, cheias ou não: com o estiramento, o último
+        // cartão mudava de largura conforme quantos havia na linha.
+        property <length> column: (self.visible-width - 2 * Theme.space-md) / 3;
+
         vertical-stretch: 1;
         // A grade acompanha a largura visivel; sem isto ela adota a largura
         // minima dos cartoes e as tres colunas viram duas largas.
@@ -194,18 +149,31 @@ export component ConnectionsPage inherits VerticalLayout {
             spacing: Theme.space-md;
             alignment: start;
 
+            for line in root.searching ? [] : GroupStore.grid: HorizontalLayout {
+                spacing: Theme.space-md;
+                height: 64px;
+
+                alignment: start;
+
+                for cell in line.cells: GroupCard {
+                    width: scroll.column;
+                    data: cell;
+                    opened => { GroupStore.opened(cell.id); }
+                }
+            }
+
             for line in ConnectionStore.grid: HorizontalLayout {
                 spacing: Theme.space-md;
                 height: 124px;
 
+                alignment: start;
+
                 for cell in line.cells: ConnectionCard {
+                    width: scroll.column;
                     data: cell;
+                    show-group: root.searching;
                     opened(id) => { ConnectionStore.opened(id); }
                 }
-
-                // Preenche o resto da linha para o ultimo cartao nao esticar
-                // pela largura toda quando sobram menos de tres.
-                Rectangle { horizontal-stretch: 3 - line.cells.length; }
             }
         }
     }
