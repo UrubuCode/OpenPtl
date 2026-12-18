@@ -7,7 +7,7 @@ use slint::SharedString;
 
 use super::{ConnectionDraft, ConnectionRow};
 use crate::libs::deeplink::DeepLink;
-use crate::libs::models::{ConnectionProfile, ConnectionProtocol};
+use crate::libs::models::{ConnectionProfile, ConnectionProtocol, SecretString};
 
 const DEFAULT_SSH_PORT: u16 = 22;
 
@@ -34,8 +34,18 @@ pub fn to_draft(profile: &ConnectionProfile) -> ConnectionDraft {
         host: profile.host.as_str().into(),
         port: profile.port.to_string().into(),
         username: profile.username.as_str().into(),
-        password: profile.password.clone().unwrap_or_default().into(),
-        private_key: profile.private_key.clone().unwrap_or_default().into(),
+        password: profile
+            .password
+            .as_ref()
+            .map(|v| v.expose())
+            .unwrap_or_default()
+            .into(),
+        private_key: profile
+            .private_key
+            .as_ref()
+            .map(|v| v.expose())
+            .unwrap_or_default()
+            .into(),
         keychain_id: profile.keychain_id.clone().unwrap_or_default().into(),
         remote_path: profile.remote_path.clone().unwrap_or_default().into(),
         use_ssh: profile.supports(ConnectionProtocol::Ssh),
@@ -67,8 +77,8 @@ pub fn from_draft(draft: &ConnectionDraft) -> ConnectionProfile {
         host: draft.host.trim().to_string(),
         port: draft.port.trim().parse().unwrap_or(DEFAULT_SSH_PORT),
         username: draft.username.trim().to_string(),
-        password: optional(&draft.password),
-        private_key: optional(&draft.private_key),
+        password: optional(&draft.password).map(SecretString::from),
+        private_key: optional(&draft.private_key).map(SecretString::from),
         keychain_id: optional(&draft.keychain_id),
         remote_path: optional(&draft.remote_path),
         protocols,

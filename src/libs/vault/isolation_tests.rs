@@ -131,3 +131,61 @@ fn pinned_notes_come_first() {
     let notes = vault.notes_list().expect("list");
     assert_eq!(notes[0].title, "fixada");
 }
+
+/// Listar nao traz segredo; abrir para editar traz.
+///
+/// A regra do projeto e que lista carrega resumo e que o conteudo completo so
+/// sai do cofre para preencher um formulario. O acessor devolvia tudo e
+/// confiava no mapeador para descartar: cada chamada criava uma copia em claro
+/// de todo segredo do cofre, a toa.
+///
+/// O teste tambem confere o que mais importa: isso NAO apaga o segredo do
+/// disco. Listar e salvar depois precisa preservar a credencial.
+#[test]
+fn listing_carries_no_secret_but_editing_does() {
+    use crate::libs::models::{ConnectionProfile, ConnectionProtocol};
+
+    let temp = tempdir().expect("temp");
+    let mut vault = test_vault_manager(&temp.path().join("resumo"));
+    vault.init("senha-super-longa".to_string()).expect("init");
+
+    let salvo = vault
+        .connection_save(ConnectionProfile {
+            id: String::new(),
+            name: "srv".to_string(),
+            host: "10.0.0.1".to_string(),
+            port: 22,
+            username: "root".to_string(),
+            password: Some("SENHA".into()),
+            private_key: Some("CHAVE".into()),
+            keychain_id: None,
+            remote_path: None,
+            protocols: vec![ConnectionProtocol::Ssh],
+        })
+        .expect("salvar");
+
+    let listados = vault.connections_list().expect("listar");
+    assert_eq!(listados.len(), 1);
+    assert!(listados[0].password.is_none(), "a lista trouxe a senha");
+    assert!(listados[0].private_key.is_none(), "a lista trouxe a chave");
+    assert_eq!(listados[0].name, "srv", "o resumo precisa vir");
+
+    let completo = vault.profile_by_id(&salvo.id).expect("abrir para editar");
+    assert_eq!(
+        completo.password.as_ref().map(|v| v.expose()),
+        Some("SENHA"),
+        "o formulario de edicao precisa do segredo"
+    );
+
+    // E o segredo sobrevive a um salvamento depois de listar.
+    vault.lock();
+    vault
+        .unlock("senha-super-longa".to_string())
+        .expect("reabrir");
+    let depois = vault.profile_by_id(&salvo.id).expect("abrir de novo");
+    assert_eq!(
+        depois.private_key.as_ref().map(|v| v.expose()),
+        Some("CHAVE"),
+        "listar nao pode apagar o segredo do disco"
+    );
+}

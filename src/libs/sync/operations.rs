@@ -32,7 +32,6 @@ impl SyncManager {
         server_address: &str,
         client_id: Option<String>,
     ) -> Result<SyncState> {
-        set_pending_client_id(client_id.clone());
         let pending = SyncState {
             connected: false,
             status: "running".to_string(),
@@ -51,23 +50,23 @@ impl SyncManager {
             .context("Falha ao abrir porta local para callback")?;
         let local_port = listener.local_addr()?.port();
         let callback_url = format!("http://localhost:{}/callback", local_port);
-        let login_url = match &client_id {
-            Some(id) => format!(
-                "{}/auth/google?local_callback={}&client_id={}",
-                server_address,
-                urlencoding::encode(&callback_url),
-                urlencoding::encode(id)
-            ),
-            None => format!(
-                "{}/auth/google?local_callback={}",
-                server_address,
-                urlencoding::encode(&callback_url)
-            ),
-        };
+        // Segredos deste login, gerados ANTES de abrir o navegador: o `state`
+        // volta e e conferido, e a chave cifra o payload do callback.
+        let secrets = LoginSecrets::fresh();
+        let mut login_url = format!(
+            "{}/auth/google?local_callback={}&state={}&k={}",
+            server_address,
+            urlencoding::encode(&callback_url),
+            urlencoding::encode(&secrets.state),
+            urlencoding::encode(&secrets.key_param())
+        );
+        if let Some(id) = &client_id {
+            login_url.push_str(&format!("&client_id={}", urlencoding::encode(id)));
+        }
 
         open_login_url(&login_url)?;
         let result = tokio::select! {
-            result = tokio::time::timeout(AUTH_CALLBACK_TIMEOUT, wait_for_callback(&listener)) => {
+            result = tokio::time::timeout(AUTH_CALLBACK_TIMEOUT, wait_for_callback(&listener, &secrets)) => {
                 finalize_auth_result(reporter, result)?
             }
             _ = cancel.cancelled() => {

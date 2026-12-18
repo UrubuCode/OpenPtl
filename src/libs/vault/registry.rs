@@ -156,7 +156,19 @@ impl VaultRegistry {
     }
 
     /// Apaga os arquivos soltos na raiz do cofre único antigo.
+    /// Tira do caminho um cofre único que esta versão não abre.
+    ///
+    /// Os arquivos são MOVIDOS para `incompativel-<epoch>/`, não apagados. A
+    /// decisão vem de `is_outdated_vault`, que lê o campo `version` do
+    /// `openptl.bin` — texto claro e sem MAC. Apagar com base nele significava
+    /// que um byte corrompido, ou adulterado de fora, destruía o cofre inteiro.
+    /// É a mesma regra que `drop_outdated_vaults` já seguia; este caminho tinha
+    /// ficado para trás.
     fn discard_single_vault_layout(&self) -> Result<()> {
+        let target = self
+            .storage_root
+            .join(format!("incompativel-{}", Utc::now().timestamp()));
+
         for item in fs::read_dir(&self.storage_root)
             .with_context(|| format!("Falha ao listar {}", self.storage_root.display()))?
         {
@@ -173,7 +185,11 @@ impl VaultRegistry {
             if name == VAULTS_REGISTRY_FILE_NAME {
                 continue;
             }
-            let _ = fs::remove_file(&path);
+
+            fs::create_dir_all(&target)
+                .with_context(|| format!("Falha ao criar {}", target.display()))?;
+            fs::rename(&path, target.join(&name))
+                .with_context(|| format!("Falha ao mover {}", path.display()))?;
         }
         Ok(())
     }

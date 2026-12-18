@@ -115,3 +115,10 @@ pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
     }
     Ok(())
 }
+
+/// Como `normalize_option`, para segredo.
+pub(crate) fn normalize_secret(input: Option<SecretString>) -> Option<SecretString> {
+    input
+        .map(|value| SecretString::from(value.expose().trim()))
+        .filter(|value| !value.is_empty())
+}
