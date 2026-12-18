@@ -128,6 +128,16 @@ impl Emulator {
 
     /// Onde está o cursor, em (coluna, linha).
     ///
+    /// O programa remoto pediu colagem entre colchetes?
+    ///
+    /// Quando pede, o conteúdo colado vai envolvido em `ESC[200~` e
+    /// `ESC[201~`, e aí o shell o trata como texto em vez de executar.
+    pub fn bracketed_paste(&self) -> bool {
+        self.term
+            .mode()
+            .contains(alacritty_terminal::term::TermMode::BRACKETED_PASTE)
+    }
+
     pub fn cursor(&self) -> (i32, i32) {
         let Point { line, column } = self.term.grid().cursor.point;
         (column.0 as i32, line.0)

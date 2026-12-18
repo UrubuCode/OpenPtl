@@ -12,7 +12,7 @@ use anyhow::{anyhow, Result};
 use tokio::sync::mpsc;
 
 use crate::libs::known_hosts::TrustedHost;
-use crate::libs::models::ConnectionProfile;
+use crate::libs::models::{ConnectionProfile, ConnectionProtocol};
 use crate::libs::ssh::session::UntrustedHost;
 use crate::libs::ssh::{ConnectError, Credential, SshSession};
 
@@ -26,6 +26,8 @@ use super::Backend;
 /// fazer isso dentro do callback congelava a interface inteira, contra a regra
 /// do projeto de que nada bloqueante roda num callback do Slint.
 pub enum SessionState {
+    /// Conectada, sem shell: perfil so de SFTP, que apenas navega em arquivos.
+    Browsing(Arc<SshSession>),
     Connecting,
     /// Falhou. O texto é o que o usuário lê dentro do bloco.
     Failed(String),
@@ -232,6 +234,11 @@ impl Backend {
                 },
             );
 
+        // So de SFTP: suporta transferencia e NAO suporta shell. Um perfil com
+        // os dois abre terminal, e o SFTP usa a mesma conexao num canal a
+        // parte -- nunca um handshake novo.
+        let sftp_only = profile.supports(ConnectionProtocol::Sftp)
+            && !profile.supports(ConnectionProtocol::Ssh);
         let host = profile.host.clone();
         let port = profile.port;
         let username = profile.username.clone();
@@ -253,11 +260,18 @@ impl Backend {
             let next = match connected {
                 Ok(session) => {
                     journal.info(format!("Sessao aberta com {}", label));
-                    match open_shell_for(session, Arc::clone(&emulator), redraw.clone()).await {
-                        Ok(live) => SessionState::Open(Box::new(live)),
-                        Err(error) => {
-                            journal.error(format!("Falha ao abrir o shell: {:#}", error));
-                            SessionState::Failed(format!("Falha ao abrir o shell: {}", error))
+                    // So o SSH abre shell. Num perfil SFTP o PTY nao serve para
+                    // nada, e abri-lo gastava um canal e podia falhar num
+                    // servidor que so permite transferencia.
+                    if sftp_only {
+                        SessionState::Browsing(Arc::new(session))
+                    } else {
+                        match open_shell_for(session, Arc::clone(&emulator), redraw.clone()).await {
+                            Ok(live) => SessionState::Open(Box::new(live)),
+                            Err(error) => {
+                                journal.error(format!("Falha ao abrir o shell: {:#}", error));
+                                SessionState::Failed(format!("Falha ao abrir o shell: {}", error))
+                            }
                         }
                     }
                 }
@@ -455,6 +469,9 @@ impl Backend {
             SessionState::Connecting => Some("Conectando...".to_string()),
             SessionState::AwaitingHost(text) => Some(text.clone()),
             SessionState::Failed(reason) => Some(format!("Nao foi possivel conectar: {}", reason)),
+            // Sem grade a desenhar, o estado e o unico conteudo que o bloco de
+            // arquivos tem para mostrar enquanto nada foi listado.
+            SessionState::Browsing(_) => None,
             SessionState::Open(_) => None,
         }
     }
@@ -468,22 +485,5 @@ impl Backend {
     pub fn session_profile(&self, session_id: &str) -> Option<String> {
         let sessions = self.sessions.lock().ok()?;
         Some(sessions.get(session_id)?.profile_id.clone())
-    }
-}
-
-impl Backend {
-    /// Onde está o cursor da sessão, em (coluna, linha).
-    pub fn terminal_cursor(&self, session_id: &str) -> (i32, i32) {
-        let emulator = {
-            let Ok(sessions) = self.sessions.lock() else {
-                return (0, 0);
-            };
-            match sessions.get(session_id) {
-                Some(open) => Arc::clone(&open.emulator),
-                None => return (0, 0),
-            }
-        };
-
-        emulator.lock().map(|term| term.cursor()).unwrap_or((0, 0))
     }
 }

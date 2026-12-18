@@ -4600,6 +4600,7 @@ dependencies = [
  "aes-gcm 0.10.3",
  "alacritty_terminal",
  "anyhow",
+ "arboard",
  "argon2 0.5.3",
  "async-trait",
  "base64 0.22.1",

@@ -8,6 +8,7 @@
 mod autosync;
 mod idle;
 mod ledger;
+mod session_view;
 pub mod sessions;
 mod sftp;
 mod sync;

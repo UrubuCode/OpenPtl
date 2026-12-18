@@ -1,4 +1,5 @@
 mod bridge;
+mod clipboard;
 mod detach_flow;
 mod dev_unlock;
 mod files_flow;
@@ -18,6 +19,7 @@ mod sync_flow;
 mod update_flow;
 mod window_flow;
 mod workspace_flow;
+mod workspace_layout;
 
 slint::include_modules!();
 

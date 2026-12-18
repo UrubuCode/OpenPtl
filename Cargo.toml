@@ -8,6 +8,9 @@ edition = "2021"
 slint-build = "1.17"
 
 [dependencies]
+# Ja vem com o backend winit do Slint: declarar aqui nao acrescenta arvore,
+# so torna o uso explicito. O Slint nao expoe a area de transferencia.
+arboard = { version = "3.7", default-features = false }
 slint = "1.17"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

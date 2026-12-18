@@ -10,7 +10,8 @@ use std::sync::{Arc, Mutex};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 use super::{
-    AppWindow, HostChallenge, Section, SessionRow, SessionStore, ShellStore, TermLine, TermSpan,
+    AppWindow, BlockKind, HostChallenge, Section, SessionRow, SessionStore, ShellStore, TermLine,
+    TermSpan,
 };
 use crate::backend::Backend;
 use crate::libs::known_hosts::TrustedHost;
@@ -42,6 +43,7 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
             // As janelas destacadas mostram a MESMA sessao: o aviso e um so e
             // precisa alcancar todas, senao a destacada abre e congela.
             super::detach_flow::refresh(&facade);
+            super::files_flow::refresh(&window, &facade);
         });
     });
 
@@ -72,7 +74,14 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
                         .connection(&profile_id)
                         .map(|profile| format!("{}@{}", profile.username, profile.host))
                         .unwrap_or_else(|_| "Sessao".to_string());
-                    super::workspace_flow::open_session_block(&window, &id, &label);
+                    // Perfil so de SFTP abre explorador, nao terminal: era por isto
+                    // que escolher SFTP abria um terminal vazio.
+                    let kind = if facade.profile_is_browsing(&profile_id) {
+                        BlockKind::Files
+                    } else {
+                        BlockKind::Terminal
+                    };
+                    super::workspace_flow::open_session_block(&window, &id, &label, kind);
                     window
                         .global::<ShellStore>()
                         .set_section(Section::Workspace);
@@ -134,7 +143,7 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
     let facade = Arc::clone(&backend);
     window
         .global::<SessionStore>()
-        .on_terminal_input_sent(move |text, ctrl, alt| {
+        .on_terminal_input_sent(move |text, ctrl, alt, shift| {
             let Some(window) = handle.upgrade() else {
                 return;
             };
@@ -145,11 +154,7 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
                 return;
             }
 
-            let bytes = crate::libs::terminal_keys::encode(&text, ctrl, alt);
-
-            if !bytes.is_empty() {
-                facade.session_send(&session, bytes);
-            }
+            send_key(&facade, &session, &text, ctrl, alt, shift);
         });
 
     let facade = Arc::clone(&backend);
@@ -314,5 +319,30 @@ pub(super) fn to_term_line(row: crate::libs::terminal::Row) -> TermLine {
                 })
                 .collect::<Vec<_>>(),
         )),
+    }
+}
+
+/// Resolve a tecla entre atalho do aplicativo e entrada para o shell.
+pub(super) fn send_key(
+    backend: &Backend,
+    session: &str,
+    text: &str,
+    ctrl: bool,
+    alt: bool,
+    shift: bool,
+) {
+    use crate::libs::terminal_keys::{resolve, Action};
+
+    match resolve(text, ctrl, alt, shift) {
+        Action::Send(bytes) => backend.session_send(session, bytes),
+        Action::Paste => {
+            let bytes = super::clipboard::paste_bytes();
+            if !bytes.is_empty() {
+                backend.session_paste(session, bytes);
+            }
+        }
+        // Copiar espera a seleção de texto, que ainda não existe no terminal.
+        Action::Copy => {}
+        Action::Ignore => {}
     }
 }

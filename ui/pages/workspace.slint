@@ -77,6 +77,25 @@ export component WorkspacePage inherits Rectangle {
         }
     }
 
+    // Menu do canvas, no botao direito. O botao flutuante cobre o caso comum
+    // de abrir bloco; o menu junta o resto sem gastar barra de ferramentas.
+    ContextMenuArea {
+        Menu {
+            MenuItem {
+                title: "Nova conexao";
+                activated => { WorkspaceStore.block-open-connection(); }
+            }
+            MenuItem {
+                title: "Organizar blocos";
+                activated => { WorkspaceStore.blocks-tidied(); }
+            }
+            MenuItem {
+                title: "Nova aba";
+                activated => { WorkspaceStore.tab-created(); }
+            }
+        }
+    }
+
     for block in WorkspaceStore.blocks: WorkspaceBlock {
         data: block;
         moved(dx, dy) => { WorkspaceStore.block-moved(block.id, dx, dy); }
@@ -86,5 +105,30 @@ export component WorkspacePage inherits Rectangle {
         detached => { WorkspaceStore.block-detached(block.id); }
         minimize-toggled => { WorkspaceStore.block-minimize-toggled(block.id); }
         closed => { WorkspaceStore.block-closed(block.id); }
+    }
+    // Botao permanente de novo bloco. O cartao "Acessar Conexao" so aparece
+    // com zero blocos: depois do primeiro nao havia mais como abrir outro.
+    Rectangle {
+        width: 44px;
+        height: 44px;
+        x: parent.width - self.width - Theme.space-lg;
+        y: parent.height - self.height - Theme.space-lg;
+        border-radius: 22px;
+        background: add-touch.has-hover ? Theme.accent-bright : Theme.accent;
+        drop-shadow-blur: 12px;
+        drop-shadow-color: #00000066;
+        animate background { duration: Theme.motion-fast; }
+
+        UiIcon {
+            width: 18px;
+            height: 18px;
+            source: Icons.plus;
+            tint: Theme.text-on-accent;
+        }
+
+        add-touch := TouchArea {
+            mouse-cursor: MouseCursor.pointer;
+            clicked => { WorkspaceStore.block-open-connection(); }
+        }
     }
 }

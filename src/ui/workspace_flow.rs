@@ -195,6 +195,28 @@ fn bind_blocks(window: &AppWindow, backend: Arc<Backend>) {
             publish(&window);
         });
 
+    let handle = window.as_weak();
+    window.global::<WorkspaceStore>().on_blocks_tidied(move || {
+        let Some(window) = handle.upgrade() else {
+            return;
+        };
+        STATE.with(|state| {
+            let mut state = state.borrow_mut();
+            let (width, height) = state.canvas;
+            let Some(tab) = active_tab_mut(&mut state) else {
+                return;
+            };
+            let slots = super::workspace_layout::tidy(width, height, tab.blocks.len());
+            for (block, slot) in tab.blocks.iter_mut().zip(slots) {
+                // Arrumar tem de desminimizar: um bloco com vaga no
+                // mosaico e ainda enrolado deixa um buraco na grade.
+                block.minimized = false;
+                (block.x, block.y, block.width, block.height) = slot;
+            }
+        });
+        publish(&window);
+    });
+
     // Destacar remove o bloco do canvas e abre a janela: o Slint nao reparenta
     // componente vivo, entao e destruir aqui e criar la. Nada se perde porque
     // a sessao mora em Rust.
@@ -288,7 +310,7 @@ fn new_tab(state: &mut Workspaces) -> Tab {
 /// continuava vazio -- que foi exatamente o sintoma relatado.
 ///
 /// Garante uma aba: num workspace sem abas o bloco nao teria onde morar.
-pub fn open_session_block(window: &AppWindow, session_id: &str, label: &str) {
+pub fn open_session_block(window: &AppWindow, session_id: &str, label: &str, kind: BlockKind) {
     STATE.with(|state| {
         let mut state = state.borrow_mut();
 
@@ -309,7 +331,7 @@ pub fn open_session_block(window: &AppWindow, session_id: &str, label: &str) {
 
         let block = Block {
             id: id.clone(),
-            kind: BlockKind::Terminal,
+            kind,
             title: label.to_string(),
             // Sem subtitulo: o ponto colorido na barra ja diz o tipo, e o
             // texto competia com o titulo pela mesma linha estreita.

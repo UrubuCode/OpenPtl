@@ -21,6 +21,8 @@ export global WorkspaceStore {
     callback block-closed(string);
     /// Tira o bloco do canvas e abre numa janela propria.
     callback block-detached(string);
+    /// Arruma os blocos em mosaico, em vez da cascata com que nascem.
+    callback blocks-tidied();
     callback block-open-connection();
     callback canvas-resized(length, length);
 }
