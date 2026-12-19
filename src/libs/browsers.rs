@@ -46,7 +46,7 @@ pub struct Spec {
 pub const CATALOGUE: &[Spec] = &[
     Spec {
         id: "edge",
-        label: "Microsoft Edge",
+        label: "Edge",
         family: Family::Chromium,
         passwords_url: "edge://wallet/passwords",
         windows_paths: &[
@@ -56,7 +56,7 @@ pub const CATALOGUE: &[Spec] = &[
     },
     Spec {
         id: "chrome",
-        label: "Google Chrome",
+        label: "Chrome",
         family: Family::Chromium,
         passwords_url: "chrome://password-manager/passwords",
         windows_paths: &[
@@ -95,7 +95,7 @@ pub const CATALOGUE: &[Spec] = &[
     },
     Spec {
         id: "firefox",
-        label: "Mozilla Firefox",
+        label: "Firefox",
         family: Family::Firefox,
         passwords_url: "about:logins",
         windows_paths: &[

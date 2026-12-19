@@ -1,68 +1,18 @@
 import { BrowserImportStore } from "../state/browser-import.slint";
 import { ImportBrowserRow, ImportedLoginRow, ImportStep } from "../models/browser-import.slint";
-import { VaultStore } from "../state/vault.slint";
 import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
 import { UiButton, ButtonTone } from "../components/button.slint";
-import { UiCard } from "../components/card.slint";
 import { UiIcon, Icons } from "../components/icon.slint";
-import { Modal } from "../patterns/modal.slint";
 import { UiAlert, AlertTone } from "../patterns/section-card.slint";
+import { BrowserStyle } from "../theme/browser.slint";
+import { TileCard } from "../components/tile-card.slint";
 import { UiProgress } from "../components/progress-bar.slint";
 
 component Body inherits Text {
     font-size: Type.body;
     color: Theme.text-secondary;
     wrap: word-wrap;
-}
-
-/// Um navegador para escolher.
-component BrowserCard inherits UiCard {
-    in property <ImportBrowserRow> data;
-    callback chosen();
-
-    height: 56px;
-    interactive: true;
-
-    TouchArea {
-        mouse-cursor: MouseCursor.pointer;
-        clicked => { root.chosen(); }
-    }
-
-    HorizontalLayout {
-        padding-left: Theme.space-md;
-        padding-right: Theme.space-md;
-        spacing: Theme.space-md;
-
-        VerticalLayout {
-            alignment: center;
-            horizontal-stretch: 0;
-            UiIcon {
-                width: 18px;
-                height: 18px;
-                source: Icons.globe;
-                tint: Theme.accent-bright;
-            }
-        }
-        Text {
-            horizontal-stretch: 1;
-            text: root.data.label;
-            vertical-alignment: center;
-            font-size: Type.body;
-            font-weight: Type.weight-medium;
-            color: Theme.text-primary;
-            overflow: elide;
-        }
-        VerticalLayout {
-            alignment: center;
-            horizontal-stretch: 0;
-            Text {
-                text: "Abrir";
-                font-size: Type.caption;
-                color: Theme.text-muted;
-            }
-        }
-    }
 }
 
 /// Um passo do caminho, numerado.
@@ -120,14 +70,11 @@ component LoginLine inherits HorizontalLayout {
     }
 }
 
-export component BrowserImportDialog inherits Modal {
-    open: BrowserImportStore.open && !VaultStore.state.locked;
-    title: BrowserImportStore.step == ImportStep.browser ? "Importar de navegador"
-        : BrowserImportStore.step == ImportStep.steps ? "Exportar do " + BrowserImportStore.chosen-label
-        : BrowserImportStore.step == ImportStep.preview ? "Conferir antes de guardar"
-        : "Pronto";
-    panel-width: 560px;
-    dismissed => { BrowserImportStore.dismissed(); }
+/// Os passos do navegador, dentro do modal "Importar".
+export component BrowserImportBody inherits VerticalLayout {
+    spacing: Theme.space-md;
+    /// Voltar à escolha entre os programas.
+    callback back();
 
     // ESCOLHER O NAVEGADOR
     if BrowserImportStore.step == ImportStep.browser: Body {
@@ -137,10 +84,19 @@ export component BrowserImportDialog inherits Modal {
         tone: AlertTone.warning;
         message: "Nenhum navegador conhecido foi encontrado neste computador.";
     }
-    if BrowserImportStore.step == ImportStep.browser: VerticalLayout {
-        spacing: Theme.space-sm;
-        for row in BrowserImportStore.browsers: BrowserCard {
-            data: row;
+    // Três por linha, centrados no painel.
+    if BrowserImportStore.step == ImportStep.browser: Rectangle {
+        property <int> total: BrowserImportStore.browsers.length;
+        height: Math.ceil(BrowserImportStore.browsers.length / 3) * 152px - 12px;
+
+        for row[index] in BrowserImportStore.browsers: TileCard {
+            // Cada linha se centra pelo que tem: a última pode vir incompleta.
+            property <int> in-line: min(3, parent.total - floor(index / 3) * 3);
+            x: (parent.width - self.in-line * 184px + 12px) / 2 + mod(index, 3) * 184px;
+            y: floor(index / 3) * 152px;
+            icon: BrowserStyle.icon(row.id);
+            tone: BrowserStyle.tint(row.id);
+            label: row.label;
             chosen => { BrowserImportStore.browser-chosen(row.id); }
         }
     }
@@ -197,8 +153,13 @@ export component BrowserImportDialog inherits Modal {
 
     HorizontalLayout {
         spacing: Theme.space-sm;
-        alignment: end;
+        alignment: center;
 
+        if BrowserImportStore.step == ImportStep.browser: UiButton {
+            label: "Voltar";
+            tone: ButtonTone.ghost;
+            clicked => { root.back(); }
+        }
         UiButton {
             label: BrowserImportStore.step == ImportStep.done ? "Fechar" : "Cancelar";
             tone: ButtonTone.ghost;

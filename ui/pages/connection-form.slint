@@ -4,7 +4,8 @@ import { ConnectionDraft } from "../models/connection.slint";
 import { UiButton, ButtonTone } from "../components/button.slint";
 import { UiField } from "../components/field.slint";
 import { UiFieldArea } from "../components/field-area.slint";
-import { UiChoiceCard, UiSettingRow } from "../components/choice-card.slint";
+import { TileCard } from "../components/tile-card.slint";
+import { UiSettingRow } from "../components/choice-card.slint";
 import { UiIcon, Icons } from "../components/icon.slint";
 import { UiSegmented } from "../components/segmented.slint";
 import { UiSelect, SelectOption } from "../components/select.slint";
@@ -71,23 +72,24 @@ export component ConnectionForm inherits Modal {
     // relance pelo icone e pela porta padrao.
     if root.step == 0: HorizontalLayout {
         spacing: Theme.space-md;
+        alignment: center;
 
-        UiChoiceCard {
+        TileCard {
             label: "SSH";
-            hint: "22";
+            detail: "Porta 22";
             icon: Icons.terminal;
             selected: root.edited.use-ssh;
-            picked => {
+            chosen => {
                 root.edited.use-ssh = true;
                 root.edited.use-sftp = false;
             }
         }
-        UiChoiceCard {
+        TileCard {
             label: "SFTP";
-            hint: "22";
+            detail: "Porta 22";
             icon: Icons.files;
             selected: root.edited.use-sftp && !root.edited.use-ssh;
-            picked => {
+            chosen => {
                 root.edited.use-ssh = false;
                 root.edited.use-sftp = true;
             }

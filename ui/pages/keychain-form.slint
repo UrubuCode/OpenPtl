@@ -7,7 +7,9 @@ import { UiField } from "../components/field.slint";
 import { UiFieldArea } from "../components/field-area.slint";
 import { UiSelect, SelectOption } from "../components/select.slint";
 import { Drawer } from "../patterns/drawer.slint";
-import { TabBar, TabContent } from "../patterns/tab-bar.slint";
+import { TileCard } from "../components/tile-card.slint";
+import { Icons } from "../components/icon.slint";
+import { TabContent } from "../patterns/tab-bar.slint";
 
 /// Moldura de um gerador: explica o que vai acontecer e traz o botão.
 ///
@@ -100,12 +102,38 @@ export component KeychainForm inherits Drawer {
         root.edited.public-key = KeychainStore.draft.public-key;
     }
 
-    TabBar {
-        tabs: ["Senha", "Chave SSH", "Segredo"];
-        current <=> root.kind-tab;
+    HorizontalLayout {
+        spacing: Theme.space-md;
+        alignment: center;
+
+        TileCard {
+            width: 128px;
+            height: 104px;
+            icon: Icons.lock;
+            label: "Senha";
+            selected: root.kind-tab == 0;
+            chosen => { root.kind-tab = 0; }
+        }
+        TileCard {
+            width: 128px;
+            height: 104px;
+            icon: Icons.key;
+            label: "Chave SSH";
+            selected: root.kind-tab == 1;
+            chosen => { root.kind-tab = 1; }
+        }
+        TileCard {
+            width: 128px;
+            height: 104px;
+            icon: Icons.notes;
+            label: "Segredo";
+            selected: root.kind-tab == 2;
+            chosen => { root.kind-tab = 2; }
+        }
     }
 
     TabContent {
+        current: root.kind-tab;
         UiField {
             label: "Nome";
             placeholder: "Ex.: Chave de produção";
