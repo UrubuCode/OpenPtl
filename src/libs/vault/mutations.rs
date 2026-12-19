@@ -434,7 +434,7 @@ impl VaultManager {
 
 /// Monta o registro sobre um valor padrão para que campos ausentes — ou
 /// anulados por uma mutação — não impeçam a desserialização.
-fn record_into<T: DeserializeOwned + serde::Serialize>(
+pub(super) fn record_into<T: DeserializeOwned + serde::Serialize>(
     base: T,
     id: &str,
     object: &Map<String, Value>,

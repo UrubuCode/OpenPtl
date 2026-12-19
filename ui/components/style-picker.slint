@@ -1,0 +1,121 @@
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+import { UiIcon } from "./icon.slint";
+import { GroupStyle } from "../theme/group-style.slint";
+
+/// Uma cor para escolher. Só a cor, cheia: pedir para reconhecer "âmbar" por
+/// um nome escrito seria pedir para ler o que dá para ver.
+component ColourCell inherits Rectangle {
+    in property <string> id;
+    in property <bool> chosen;
+    callback picked();
+
+    width: 26px;
+    height: 26px;
+    border-radius: self.width / 2;
+    background: GroupStyle.tint(root.id);
+    // O escolhido ganha um anel, e não um sinal de visto por cima: um visto
+    // sobre a cor muda a cor que a pessoa está julgando.
+    border-width: root.chosen ? 2px : 0;
+    border-color: Theme.text-primary;
+
+    animate border-width { duration: Theme.motion-fast; }
+
+    ring := Rectangle {
+        width: parent.width + 8px;
+        height: parent.height + 8px;
+        border-radius: self.width / 2;
+        border-width: 1px;
+        border-color: root.chosen ? Theme.text-primary.with-alpha(0.4)
+            : touch.has-hover ? Theme.border : transparent;
+    }
+    touch := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { root.picked(); }
+    }
+}
+
+/// Um ícone para escolher.
+component IconCell inherits Rectangle {
+    in property <string> id;
+    in property <string> colour;
+    in property <bool> chosen;
+    callback picked();
+
+    width: 38px;
+    height: 38px;
+    border-radius: Theme.radius-md;
+    background: root.chosen ? GroupStyle.tint(root.colour).with-alpha(0.18)
+        : touch.has-hover ? Theme.surface-hover : transparent;
+    border-width: 1px;
+    border-color: root.chosen ? GroupStyle.tint(root.colour) : Theme.border;
+
+    UiIcon {
+        width: 18px;
+        height: 18px;
+        source: GroupStyle.icon(root.id);
+        // O ícone já aparece na cor escolhida: a pessoa vê o resultado, e
+        // não uma peça que ainda precisa ser combinada com outra.
+        tint: root.chosen ? GroupStyle.tint(root.colour) : Theme.text-secondary;
+    }
+    touch := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { root.picked(); }
+    }
+}
+
+/// Cor e ícone de um grupo, lado a lado.
+///
+/// Tudo visível de uma vez, sem lista suspensa: são oito cores e doze
+/// ícones, e esconder vinte opções atrás de dois cliques custa mais do que
+/// o espaço que elas ocupam.
+export component GroupStylePicker inherits VerticalLayout {
+    in-out property <string> colour;
+    in-out property <string> icon;
+
+    spacing: Theme.space-sm;
+
+    Text {
+        text: "Cor";
+        font-size: Type.label;
+        color: Theme.text-secondary;
+    }
+    HorizontalLayout {
+        spacing: Theme.space-md;
+        alignment: start;
+
+        for id in ["ambar", "azul", "verde", "roxo", "rosa", "vermelho", "ciano", "cinza"]:
+            VerticalLayout {
+                alignment: center;
+                ColourCell {
+                    id: id;
+                    chosen: root.colour == id || (root.colour == "" && id == "ambar");
+                    picked => { root.colour = id; }
+                }
+            }
+    }
+
+    Text {
+        text: "Ícone";
+        font-size: Type.label;
+        color: Theme.text-secondary;
+        // Respiro só aqui: os dois grupos de escolha precisam se separar
+        // mais entre si do que de seus próprios rótulos.
+        height: self.preferred-height + Theme.space-xs;
+        vertical-alignment: bottom;
+    }
+    for line in [
+        ["workspace", "server", "globe", "security", "key", "terminal"],
+        ["files", "chip", "archive", "home", "bot", "notes"],
+    ]: HorizontalLayout {
+        spacing: Theme.space-sm;
+        alignment: start;
+
+        for id in line: IconCell {
+            id: id;
+            colour: root.colour;
+            chosen: root.icon == id || (root.icon == "" && id == "workspace");
+            picked => { root.icon = id; }
+        }
+    }
+}

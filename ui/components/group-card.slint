@@ -2,10 +2,12 @@ import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
 import { GroupRow } from "../models/group.slint";
 import { UiCard } from "./card.slint";
-import { UiIcon, Icons } from "./icon.slint";
+import { UiIcon } from "./icon.slint";
+import { GroupStyle } from "../theme/group-style.slint";
 
-/// Uma pasta na grade. Mais baixa que o cartão de conexão, para as duas coisas
-/// se distinguirem de relance.
+/// Um grupo na grade. Mesma altura e mesmo lugar de ícone que o cartão de
+/// conexão, para as duas fileiras lerem como uma lista só: o que distingue um
+/// grupo de um servidor é a cor e o ícone, não o tamanho.
 export component GroupCard inherits UiCard {
     in property <GroupRow> data;
     callback opened();
@@ -18,20 +20,34 @@ export component GroupCard inherits UiCard {
     }
 
     HorizontalLayout {
-        padding: Theme.space-md;
+        padding-left: Theme.space-md;
+        padding-right: Theme.space-md;
         spacing: Theme.space-md;
 
-        UiIcon {
-            width: 20px;
-            height: 20px;
-            y: (parent.height - self.height) / 2;
-            source: Icons.group;
-            tint: Theme.warning;
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+
+            Rectangle {
+                width: 34px;
+                height: 34px;
+                border-radius: Theme.radius-md;
+                background: GroupStyle.tint(root.data.color).with-alpha(0.14);
+
+                UiIcon {
+                    width: 17px;
+                    height: 17px;
+                    source: GroupStyle.icon(root.data.icon);
+                    tint: GroupStyle.tint(root.data.color);
+                }
+            }
         }
+
         VerticalLayout {
             horizontal-stretch: 1;
             alignment: center;
-            spacing: 2px;
+            spacing: 1px;
+
             Text {
                 text: root.data.name;
                 font-size: Type.body;
@@ -40,7 +56,7 @@ export component GroupCard inherits UiCard {
                 overflow: elide;
             }
             Text {
-                text: root.data.count == 0 ? "Vazia"
+                text: root.data.count == 0 ? "Vazio"
                     : root.data.count == 1 ? "1 conexão"
                     : root.data.count + " conexões";
                 font-size: Type.caption;
@@ -49,6 +65,7 @@ export component GroupCard inherits UiCard {
         }
     }
 }
+
 
 /// Um passo do caminho. O último é onde se está, e não leva a lugar nenhum.
 export component PathStep inherits Rectangle {

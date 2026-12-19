@@ -144,6 +144,7 @@ mod tests {
             name: id.to_uppercase(),
             parent_id: (*parent).into(),
             created_at: 0,
+            ..Group::default()
         });
         let places = places.iter().map(|(id, group)| Placement {
             id: (*id).into(),

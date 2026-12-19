@@ -9,6 +9,7 @@ pub mod deeplink;
 pub mod editor;
 pub mod editors;
 pub mod file_kind;
+pub mod group_style;
 pub mod groups;
 pub mod instance_lock;
 pub mod journal;

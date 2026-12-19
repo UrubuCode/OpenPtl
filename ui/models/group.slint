@@ -1,8 +1,11 @@
 export struct GroupRow {
     id: string,
     name: string,
-    /// Conexões dentro dela, em qualquer nível.
+    /// Conexões dentro dele, em qualquer nível.
     count: int,
+    /// Ids da tabela de `libs::group_style`. Vazios são o padrão.
+    color: string,
+    icon: string,
 }
 
 /// Uma linha da grade. Montada no Rust, como a das conexões.
@@ -16,4 +19,6 @@ export struct GroupDraft {
     /// Vazio na raiz.
     parent-id: string,
     parent-label: string,
+    color: string,
+    icon: string,
 }

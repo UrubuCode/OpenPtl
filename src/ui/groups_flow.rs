@@ -58,6 +58,8 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
             name: draft.name.to_string(),
             parent_id: draft.parent_id.to_string(),
             created_at: 0,
+            color: draft.color.to_string(),
+            icon: draft.icon.to_string(),
         });
         match saved {
             Ok(_) => {
@@ -114,6 +116,8 @@ fn open_form(window: &AppWindow, backend: &Backend, group: &Group) {
         name: group.name.as_str().into(),
         parent_id: group.parent_id.as_str().into(),
         parent_label: tree.label(&group.parent_id).into(),
+        color: group.color.as_str().into(),
+        icon: group.icon.as_str().into(),
     });
     store.set_form_error(SharedString::new());
     store.set_form_open(true);
@@ -155,6 +159,8 @@ pub fn publish(
             id: group.id.as_str().into(),
             name: group.name.as_str().into(),
             count: profiles.iter().filter(inside).count() as i32,
+            color: group.color.as_str().into(),
+            icon: group.icon.as_str().into(),
         }
     };
     let store = window.global::<GroupStore>();
