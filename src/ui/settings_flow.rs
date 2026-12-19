@@ -6,14 +6,15 @@
 
 use std::sync::Arc;
 
-use slint::ComponentHandle;
+use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
-use super::{AppWindow, SettingsDraft, SettingsStore};
+use super::{AppWindow, SelectOption, SettingsDraft, SettingsStore};
 use crate::backend::Backend;
 use crate::libs::models::AppSettings;
 
 pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
     bind_theme(window);
+    bind_editor(window, &backend);
     bind_master_password(window, Arc::clone(&backend));
     let handle = window.as_weak();
     let saving = Arc::clone(&backend);
@@ -138,4 +139,53 @@ fn bind_theme(window: &AppWindow) {
                     .set_theme(chosen.as_str().into());
             }
         });
+}
+
+/// Qual editor o duplo clique usa. Fora de `SettingsDraft` porque vive fora
+/// do cofre, pela mesma razão do tema.
+fn bind_editor(window: &AppWindow, backend: &Backend) {
+    let store = window.global::<SettingsStore>();
+
+    // "Embutido" encabeça a lista e é o padrão: é o único que sempre existe,
+    // e os outros dependem do que a máquina tem instalado.
+    let mut options = vec![SelectOption {
+        id: "".into(),
+        label: "Editor embutido".into(),
+    }];
+    options.extend(
+        backend
+            .external_editors()
+            .into_iter()
+            .map(|editor| SelectOption {
+                id: editor.id.into(),
+                label: editor.label.into(),
+            }),
+    );
+
+    let chosen = crate::libs::preferences::load().editor;
+    let label = options
+        .iter()
+        .find(|option| option.id == chosen.as_str())
+        .map(|option| option.label.clone())
+        // O editor escolhido foi desinstalado: dizer isso é melhor do que
+        // mostrar um campo em branco e deixar o usuário adivinhar.
+        .unwrap_or_else(|| "Editor que nao esta mais instalado".into());
+
+    store.set_editors(ModelRc::new(VecModel::from(options)));
+    store.set_editor(chosen.into());
+    store.set_editor_label(label);
+
+    let handle = window.as_weak();
+    store.on_editor_chosen(move |id| {
+        let Some(window) = handle.upgrade() else {
+            return;
+        };
+        let _ = crate::libs::preferences::set_editor(id.to_string());
+        let store = window.global::<SettingsStore>();
+        store.set_editor(id.clone());
+        let chosen: Vec<SelectOption> = store.get_editors().iter().collect();
+        if let Some(found) = chosen.iter().find(|option| option.id == id) {
+            store.set_editor_label(found.label.clone());
+        }
+    });
 }

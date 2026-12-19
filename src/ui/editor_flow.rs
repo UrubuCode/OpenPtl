@@ -130,6 +130,20 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
 
 /// Abre um arquivo remoto no editor e cria o bloco que o mostra.
 fn open(window: &AppWindow, backend: Arc<Backend>, path: &str) {
+    // O duplo clique obedece à escolha nas Configurações. Abrir sempre no
+    // embutido obrigaria quem prefere o próprio editor a passar pelo menu
+    // toda vez, que é o atrito que a preferência existe para tirar.
+    let preferred = crate::libs::preferences::load().editor;
+    if !preferred.is_empty() {
+        super::external_edit_flow::open_with(window, &backend, path, &preferred);
+        return;
+    }
+
+    open_internal(window, backend, path)
+}
+
+/// Abre no editor embutido.
+fn open_internal(window: &AppWindow, backend: Arc<Backend>, path: &str) {
     let session = window.global::<SessionStore>().get_active().to_string();
     let store = window.global::<FileStore>();
 
@@ -287,7 +301,10 @@ fn to_action(text: &str, ctrl: bool, shift: bool) -> Option<Action> {
     }
 
     match first {
-        '\u{0008}' | '\u{007f}' => Some(Action::Backspace),
+        // Backspace apaga atras; Delete apaga a frente. Os dois caiam no
+        // mesmo lugar, e a tecla Delete nao fazia o que diz.
+        '\u{0008}' => Some(Action::Backspace),
+        '\u{007f}' => Some(Action::Delete),
         '\u{000a}' | '\u{000d}' => Some(Action::Enter),
         '\u{0009}' => Some(if shift {
             Action::Unindent

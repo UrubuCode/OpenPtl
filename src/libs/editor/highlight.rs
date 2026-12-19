@@ -67,11 +67,13 @@ impl Highlighter {
     /// cada linha perderia exatamente isso.
     pub fn apply(&mut self, path: &str, buffer: &mut Buffer, fonts: &mut FontSystem) {
         let syntax = self
+            // `find_syntax_for_file` ABRE o caminho no disco LOCAL quando a
+            // extensao nao basta. O caminho vem do servidor: no Windows um
+            // `//atacante/share` viraria um caminho UNC, e abri-lo dispara
+            // autenticacao SMB — o hash da conta sai da maquina. Aqui so se
+            // olha o nome, nunca o disco.
             .syntaxes
-            .find_syntax_for_file(path)
-            .ok()
-            .flatten()
-            .or_else(|| self.syntaxes.find_syntax_by_extension(extension(path)))
+            .find_syntax_by_extension(extension(path))
             .or_else(|| {
                 fallback_grammar(extension(path))
                     .and_then(|name| self.syntaxes.find_syntax_by_name(name))

@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use slint::{ComponentHandle, ModelRc, VecModel};
 
-use super::{AppWindow, EditorOption, FileStore, SessionStore};
+use super::{AppWindow, FileStore, SelectOption, SessionStore};
 use crate::backend::Backend;
 
 pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
@@ -31,10 +31,10 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
 /// custaria uma varredura de disco por clique, e ninguém instala um editor
 /// com o aplicativo aberto esperando que ele apareça no mesmo instante.
 fn publish(window: &AppWindow, backend: &Backend) {
-    let options: Vec<EditorOption> = backend
+    let options: Vec<SelectOption> = backend
         .external_editors()
         .into_iter()
-        .map(|editor| EditorOption {
+        .map(|editor| SelectOption {
             id: editor.id.into(),
             label: editor.label.into(),
         })
@@ -45,7 +45,7 @@ fn publish(window: &AppWindow, backend: &Backend) {
         .set_editors(ModelRc::new(VecModel::from(options)));
 }
 
-fn open_with(window: &AppWindow, backend: &Arc<Backend>, path: &str, editor_id: &str) {
+pub(super) fn open_with(window: &AppWindow, backend: &Arc<Backend>, path: &str, editor_id: &str) {
     let session = window.global::<SessionStore>().get_active().to_string();
     let store = window.global::<FileStore>();
 

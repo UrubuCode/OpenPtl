@@ -96,7 +96,15 @@ impl Backend {
                                 .map(|elapsed| elapsed.as_secs() as i64)
                         })
                         .and_then(|secs| chrono::DateTime::from_timestamp(secs, 0))
-                        .map(|moment| moment.format("%d/%m/%Y %H:%M").to_string())
+                        // Hora local: o servidor manda UTC, e o usuario le a
+                        // data no fuso dele. No Brasil davam tres horas de
+                        // diferenca em toda linha da tabela.
+                        .map(|moment| {
+                            moment
+                                .with_timezone(&chrono::Local)
+                                .format("%d/%m/%Y %H:%M")
+                                .to_string()
+                        })
                         .unwrap_or_default(),
                 });
             }

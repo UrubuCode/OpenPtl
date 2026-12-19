@@ -1,4 +1,4 @@
-import { EditorOption } from "../models/editor-option.slint";
+import { SelectOption } from "../models/select-option.slint";
 import { FileRow } from "../models/file.slint";
 import { TransferRow } from "../models/transfer.slint";
 
@@ -23,7 +23,7 @@ export global FileStore {
     /// O conteudo ainda esta vindo do servidor.
     in property <bool> editor-loading: false;
     /// Editores instalados nesta maquina, para o "Abrir com".
-    in property <[EditorOption]> editors;
+    in property <[SelectOption]> editors;
     /// Caminho e id do editor. Id vazio significa o editor interno.
     callback open-with-requested(string, string);
 

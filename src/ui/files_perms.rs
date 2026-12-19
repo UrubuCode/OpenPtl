@@ -62,7 +62,12 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
             let store = window.global::<FileStore>();
             let session = window.global::<SessionStore>().get_active().to_string();
             store.set_permissions_open(false);
-            match facade.sftp_chmod(&session, &path, mode.max(0) as u32) {
+            // Os tres bits de cima — setuid, setgid e sticky — nao aparecem
+            // nas nove chaves e sao preservados. Sem isto, mexer nas
+            // permissoes de `/tmp` o transformava de 1777 em 0777, e uma
+            // pasta compartilhada perdia o setgid que a faz funcionar.
+            let kept = store.get_permissions_bits().max(0) as u32 & 0o7000;
+            match facade.sftp_chmod(&session, &path, (mode.max(0) as u32 & 0o777) | kept) {
                 Ok(()) => super::files_flow::reload(&window, &facade),
                 Err(error) => store.set_message(format!("{error}").into()),
             }
