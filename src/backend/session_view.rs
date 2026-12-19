@@ -7,7 +7,6 @@ use std::sync::Arc;
 
 use super::sessions::SessionState;
 use super::Backend;
-use crate::libs::models::ConnectionProtocol;
 
 impl Backend {
     /// Onde está o cursor da sessão, em (coluna, linha).
@@ -67,8 +66,12 @@ impl Backend {
     pub fn profile_is_browsing(&self, profile_id: &str) -> bool {
         self.connection(profile_id)
             .map(|profile| {
-                profile.supports(ConnectionProtocol::Sftp)
-                    && !profile.supports(ConnectionProtocol::Ssh)
+                // Pergunta a tabela de protocolos, e nao a dois nomes fixos:
+                // quando o RDP entrar, "so arquivos" tera de continuar
+                // significando "nenhum dos protocolos abre terminal".
+                let supported = profile.protocols.clone();
+                crate::libs::protocols::has_files(&supported)
+                    && !crate::libs::protocols::has_shell(&supported)
             })
             .unwrap_or(false)
     }

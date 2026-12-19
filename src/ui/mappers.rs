@@ -12,7 +12,16 @@ use crate::libs::models::{ConnectionProfile, ConnectionProtocol, SecretString};
 
 const DEFAULT_SSH_PORT: u16 = 22;
 
-pub fn to_row(profile: &ConnectionProfile, groups: &GroupTree) -> ConnectionRow {
+/// `known` vem pronto de fora, lido UMA vez por atualizacao da lista.
+///
+/// Ler o arquivo aqui dentro custaria uma leitura de disco por conexao, e a
+/// lista e refeita a cada tecla digitada na busca: com duzentas conexoes
+/// seriam duzentas leituras por caractere.
+pub fn to_row(
+    profile: &ConnectionProfile,
+    groups: &GroupTree,
+    known: &std::collections::BTreeMap<String, String>,
+) -> ConnectionRow {
     let group = groups.group_of(&profile.id);
     ConnectionRow {
         group_id: group.into(),
@@ -26,6 +35,14 @@ pub fn to_row(profile: &ConnectionProfile, groups: &GroupTree) -> ConnectionRow 
         remote_path: profile.remote_path.clone().unwrap_or_default().into(),
         has_ssh: profile.supports(ConnectionProtocol::Ssh),
         has_sftp: profile.supports(ConnectionProtocol::Sftp),
+        // Cache local: a lista aparece antes de qualquer conexao, entao o
+        // que se sabe de aberturas anteriores e o que desenha o icone.
+        platform: known.get(&profile.id).cloned().unwrap_or_default().into(),
+        platform_label: known
+            .get(&profile.id)
+            .map(|id| crate::libs::platform::label_of(id))
+            .unwrap_or_default()
+            .into(),
     }
 }
 
@@ -91,15 +108,18 @@ pub fn from_draft(draft: &ConnectionDraft) -> ConnectionProfile {
     }
 }
 
+/// Os protocolos de um perfil, pelos nomes que a tabela de protocolos dá.
+///
+/// Percorre a tabela em vez de listar `if`s: com RDP e SMB, cada protocolo
+/// novo precisaria de mais um `if` aqui, e esquecer um deixaria o perfil
+/// mostrando menos do que faz.
 fn protocol_summary(profile: &ConnectionProfile) -> String {
-    let mut labels = Vec::new();
-    if profile.supports(ConnectionProtocol::Ssh) {
-        labels.push("SSH");
-    }
-    if profile.supports(ConnectionProtocol::Sftp) {
-        labels.push("SFTP");
-    }
-    labels.join(" · ")
+    crate::libs::protocols::CATALOGUE
+        .iter()
+        .filter(|item| profile.supports(item.protocol.clone()))
+        .map(|item| item.label)
+        .collect::<Vec<_>>()
+        .join(" · ")
 }
 
 /// Campo vazio no formulário significa "sem valor", não string vazia gravada.

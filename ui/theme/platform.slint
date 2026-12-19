@@ -1,0 +1,90 @@
+import { Theme } from "tokens.slint";
+
+// Ícone e cor de cada plataforma de servidor.
+//
+// Espelha `src/libs/platform/mod.rs`, que é a tabela de verdade: lá se decide
+// QUE plataformas existem, aqui só como elas aparecem. Um teste em Rust falha
+// se as duas divergirem — divergir em silêncio daria um ícone vazio para um
+// sistema recém-acrescentado, que é o pior resultado possível, porque parece
+// "não detectei".
+//
+// Os marcadores são desenhos nossos, simplificados para ler a 18 pixels e
+// para aceitar uma cor só, que é o que `colorize` permite. Não são os
+// logotipos dos projetos.
+export global OsIcons {
+    out property <image> ubuntu: @image-url("../../assets/icons/os/ubuntu.svg");
+    out property <image> debian: @image-url("../../assets/icons/os/debian.svg");
+    out property <image> fedora: @image-url("../../assets/icons/os/fedora.svg");
+    out property <image> redhat: @image-url("../../assets/icons/os/redhat.svg");
+    out property <image> centos: @image-url("../../assets/icons/os/centos.svg");
+    out property <image> rocky: @image-url("../../assets/icons/os/rocky.svg");
+    out property <image> alma: @image-url("../../assets/icons/os/alma.svg");
+    out property <image> arch: @image-url("../../assets/icons/os/arch.svg");
+    out property <image> alpine: @image-url("../../assets/icons/os/alpine.svg");
+    out property <image> suse: @image-url("../../assets/icons/os/suse.svg");
+    out property <image> gentoo: @image-url("../../assets/icons/os/gentoo.svg");
+    out property <image> linux: @image-url("../../assets/icons/os/linux.svg");
+    out property <image> freebsd: @image-url("../../assets/icons/os/freebsd.svg");
+    out property <image> openbsd: @image-url("../../assets/icons/os/openbsd.svg");
+    out property <image> netbsd: @image-url("../../assets/icons/os/netbsd.svg");
+    out property <image> apple: @image-url("../../assets/icons/os/apple.svg");
+    out property <image> windows: @image-url("../../assets/icons/os/windows.svg");
+    out property <image> windows-old: @image-url("../../assets/icons/os/windows-old.svg");
+
+    /// O marcador de uma plataforma, pelo id que o Rust descobriu.
+    ///
+    /// Id vazio devolve imagem vazia de propósito: ainda não conectamos, e
+    /// um genérico mentiria dizendo que sabemos.
+    pure public function of(id: string) -> image {
+        return id == "ubuntu" ? self.ubuntu
+            : id == "debian" ? self.debian
+            : id == "fedora" ? self.fedora
+            : id == "rhel" ? self.redhat
+            : id == "centos" ? self.centos
+            : id == "rocky" ? self.rocky
+            : id == "almalinux" ? self.alma
+            : id == "arch" ? self.arch
+            : id == "alpine" ? self.alpine
+            : id == "opensuse" ? self.suse
+            : id == "gentoo" ? self.gentoo
+            : id == "linux" ? self.linux
+            : id == "freebsd" ? self.freebsd
+            : id == "openbsd" ? self.openbsd
+            : id == "netbsd" ? self.netbsd
+            : id == "macos" ? self.apple
+            : id == "windows-7" || id == "windows-8" ? self.windows-old
+            : id == "windows-10" || id == "windows-11"
+                || id == "windows-server" || id == "windows" ? self.windows
+            : @image-url("");
+    }
+
+    /// A cor da marca, já ajustada ao tema.
+    ///
+    /// No tema claro os tons são escurecidos: cor pensada para brilhar sobre
+    /// fundo escuro vira pastel sobre branco. É o mesmo tratamento que as
+    /// famílias de arquivo recebem.
+    pure public function tint(id: string) -> color {
+        return Theme.dark ? self.brand(id) : self.brand(id).darker(0.35);
+    }
+
+    pure public function brand(id: string) -> color {
+        return id == "ubuntu" ? #e95420
+            : id == "debian" ? #d70a53
+            : id == "fedora" ? #51a2da
+            : id == "rhel" ? #ee0000
+            : id == "centos" ? #932279
+            : id == "rocky" ? #10b981
+            : id == "almalinux" ? #2a7fb8
+            : id == "arch" ? #1793d1
+            : id == "alpine" ? #2a8fc4
+            : id == "opensuse" ? #73ba25
+            : id == "gentoo" ? #9076aa
+            : id == "linux" ? #8b93a5
+            : id == "freebsd" ? #ab2b28
+            : id == "openbsd" ? #f2ca30
+            : id == "netbsd" ? #ff6600
+            : id == "macos" ? #a2aaad
+            : id == "windows-7" || id == "windows-8" ? #00a4ef
+            : Theme.accent;
+    }
+}
