@@ -181,12 +181,6 @@ fn refresh_list(window: &AppWindow, backend: &Backend) {
     window
         .global::<ConnectionStore>()
         .set_total(profiles.len() as i32);
-    window
-        .global::<ConnectionStore>()
-        .set_ssh(count_of(&profiles, ConnectionProtocol::Ssh));
-    window
-        .global::<ConnectionStore>()
-        .set_sftp(count_of(&profiles, ConnectionProtocol::Sftp));
 
     let Ok(tree) = backend.groups() else {
         return;
@@ -222,13 +216,6 @@ fn grid_of(rows: Vec<ConnectionRow>) -> Vec<ConnectionGridRow> {
             cells: ModelRc::new(VecModel::from(chunk.to_vec())),
         })
         .collect()
-}
-
-fn count_of(profiles: &[ConnectionProfile], protocol: ConnectionProtocol) -> i32 {
-    profiles
-        .iter()
-        .filter(|profile| profile.supports(protocol.clone()))
-        .count() as i32
 }
 
 /// Vazio significa todos os protocolos.
