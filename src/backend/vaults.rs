@@ -147,6 +147,8 @@ impl Backend {
         let path = {
             let mut registry = self.registry()?;
             registry.remove(id)?;
+            // Sobra de aparência não impede apagar o cofre.
+            let _ = crate::libs::vault_looks::remove(registry.storage_root(), id);
             if registry.list().is_empty() {
                 registry.create(DEFAULT_VAULT_LABEL)?;
             }
@@ -165,7 +167,7 @@ impl Backend {
         guard.status()
     }
 
-    fn registry(&self) -> Result<MutexGuard<'_, VaultRegistry>> {
+    pub(super) fn registry(&self) -> Result<MutexGuard<'_, VaultRegistry>> {
         self.registry
             .lock()
             .map_err(|_| anyhow!("Indice de cofres indisponivel"))

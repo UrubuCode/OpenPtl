@@ -1,0 +1,81 @@
+import { VaultStore } from "../state/vault.slint";
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+import { UiButton, ButtonTone } from "../components/button.slint";
+import { UiField } from "../components/field.slint";
+import { GroupStylePicker } from "../components/style-picker.slint";
+import { VaultBadge } from "../components/vault-badge.slint";
+import { Modal } from "../patterns/modal.slint";
+
+/// Nome, imagem, cor e ícone do cofre em uso.
+export component VaultLookDialog inherits Modal {
+    open: VaultStore.look-open && !VaultStore.state.locked;
+    title: "Personalizar cofre";
+    dismissed => { VaultStore.look-open = false; }
+
+    UiField {
+        label: "Nome do cofre";
+        value <=> VaultStore.edit-name;
+    }
+
+    HorizontalLayout {
+        spacing: Theme.space-md;
+        alignment: start;
+
+        VaultBadge {
+            width: 56px;
+            colour: VaultStore.edit-colour;
+            icon: VaultStore.edit-icon;
+            has-picture: VaultStore.edit-has-picture;
+            picture: VaultStore.edit-picture;
+        }
+        VerticalLayout {
+            alignment: center;
+            UiButton {
+                label: "Escolher imagem";
+                clicked => { VaultStore.picture-requested(); }
+            }
+        }
+        if VaultStore.edit-has-picture: VerticalLayout {
+            alignment: center;
+            UiButton {
+                label: "Remover";
+                tone: ButtonTone.ghost;
+                clicked => { VaultStore.picture-removed(); }
+            }
+        }
+    }
+
+    GroupStylePicker {
+        colour <=> VaultStore.edit-colour;
+        icon <=> VaultStore.edit-icon;
+    }
+
+    Text {
+        text: "A imagem, a cor e o ícone aparecem antes da senha: ficam neste computador, fora da criptografia do cofre.";
+        font-size: Type.caption;
+        color: Theme.text-muted;
+        wrap: word-wrap;
+    }
+    if VaultStore.look-error != "": Text {
+        text: VaultStore.look-error;
+        font-size: Type.label;
+        color: Theme.danger;
+        wrap: word-wrap;
+    }
+    HorizontalLayout {
+        spacing: Theme.space-sm;
+        alignment: end;
+        UiButton {
+            label: "Cancelar";
+            tone: ButtonTone.ghost;
+            clicked => { VaultStore.look-open = false; }
+        }
+        UiButton {
+            label: "Salvar";
+            tone: ButtonTone.primary;
+            enabled: VaultStore.edit-name != "";
+            clicked => { VaultStore.look-saved(); }
+        }
+    }
+}

@@ -70,6 +70,15 @@ export component UiButton inherits Rectangle {
 
     property <length> side-padding: root.compact ? Theme.space-md : Theme.space-lg;
 
+    // O branco vale so sobre fundo preenchido. Desativado, o fundo e `surface`,
+    // e o `danger` em repouso usa uma superficie clara no tema claro.
+    property <color> content-color:
+        !root.enabled ? Theme.text-secondary
+        : root.tone == ButtonTone.primary ? Theme.text-on-accent
+        : root.tone != ButtonTone.danger ? Theme.text-secondary
+        : touch.has-hover || touch.pressed ? Theme.text-on-accent
+        : Theme.text-on-danger-surface;
+
     HorizontalLayout {
         padding-left: root.icon-only ? 0px : root.side-padding;
         padding-right: root.icon-only ? 0px : root.side-padding;
@@ -81,9 +90,7 @@ export component UiButton inherits Rectangle {
             height: 14px;
             y: (parent.height - self.height) / 2;
             source: root.icon;
-            tint: root.tone == ButtonTone.primary || root.tone == ButtonTone.danger
-                ? Theme.text-on-accent
-                : Theme.text-secondary;
+            tint: root.content-color;
         }
 
         // O rotulo mora numa caixa de largura controlada. Recolhido, a caixa
@@ -100,9 +107,7 @@ export component UiButton inherits Rectangle {
                 horizontal-alignment: center;
                 font-size: root.compact ? Type.caption : Type.label;
                 font-weight: Type.weight-medium;
-                color: root.tone == ButtonTone.primary || root.tone == ButtonTone.danger
-                    ? Theme.text-on-accent
-                    : Theme.text-secondary;
+                color: root.content-color;
             }
         }
     }

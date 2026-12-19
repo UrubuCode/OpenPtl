@@ -26,6 +26,7 @@ mod site_logins;
 mod sync;
 mod termius;
 mod update;
+mod vault_looks;
 mod vaults;
 
 use std::sync::{Arc, Mutex, MutexGuard};

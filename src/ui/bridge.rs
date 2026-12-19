@@ -7,7 +7,7 @@
 use std::sync::Arc;
 
 use anyhow::Result;
-use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
 
 use super::mappers::draft_from_link;
 use super::{
@@ -33,6 +33,7 @@ pub fn run() -> Result<()> {
     window_flow::center(&window);
     workspace_flow::bind(&window, Arc::clone(&backend));
     bind_vault(&window, Arc::clone(&backend));
+    super::vault_look_flow::bind(&window, Arc::clone(&backend));
     connections_flow::bind(&window, Arc::clone(&backend));
     groups_flow::bind(&window, Arc::clone(&backend));
     // O temporizador de drenagem vive enquanto a janela viver.
@@ -71,21 +72,38 @@ pub fn refresh_vaults(window: &AppWindow, backend: &Backend) {
     let Ok(entries) = backend.vaults() else {
         return;
     };
-    let selected = backend
+    let (selected, label) = backend
         .selected_vault()
         .ok()
         .flatten()
-        .map(|entry| entry.id)
+        .map(|entry| (entry.id, entry.label))
         .unwrap_or_default();
+    let looks = backend.vault_looks().unwrap_or_default();
 
     let rows: Vec<VaultRow> = entries
         .iter()
-        .map(|entry| VaultRow {
-            id: entry.id.as_str().into(),
-            label: entry.label.as_str().into(),
-            initialized: entry.initialized,
+        .map(|entry| {
+            let (look, path) = looks.get(&entry.id).cloned().unwrap_or_default();
+            let picture = path.and_then(|path| Image::load_from_path(&path).ok());
+            VaultRow {
+                id: entry.id.as_str().into(),
+                label: entry.label.as_str().into(),
+                initialized: entry.initialized,
+                colour: look.colour.into(),
+                icon: look.icon.into(),
+                has_picture: picture.is_some(),
+                picture: picture.unwrap_or_default(),
+            }
         })
         .collect();
+
+    let current = rows.iter().find(|row| row.id == selected.as_str());
+    let current = current.cloned().unwrap_or_default();
+    let store = window.global::<VaultStore>();
+    store.set_selected_colour(current.colour);
+    store.set_selected_icon(current.icon);
+    store.set_selected_has_picture(current.has_picture);
+    store.set_selected_picture(current.picture);
 
     window
         .global::<VaultStore>()
@@ -93,6 +111,9 @@ pub fn refresh_vaults(window: &AppWindow, backend: &Backend) {
     window
         .global::<VaultStore>()
         .set_selected(selected.as_str().into());
+    window
+        .global::<VaultStore>()
+        .set_selected_label(label.as_str().into());
     // O Ledger é por cofre: trocar de cofre muda se o botão aparece.
     ledger_flow::refresh(window, backend);
 }
@@ -123,6 +144,21 @@ fn bind_vault(window: &AppWindow, backend: Arc<Backend>) {
             let outcome = choosing.vault_select(&id);
             adopt_vault(&window, &choosing, outcome);
         });
+
+    let handle = window.as_weak();
+    let naming = Arc::clone(&backend);
+    window.global::<VaultStore>().on_new_requested(move || {
+        let Some(window) = handle.upgrade() else {
+            return;
+        };
+        match naming.lock() {
+            Ok(status) => {
+                window.global::<VaultStore>().set_naming(true);
+                apply_vault_status(&window, status);
+            }
+            Err(error) => window.global::<VaultStore>().set_error(report(&error)),
+        }
+    });
 
     let handle = window.as_weak();
     let creating = Arc::clone(&backend);
@@ -170,6 +206,8 @@ fn bind_vault(window: &AppWindow, backend: Arc<Backend>) {
 /// Ledger.
 pub fn after_unlock(window: &AppWindow, backend: &Backend, status: VaultStatus) {
     apply_vault_status(window, status);
+    // O próximo trancamento volta para a escolha do cofre.
+    window.global::<VaultStore>().set_unlocking(false);
     refresh_vaults(window, backend);
     connections_flow::refresh(window, backend);
     keychain_flow::refresh(window, backend);

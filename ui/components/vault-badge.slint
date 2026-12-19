@@ -1,0 +1,33 @@
+import { VaultRow } from "../models/vault.slint";
+import { Theme } from "../theme/tokens.slint";
+import { GroupStyle } from "../theme/group-style.slint";
+import { UiIcon, Icons } from "icon.slint";
+
+/// O selo de um cofre: a imagem escolhida, ou o ícone na cor escolhida.
+export component VaultBadge inherits Rectangle {
+    in property <string> colour;
+    in property <string> icon;
+    in property <bool> has-picture;
+    in property <image> picture;
+
+    property <color> tone: root.colour == "" ? Theme.accent : GroupStyle.tint(root.colour);
+
+    width: 48px;
+    height: self.width;
+    border-radius: self.width / 2;
+    background: root.has-picture ? transparent : root.tone.with-alpha(0.14);
+
+    if !root.has-picture: UiIcon {
+        width: root.width * 0.42;
+        height: self.width;
+        source: root.icon == "" ? Icons.security : GroupStyle.icon(root.icon);
+        tint: root.tone;
+    }
+
+    // A imagem já chega recortada em círculo.
+    if root.has-picture: Image {
+        width: 100%;
+        height: 100%;
+        source: root.picture;
+    }
+}
