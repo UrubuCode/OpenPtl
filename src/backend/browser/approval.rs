@@ -2,8 +2,12 @@
 //! aplicativo.
 //!
 //! A extensão lista o cofre inteiro, para haver busca, mas só nomes e usuários.
-//! Sem esta barreira, uma extensão comprometida levaria todas as senhas de uma
-//! vez e em silêncio.
+//!
+//! Esta barreira sozinha NÃO impede uma extensão comprometida de levar tudo:
+//! a origem vem dentro do pedido, e a listagem já entrega os endereços de cada
+//! login, então dá para pedir cada senha citando a origem do próprio item e
+//! passar na verificação. Quem fecha essa porta é o limite de rajada em
+//! `burst.rs`; aqui se resolve o caso do site errado.
 
 use std::time::{Duration, Instant};
 

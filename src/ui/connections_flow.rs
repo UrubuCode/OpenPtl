@@ -207,7 +207,6 @@ fn refresh_list(window: &AppWindow, backend: &Backend) {
         .map(|profile| to_row(profile, &tree, &known))
         .collect();
 
-
     window
         .global::<ConnectionStore>()
         .set_empty(visible.is_empty());

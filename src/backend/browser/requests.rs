@@ -249,7 +249,7 @@ impl BrowserLink {
             Request::ListarTudo => self.list_all(),
             Request::RevelarOutro { item } => self.reveal_any(key, &item),
             Request::Favoritar { item, favorito } => self.set_favorite(&item, favorito),
-            Request::Segredo { origem, item } => self.secret(&origem, &item),
+            Request::Segredo { origem, item } => self.secret(key, &origem, &item),
             Request::Codigo { origem, item } => self.code(&origem, &item),
             Request::Historico { origem, item } => self.history(&origem, &item),
             Request::Conferir {

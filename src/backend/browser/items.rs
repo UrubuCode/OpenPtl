@@ -8,6 +8,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 use super::BrowserLink;
+use crate::libs::browser_channel::PublicBytes;
 use crate::libs::models::{SecretString, SiteLogin, SiteUri};
 use crate::libs::site_match;
 use crate::libs::totp::Totp;
@@ -144,10 +145,19 @@ impl BrowserLink {
         Ok(found.filter(|login| allowed(&login.uris, origin)))
     }
 
-    pub(super) fn secret(&self, origin: &str, id: &str) -> Result<Answer> {
+    /// Hands over a stored password for the page that is open.
+    ///
+    /// `origin` comes from the request, so it proves nothing about the
+    /// client — only about which login is being asked for. Past a handful of
+    /// distinct logins in a few minutes this stops being form filling and
+    /// starts being a sweep, and the next one is confirmed in the window.
+    pub(super) fn secret(&self, key: &PublicBytes, origin: &str, id: &str) -> Result<Answer> {
         let Some(login) = self.login_for(origin, id)? else {
             return Ok(NOT_FOUND);
         };
+        if self.burst.over_limit(id) {
+            return self.reveal_any(key, id);
+        }
         self.delivered(origin);
         let dados = json!({ "usuario": login.username, "senha": login.password.expose() });
         Ok(("segredo", dados))

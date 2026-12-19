@@ -202,6 +202,10 @@ impl Backend {
     }
 
     pub fn lock(&self) -> Result<VaultStatus> {
+        // The burst count belongs to an open session. Carrying it across a
+        // lock would make the first delivery after unlocking look like the
+        // ninth, and ask for a confirmation nobody could explain.
+        self.browser.forget_burst();
         Ok(self.vault()?.lock())
     }
 

@@ -5,6 +5,7 @@
 //! pareamento; o resto exige o canal cifrado (`libs::browser_channel`).
 
 mod approval;
+mod burst;
 #[cfg(test)]
 mod first_unlock_tests;
 mod items;
@@ -55,6 +56,8 @@ pub(super) struct BrowserLink {
     failures: Mutex<u32>,
     /// Cresce a cada login mudado pela extensão.
     revision: AtomicU64,
+    /// How many distinct passwords went out recently, without being seen.
+    burst: burst::BurstGuard,
 }
 
 impl BrowserLink {
@@ -80,7 +83,13 @@ impl BrowserLink {
             presence: Mutex::new(None),
             failures: Mutex::new(0),
             revision: AtomicU64::new(0),
+            burst: burst::BurstGuard::default(),
         }
+    }
+
+    /// Forgets how many passwords went out recently. Called when locking.
+    pub(super) fn forget_burst(&self) {
+        self.burst.forget();
     }
 
     fn vault(&self) -> Result<MutexGuard<'_, VaultManager>> {
