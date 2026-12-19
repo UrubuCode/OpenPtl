@@ -52,6 +52,8 @@ export global Theme {
     out property <color> text-secondary: root.dark ? #c2c9d6 : #3b4150;
     out property <color> text-muted: root.dark ? #737b8c : #6b7382;
     out property <color> text-on-accent: #ffffff;
+    // Texto sobre `danger-surface`: o branco so se le no escuro.
+    out property <color> text-on-danger-surface: root.dark ? #ffffff : #a82020;
 
     // O destaque escurece um pouco no claro: o mesmo azul que brilha sobre
     // fundo escuro nao alcanca contraste suficiente sobre branco.

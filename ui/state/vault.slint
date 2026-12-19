@@ -9,10 +9,33 @@ export global VaultStore {
     in property <VaultState> state;
     in property <[VaultRow]> rows;
     in property <string> selected;
+    in property <string> selected-label;
+    /// A tela de abertura está pedindo o nome de um cofre novo. Mora aqui
+    /// porque a barra lateral também chega a esse modo.
+    in-out property <bool> naming;
+    /// A tela de abertura já tem um cofre escolhido e pede a senha dele.
+    in-out property <bool> unlocking;
+    // O diálogo "Personalizar cofre".
+    in-out property <bool> look-open;
+    in-out property <string> look-error;
+    in-out property <string> edit-name;
+    in-out property <string> edit-colour;
+    in-out property <string> edit-icon;
+    in property <bool> edit-has-picture;
+    in property <image> edit-picture;
+    in property <string> selected-colour;
+    in property <string> selected-icon;
+    in property <bool> selected-has-picture;
+    in property <image> selected-picture;
     in property <bool> busy;
     in property <string> error;
 
     callback submitted(string, string);
     callback selected-requested(string);
     callback created(string);
+    callback new-requested();
+    callback look-requested();
+    callback picture-requested();
+    callback picture-removed();
+    callback look-saved();
 }

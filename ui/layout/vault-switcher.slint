@@ -1,0 +1,150 @@
+import { VaultStore } from "../state/vault.slint";
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+import { UiIcon, Icons } from "../components/icon.slint";
+import { VaultBadge } from "../components/vault-badge.slint";
+
+component SwitcherRow inherits Rectangle {
+    in property <string> label;
+    in property <image> icon;
+    in property <bool> marked: false;
+    callback chosen();
+
+    height: 32px;
+    border-radius: Theme.radius-sm;
+    background: touch.has-hover ? Theme.surface-hover : transparent;
+
+    HorizontalLayout {
+        padding-left: Theme.space-sm;
+        padding-right: Theme.space-sm;
+        spacing: Theme.space-sm;
+
+        UiIcon {
+            width: 14px;
+            height: 14px;
+            y: (parent.height - self.height) / 2;
+            source: root.icon;
+            tint: Theme.text-secondary;
+            opacity: root.marked ? 1 : 0;
+        }
+
+        Text {
+            horizontal-stretch: 1;
+            text: root.label;
+            vertical-alignment: center;
+            font-size: Type.body;
+            color: Theme.text-primary;
+            overflow: elide;
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { root.chosen(); }
+    }
+}
+
+/// Cofre em uso, no topo da barra lateral. Escolher outro tranca o atual e
+/// pede a senha mestre do escolhido.
+export component VaultSwitcher inherits Rectangle {
+    in property <bool> collapsed: false;
+
+    height: Theme.control-height;
+    border-radius: Theme.radius-md;
+    border-width: 1px;
+    border-color: Theme.sidebar-border;
+    background: touch.has-hover ? Theme.surface-hover : transparent;
+
+    HorizontalLayout {
+        padding-left: root.collapsed ? 8px : Theme.space-sm;
+        padding-right: root.collapsed ? 8px : Theme.space-sm;
+        spacing: Theme.space-md;
+
+        VaultBadge {
+            width: 22px;
+            y: (parent.height - self.height) / 2;
+            horizontal-stretch: 0;
+            colour: VaultStore.selected-colour;
+            icon: VaultStore.selected-icon;
+            has-picture: VaultStore.selected-has-picture;
+            picture: VaultStore.selected-picture;
+        }
+
+        if !root.collapsed: Text {
+            horizontal-stretch: 1;
+            text: VaultStore.selected-label;
+            vertical-alignment: center;
+            font-size: Type.body;
+            color: Theme.text-primary;
+            overflow: elide;
+        }
+
+        if !root.collapsed: UiIcon {
+            width: 14px;
+            height: 14px;
+            y: (parent.height - self.height) / 2;
+            source: Icons.chevron-down;
+            tint: Theme.text-muted;
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { menu.show(); }
+    }
+
+    menu := PopupWindow {
+        y: parent.height + 4px;
+        width: 208px;
+        height: list.preferred-height;
+        close-policy: close-on-click-outside;
+
+        Rectangle {
+            background: Theme.surface-raised;
+            border-radius: Theme.radius-md;
+            border-width: 1px;
+            border-color: Theme.border-strong;
+
+            list := VerticalLayout {
+                padding: Theme.space-xs;
+                alignment: start;
+
+                for vault in VaultStore.rows: SwitcherRow {
+                    label: vault.label;
+                    icon: Icons.check;
+                    marked: vault.id == VaultStore.selected;
+                    chosen => {
+                        menu.close();
+                        // Escolher o atual não pode trancar o cofre.
+                        if (vault.id != VaultStore.selected) {
+                            VaultStore.unlocking = true;
+                            VaultStore.selected-requested(vault.id);
+                        }
+                    }
+                }
+
+                Rectangle { height: 1px; background: Theme.border; }
+
+                SwitcherRow {
+                    label: "Personalizar cofre";
+                    icon: Icons.pencil;
+                    marked: true;
+                    chosen => {
+                        menu.close();
+                        VaultStore.look-requested();
+                    }
+                }
+
+                SwitcherRow {
+                    label: "Novo cofre";
+                    icon: Icons.plus;
+                    marked: true;
+                    chosen => {
+                        menu.close();
+                        VaultStore.new-requested();
+                    }
+                }
+            }
+        }
+    }
+}

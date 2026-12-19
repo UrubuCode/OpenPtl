@@ -33,6 +33,7 @@ mod sync_flow;
 mod termius_flow;
 mod theme_flow;
 mod update_flow;
+mod vault_look_flow;
 mod window_flow;
 mod workspace_actions;
 mod workspace_flow;

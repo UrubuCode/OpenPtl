@@ -99,6 +99,22 @@ export component TabBar inherits Rectangle {
 /// separação do controle acima. Antes cada página escolhia o próprio
 /// espaçamento, e duas telas com abas não pareciam a mesma coisa.
 export component TabContent inherits VerticalLayout {
+    /// A aba à mostra; trocar faz o conteúdo entrar de novo.
+    in property <int> current;
+    property <bool> revealed: false;
+
     spacing: Theme.space-md;
     padding-top: Theme.space-lg;
+    opacity: root.revealed ? 1.0 : 0.0;
+    // Some de uma vez e aparece devagar: a aba anterior já não está ali.
+    animate opacity {
+        duration: root.revealed ? Theme.motion-base : 0ms;
+        easing: Theme.ease-out-soft;
+    }
+    changed current => { root.revealed = false; }
+    Timer {
+        interval: 16ms;
+        running: !root.revealed;
+        triggered => { root.revealed = true; }
+    }
 }

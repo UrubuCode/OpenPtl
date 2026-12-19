@@ -6,8 +6,12 @@ import { Theme } from "../theme/tokens.slint";
 export component PageTransition inherits Rectangle {
     property <bool> revealed: false;
 
-    init => {
-        self.revealed = true;
+    // Um quadro depois de criada, e não no `init`: mudado antes do primeiro
+    // desenho, o valor já nasce no destino e nada se move.
+    Timer {
+        interval: 16ms;
+        running: !root.revealed;
+        triggered => { root.revealed = true; }
     }
 
     y: root.revealed ? 0px : Theme.rise;

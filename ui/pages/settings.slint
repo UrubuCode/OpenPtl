@@ -54,6 +54,7 @@ export component SettingsPage inherits VerticalLayout {
         // o formulario do chaveiro usa: duas telas com abas tem de parecer a
         // mesma coisa.
         TabContent {
+            current: root.tab;
             alignment: start;
 
             if root.tab == 0: SectionCard {
@@ -111,7 +112,6 @@ export component SettingsPage inherits VerticalLayout {
                     checked <=> root.edited.terminal-ctrl-shift-shortcuts;
                 }
             }
-
             if root.tab == 2: ControlsTab { }
             if root.tab == 3: SectionCard {
                 title: "Atualizações";

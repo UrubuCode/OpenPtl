@@ -33,3 +33,4 @@ pub mod termius;
 pub mod totp;
 pub mod updater;
 pub mod vault;
+pub mod vault_looks;

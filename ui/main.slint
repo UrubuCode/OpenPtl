@@ -1,3 +1,4 @@
+import { PageTransition } from "patterns/page-transition.slint";
 import { VaultStore } from "state/vault.slint";
 import { ConnectionStore } from "state/connections.slint";
 import { SessionStore } from "state/session.slint";
@@ -162,18 +163,23 @@ export component AppWindow inherits Window {
             content := Rectangle {
                 vertical-stretch: 1;
                 background: transparent;
-            if VaultStore.state.locked || !VaultStore.state.initialized: VaultPage {
-                state: VaultStore.state;
-                vaults: VaultStore.rows;
-                selected-vault: VaultStore.selected;
-                busy: VaultStore.busy;
-                error: VaultStore.error;
-                submitted(password, confirmation) => { VaultStore.submitted(password, confirmation); }
-                vault-selected(id) => { VaultStore.selected-requested(id); }
-                vault-created(label) => { VaultStore.created(label); }
+            if VaultStore.state.locked || !VaultStore.state.initialized: PageTransition {
+                VaultPage {
+                    state: VaultStore.state;
+                    vaults: VaultStore.rows;
+                    selected-label: VaultStore.selected-label;
+                    unlocking <=> VaultStore.unlocking;
+                    naming <=> VaultStore.naming;
+                    busy: VaultStore.busy;
+                    error: VaultStore.error;
+                    submitted(password, confirmation) => { VaultStore.submitted(password, confirmation); }
+                    vault-selected(id) => { VaultStore.selected-requested(id); }
+                    vault-created(label) => { VaultStore.created(label); }
+                }
             }
 
-            if VaultStore.state.initialized && !VaultStore.state.locked: AppShell {
+            if VaultStore.state.initialized && !VaultStore.state.locked: PageTransition {
+                AppShell { }
             }
         }
     }

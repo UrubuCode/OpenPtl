@@ -1,0 +1,113 @@
+import { VaultRow } from "../models/vault.slint";
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+import { UiIcon, Icons } from "../components/icon.slint";
+import { VaultBadge } from "../components/vault-badge.slint";
+
+component VaultCard inherits Rectangle {
+    in property <string> label;
+    in property <string> detail;
+    in property <VaultRow> vault;
+    in property <bool> add: false;
+    in property <bool> enabled: true;
+    callback chosen();
+
+    width: 168px;
+    height: 144px;
+    border-radius: Theme.radius-lg;
+    border-width: 1px;
+    border-color: touch.has-hover ? Theme.accent : Theme.border;
+    background: root.add ? transparent
+        : touch.has-hover ? Theme.surface-hover
+        : Theme.surface;
+    animate background, border-color { duration: Theme.motion-fast; }
+
+    VerticalLayout {
+        padding: Theme.space-md;
+        spacing: Theme.space-sm;
+        alignment: center;
+
+        HorizontalLayout {
+            alignment: center;
+
+            if root.add: Rectangle {
+                width: 48px;
+                height: 48px;
+                border-radius: 24px;
+                background: Theme.surface-inset;
+
+                UiIcon {
+                    width: 20px;
+                    height: 20px;
+                    source: Icons.plus;
+                    tint: Theme.text-muted;
+                }
+            }
+            if !root.add: VaultBadge {
+                colour: root.vault.colour;
+                icon: root.vault.icon;
+                has-picture: root.vault.has-picture;
+                picture: root.vault.picture;
+            }
+        }
+
+        Text {
+            text: root.label;
+            font-size: Type.body;
+            font-weight: Type.weight-semibold;
+            color: root.add ? Theme.text-muted : Theme.text-primary;
+            horizontal-alignment: center;
+            overflow: elide;
+        }
+        if root.detail != "": Text {
+            text: root.detail;
+            font-size: Type.caption;
+            color: Theme.text-muted;
+            horizontal-alignment: center;
+        }
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { root.chosen(); }
+    }
+}
+
+/// Os cofres em cartões, mais o de criar. Três por linha.
+export component VaultCards inherits Flickable {
+    in property <[VaultRow]> vaults;
+    in property <bool> enabled: true;
+    in property <length> room;
+    callback chosen(string);
+    callback add();
+
+    property <length> step-x: 180px;
+    property <length> step-y: 156px;
+    property <int> total: root.vaults.length + 1;
+    property <int> columns: min(3, root.total);
+    property <int> lines: Math.ceil(root.total / 3);
+
+    width: root.columns * root.step-x - 12px;
+    height: min(root.content-height, root.room);
+    content-height: root.lines * root.step-y - 12px;
+
+    for item[index] in root.vaults: VaultCard {
+        x: mod(index, root.columns) * root.step-x;
+        y: floor(index / root.columns) * root.step-y;
+        vault: item;
+        label: item.label;
+        detail: item.initialized ? "" : "Ainda sem senha";
+        enabled: root.enabled;
+        chosen => { root.chosen(item.id); }
+    }
+
+    VaultCard {
+        x: mod(root.vaults.length, root.columns) * root.step-x;
+        y: floor(root.vaults.length / root.columns) * root.step-y;
+        add: true;
+        label: "Novo cofre";
+        enabled: root.enabled;
+        chosen => { root.add(); }
+    }
+}
