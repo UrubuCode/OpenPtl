@@ -6,6 +6,7 @@
 #![allow(dead_code)]
 
 mod agent;
+mod api;
 mod apps;
 mod autosync;
 mod browser;

@@ -2,6 +2,7 @@
 
 mod backend;
 mod constants;
+pub mod http;
 mod libs;
 mod mcp;
 pub mod permissions;
