@@ -127,9 +127,7 @@ export component AppWindow inherits Window {
     }
 
     HorizontalLayout {
-        if VaultStore.state.initialized && !VaultStore.state.locked: Sidebar {
-            create-requested => { ConnectionStore.create-requested(); }
-        }
+        if VaultStore.state.initialized && !VaultStore.state.locked: Sidebar { }
 
         VerticalLayout {
             horizontal-stretch: 1;
