@@ -68,6 +68,10 @@ impl Folders<'_> {
                         name: name.clone(),
                         parent_id: parent,
                         created_at: chrono::Utc::now().timestamp(),
+                        // Importado entra com o padrão: o Termius não guarda
+                        // cor nem ícone de grupo, e inventar um aqui seria
+                        // dizer que a escolha veio de lá.
+                        ..Group::default()
                     });
                     self.made.insert(place, id.clone());
                     id

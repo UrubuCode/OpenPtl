@@ -7,8 +7,9 @@ import { UiButton, ButtonTone } from "../components/button.slint";
 import { UiField } from "../components/field.slint";
 import { UiSelect } from "../components/select.slint";
 import { Modal } from "../patterns/modal.slint";
+import { GroupStylePicker } from "../components/style-picker.slint";
 
-/// Criar uma pasta, mudar o nome dela ou o lugar.
+/// Criar um grupo, mudar o nome dele ou o lugar.
 export component GroupForm inherits Modal {
     property <GroupDraft> draft: GroupStore.draft;
     property <GroupDraft> edited: root.draft;
@@ -18,7 +19,7 @@ export component GroupForm inherits Modal {
     changed shown => { root.edited = root.draft; }
 
     open: GroupStore.form-open && !VaultStore.state.locked;
-    title: root.draft.id == "" ? "Nova pasta" : "Editar pasta";
+    title: root.draft.id == "" ? "Novo grupo" : "Editar grupo";
     dismissed => { GroupStore.form-dismissed(); }
 
     UiField {
@@ -29,10 +30,14 @@ export component GroupForm inherits Modal {
     }
     UiSelect {
         label: "Dentro de";
-        placeholder: "Nenhuma (fica na raiz)";
+        placeholder: "Nenhum (fica na raiz)";
         options: GroupStore.form-options;
         current <=> root.edited.parent-id;
         current-label <=> root.edited.parent-label;
+    }
+    GroupStylePicker {
+        colour <=> root.edited.color;
+        icon <=> root.edited.icon;
     }
     if GroupStore.form-error != "": Text {
         text: GroupStore.form-error;
@@ -57,14 +62,14 @@ export component GroupForm inherits Modal {
     }
 }
 
-/// Excluir a pasta aberta. O texto diz o que acontece com o que está nela: é a
+/// Excluir o grupo aberto. O texto diz o que acontece com o que está nele: é a
 /// dúvida de quem clica.
 export component GroupDeleteDialog inherits Modal {
     property <int> depth: GroupStore.path.length;
     property <GroupRow> target: GroupStore.path[root.depth - 1];
 
     open: GroupStore.delete-open && root.depth > 0 && !VaultStore.state.locked;
-    title: "Excluir a pasta?";
+    title: "Excluir o grupo?";
     dismissed => { GroupStore.delete-open = false; }
 
     Text {
@@ -75,7 +80,7 @@ export component GroupDeleteDialog inherits Modal {
         wrap: word-wrap;
     }
     Text {
-        text: "Nenhuma conexão é excluída. O que está nesta pasta passa para "
+        text: "Nenhuma conexão é excluída. O que está neste grupo passa para "
             + (root.depth > 1 ? "“" + GroupStore.path[root.depth - 2].name + "”." : "a tela inicial.");
         font-size: Type.body;
         color: Theme.text-secondary;
@@ -90,7 +95,7 @@ export component GroupDeleteDialog inherits Modal {
             clicked => { GroupStore.delete-open = false; }
         }
         UiButton {
-            label: "Excluir pasta";
+            label: "Excluir grupo";
             tone: ButtonTone.danger;
             clicked => { GroupStore.delete-confirmed(root.target.id); }
         }

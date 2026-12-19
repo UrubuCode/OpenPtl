@@ -1,0 +1,49 @@
+import { Theme } from "tokens.slint";
+import { Icons } from "../components/icon.slint";
+
+// Cor e ícone de um grupo, pelos ids que o Rust grava.
+//
+// Espelha `src/libs/group_style.rs`, que é a tabela de verdade: lá se decide
+// O QUE existe, aqui só como aparece. Um teste em Rust falha se as duas
+// saírem de sincronia — divergir em silêncio daria célula vazia no seletor,
+// e vazio é indistinguível de "ainda não carregou".
+//
+// Vazio devolve o padrão, e não nada: um grupo criado antes desta versão tem
+// de continuar aparecendo igual ao que aparecia.
+export global GroupStyle {
+    pure public function colour(id: string) -> color {
+        // O âmbar é o padrão porque era a cor única dos grupos até aqui:
+        // quem já tinha grupos não vê nada mudar de lugar.
+        return id == "azul" ? #3b82f6
+            : id == "verde" ? #22c55e
+            : id == "roxo" ? #a855f7
+            : id == "rosa" ? #ec4899
+            : id == "vermelho" ? #ef4444
+            : id == "ciano" ? #06b6d4
+            : id == "cinza" ? #94a3b8
+            : id == "ambar" ? Theme.warning
+            : Theme.warning;
+    }
+
+    /// Já ajustada ao tema, como as marcas de sistema: tom pensado para
+    /// brilhar sobre fundo escuro vira pastel sobre branco.
+    pure public function tint(id: string) -> color {
+        return Theme.dark ? self.colour(id) : self.colour(id).darker(0.3);
+    }
+
+    pure public function icon(id: string) -> image {
+        return id == "server" ? Icons.server
+            : id == "globe" ? Icons.globe
+            : id == "security" ? Icons.security
+            : id == "key" ? Icons.key
+            : id == "terminal" ? Icons.terminal
+            : id == "files" ? Icons.files
+            : id == "chip" ? Icons.chip
+            : id == "archive" ? Icons.archive
+            : id == "home" ? Icons.home
+            : id == "bot" ? Icons.bot
+            : id == "notes" ? Icons.notes
+            : id == "workspace" ? Icons.workspace
+            : Icons.workspace;
+    }
+}

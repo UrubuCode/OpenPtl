@@ -1,5 +1,6 @@
-//! Pastas de conexões, em `groups.bin`.
+//! Grupos de conexões, em `groups.bin`.
 
+use super::mutations::record_into;
 use super::*;
 use crate::constants::GROUPS_FILE_NAME;
 use crate::libs::groups::{GroupTree, ROOT};
@@ -17,14 +18,20 @@ impl VaultManager {
         let tree = GroupTree::new(payload.clone());
         group.name = group.name.trim().to_string();
         if group.name.is_empty() {
-            return Err(anyhow!("Dê um nome à pasta"));
+            return Err(anyhow!("Dê um nome ao grupo"));
         }
+        // Cor e ícone desconhecidos viram o padrão em vez de erro. Vêm de um
+        // aparelho mais novo, com uma tabela maior; recusar o grupo inteiro
+        // por causa de um enfeite seria perder o que importa pelo que não
+        // importa.
+        group.color = crate::libs::group_style::clean_colour(&group.color);
+        group.icon = crate::libs::group_style::clean_icon(&group.icon);
         if group.parent_id != ROOT && tree.get(&group.parent_id).is_none() {
-            return Err(anyhow!("A pasta de destino não existe mais"));
+            return Err(anyhow!("O grupo de destino não existe mais"));
         }
         let twin = tree.find(&group.parent_id, &group.name);
         if twin.is_some_and(|found| found.id != group.id) {
-            return Err(anyhow!("Já há uma pasta com esse nome aqui"));
+            return Err(anyhow!("Já há um grupo com esse nome aqui"));
         }
         if group.id.is_empty() {
             group.id = uuid::Uuid::new_v4().to_string();
@@ -32,10 +39,10 @@ impl VaultManager {
             payload.groups.push(group.clone());
         } else {
             if group.parent_id != ROOT && tree.is_within(&group.parent_id, &group.id) {
-                return Err(anyhow!("Uma pasta não cabe dentro dela mesma"));
+                return Err(anyhow!("Um grupo não cabe dentro dele mesmo"));
             }
             let saved = payload.groups.iter_mut().find(|item| item.id == group.id);
-            let saved = saved.ok_or_else(|| anyhow!("Esta pasta não existe mais"))?;
+            let saved = saved.ok_or_else(|| anyhow!("Este grupo não existe mais"))?;
             group.created_at = saved.created_at;
             *saved = group.clone();
         }
@@ -44,12 +51,12 @@ impl VaultManager {
         Ok(group)
     }
 
-    /// Só a pasta some: o que está nela sobe um nível.
+    /// Só o grupo some: o que está nele sobe um nível.
     pub fn group_delete(&mut self, id: &str) -> Result<()> {
         let mut payload = self.read_groups_store()?;
         let tree = GroupTree::new(payload.clone());
         let parent = tree.get(id).map(|group| group.parent_id.clone());
-        let parent = parent.ok_or_else(|| anyhow!("Esta pasta não existe mais"))?;
+        let parent = parent.ok_or_else(|| anyhow!("Este grupo não existe mais"))?;
         payload.groups.retain(|group| group.id != id);
         for group in &mut payload.groups {
             if group.parent_id == id {
@@ -66,7 +73,7 @@ impl VaultManager {
         self.capture_mutations()
     }
 
-    /// Exclui todas as conexões e pastas, num lote só. Chaves, confiáveis,
+    /// Exclui todas as conexões e grupos, num lote só. Chaves, confiáveis,
     /// logins e notas ficam.
     pub fn connections_clear(&mut self) -> Result<()> {
         let mut folders = self.read_groups_store()?;
@@ -79,7 +86,7 @@ impl VaultManager {
         self.persist()
     }
 
-    /// Põe a conexão numa pasta, ou na raiz.
+    /// Põe a conexão num grupo, ou na raiz.
     pub fn connection_place(&mut self, connection_id: &str, group_id: &str) -> Result<()> {
         self.connections_place(&[connection_id.to_string()], group_id)
     }
@@ -88,7 +95,7 @@ impl VaultManager {
     pub fn connections_place(&mut self, ids: &[String], group_id: &str) -> Result<()> {
         let mut payload = self.read_groups_store()?;
         if group_id != ROOT && !payload.groups.iter().any(|group| group.id == group_id) {
-            return Err(anyhow!("A pasta de destino não existe mais"));
+            return Err(anyhow!("O grupo de destino não existe mais"));
         }
         let before = payload.places.clone();
         payload.places.retain(|place| !ids.contains(&place.id));
@@ -106,7 +113,7 @@ impl VaultManager {
         self.capture_mutations()
     }
 
-    /// A pasta deste caminho, criando o que faltar. Vazio é a raiz.
+    /// O grupo deste caminho, criando o que faltar. Vazio é a raiz.
     pub fn group_at(&mut self, path: &[String]) -> Result<String> {
         let mut parent = ROOT.to_string();
         for name in path {
@@ -126,7 +133,7 @@ impl VaultManager {
         Ok(parent)
     }
 
-    /// O diário tem pastas, mas o arquivo nunca foi escrito aqui. O mesmo caso
+    /// O diário tem grupos, mas o arquivo nunca foi escrito aqui. O mesmo caso
     /// de `site_logins_unwritten`.
     pub(super) fn groups_unwritten(&self, store: &MutationStore) -> bool {
         let known = [EntityKind::Group, EntityKind::Placement];
@@ -151,12 +158,48 @@ impl VaultManager {
         }
         let key = self.local_file_key()?;
         let encrypted: EncryptedBin = read_bin_file(&path)?;
-        decrypt_bin_payload(
+        let decoded = decrypt_bin_payload(
             &encrypted,
             &key,
             &self.aad_for(GROUPS_FILE_NAME, ""),
             GROUPS_FILE_NAME,
-        )
+        );
+        match decoded {
+            Ok(payload) => Ok(payload),
+            // Gravado por uma versão que não conhecia `color` e `icon`.
+            //
+            // `groups.bin` é posicional, então um campo a mais o torna
+            // ilegível — mas ele é um cache: o diário de mutações guarda cada
+            // grupo campo a campo, em JSON, e é dele que este arquivo nasce.
+            // Reconstruir devolve a verdade; não é remendo.
+            //
+            // Devolver vazio aqui é que seria o desastre: `logical_snapshot`
+            // leria zero grupos, `record_local` emitiria a exclusão de todos
+            // eles, e a organização sumiria também nos outros aparelhos.
+            Err(_) => self.groups_from_log(),
+        }
+    }
+
+    /// Os grupos como o diário os conhece.
+    fn groups_from_log(&self) -> Result<GroupsBinPayload> {
+        let state = self.read_mutation_store()?.state;
+        let mut groups = Vec::new();
+        for (id, object) in state.live_records(EntityKind::Group) {
+            groups.push(record_into::<Group>(Group::default(), &id, &object)?);
+        }
+        let mut places = Vec::new();
+        for (id, object) in state.live_records(EntityKind::Placement) {
+            places.push(record_into::<Placement>(
+                Placement::default(),
+                &id,
+                &object,
+            )?);
+        }
+        Ok(GroupsBinPayload {
+            version: CURRENT_PAYLOAD_VERSION,
+            groups,
+            places,
+        })
     }
 
     pub(super) fn write_groups_store(&self, payload: &GroupsBinPayload) -> Result<()> {
@@ -319,7 +362,7 @@ mod tests {
         assert_eq!(label(&second), "Clientes");
     }
 
-    /// Só quem usa pastas exige o aplicativo novo nos outros aparelhos.
+    /// Só quem usa grupos exige o aplicativo novo nos outros aparelhos.
     #[test]
     fn only_folders_ask_for_the_newest_schema() {
         let (_dir, mut vault) = open_vault();
@@ -341,26 +384,116 @@ mod tests {
         assert_eq!(snapshot(&vault), MUTATION_SCHEMA_VERSION);
     }
 
-    /// Bytes da versão 1: se quebrar, crie outro arquivo em vez de mudar a
-    /// struct.
+    /// Como a versão 1 gravava um grupo: quatro campos, sem cor nem ícone.
+    #[derive(serde::Serialize)]
+    struct GroupV1 {
+        id: String,
+        name: String,
+        parent_id: String,
+        created_at: i64,
+    }
+
+    #[derive(serde::Serialize)]
+    struct PayloadV1 {
+        version: u32,
+        groups: Vec<GroupV1>,
+        places: Vec<Placement>,
+    }
+
+    /// Os bytes da versão 1 NÃO abrem mais, e isso é esperado: `color` e
+    /// `icon` entraram em `Group`, e o formato é posicional. O que torna isso
+    /// aceitável aqui — e não em `ConnectionProfile` — é que `groups.bin`
+    /// nasce do diário; o teste seguinte prova que nada se perde. Se um dia
+    /// este arquivo deixar de ser derivado, campo novo volta a ser proibido.
     #[test]
-    fn the_first_format_keeps_opening() {
-        let payload = GroupsBinPayload {
+    fn the_first_format_no_longer_decodes() {
+        let bytes = b"\x01\x01\x01a\x01b\x01c\x02\x01\x01d\x01e";
+        assert!(
+            decode_bin::<GroupsBinPayload>(bytes, "v1").is_err(),
+            "se isto passar, a struct voltou a caber no formato antigo e o \
+             caminho de reconstrucao nunca mais sera exercitado",
+        );
+    }
+
+    /// Atualizar o programa não pode custar a organização de ninguém.
+    #[test]
+    fn a_file_from_the_previous_format_is_rebuilt_from_the_log() {
+        let (dir, mut vault) = open_vault();
+        let top = vault.group_save(group("Clientes", ROOT)).expect("criar").id;
+        let id = host(&mut vault, "Servidor");
+        vault.connection_place(&id, &top).expect("guardar");
+
+        // Põe no lugar de `groups.bin` o que a versao anterior teria gravado.
+        let old = PayloadV1 {
             version: 1,
-            groups: vec![Group {
-                id: "a".into(),
-                name: "b".into(),
-                parent_id: "c".into(),
+            groups: vec![GroupV1 {
+                id: top.clone(),
+                name: "Clientes".into(),
+                parent_id: ROOT.into(),
                 created_at: 1,
             }],
             places: vec![Placement {
-                id: "d".into(),
-                group_id: "e".into(),
+                id: id.clone(),
+                group_id: top.clone(),
             }],
         };
-        let bytes = b"\x01\x01\x01a\x01b\x01c\x02\x01\x01d\x01e";
-        assert_eq!(encode_bin(&payload).expect("codificar"), bytes);
-        let read: GroupsBinPayload = decode_bin(bytes, "v1").expect("ler");
-        assert_eq!(read, payload);
+        let key = vault.local_file_key().expect("chave");
+        let encrypted = encrypt_bin_payload(
+            &old,
+            &key,
+            &vault.aad_for(GROUPS_FILE_NAME, ""),
+            Utc::now().timestamp(),
+        )
+        .expect("cifrar");
+        let path = dir.path().join("cofre").join(GROUPS_FILE_NAME);
+        write_bin_file(&path, &encrypted).expect("gravar");
+
+        // O arquivo nao decodifica, e mesmo assim nada sumiu.
+        let tree = vault.group_tree().expect("ler");
+        assert_eq!(tree.all().len(), 1, "o grupo precisa sobreviver");
+        assert_eq!(tree.group_of(&id), top, "a conexao continua no grupo");
+
+        // E a proxima gravacao deixa o arquivo no formato novo.
+        vault
+            .group_save(group("Testes", ROOT))
+            .expect("criar depois");
+        let read = vault.read_groups_store().expect("reler");
+        assert_eq!(read.groups.len(), 2);
+    }
+
+    /// Enfeite desconhecido não derruba o grupo.
+    #[test]
+    fn an_unknown_colour_falls_back_to_the_default() {
+        let (_dir, mut vault) = open_vault();
+        let saved = vault
+            .group_save(Group {
+                name: "Clientes".into(),
+                color: "fucsia-neon".into(),
+                icon: "chip".into(),
+                ..Group::default()
+            })
+            .expect("criar");
+        assert_eq!(saved.color, "", "o desconhecido vira o padrao");
+        assert_eq!(saved.icon, "chip", "o conhecido fica");
+    }
+
+    /// Cor e ícone viajam para os outros aparelhos.
+    #[test]
+    fn the_style_travels_in_the_log() {
+        let (_a, mut first) = open_vault();
+        let (_b, mut second) = open_vault();
+        first
+            .group_save(Group {
+                name: "Clientes".into(),
+                color: "roxo".into(),
+                icon: "chip".into(),
+                ..Group::default()
+            })
+            .expect("criar");
+        deliver(&first, &mut second);
+        let tree = second.group_tree().expect("ler");
+        let arrived = tree.all().first().cloned().expect("chegou");
+        assert_eq!(arrived.color, "roxo");
+        assert_eq!(arrived.icon, "chip");
     }
 }

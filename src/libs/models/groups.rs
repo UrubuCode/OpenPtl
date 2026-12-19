@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-/// Uma pasta de conexões. Pode ficar dentro de outra.
+/// Um grupo de conexões. Pode ficar dentro de outro.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
 #[serde(default)]
 pub struct Group {
@@ -9,6 +9,14 @@ pub struct Group {
     /// Vazio na raiz.
     pub parent_id: String,
     pub created_at: i64,
+    /// Id da tabela de `libs::group_style`. Vazio e o padrao.
+    ///
+    /// Vem depois de `created_at` e nunca antes: `groups.bin` e posicional,
+    /// e um campo no meio embaralharia o que ja esta gravado. Aqui da para
+    /// acrescentar porque esse arquivo e derivado do diario de mutacoes, que
+    /// guarda os grupos campo a campo, em JSON, e sabe faltar.
+    pub color: String,
+    pub icon: String,
 }
 
 /// Em que pasta está uma conexão. Sem registro, está na raiz.
