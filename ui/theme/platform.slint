@@ -8,9 +8,10 @@ import { Theme } from "tokens.slint";
 // sistema recém-acrescentado, que é o pior resultado possível, porque parece
 // "não detectei".
 //
-// Os marcadores são desenhos nossos, simplificados para ler a 18 pixels e
-// para aceitar uma cor só, que é o que `colorize` permite. Não são os
-// logotipos dos projetos.
+// Os marcadores sao os logotipos oficiais, do simple-icons (CC0 1.0): um
+// unico `path` num viewBox de 24x24, sem `fill`, que e exatamente o que
+// `colorize` precisa para pinta-los com a cor da marca. As marcas em si
+// pertencem a cada projeto; aqui so dizem que sistema o servidor roda.
 export global OsIcons {
     out property <image> ubuntu: @image-url("../../assets/icons/os/ubuntu.svg");
     out property <image> debian: @image-url("../../assets/icons/os/debian.svg");
@@ -52,8 +53,8 @@ export global OsIcons {
             : id == "openbsd" ? self.openbsd
             : id == "netbsd" ? self.netbsd
             : id == "macos" ? self.apple
-            : id == "windows-7" || id == "windows-8" ? self.windows-old
-            : id == "windows-10" || id == "windows-11"
+            : id == "windows-7" ? self.windows-old
+            : id == "windows-8" || id == "windows-10" || id == "windows-11"
                 || id == "windows-server" || id == "windows" ? self.windows
             : @image-url("");
     }
@@ -84,7 +85,9 @@ export global OsIcons {
             : id == "openbsd" ? #f2ca30
             : id == "netbsd" ? #ff6600
             : id == "macos" ? #a2aaad
-            : id == "windows-7" || id == "windows-8" ? #00a4ef
+            : id == "windows-7" ? #00a4ef
+            : id == "windows-8" || id == "windows-10" || id == "windows-11"
+                || id == "windows-server" || id == "windows" ? #0078d4
             : Theme.accent;
     }
 }
