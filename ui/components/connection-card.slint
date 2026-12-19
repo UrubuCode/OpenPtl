@@ -16,7 +16,19 @@ export component ConnectionCard inherits UiCard {
     in property <ConnectionRow> data;
     /// Na busca, que junta todos os grupos.
     in property <bool> show-group;
+    /// Lugar na fila de entrada.
+    in property <int> order;
+    in property <bool> staggered: true;
+    property <bool> revealed: false;
     callback opened(string);
+
+    opacity: !root.staggered || root.revealed ? 1.0 : 0.0;
+    animate opacity { duration: Theme.motion-base; }
+    Timer {
+        interval: 16ms + min(root.order, 14) * 35ms;
+        running: !root.revealed;
+        triggered => { root.revealed = true; }
+    }
 
     /// Ja sabemos que sistema o servidor roda.
     property <bool> known: root.data.platform != "";

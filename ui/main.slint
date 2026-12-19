@@ -181,6 +181,7 @@ export component AppWindow inherits Window {
                     naming <=> VaultStore.naming;
                     busy: VaultStore.busy;
                     error: VaultStore.error;
+                    failures: VaultStore.failures;
                     submitted(password, confirmation) => { VaultStore.submitted(password, confirmation); }
                     vault-selected(id) => { VaultStore.selected-requested(id); }
                     vault-created(label) => { VaultStore.created(label); }

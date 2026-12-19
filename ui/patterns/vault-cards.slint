@@ -10,7 +10,20 @@ component VaultCard inherits Rectangle {
     in property <VaultRow> vault;
     in property <bool> add: false;
     in property <bool> enabled: true;
+    /// Lugar na fila de entrada.
+    in property <int> order;
+    out property <length> lift: touch.has-hover ? 4px : 0px;
+    property <bool> revealed: false;
     callback chosen();
+
+    opacity: root.revealed ? 1.0 : 0.0;
+    animate opacity { duration: Theme.motion-base; }
+    animate y { duration: Theme.motion-base; easing: Theme.ease-out-soft; }
+    Timer {
+        interval: 16ms + root.order * 60ms;
+        running: !root.revealed;
+        triggered => { root.revealed = true; }
+    }
 
     width: 168px;
     height: 144px;
@@ -90,11 +103,12 @@ export component VaultCards inherits Flickable {
 
     width: root.columns * root.step-x - 12px;
     height: min(root.content-height, root.room);
-    content-height: root.lines * root.step-y - 12px;
+    content-height: root.lines * root.step-y - 8px;
 
     for item[index] in root.vaults: VaultCard {
         x: mod(index, root.columns) * root.step-x;
-        y: floor(index / root.columns) * root.step-y;
+        y: floor(index / root.columns) * root.step-y + 4px - self.lift;
+        order: index;
         vault: item;
         label: item.label;
         detail: item.initialized ? "" : "Ainda sem senha";
@@ -104,7 +118,8 @@ export component VaultCards inherits Flickable {
 
     VaultCard {
         x: mod(root.vaults.length, root.columns) * root.step-x;
-        y: floor(root.vaults.length / root.columns) * root.step-y;
+        y: floor(root.vaults.length / root.columns) * root.step-y + 4px - self.lift;
+        order: root.vaults.length;
         add: true;
         label: "Novo cofre";
         enabled: root.enabled;

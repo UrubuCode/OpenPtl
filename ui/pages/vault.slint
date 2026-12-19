@@ -7,6 +7,7 @@ import { UiCard } from "../components/card.slint";
 import { VaultCards } from "../patterns/vault-cards.slint";
 import { PageTransition } from "../patterns/page-transition.slint";
 import { FocusSink } from "../patterns/focus-sink.slint";
+import { Icons } from "../components/icon.slint";
 import { LedgerStore } from "../state/ledger.slint";
 
 export component VaultPage inherits Rectangle {
@@ -15,6 +16,12 @@ export component VaultPage inherits Rectangle {
     in property <string> selected-label;
     in property <bool> busy: false;
     in property <string> error;
+    in property <int> failures;
+    // Cada recusa leva `shake` de um inteiro ao seguinte; a parte fracionária
+    // desenha o "não" do cartão, que termina parado onde estava.
+    property <float> shake: root.failures;
+    property <float> step: root.shake - floor(root.shake);
+    animate shake { duration: 450ms; }
     callback submitted(string, string);
     callback vault-selected(string);
     callback vault-created(string);
@@ -86,6 +93,7 @@ export component VaultPage inherits Rectangle {
     if !root.cards: PageTransition {
         UiCard {
             raised: true;
+        x: (parent.width - self.width) / 2 + Math.sin(root.step * 1440deg) * (1 - root.step) * 14px;
             width: 400px;
             // min-height e a altura justa do conteudo; preferred-height inclui a
             // sobra que o layout aceitaria, e deixava um vazio no rodape do cartao.
@@ -192,7 +200,9 @@ export component VaultPage inherits Rectangle {
                 }
 
                 if !root.naming: UiButton {
-                    label: root.state.initialized ? "Desbloquear" : "Criar cofre";
+                    label: root.busy ? "Desbloqueando..." : root.state.initialized ? "Desbloquear" : "Criar cofre";
+                icon: root.busy ? Icons.reload : @image-url("");
+                spinning: root.busy;
                     tone: ButtonTone.primary;
                     wide: true;
                     enabled: !root.busy && root.password != "";

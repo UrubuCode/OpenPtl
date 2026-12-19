@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use anyhow::Result;
 use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
+use zeroize::Zeroizing;
 
 use super::mappers::draft_from_link;
 use super::{
@@ -180,26 +181,49 @@ fn bind_vault(window: &AppWindow, backend: Arc<Backend>) {
             let initialized = window.global::<VaultStore>().get_state().initialized;
 
             if let Some(problem) = validate_password(&password, &confirmation, initialized) {
-                window.global::<VaultStore>().set_error(problem.into());
+                refuse(&window, problem.into());
                 return;
             }
 
             window.global::<VaultStore>().set_error(SharedString::new());
             window.global::<VaultStore>().set_busy(true);
 
-            let outcome = if initialized {
-                backend.unlock(&password)
-            } else {
-                backend.initialize(&password)
-            };
+            open_in_background(&window, Arc::clone(&backend), password, initialized);
+        });
+}
 
+/// O Argon2id leva meio segundo: roda fora da interface para a janela seguir
+/// desenhando o indicador.
+fn open_in_background(
+    window: &AppWindow,
+    backend: Arc<Backend>,
+    password: SharedString,
+    initialized: bool,
+) {
+    let handle = window.as_weak();
+    let password = Zeroizing::new(password.to_string());
+    std::thread::spawn(move || {
+        let outcome = if initialized {
+            backend.unlock(&password)
+        } else {
+            backend.initialize(&password)
+        };
+        // Sem janela não há o que atualizar.
+        let _ = handle.upgrade_in_event_loop(move |window| {
             window.global::<VaultStore>().set_busy(false);
-
             match outcome {
                 Ok(status) => after_unlock(&window, &backend, status),
-                Err(error) => window.global::<VaultStore>().set_error(report(&error)),
+                Err(error) => refuse(&window, report(&error)),
             }
         });
+    });
+}
+
+/// Senha recusada: a mensagem aparece e o cartão balança.
+fn refuse(window: &AppWindow, message: SharedString) {
+    let store = window.global::<VaultStore>();
+    store.set_error(message);
+    store.set_failures(store.get_failures().wrapping_add(1));
 }
 
 /// Tudo o que a interface recarrega quando o cofre abre, pela senha ou pelo

@@ -302,8 +302,6 @@ An update reaches disk only after the minisign signature checks out, and install
 
 ## Known issues
 
-`bridge.rs` runs `backend.unlock` (Argon2id) inside the Slint callback for `VaultStore.submitted`, which blocks the event loop and violates the rule above. The `busy` flag set around it is never drawn. Fix this when extracting `vault_flow.rs` out of `bridge.rs`.
-
 `bridge.rs` still owns `VaultStore`. Splitting it into `vault_flow.rs` would leave `bridge.rs` with `run()` alone.
 
 Detaching a block into its own window is designed for but not implemented: there is no `BlockWindow`, no `detach_flow.rs`, and `Block` has no field saying which window it belongs to.

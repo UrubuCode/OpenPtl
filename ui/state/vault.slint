@@ -29,6 +29,9 @@ export global VaultStore {
     in property <image> selected-picture;
     in property <bool> busy;
     in property <string> error;
+    /// Tentativas recusadas. Conta porque a mensagem repetida não muda, e a
+    /// tela precisa reagir a cada erro.
+    in property <int> failures;
 
     callback submitted(string, string);
     callback selected-requested(string);
