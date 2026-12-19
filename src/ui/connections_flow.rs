@@ -207,6 +207,7 @@ fn refresh_list(window: &AppWindow, backend: &Backend) {
         .map(|profile| to_row(profile, &tree, &known))
         .collect();
 
+
     window
         .global::<ConnectionStore>()
         .set_empty(visible.is_empty());
@@ -218,10 +219,20 @@ fn refresh_list(window: &AppWindow, backend: &Backend) {
 /// Agrupa os cartões em linhas. O `for` do Slint percorre um modelo linear e
 /// não sabe montar colunas, então a grade é montada aqui.
 fn grid_of(rows: Vec<ConnectionRow>) -> Vec<ConnectionGridRow> {
+    grid_rows(rows, |cells| ConnectionGridRow { cells })
+}
+
+/// O mesmo agrupamento, para qualquer lista de cartões.
+///
+/// Chaveiro, logins e hosts conhecidos usam a mesma grade de três, e cada um
+/// tem a sua struct de linha porque o Slint não tem genérico. O que eles
+/// compartilham é só o recorte, e é isso que mora aqui.
+pub fn grid_rows<T, R>(rows: Vec<T>, wrap: impl Fn(ModelRc<T>) -> R) -> Vec<R>
+where
+    T: Clone + 'static,
+{
     rows.chunks(GRID_COLUMNS)
-        .map(|chunk| ConnectionGridRow {
-            cells: ModelRc::new(VecModel::from(chunk.to_vec())),
-        })
+        .map(|chunk| wrap(ModelRc::new(VecModel::from(chunk.to_vec()))))
         .collect()
 }
 

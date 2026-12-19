@@ -4,29 +4,63 @@ import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
 import { UiButton, ButtonTone } from "../components/button.slint";
 import { UiCard } from "../components/card.slint";
+import { UiIcon, Icons } from "../components/icon.slint";
 import { PageHeader } from "../patterns/page-header.slint";
 import { ListPanel } from "../patterns/list-panel.slint";
+import { CardGrid, CardRow } from "../patterns/card-grid.slint";
+import { UiSearchField } from "../components/search-field.slint";
+import { LoginGroupCard, LoginAccountLine } from "../components/login-group.slint";
 import { PasskeyList } from "passkeys.slint";
 
+/// Um login, no mesmo formato dos outros cartões.
+///
+/// Na lixeira os dois botões continuam escritos: restaurar e apagar de vez
+/// são ações opostas e raras, e esconder uma delas sob o ponteiro faria
+/// procurar. Na lista normal, clicar edita e a lixeira aparece no hover.
 component SiteLoginCard inherits UiCard {
     in property <SiteLoginRow> data;
     in property <bool> trashed;
 
-    height: 68px;
+    interactive: !root.trashed;
+
+    if !root.trashed: TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { SiteLoginStore.edit-requested(root.data.id); }
+    }
 
     HorizontalLayout {
-        padding: Theme.space-md;
+        padding-left: Theme.space-md;
+        padding-right: Theme.space-md;
         spacing: Theme.space-md;
 
         VerticalLayout {
-            horizontal-stretch: 1;
-            spacing: Theme.space-xs;
             alignment: center;
+            horizontal-stretch: 0;
+
+            Rectangle {
+                width: 34px;
+                height: 34px;
+                border-radius: Theme.radius-md;
+                background: Theme.info.with-alpha(0.14);
+
+                UiIcon {
+                    width: 17px;
+                    height: 17px;
+                    source: Icons.globe;
+                    tint: Theme.info;
+                }
+            }
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 1px;
 
             Text {
                 text: root.data.title;
                 font-size: Type.body;
-                font-weight: Type.weight-medium;
+                font-weight: Type.weight-semibold;
                 color: Theme.text-primary;
                 overflow: elide;
             }
@@ -40,13 +74,44 @@ component SiteLoginCard inherits UiCard {
             }
         }
 
-        HorizontalLayout {
+        if root.trashed: HorizontalLayout {
             spacing: Theme.space-sm;
             alignment: center;
-            if !root.trashed: UiButton { label: "Editar"; tone: ButtonTone.ghost; clicked => { SiteLoginStore.edit-requested(root.data.id); } }
-            if !root.trashed: UiButton { label: "Excluir"; tone: ButtonTone.danger; clicked => { SiteLoginStore.delete-requested(root.data.id); } }
-            if root.trashed: UiButton { label: "Restaurar"; tone: ButtonTone.ghost; clicked => { SiteLoginStore.restore-requested(root.data.id); } }
-            if root.trashed: UiButton { label: "Apagar de vez"; tone: ButtonTone.danger; clicked => { SiteLoginStore.erase-requested(root.data.id); } }
+            UiButton {
+                label: "Restaurar";
+                tone: ButtonTone.ghost;
+                clicked => { SiteLoginStore.restore-requested(root.data.id); }
+            }
+            UiButton {
+                label: "Apagar de vez";
+                tone: ButtonTone.danger;
+                clicked => { SiteLoginStore.erase-requested(root.data.id); }
+            }
+        }
+
+        if !root.trashed: VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+
+            Rectangle {
+                width: 28px;
+                height: 28px;
+                border-radius: Theme.radius-sm;
+                background: trash.has-hover ? Theme.danger : transparent;
+                opacity: root.has-hover ? 1.0 : 0.0;
+                animate opacity, background { duration: Theme.motion-fast; }
+
+                UiIcon {
+                    width: 14px;
+                    height: 14px;
+                    source: Icons.trash;
+                    tint: trash.has-hover ? Theme.text-on-accent : Theme.text-muted;
+                }
+                trash := TouchArea {
+                    mouse-cursor: MouseCursor.pointer;
+                    clicked => { SiteLoginStore.delete-requested(root.data.id); }
+                }
+            }
         }
     }
 }
@@ -103,15 +168,53 @@ export component SiteLoginsPage inherits VerticalLayout {
         empty: SiteLoginStore.trash.length == 0;
         empty-message: "A lixeira está vazia.";
 
-        for row in SiteLoginStore.trash: SiteLoginCard { data: row; trashed: true; }
+        for row in SiteLoginStore.trash: VerticalLayout {
+            height: 60px;
+            SiteLoginCard { data: row; trashed: true; }
+        }
     }
 
     if root.passkeys: PasskeyList { }
 
-    if !root.aside: ListPanel {
-        empty: SiteLoginStore.rows.length == 0;
-        empty-message: "Nenhum login guardado.";
+    // A busca casa com dominio, subdominio, titulo e usuario — e procurar
+    // por um subdominio traz o grupo dele, com a conta dentro.
+    if !root.aside: UiSearchField {
+        vertical-stretch: 0;
+        placeholder: "Buscar por site, domínio ou usuário…";
+        value <=> SiteLoginStore.query;
+        changed(text) => { SiteLoginStore.query-changed(text); }
+    }
 
-        for row in SiteLoginStore.rows: SiteLoginCard { data: row; }
+    if !root.aside: ListPanel {
+        empty: SiteLoginStore.groups.length == 0;
+        empty-message: SiteLoginStore.query != ""
+            ? "Nenhum login encontrado para esta busca."
+            : "Nenhum login guardado.";
+
+        for item in SiteLoginStore.groups: VerticalLayout {
+            spacing: Theme.space-xs;
+
+            VerticalLayout {
+                height: 60px;
+                LoginGroupCard {
+                    data: item;
+                    toggled => { SiteLoginStore.group-toggled(item.domain); }
+                }
+            }
+
+            // As contas so sao montadas com o grupo aberto: e o numero de
+            // componentes desenhados que pesava, nao a decifragem.
+            if item.expanded: VerticalLayout {
+                padding-left: Theme.space-lg;
+                padding-bottom: Theme.space-sm;
+                spacing: Theme.space-xs;
+
+                for account in SiteLoginStore.accounts: LoginAccountLine {
+                    data: account;
+                    reveal-toggled => { SiteLoginStore.reveal-toggled(account.id); }
+                    edit-requested => { SiteLoginStore.edit-requested(account.id); }
+                }
+            }
+        }
     }
 }

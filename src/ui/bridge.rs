@@ -51,6 +51,8 @@ pub fn run() -> Result<()> {
     notes_flow::bind(&window, Arc::clone(&backend));
     site_logins_flow::bind(&window, Arc::clone(&backend));
     super::termius_flow::bind(&window, Arc::clone(&backend));
+    super::browser_import_flow::bind(&window, Arc::clone(&backend));
+    super::login_groups::bind(&window, Arc::clone(&backend));
     let _browser_check = browser_flow::bind(&window, Arc::clone(&backend));
     let _agent_check = agent_flow::bind(&window, Arc::clone(&backend));
     ledger_flow::bind(&window, Arc::clone(&backend));

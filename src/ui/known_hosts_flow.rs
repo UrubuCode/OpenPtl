@@ -8,7 +8,8 @@ use std::sync::Arc;
 
 use slint::{ComponentHandle, ModelRc, VecModel};
 
-use super::{AppWindow, KnownHostRow, KnownHostsStore};
+use super::connections_flow::grid_rows;
+use super::{AppWindow, KnownHostGridRow, KnownHostRow, KnownHostsStore};
 use crate::backend::Backend;
 use crate::libs::models::KnownHostEntry;
 
@@ -39,9 +40,10 @@ pub fn refresh(window: &AppWindow, backend: &Backend) {
             window.global::<KnownHostsStore>().set_path(path.into());
 
             let rows = entries.iter().map(to_row).collect::<Vec<_>>();
-            window
-                .global::<KnownHostsStore>()
-                .set_rows(ModelRc::new(VecModel::from(rows)));
+            let store = window.global::<KnownHostsStore>();
+            let grid = grid_rows(rows.clone(), |cells| KnownHostGridRow { cells });
+            store.set_grid(ModelRc::new(VecModel::from(grid)));
+            store.set_rows(ModelRc::new(VecModel::from(rows)));
         }
         Err(error) => window
             .global::<KnownHostsStore>()

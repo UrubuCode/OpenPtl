@@ -25,15 +25,19 @@ import { VaultPage } from "pages/vault.slint";
 import { SelectOption } from "models/select-option.slint";
 import { HostChallenge, SessionRow } from "models/session.slint";
 import { TermLine } from "models/terminal.slint";
-import { KeychainRow, KeychainDraft } from "models/keychain.slint";
-import { KnownHostRow } from "models/session.slint";
+import { KeychainRow, KeychainDraft, KeychainGridRow } from "models/keychain.slint";
+import { KnownHostRow, KnownHostGridRow } from "models/session.slint";
 import { SettingsDraft } from "models/settings.slint";
 import { NoteRow, NoteDraft } from "models/note.slint";
-import { SiteLoginRow, SiteLoginDraft, OldPasswordRow } from "models/site-login.slint";
+import {
+    SiteLoginRow, SiteLoginDraft, OldPasswordRow, SiteLoginGridRow,
+    LoginGroupRow, LoginAccountRow,
+} from "models/site-login.slint";
 import { LogRow } from "models/log.slint";
 import { FileRow } from "models/file.slint";
 import { TransferRow } from "models/transfer.slint";
 import { BlockRow, WorkspaceTab } from "models/workspace.slint";
+import { ImportBrowserRow, ImportedLoginRow, ImportStep } from "models/browser-import.slint";
 
 // A janela de bloco destacado. Exportada daqui porque o `build.rs` compila
 // so a partir de `main.slint`: o que nao for alcancavel por ele nao existe
@@ -60,8 +64,12 @@ export { NoteStore } from "state/notes.slint";
 export { BrowserStore, BrowserRow } from "state/browser.slint";
 export { AgentStore, AgentServerRow, AgentEventRow, AgentQuestionRow, AgentAsk, AgentScreenRow } from "state/agent.slint";
 export { SiteLoginStore } from "state/site-logins.slint";
-export { SiteLoginRow, SiteLoginDraft, OldPasswordRow }
+export { SiteLoginRow, SiteLoginDraft, OldPasswordRow, SiteLoginGridRow }
+export { LoginGroupRow, LoginAccountRow }
 export { TermiusStore, TermiusRow, TermiusStep } from "state/termius.slint";
+export { BrowserImportStore } from "state/browser-import.slint";
+export { ImportedLoginRow, ImportStep }
+export { ImportBrowserRow }
 export { GroupStore } from "state/groups.slint";
 export { GroupRow, GroupGridRow, GroupDraft } from "models/group.slint";
 export { KeychainStore } from "state/keychain.slint";
@@ -74,6 +82,7 @@ export { ConnectionRow, ConnectionDraft, VaultState, VaultRow, HostChallenge, Se
 export { ConnectionGridRow } from "models/connection-grid.slint";
 export { TermLine, TermSpan } from "models/terminal.slint";
 export { KeychainRow, KeychainDraft, KnownHostRow, SettingsDraft, NoteRow, NoteDraft, FileRow }
+export { KeychainGridRow, KnownHostGridRow }
 export { TransferRow }
 export { ServerRow } from "models/server.slint";
 export { LogRow } from "models/log.slint";

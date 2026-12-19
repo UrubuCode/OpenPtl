@@ -1,4 +1,4 @@
-import { KeychainRow, KeychainDraft } from "../models/keychain.slint";
+import { KeychainRow, KeychainDraft, KeychainGridRow } from "../models/keychain.slint";
 import { SelectOption } from "../components/select.slint";
 
 /// Chaves e credenciais guardadas no cofre.
@@ -7,6 +7,8 @@ import { SelectOption } from "../components/select.slint";
 /// lista traz resumo, e o segredo só preenche `draft` ao abrir o formulário.
 export global KeychainStore {
     in property <[KeychainRow]> rows;
+    /// A mesma lista em linhas de tres, montada no Rust.
+    in property <[KeychainGridRow]> grid;
     in property <[SelectOption]> options;
     in property <bool> form-open;
     in property <KeychainDraft> draft;
@@ -22,4 +24,27 @@ export global KeychainStore {
     /// A chave nasce no backend e vai direto para o formulario: nao passa por
     /// arquivo temporario nem pela area de transferencia.
     callback key-generate-requested(string, string, string);
+
+    /// Gera uma senha, ou um segredo, no rascunho aberto.
+    ///
+    /// Mesma razao do par de chaves: nasce no backend com a fonte de
+    /// aleatoriedade do sistema e vai direto para o campo. Gerar no Slint
+    /// exigiria um gerador na interface, que e o lugar errado para isso.
+    callback password-generate-requested();
+    callback secret-generate-requested();
+
+    /// O gerador esta trabalhando. A chave RSA leva segundos.
+    in property <bool> generating;
+    /// Sobe a cada valor gerado.
+    ///
+    /// O formulario copia o rascunho uma vez, ao abrir, porque editar um
+    /// campo ligado a origem desfaz a ligacao. Entao o valor gerado nao
+    /// chegava sozinho na tela: esta marca avisa que ha algo novo para
+    /// buscar, sem jogar fora o que a pessoa ja tinha digitado.
+    in property <int> generated;
+
+    /// O id esperando confirmacao de exclusao, e se o dialogo esta aberto.
+    in-out property <string> deleting;
+    in-out property <string> deleting-name;
+    in-out property <bool> delete-open;
 }

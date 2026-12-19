@@ -1,4 +1,4 @@
-import { KnownHostRow } from "../models/session.slint";
+import { KnownHostRow, KnownHostGridRow } from "../models/session.slint";
 
 /// Hosts confiáveis materializados a partir do cofre.
 ///
@@ -7,8 +7,17 @@ import { KnownHostRow } from "../models/session.slint";
 /// de remover uma linha.
 export global KnownHostsStore {
     in property <[KnownHostRow]> rows;
+    /// A mesma lista em linhas de tres, montada no Rust.
+    in property <[KnownHostGridRow]> grid;
     in property <string> path;
     in property <string> message;
+
+    /// O host esperando confirmação, e se o diálogo está aberto.
+    ///
+    /// Escritos pela própria interface, não pelo Rust: é estado de tela, e
+    /// o backend não precisa saber que alguém está em dúvida.
+    in-out property <KnownHostRow> revoking;
+    in-out property <bool> revoke-open;
 
     callback remove-requested(string);
 }

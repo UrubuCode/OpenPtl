@@ -8,6 +8,8 @@
 mod agent;
 mod autosync;
 mod browser;
+mod browser_import;
+pub use browser_import::{ImportOutcome, ImportPlan};
 mod connecting;
 mod external_edit;
 mod groups;
@@ -31,6 +33,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use anyhow::{anyhow, Result};
 use tokio::runtime::Runtime;
 use tokio::sync::Mutex as AsyncMutex;
+use zeroize::Zeroizing;
 
 use crate::constants::DEFAULT_VAULT_LABEL;
 use crate::libs::cancel::CancelToken;
@@ -41,6 +44,7 @@ use crate::libs::models::{
     AppSettings, AuthServer, ConnectionProfile, KeychainEntry, KnownHostEntry, Note,
 };
 use crate::libs::ssh::certificate;
+use crate::libs::ssh::keygen::{self, GeneratedKey, KeyAlgorithm};
 use crate::libs::sync::{Reporter as SyncReporter, SyncManager};
 use crate::libs::vault::{VaultManager, VaultRegistry};
 
@@ -180,6 +184,35 @@ impl Backend {
 
     pub fn keychain_delete(&self, id: &str) -> Result<()> {
         self.vault()?.keychain_delete(id)
+    }
+
+    /// Gera um par de chaves FORA da thread da interface.
+    ///
+    /// Gerar RSA 4096 custa segundos de CPU. Feito dentro do callback do
+    /// Slint, isso congela a janela inteira — sem repintar, sem responder ao
+    /// mouse —, e o sistema operacional acaba marcando o programa como "não
+    /// está respondendo". O usuário conclui que travou, e tecnicamente ele
+    /// está certo.
+    ///
+    /// Não toca no cofre: a chave volta para o formulário e só é gravada se
+    /// a pessoa clicar em Salvar.
+    pub fn keychain_generate_key<F>(
+        &self,
+        algorithm: KeyAlgorithm,
+        comment: String,
+        passphrase: String,
+        on_done: F,
+    ) where
+        F: FnOnce(Result<GeneratedKey>) + Send + 'static,
+    {
+        let passphrase = Zeroizing::new(passphrase);
+        self.runtime.spawn_blocking(move || {
+            on_done(keygen::generate(
+                algorithm,
+                &comment,
+                Some(passphrase.as_str()),
+            ))
+        });
     }
 
     pub fn notes(&self) -> Result<Vec<Note>> {

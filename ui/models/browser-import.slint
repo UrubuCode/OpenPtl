@@ -1,0 +1,18 @@
+/// Um navegador achado neste computador.
+export struct ImportBrowserRow {
+    id: string,
+    label: string,
+}
+
+/// Uma senha da prévia. Nunca traz a senha em si: só o que identifica.
+export struct ImportedLoginRow {
+    title: string,
+    site: string,
+    username: string,
+    /// Já existe no cofre e fica de fora.
+    repeated: bool,
+}
+
+/// `browser` escolhe o navegador, `steps` ensina a exportar, `preview` mostra
+/// o que veio e `done` conta o resultado.
+export enum ImportStep { browser, steps, preview, done }

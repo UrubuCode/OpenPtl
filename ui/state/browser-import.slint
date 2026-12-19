@@ -1,0 +1,38 @@
+import { ImportBrowserRow, ImportedLoginRow, ImportStep } from "../models/browser-import.slint";
+
+/// Importação de senhas de navegador, pelo CSV que ele exporta.
+///
+/// Escrito por `src/ui/browser_import_flow.rs`.
+///
+/// O OpenPtl não abre o banco de senhas de navegador nenhum: o que esta tela
+/// faz é abrir a página de senhas do navegador escolhido, explicar o caminho
+/// até o botão de exportar, e esperar o arquivo que a pessoa entregar.
+export global BrowserImportStore {
+    in property <bool> open;
+    in property <ImportStep> step;
+    in property <[ImportBrowserRow]> browsers;
+    /// O navegador escolhido, e o passo a passo dele.
+    in property <string> chosen-label;
+    in property <[string]> steps;
+    in property <[ImportedLoginRow]> rows;
+    in property <string> summary;
+    in property <string> error;
+    in property <bool> busy;
+    /// Andamento da gravacao: quantos ja foram, de quantos, e em que fase.
+    ///
+    /// Numeros, nunca conteudo. A barra nao precisa saber de que login se
+    /// trata, e dar-lhe isso seria por segredo numa propriedade de tela.
+    in property <int> progress-done;
+    in property <int> progress-total;
+    in property <string> progress-label;
+    /// O arquivo lido, para a tela poder oferecer apagá-lo.
+    in property <string> file-path;
+    in property <bool> file-removed;
+
+    callback open-requested();
+    callback browser-chosen(string);
+    callback file-requested();
+    callback import-requested();
+    callback file-remove-requested();
+    callback dismissed();
+}

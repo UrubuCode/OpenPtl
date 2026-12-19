@@ -1,4 +1,7 @@
-import { SiteLoginRow, SiteLoginDraft, OldPasswordRow } from "../models/site-login.slint";
+import {
+    SiteLoginRow, SiteLoginDraft, OldPasswordRow, SiteLoginGridRow,
+    LoginGroupRow, LoginAccountRow,
+} from "../models/site-login.slint";
 
 /// Logins de site guardados no cofre.
 ///
@@ -6,6 +9,23 @@ import { SiteLoginRow, SiteLoginDraft, OldPasswordRow } from "../models/site-log
 /// preenche `draft` ao abrir o formulário.
 export global SiteLoginStore {
     in property <[SiteLoginRow]> rows;
+    /// A mesma lista em linhas de tres, montada no Rust.
+    in property <[SiteLoginGridRow]> grid;
+
+    /// A lista agrupada por dominio, ja filtrada pela busca.
+    in property <[LoginGroupRow]> groups;
+    /// As contas do grupo aberto. Vazia com nenhum aberto.
+    in property <[LoginAccountRow]> accounts;
+    in-out property <string> query;
+
+    callback query-changed(string);
+    /// Abre ou fecha um dominio.
+    callback group-toggled(string);
+    /// Mostra ou esconde a senha de uma conta.
+    ///
+    /// A senha so sai do cofre quando o olho abre, e some do modelo quando
+    /// ele fecha: e a regra do CLAUDE.md, a lista carrega resumo.
+    callback reveal-toggled(string);
     /// Excluídos há menos de 30 dias; em `sites` vai a data da exclusão.
     in property <[SiteLoginRow]> trash;
     /// Chaves de acesso; em `sites` vai o domínio e a data.
@@ -15,7 +35,12 @@ export global SiteLoginStore {
     in property <bool> form-open;
     in property <SiteLoginDraft> draft;
     in property <string> error;
+    /// Quantos logins existem, para a tela de apagar tudo saber o que dizer.
+    in property <int> total;
+    in-out property <bool> clear-open;
+    in property <string> clear-error;
 
+    callback clear-confirmed();
     callback create-requested();
     callback edit-requested(string);
     callback delete-requested(string);

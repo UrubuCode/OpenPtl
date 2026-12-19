@@ -4,50 +4,122 @@ import { Type } from "../theme/typography.slint";
 import { KeychainRow } from "../models/keychain.slint";
 import { UiButton, ButtonTone } from "../components/button.slint";
 import { UiCard } from "../components/card.slint";
-import { UiBadge, BadgeTone } from "../components/badge.slint";
+import { UiIcon, Icons } from "../components/icon.slint";
 import { PageHeader } from "../patterns/page-header.slint";
-import { ListPanel } from "../patterns/list-panel.slint";
+import { CardGrid, CardRow } from "../patterns/card-grid.slint";
+import { Modal } from "../patterns/modal.slint";
 
+/// Ícone e cor de cada tipo de entrada.
+///
+/// Três famílias, não um ícone só: numa lista de trinta entradas, achar "a
+/// chave de produção" entre senhas e tokens é trabalho de reconhecimento, e
+/// forma reconhece mais rápido que texto.
+global KindMark {
+    pure public function icon(family: string) -> image {
+        return family == "ssh_key" ? Icons.key
+            : family == "secret" ? Icons.chip
+            : Icons.lock;
+    }
+
+    pure public function colour(family: string) -> color {
+        return family == "ssh_key" ? Theme.accent
+            : family == "secret" ? Theme.warning
+            : Theme.positive;
+    }
+
+    pure public function tint(family: string) -> color {
+        return Theme.dark ? self.colour(family) : self.colour(family).darker(0.3);
+    }
+}
+
+/// Uma entrada, no mesmo formato do cartão de conexão: ícone, nome e tipo.
+///
+/// Clicar abre a edição. Os botões "Editar" e "Excluir" que ficavam aqui
+/// sumiram — o primeiro repetia o clique, e o segundo apagava um segredo sem
+/// perguntar, a um pixel de distância de abrir a entrada.
 component KeychainCard inherits UiCard {
     in property <KeychainRow> data;
     callback edit-requested(string);
-    callback delete-requested(string);
+    callback delete-requested(KeychainRow);
 
-    height: 68px;
+    interactive: true;
+
+    TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { root.edit-requested(root.data.id); }
+    }
 
     HorizontalLayout {
-        padding: Theme.space-md;
+        padding-left: Theme.space-md;
+        padding-right: Theme.space-md;
         spacing: Theme.space-md;
 
         VerticalLayout {
-            horizontal-stretch: 1;
-            spacing: Theme.space-xs;
             alignment: center;
+            horizontal-stretch: 0;
 
-            Text {
-                text: root.data.name;
-                font-size: Type.body;
-                font-weight: Type.weight-medium;
-                color: Theme.text-primary;
-            }
-            HorizontalLayout {
-                spacing: Theme.space-sm;
-                alignment: start;
-                UiBadge { label: root.data.kind; tone: BadgeTone.neutral; }
-                Text {
-                    text: root.data.created-at;
-                    vertical-alignment: center;
-                    font-size: Type.caption;
-                    color: Theme.text-muted;
+            Rectangle {
+                width: 34px;
+                height: 34px;
+                border-radius: Theme.radius-md;
+                background: KindMark.tint(root.data.family).with-alpha(0.16);
+
+                UiIcon {
+                    width: 17px;
+                    height: 17px;
+                    source: KindMark.icon(root.data.family);
+                    tint: KindMark.tint(root.data.family);
                 }
             }
         }
 
-        HorizontalLayout {
-            spacing: Theme.space-sm;
+        VerticalLayout {
+            horizontal-stretch: 1;
             alignment: center;
-            UiButton { label: "Editar"; tone: ButtonTone.ghost; clicked => { root.edit-requested(root.data.id); } }
-            UiButton { label: "Excluir"; tone: ButtonTone.danger; clicked => { root.delete-requested(root.data.id); } }
+            spacing: 1px;
+
+            Text {
+                text: root.data.name;
+                font-size: Type.body;
+                font-weight: Type.weight-semibold;
+                color: Theme.text-primary;
+                overflow: elide;
+            }
+            Text {
+                text: root.data.kind
+                    + (root.data.created-at != "" ? "  ·  " + root.data.created-at : "");
+                font-size: Type.caption;
+                color: Theme.text-muted;
+                overflow: elide;
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+
+            // Só aparece sob o ponteiro: numa lista de segredos, um botão de
+            // excluir permanentemente ao lado de cada linha é um convite ao
+            // clique errado.
+            Rectangle {
+                width: 28px;
+                height: 28px;
+                border-radius: Theme.radius-sm;
+                background: trash.has-hover ? Theme.danger : transparent;
+                opacity: root.has-hover ? 1.0 : 0.0;
+                animate opacity, background { duration: Theme.motion-fast; }
+
+                UiIcon {
+                    width: 14px;
+                    height: 14px;
+                    source: Icons.trash;
+                    tint: trash.has-hover ? Theme.text-on-accent : Theme.text-muted;
+                }
+                trash := TouchArea {
+                    mouse-cursor: MouseCursor.pointer;
+                    clicked => { root.delete-requested(root.data); }
+                }
+            }
         }
     }
 }
@@ -66,18 +138,69 @@ export component KeychainPage inherits VerticalLayout {
         UiButton {
             label: "Nova entrada";
             tone: ButtonTone.primary;
+            icon: Icons.plus;
             clicked => { KeychainStore.create-requested(); }
         }
     }
 
-    ListPanel {
+    grid := CardGrid {
+        vertical-stretch: 1;
         empty: KeychainStore.rows.length == 0;
         empty-message: "Nenhuma entrada no chaveiro.";
 
-        for row in KeychainStore.rows: KeychainCard {
-            data: row;
-            edit-requested(id) => { KeychainStore.edit-requested(id); }
-            delete-requested(id) => { KeychainStore.delete-requested(id); }
+        for line in KeychainStore.grid: CardRow {
+            for cell in line.cells: KeychainCard {
+                width: grid.column;
+                data: cell;
+                edit-requested(id) => { KeychainStore.edit-requested(id); }
+                delete-requested(entry) => {
+                    KeychainStore.deleting = entry.id;
+                    KeychainStore.deleting-name = entry.name;
+                    KeychainStore.delete-open = true;
+                }
+            }
+        }
+    }
+}
+
+/// Confirmar a exclusão de uma entrada.
+///
+/// Diferente de revogar um host: aqui não há recuperação. A chave privada
+/// some do cofre e de todos os aparelhos, e não existe lixeira.
+export component KeychainDeleteDialog inherits Modal {
+    open: KeychainStore.delete-open;
+    title: "Excluir esta entrada?";
+    dismissed => { KeychainStore.delete-open = false; }
+
+    Text {
+        text: KeychainStore.deleting-name;
+        font-size: Type.title;
+        font-weight: Type.weight-semibold;
+        color: Theme.text-primary;
+        wrap: word-wrap;
+    }
+    Text {
+        text: "O segredo some do cofre e de todos os aparelhos que sincronizam. "
+            + "Não há lixeira, e as conexões que usam esta entrada param de abrir.";
+        font-size: Type.body;
+        color: Theme.text-secondary;
+        wrap: word-wrap;
+    }
+    HorizontalLayout {
+        spacing: Theme.space-sm;
+        alignment: end;
+        UiButton {
+            label: "Cancelar";
+            tone: ButtonTone.ghost;
+            clicked => { KeychainStore.delete-open = false; }
+        }
+        UiButton {
+            label: "Excluir";
+            tone: ButtonTone.danger;
+            clicked => {
+                KeychainStore.delete-requested(KeychainStore.deleting);
+                KeychainStore.delete-open = false;
+            }
         }
     }
 }

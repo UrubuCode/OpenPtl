@@ -3,6 +3,7 @@ import { Type } from "../theme/typography.slint";
 import { ConnectionDraft } from "../models/connection.slint";
 import { UiButton, ButtonTone } from "../components/button.slint";
 import { UiField } from "../components/field.slint";
+import { UiFieldArea } from "../components/field-area.slint";
 import { UiChoiceCard, UiSettingRow } from "../components/choice-card.slint";
 import { UiIcon, Icons } from "../components/icon.slint";
 import { UiSegmented } from "../components/segmented.slint";
@@ -151,7 +152,11 @@ export component ConnectionForm inherits Modal {
     }
 
     if root.step == 2: UiSegmented {
-        options: ["Senha", "Chave SSH", "Agente"];
+        // "Agente" saiu: `Credential` so conhece senha e chave
+        // (libs/ssh/session.rs), entao salvar com ele gravava um perfil sem
+        // credencial nenhuma, que so falhava na hora de conectar. Opcao que
+        // promete o que nao existe e pior que opcao que falta.
+        options: ["Senha", "Chave SSH"];
         current <=> root.auth;
     }
 
@@ -170,20 +175,27 @@ export component ConnectionForm inherits Modal {
         value <=> root.edited.password;
     }
 
-    if root.step == 2 && root.auth == 1: UiField {
+    // Numa linha só o Slint troca cada quebra por espaço ao colar, e o PEM
+    // chega corrompido ao servidor — erro que só aparece na hora de conectar,
+    // longe de onde foi causado. O chaveiro já usava a área de texto.
+    if root.step == 2 && root.auth == 1: UiFieldArea {
         label: "Chave privada";
-        placeholder: "Conteúdo PEM ou caminho do arquivo";
-        secret: true;
-        revealable: true;
+        placeholder: "-----BEGIN OPENSSH PRIVATE KEY-----";
         value <=> root.edited.private-key;
     }
 
-    if root.step == 2 && root.auth == 2: Text {
-        text: "O agente do sistema responde pela autenticação; nada é guardado aqui.";
-        font-size: Type.label;
-        color: Theme.text-muted;
-        wrap: word-wrap;
+    // O transporte já aceita: a frase viaja no mesmo campo da senha
+    // (`credential_of`, em libs/ssh/session.rs). Sem este campo, a única
+    // forma de informá-la era digitá-la na aba "Senha", o que ninguém
+    // adivinha e que fazia a conexão falhar sem dizer por quê.
+    if root.step == 2 && root.auth == 1: UiField {
+        label: "Frase secreta da chave";
+        placeholder: "Só se a chave for protegida";
+        secret: true;
+        revealable: true;
+        value <=> root.edited.password;
     }
+
 
     if root.error != "": Text {
         text: root.error;

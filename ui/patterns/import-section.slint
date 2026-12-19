@@ -1,4 +1,5 @@
 import { TermiusStore } from "../state/termius.slint";
+import { BrowserImportStore } from "../state/browser-import.slint";
 import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
 import { UiButton, ButtonTone } from "../components/button.slint";
@@ -22,6 +23,14 @@ export component ImportSection inherits HorizontalLayout {
             label: "Importar";
             icon: Icons.download;
             clicked => { TermiusStore.open-requested(); }
+        }
+    }
+    VerticalLayout {
+        alignment: center;
+        UiButton {
+            label: "Importar de navegador";
+            icon: Icons.globe;
+            clicked => { BrowserImportStore.open-requested(); }
         }
     }
 }

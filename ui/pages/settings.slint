@@ -1,7 +1,7 @@
 import { MasterPasswordForm } from "../patterns/master-password.slint";
 import { LedgerSection } from "../patterns/ledger-section.slint";
 import { BrowserSection } from "../patterns/browser-section.slint";
-import { ClearSection } from "../patterns/clear-section.slint";
+import { ClearSection, ClearLoginsSection } from "../patterns/clear-section.slint";
 import { ImportSection } from "../patterns/import-section.slint";
 import { ConnectionStore } from "../state/connections.slint";
 import { SettingsStore } from "../state/settings.slint";
@@ -87,11 +87,14 @@ export component SettingsPage inherits VerticalLayout {
                 ImportSection { }
             }
 
+            // Os dois num cartao so: sao a mesma decisao — recomecar uma
+            // lista do zero — e cada secao ja diz qual lista e a sua.
             if root.tab == 0: SectionCard {
-                title: "Limpar conexões";
+                title: "Limpar";
                 icon: Icons.trash;
 
                 ClearSection { }
+                ClearLoginsSection { }
             }
 
             if root.tab == 1: SectionCard {

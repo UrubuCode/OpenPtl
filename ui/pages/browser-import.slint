@@ -1,0 +1,225 @@
+import { BrowserImportStore } from "../state/browser-import.slint";
+import { ImportBrowserRow, ImportedLoginRow, ImportStep } from "../models/browser-import.slint";
+import { VaultStore } from "../state/vault.slint";
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+import { UiButton, ButtonTone } from "../components/button.slint";
+import { UiCard } from "../components/card.slint";
+import { UiIcon, Icons } from "../components/icon.slint";
+import { Modal } from "../patterns/modal.slint";
+import { UiAlert, AlertTone } from "../patterns/section-card.slint";
+import { UiProgress } from "../components/progress-bar.slint";
+
+component Body inherits Text {
+    font-size: Type.body;
+    color: Theme.text-secondary;
+    wrap: word-wrap;
+}
+
+/// Um navegador para escolher.
+component BrowserCard inherits UiCard {
+    in property <ImportBrowserRow> data;
+    callback chosen();
+
+    height: 56px;
+    interactive: true;
+
+    TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { root.chosen(); }
+    }
+
+    HorizontalLayout {
+        padding-left: Theme.space-md;
+        padding-right: Theme.space-md;
+        spacing: Theme.space-md;
+
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+            UiIcon {
+                width: 18px;
+                height: 18px;
+                source: Icons.globe;
+                tint: Theme.accent-bright;
+            }
+        }
+        Text {
+            horizontal-stretch: 1;
+            text: root.data.label;
+            vertical-alignment: center;
+            font-size: Type.body;
+            font-weight: Type.weight-medium;
+            color: Theme.text-primary;
+            overflow: elide;
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+            Text {
+                text: "Abrir";
+                font-size: Type.caption;
+                color: Theme.text-muted;
+            }
+        }
+    }
+}
+
+/// Um passo do caminho, numerado.
+component StepLine inherits HorizontalLayout {
+    in property <int> number;
+    in property <string> text;
+
+    spacing: Theme.space-sm;
+
+    Rectangle {
+        width: 20px;
+        height: 20px;
+        y: 2px;
+        border-radius: self.width / 2;
+        background: Theme.accent.with-alpha(0.16);
+        Text {
+            text: root.number;
+            font-size: Type.caption;
+            font-weight: Type.weight-semibold;
+            color: Theme.accent-bright;
+        }
+    }
+    Body {
+        horizontal-stretch: 1;
+        text: root.text;
+    }
+}
+
+component LoginLine inherits HorizontalLayout {
+    in property <ImportedLoginRow> data;
+
+    spacing: Theme.space-md;
+
+    VerticalLayout {
+        horizontal-stretch: 1;
+        Text {
+            text: root.data.title;
+            font-size: Type.body;
+            color: root.data.repeated ? Theme.text-muted : Theme.text-primary;
+            overflow: elide;
+        }
+        Text {
+            text: root.data.username == "" ? root.data.site
+                : root.data.username + "  ·  " + root.data.site;
+            font-size: Type.caption;
+            color: Theme.text-muted;
+            overflow: elide;
+        }
+    }
+    Text {
+        text: root.data.repeated ? "já existe" : "novo";
+        vertical-alignment: center;
+        font-size: Type.caption;
+        color: Theme.text-muted;
+    }
+}
+
+export component BrowserImportDialog inherits Modal {
+    open: BrowserImportStore.open && !VaultStore.state.locked;
+    title: BrowserImportStore.step == ImportStep.browser ? "Importar de navegador"
+        : BrowserImportStore.step == ImportStep.steps ? "Exportar do " + BrowserImportStore.chosen-label
+        : BrowserImportStore.step == ImportStep.preview ? "Conferir antes de guardar"
+        : "Pronto";
+    panel-width: 560px;
+    dismissed => { BrowserImportStore.dismissed(); }
+
+    // ESCOLHER O NAVEGADOR
+    if BrowserImportStore.step == ImportStep.browser: Body {
+        text: "O OpenPtl não lê o cofre de senhas do navegador: ele abre a página de senhas, você exporta o arquivo e escolhe entregá-lo aqui.";
+    }
+    if BrowserImportStore.step == ImportStep.browser && BrowserImportStore.browsers.length == 0: UiAlert {
+        tone: AlertTone.warning;
+        message: "Nenhum navegador conhecido foi encontrado neste computador.";
+    }
+    if BrowserImportStore.step == ImportStep.browser: VerticalLayout {
+        spacing: Theme.space-sm;
+        for row in BrowserImportStore.browsers: BrowserCard {
+            data: row;
+            chosen => { BrowserImportStore.browser-chosen(row.id); }
+        }
+    }
+
+    // O PASSO A PASSO
+    if BrowserImportStore.step == ImportStep.steps: VerticalLayout {
+        spacing: Theme.space-md;
+        for step[index] in BrowserImportStore.steps: StepLine {
+            number: index + 1;
+            text: step;
+        }
+    }
+    if BrowserImportStore.step == ImportStep.steps: UiAlert {
+        tone: AlertTone.warning;
+        message: "O arquivo exportado fica em texto puro, sem proteção nenhuma. Depois de importar, o OpenPtl oferece apagá-lo.";
+    }
+
+    // A PRÉVIA
+    if BrowserImportStore.step == ImportStep.preview: Body {
+        text: BrowserImportStore.summary;
+    }
+    if BrowserImportStore.step == ImportStep.preview && !BrowserImportStore.busy: VerticalLayout {
+        spacing: Theme.space-sm;
+        for row in BrowserImportStore.rows: LoginLine { data: row; }
+    }
+
+    // O FIM
+    if BrowserImportStore.step == ImportStep.done: Body {
+        text: BrowserImportStore.summary;
+    }
+    if BrowserImportStore.step == ImportStep.done && !BrowserImportStore.file-removed: UiAlert {
+        tone: AlertTone.warning;
+        message: "O arquivo exportado continua no disco, com as senhas legíveis: " + BrowserImportStore.file-path;
+    }
+    if BrowserImportStore.step == ImportStep.done && BrowserImportStore.file-removed: UiAlert {
+        tone: AlertTone.info;
+        message: "O arquivo exportado foi apagado.";
+    }
+
+    // Enquanto grava, a barra ocupa o lugar da lista: a prévia já foi
+    // conferida, e o que importa agora é quanto falta.
+    if BrowserImportStore.busy && BrowserImportStore.progress-total > 0: UiProgress {
+        done: BrowserImportStore.progress-done;
+        total: BrowserImportStore.progress-total;
+        label: BrowserImportStore.progress-label;
+    }
+
+    if BrowserImportStore.error != "": Text {
+        text: BrowserImportStore.error;
+        font-size: Type.label;
+        color: Theme.danger;
+        wrap: word-wrap;
+    }
+
+    HorizontalLayout {
+        spacing: Theme.space-sm;
+        alignment: end;
+
+        UiButton {
+            label: BrowserImportStore.step == ImportStep.done ? "Fechar" : "Cancelar";
+            tone: ButtonTone.ghost;
+            clicked => { BrowserImportStore.dismissed(); }
+        }
+        if BrowserImportStore.step == ImportStep.steps: UiButton {
+            label: BrowserImportStore.busy ? "Lendo..." : "Escolher o arquivo .csv";
+            tone: ButtonTone.primary;
+            enabled: !BrowserImportStore.busy;
+            clicked => { BrowserImportStore.file-requested(); }
+        }
+        if BrowserImportStore.step == ImportStep.preview: UiButton {
+            label: BrowserImportStore.busy ? "Guardando..." : "Guardar no cofre";
+            tone: ButtonTone.primary;
+            enabled: !BrowserImportStore.busy && BrowserImportStore.rows.length > 0;
+            clicked => { BrowserImportStore.import-requested(); }
+        }
+        if BrowserImportStore.step == ImportStep.done && !BrowserImportStore.file-removed: UiButton {
+            label: "Apagar o arquivo";
+            tone: ButtonTone.danger;
+            clicked => { BrowserImportStore.file-remove-requested(); }
+        }
+    }
+}

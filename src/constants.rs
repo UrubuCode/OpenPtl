@@ -80,10 +80,17 @@ pub const CURRENT_PAYLOAD_VERSION: u32 = 1;
 /// Versão do formato de lote de mutações trafegado entre dispositivos.
 ///
 /// 2: existe `site_login`. 3: existe `passkey`. 4: existem `group` e
-/// `placement`. Só o lote que leva o domínio
-/// novo usa a versão nova, para aparelho desatualizado continuar sincronizando
-/// enquanto ninguém guardar um.
-pub const MUTATION_SCHEMA_VERSION: u32 = 4;
+/// `placement`. 5: o grupo tem `color` e `icon`. Só o lote que leva o
+/// domínio novo usa a versão nova, para aparelho desatualizado continuar
+/// sincronizando enquanto ninguém guardar um.
+///
+/// A 5 foi precisa, e não cautela: o diff emite `Set campo = null` para todo
+/// campo que o diário tem e o modelo local não (`libs/mutations/diff.rs`).
+/// Sem subir a versão, um aparelho ainda na 4 apagaria a cor e o ícone que
+/// este acabou de gravar, calado, toda vez que tocasse no grupo. Parar a
+/// sincronização e dizer `sync_requires_update` é alto; desfazer a escolha
+/// de alguém sem avisar é pior.
+pub const MUTATION_SCHEMA_VERSION: u32 = 5;
 /// A versão de um lote com chave de acesso e sem pastas.
 pub const MUTATION_PASSKEY_SCHEMA_VERSION: u32 = 3;
 /// A versão de um lote com login de site e sem chave de acesso.

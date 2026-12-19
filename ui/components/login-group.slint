@@ -1,0 +1,164 @@
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+import { LoginGroupRow, LoginAccountRow } from "../models/site-login.slint";
+import { UiCard } from "./card.slint";
+import { UiIcon, Icons } from "./icon.slint";
+
+/// Um domínio na lista: o nome, e quanto há dentro.
+///
+/// Sem usuário e sem endereço completo aqui de propósito. Com muitas senhas,
+/// o que se procura é o site; o resto é ruído repetido linha após linha, e
+/// era ele que fazia a página levar segundos para aparecer.
+export component LoginGroupCard inherits UiCard {
+    in property <LoginGroupRow> data;
+    callback toggled();
+
+    interactive: true;
+
+    TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { root.toggled(); }
+    }
+
+    HorizontalLayout {
+        padding-left: Theme.space-md;
+        padding-right: Theme.space-md;
+        spacing: Theme.space-md;
+
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+
+            Rectangle {
+                width: 34px;
+                height: 34px;
+                border-radius: Theme.radius-md;
+                background: Theme.info.with-alpha(0.14);
+
+                UiIcon {
+                    width: 17px;
+                    height: 17px;
+                    source: Icons.globe;
+                    tint: Theme.info;
+                }
+            }
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 1px;
+
+            Text {
+                text: root.data.domain;
+                font-size: Type.body;
+                font-weight: Type.weight-semibold;
+                color: Theme.text-primary;
+                overflow: elide;
+            }
+            Text {
+                text: (root.data.domains == 1 ? "1 domínio" : root.data.domains + " domínios")
+                    + "   "
+                    + (root.data.accounts == 1 ? "1 conta" : root.data.accounts + " contas");
+                font-size: Type.caption;
+                color: Theme.text-muted;
+                overflow: elide;
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+
+            UiIcon {
+                width: 14px;
+                height: 14px;
+                source: Icons.chevron-down;
+                tint: Theme.text-muted;
+                transform-rotation: root.data.expanded ? 180deg : 0deg;
+                animate transform-rotation { duration: Theme.motion-fast; }
+            }
+        }
+    }
+}
+
+/// Uma conta dentro do domínio aberto.
+///
+/// A senha só existe aqui enquanto o olho está aberto: fechado, o campo chega
+/// vazio do Rust, e não escondido na tela. Esconder com asterisco deixaria o
+/// segredo na memória da interface sem necessidade.
+export component LoginAccountLine inherits Rectangle {
+    in property <LoginAccountRow> data;
+    callback reveal-toggled();
+    callback edit-requested();
+
+    height: 46px;
+    border-radius: Theme.radius-md;
+    background: hover.has-hover ? Theme.surface-hover : Theme.surface-inset;
+    animate background { duration: Theme.motion-fast; }
+
+    hover := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { root.edit-requested(); }
+    }
+
+    HorizontalLayout {
+        padding-left: Theme.space-md;
+        padding-right: Theme.space-sm;
+        spacing: Theme.space-md;
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 1px;
+
+            Text {
+                text: root.data.username == "" ? "sem usuário" : root.data.username;
+                font-size: Type.body;
+                color: root.data.username == "" ? Theme.text-muted : Theme.text-primary;
+                overflow: elide;
+            }
+            Text {
+                text: root.data.host;
+                font-size: Type.caption;
+                color: Theme.text-muted;
+                overflow: elide;
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+            Text {
+                text: root.data.revealed ? root.data.password : "••••••••";
+                font-family: Type.mono-family;
+                font-size: Type.caption;
+                color: root.data.revealed ? Theme.text-primary : Theme.text-muted;
+                overflow: elide;
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+
+            Rectangle {
+                width: 28px;
+                height: 28px;
+                border-radius: Theme.radius-sm;
+                background: eye.has-hover ? Theme.surface-raised : transparent;
+
+                UiIcon {
+                    width: 15px;
+                    height: 15px;
+                    source: root.data.revealed ? Icons.eye-off : Icons.eye;
+                    tint: Theme.text-muted;
+                }
+                eye := TouchArea {
+                    mouse-cursor: MouseCursor.pointer;
+                    clicked => { root.reveal-toggled(); }
+                }
+            }
+        }
+    }
+}

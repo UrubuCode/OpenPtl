@@ -1,0 +1,56 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+
+/// Grade de cartões em três colunas, com a mesma geometria das conexões.
+///
+/// Existe para as outras listas não reinventarem a largura de coluna, que
+/// tem duas sutilezas: as colunas são fixas mesmo com a linha incompleta
+/// (com estiramento, o último cartão mudava de largura conforme quantos
+/// havia na linha), e `content-width` precisa seguir a largura visível,
+/// senão a grade adota a largura mínima dos cartões e três colunas viram
+/// duas largas.
+///
+/// O recorte em três acontece no Rust: o `for` do Slint percorre um modelo
+/// linear e não monta colunas sozinho.
+export component CardGrid inherits Rectangle {
+    in property <bool> empty: false;
+    in property <string> empty-message: "Nada por aqui ainda.";
+    /// Altura de cada cartão. Igual à das conexões, salvo motivo.
+    in property <length> row-height: 60px;
+
+    out property <length> column: (scroll.visible-width - 2 * Theme.space-md) / 3;
+
+    if root.empty: Text {
+        text: root.empty-message;
+        font-size: Type.body;
+        color: Theme.text-muted;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        opacity: root.empty ? 1.0 : 0.0;
+        animate opacity { duration: Theme.motion-base; }
+    }
+
+    scroll := ScrollView {
+        visible: !root.empty;
+        content-width: self.visible-width;
+
+        VerticalLayout {
+            spacing: Theme.space-md;
+            alignment: start;
+
+            @children
+        }
+    }
+}
+
+/// Uma linha da grade: até três cartões, alinhados à esquerda.
+export component CardRow inherits HorizontalLayout {
+    in property <length> row-height: 60px;
+
+    spacing: Theme.space-md;
+    height: root.row-height;
+    alignment: start;
+
+    @children
+}

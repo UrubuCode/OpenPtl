@@ -157,8 +157,8 @@ export component ConnectionsPage inherits VerticalLayout {
             spacing: Theme.space-md;
             alignment: start;
 
-            // Os rÃ³tulos sÃ³ aparecem quando hÃ¡ as duas coisas: um "CONEXÃES"
-            // sozinho em cima da Ãºnica lista da tela nÃ£o separa nada.
+            // Os rótulos só aparecem quando há as duas coisas: um "CONEXÕES"
+            // sozinho em cima da única lista da tela não separa nada.
             if root.has-groups: SectionLabel { caption: "GRUPOS"; }
 
             for line in root.searching ? [] : GroupStore.grid: HorizontalLayout {
@@ -175,7 +175,7 @@ export component ConnectionsPage inherits VerticalLayout {
             }
 
             if root.has-groups && !ConnectionStore.empty: SectionLabel {
-                caption: "CONEXÃES";
+                caption: "CONEXÕES";
                 gap: Theme.space-sm;
             }
 

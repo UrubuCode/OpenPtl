@@ -21,6 +21,12 @@ export component UiTextArea inherits Rectangle {
     in-out property <string> text;
 
     out property <bool> has-focus: input.has-focus;
+    /// Altura que o texto ocupa, ja quebrado na largura atual.
+    ///
+    /// Serve para a moldura crescer com o conteudo em vez de rolar por
+    /// dentro: duas areas de rolagem encaixadas disputam a roda do mouse, e
+    /// quem perde e sempre a de dentro, que e a que a pessoa esta usando.
+    out property <length> content-height: input.preferred-height;
 
     callback edited(string);
 

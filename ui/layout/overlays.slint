@@ -7,8 +7,11 @@ import { BrowserApprovalDialog } from "../pages/browser-approval.slint";
 import { BrowserPresenceDialog } from "../pages/browser-presence.slint";
 import { AgentApprovalDialog } from "../pages/agent-approval.slint";
 import { TermiusImportDialog } from "../pages/termius-import.slint";
-import { ClearConnectionsDialog } from "../patterns/clear-section.slint";
+import { ClearConnectionsDialog, ClearLoginsDialog } from "../patterns/clear-section.slint";
 import { GroupForm, GroupDeleteDialog } from "../pages/group-form.slint";
+import { KnownHostRevokeDialog } from "../pages/known-hosts.slint";
+import { KeychainDeleteDialog } from "../pages/keychain.slint";
+import { BrowserImportDialog } from "../pages/browser-import.slint";
 import { GroupStore } from "../state/groups.slint";
 import { KeychainForm } from "../pages/keychain-form.slint";
 import { NoteForm } from "../pages/note-form.slint";
@@ -55,7 +58,15 @@ export component Overlays inherits Rectangle {
 
     GroupDeleteDialog { }
 
+    KnownHostRevokeDialog { }
+
+    KeychainDeleteDialog { }
+
+    BrowserImportDialog { }
+
     ClearConnectionsDialog { }
+
+    ClearLoginsDialog { }
 
     TermiusImportDialog { }
 

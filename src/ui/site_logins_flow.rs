@@ -6,13 +6,36 @@ use std::sync::Arc;
 
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
-use super::{AppWindow, OldPasswordRow, SiteLoginDraft, SiteLoginRow, SiteLoginStore};
+use super::connections_flow::grid_rows;
+use super::{
+    AppWindow, OldPasswordRow, SiteLoginDraft, SiteLoginGridRow, SiteLoginRow, SiteLoginStore,
+};
 use crate::backend::Backend;
 use crate::libs::models::{Passkey, SiteLogin, SiteLoginSummary, SiteUri};
 use crate::libs::vault::{replace_sites, sites_are_exact, OldPassword, TrashedLogin};
 
 pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
     let store = window.global::<SiteLoginStore>();
+
+    let handle = window.as_weak();
+    let clearing = Arc::clone(&backend);
+    store.on_clear_confirmed(move || {
+        let Some(window) = handle.upgrade() else {
+            return;
+        };
+        let store = window.global::<SiteLoginStore>();
+        match clearing.site_logins_clear() {
+            Ok(_) => {
+                store.set_clear_open(false);
+                store.set_clear_error(SharedString::new());
+                // O dominio aberto e a senha a mostra apontavam para o que
+                // acabou de sumir.
+                super::login_groups::forget();
+                refresh(&window, &clearing);
+            }
+            Err(error) => store.set_clear_error(format!("{error}").into()),
+        }
+    });
 
     let handle = window.as_weak();
     store.on_create_requested(move || {
@@ -118,8 +141,12 @@ pub fn refresh(window: &AppWindow, backend: &Backend) {
             let trashed: Vec<SiteLoginRow> = trash.iter().map(to_trash_row).collect();
             store.set_trash(ModelRc::new(VecModel::from(trashed)));
             let rows: Vec<SiteLoginRow> = logins.iter().map(to_row).collect();
+            let grid = grid_rows(rows.clone(), |cells| SiteLoginGridRow { cells });
+            store.set_grid(ModelRc::new(VecModel::from(grid)));
+            store.set_total(rows.len() as i32);
             store.set_rows(ModelRc::new(VecModel::from(rows)));
             store.set_error(SharedString::new());
+            super::login_groups::publish(window, backend);
         }
         Err(error) => show_error(window, &error),
     }

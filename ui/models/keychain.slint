@@ -1,7 +1,11 @@
 export struct KeychainRow {
     id: string,
     name: string,
+    /// O rotulo para ler: "Chave SSH com certificado", por exemplo.
     kind: string,
+    /// O id para decidir icone e cor: password, ssh_key ou secret. Separado
+    /// do rotulo porque o rotulo muda de texto sem mudar de familia.
+    family: string,
     created-at: string,
 }
 
@@ -13,4 +17,11 @@ export struct KeychainDraft {
     private-key: string,
     public-key: string,
     passphrase: string,
+}
+
+/// Uma linha da grade do chaveiro. O agrupamento em três acontece no Rust,
+/// como o das conexões: o `for` do Slint percorre um modelo linear e não sabe
+/// montar colunas sozinho.
+export struct KeychainGridRow {
+    cells: [KeychainRow],
 }

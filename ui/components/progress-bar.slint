@@ -1,0 +1,58 @@
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+
+/// Barra de progresso segmentada.
+///
+/// Segmentada, e não uma faixa lisa, por um motivo prático: numa faixa lisa
+/// que anda devagar não dá para saber se ela está andando ou parada. Com
+/// blocos, cada bloco que acende é um fato — e quando são muitos itens, cada
+/// bloco é um pedaço do todo, não um item.
+///
+/// Sem total conhecido ela não aparece: uma barra que não sabe onde termina
+/// mente sobre o tempo que falta.
+export component UiProgress inherits VerticalLayout {
+    in property <int> done;
+    in property <int> total;
+    in property <string> label;
+    /// Quantos blocos desenhar. Vinte lê bem de 300 a 500 pixels.
+    in property <int> segments: 20;
+
+    property <float> fraction: root.total > 0
+        ? Math.clamp(root.done / root.total, 0.0, 1.0)
+        : 0.0;
+
+    spacing: Theme.space-xs;
+
+    HorizontalLayout {
+        spacing: Theme.space-sm;
+
+        Text {
+            horizontal-stretch: 1;
+            text: root.label;
+            font-size: Type.caption;
+            color: Theme.text-secondary;
+            overflow: elide;
+        }
+        Text {
+            text: root.total > 0 ? root.done + " / " + root.total : "";
+            font-size: Type.caption;
+            font-family: Type.mono-family;
+            color: Theme.text-muted;
+        }
+    }
+
+    HorizontalLayout {
+        height: 8px;
+        spacing: 2px;
+
+        for index in root.segments: Rectangle {
+            horizontal-stretch: 1;
+            border-radius: 2px;
+            // Um bloco acende quando o progresso passa do começo dele.
+            background: root.fraction * root.segments > index
+                ? Theme.accent
+                : Theme.surface-inset;
+            animate background { duration: Theme.motion-fast; }
+        }
+    }
+}

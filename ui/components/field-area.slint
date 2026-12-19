@@ -17,9 +17,16 @@ export component UiFieldArea inherits VerticalLayout {
     in property <string> label;
     in property <string> placeholder;
     in property <bool> enabled: true;
-    /// Altura da caixa. O padrão mostra umas seis linhas, o bastante para
-    /// reconhecer uma chave sem ocupar o formulário inteiro.
+    /// Altura MINIMA da caixa. O padrão mostra umas seis linhas, o bastante
+    /// para reconhecer uma chave sem ocupar o formulário inteiro.
     in property <length> box-height: 132px;
+    /// E o teto. Passando daqui a caixa para de crescer e rola por dentro.
+    ///
+    /// A caixa cresce com o texto porque todo uso dela vive dentro de uma
+    /// gaveta ou de um painel que ja rola: deixar a altura fixa punha uma
+    /// area de rolagem dentro da outra, e a roda do mouse ia para a de fora.
+    /// Crescendo, uma chave inteira aparece sem rolagem nenhuma.
+    in property <length> max-box-height: 340px;
     in-out property <string> value;
 
     spacing: Theme.space-xs;
@@ -33,7 +40,11 @@ export component UiFieldArea inherits VerticalLayout {
     }
 
     Rectangle {
-        height: root.box-height;
+        height: Math.clamp(
+            area.content-height + 2 * Theme.space-sm,
+            root.box-height,
+            root.max-box-height
+        );
         vertical-stretch: 0;
         background: root.enabled ? Theme.surface-inset : Theme.surface;
         border-radius: Theme.radius-md;

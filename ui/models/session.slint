@@ -44,3 +44,9 @@ export struct ConnectProgress {
     waiting: bool,
     lines: [ConnectLine],
 }
+
+/// Uma linha da grade de hosts conhecidos. Montada no Rust, como a das
+/// conexões.
+export struct KnownHostGridRow {
+    cells: [KnownHostRow],
+}

@@ -71,10 +71,16 @@ export component ConnectionCard inherits UiCard {
                 overflow: elide;
             }
             Text {
-                // Endereco de conexao, do jeito que se digita num terminal.
-                // "root" e "82.24.40.164" em linhas diferentes eram dois
-                // fatos; juntos sao o comando.
-                text: root.data.username + "@" + root.data.host + ":" + root.data.port
+                // Protocolo e usuario, e nao o endereco.
+                //
+                // O endereco e o que menos distingue um cartao do outro numa
+                // lista: quem tem dez servidores tem dez IPs parecidos, e a
+                // porta so interessa na hora de editar. O nome em cima ja
+                // identifica; aqui vai o que muda o que acontece ao clicar.
+                text: (root.data.has-ssh ? "ssh" : "")
+                    + (root.data.has-ssh && root.data.has-sftp ? "/" : "")
+                    + (root.data.has-sftp ? "sftp" : "")
+                    + (root.data.username != "" ? "  ·  " + root.data.username : "")
                     + (root.show-group && root.data.group != "" ? "  ·  " + root.data.group : "");
                 font-size: Type.caption;
                 color: Theme.text-muted;

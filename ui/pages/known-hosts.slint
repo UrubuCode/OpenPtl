@@ -4,39 +4,59 @@ import { Type } from "../theme/typography.slint";
 import { KnownHostRow } from "../models/session.slint";
 import { UiButton, ButtonTone } from "../components/button.slint";
 import { UiCard } from "../components/card.slint";
-import { UiBadge, BadgeTone } from "../components/badge.slint";
+import { UiIcon, Icons } from "../components/icon.slint";
 import { PageHeader } from "../patterns/page-header.slint";
-import { ListPanel } from "../patterns/list-panel.slint";
+import { CardGrid, CardRow } from "../patterns/card-grid.slint";
+import { Modal } from "../patterns/modal.slint";
 
+/// Um host confirmado, no mesmo formato dos outros cartões.
+///
+/// A impressão digital não cabe num terço da largura e é cortada de
+/// propósito: quem confere uma chave faz isso no diálogo de revogar, onde
+/// ela aparece inteira. Na lista o que importa é QUAIS servidores estão
+/// confirmados, não os caracteres de cada um.
 component KnownHostCard inherits UiCard {
     in property <KnownHostRow> data;
-    callback remove-requested(string);
-
-    height: 76px;
+    callback revoke-requested(KnownHostRow);
 
     HorizontalLayout {
-        padding: Theme.space-md;
+        padding-left: Theme.space-md;
+        padding-right: Theme.space-md;
         spacing: Theme.space-md;
 
         VerticalLayout {
-            horizontal-stretch: 1;
-            spacing: Theme.space-xs;
             alignment: center;
+            horizontal-stretch: 0;
 
-            HorizontalLayout {
-                spacing: Theme.space-sm;
-                alignment: start;
-                Text {
-                    text: root.data.host + ":" + root.data.port;
-                    vertical-alignment: center;
-                    font-size: Type.body;
-                    font-weight: Type.weight-medium;
-                    color: Theme.text-primary;
+            Rectangle {
+                width: 34px;
+                height: 34px;
+                border-radius: Theme.radius-md;
+                background: Theme.positive.with-alpha(0.14);
+
+                UiIcon {
+                    width: 17px;
+                    height: 17px;
+                    source: Icons.shield;
+                    tint: Theme.positive;
                 }
-                UiBadge { label: root.data.key-type; tone: BadgeTone.neutral; }
+            }
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 1px;
+
+            Text {
+                text: root.data.host + ":" + root.data.port;
+                font-size: Type.body;
+                font-weight: Type.weight-semibold;
+                color: Theme.text-primary;
+                overflow: elide;
             }
             Text {
-                text: root.data.fingerprint;
+                text: root.data.key-type + "  ·  " + root.data.fingerprint;
                 font-family: Type.mono-family;
                 font-size: Type.caption;
                 color: Theme.text-muted;
@@ -44,11 +64,31 @@ component KnownHostCard inherits UiCard {
             }
         }
 
-        UiButton {
-            label: "Revogar";
-            tone: ButtonTone.danger;
-            y: (parent.height - self.height) / 2;
-            clicked => { root.remove-requested(root.data.line-raw); }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+
+            // Só sob o ponteiro, como no chaveiro: um botão de revogar fixo
+            // ao lado de cada host é um clique errado esperando acontecer.
+            Rectangle {
+                width: 28px;
+                height: 28px;
+                border-radius: Theme.radius-sm;
+                background: trash.has-hover ? Theme.danger : transparent;
+                opacity: root.has-hover ? 1.0 : 0.0;
+                animate opacity, background { duration: Theme.motion-fast; }
+
+                UiIcon {
+                    width: 14px;
+                    height: 14px;
+                    source: Icons.trash;
+                    tint: trash.has-hover ? Theme.text-on-accent : Theme.text-muted;
+                }
+                trash := TouchArea {
+                    mouse-cursor: MouseCursor.pointer;
+                    clicked => { root.revoke-requested(root.data); }
+                }
+            }
         }
     }
 }
@@ -78,13 +118,76 @@ export component KnownHostsPage inherits VerticalLayout {
         overflow: elide;
     }
 
-    ListPanel {
+    grid := CardGrid {
+        vertical-stretch: 1;
         empty: KnownHostsStore.rows.length == 0;
         empty-message: "Nenhum host confirmado ainda.";
 
-        for row in KnownHostsStore.rows: KnownHostCard {
-            data: row;
-            remove-requested(line) => { KnownHostsStore.remove-requested(line); }
+        for line in KnownHostsStore.grid: CardRow {
+            for cell in line.cells: KnownHostCard {
+                width: grid.column;
+                data: cell;
+                revoke-requested(host) => {
+                    KnownHostsStore.revoking = host;
+                    KnownHostsStore.revoke-open = true;
+                }
+            }
+        }
+    }
+}
+
+/// Confirmar a revogação, com a impressão digital à vista.
+///
+/// O botão sozinho apagava na hora. Revogar não é destrutivo como apagar um
+/// arquivo — o host volta a ser perguntado na próxima conexão — mas é a
+/// decisão de segurança mais delicada do programa: quem revoga por engano
+/// aceita de novo sem olhar, e é exatamente assim que um host trocado passa.
+///
+/// Por isso o diálogo mostra a impressão digital, e não só o nome: a pergunta
+/// certa não é "tem certeza?", é "é esta chave mesmo?".
+export component KnownHostRevokeDialog inherits Modal {
+    property <KnownHostRow> target: KnownHostsStore.revoking;
+
+    open: KnownHostsStore.revoke-open;
+    title: "Revogar este host?";
+    dismissed => { KnownHostsStore.revoke-open = false; }
+
+    Text {
+        text: root.target.host + ":" + root.target.port;
+        font-size: Type.title;
+        font-weight: Type.weight-semibold;
+        color: Theme.text-primary;
+        wrap: word-wrap;
+    }
+    Text {
+        text: root.target.key-type + "  ·  " + root.target.fingerprint;
+        font-family: Type.mono-family;
+        font-size: Type.caption;
+        color: Theme.text-muted;
+        wrap: word-wrap;
+    }
+    Text {
+        text: "A chave sai do cofre e de todos os aparelhos que sincronizam. "
+            + "Na próxima conexão este servidor pede a sua confirmação de novo.";
+        font-size: Type.body;
+        color: Theme.text-secondary;
+        wrap: word-wrap;
+    }
+    HorizontalLayout {
+        spacing: Theme.space-sm;
+        alignment: end;
+        UiButton {
+            label: "Cancelar";
+            tone: ButtonTone.ghost;
+            clicked => { KnownHostsStore.revoke-open = false; }
+        }
+        UiButton {
+            label: "Revogar";
+            tone: ButtonTone.danger;
+            clicked => {
+                KnownHostsStore.remove-requested(root.target.line-raw);
+                KnownHostsStore.revoke-open = false;
+            }
         }
     }
 }

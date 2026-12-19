@@ -1,4 +1,5 @@
 import { ConnectionStore } from "../state/connections.slint";
+import { SiteLoginStore } from "../state/site-logins.slint";
 import { VaultStore } from "../state/vault.slint";
 import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
@@ -73,6 +74,81 @@ export component ClearConnectionsDialog inherits Modal {
             label: "Excluir todas";
             tone: ButtonTone.danger;
             clicked => { ConnectionStore.clear-confirmed(); }
+        }
+    }
+}
+
+/// Começar a lista de logins do zero.
+///
+/// Separado do de conexões de propósito: são dois cofres de coisas
+/// diferentes, e um botão que apagasse os dois juntos pegaria de surpresa
+/// quem só queria recomeçar um.
+export component ClearLoginsSection inherits HorizontalLayout {
+    spacing: Theme.space-lg;
+
+    Text {
+        horizontal-stretch: 1;
+        text: "Exclui todos os logins de site deste cofre, para importar de novo.";
+        vertical-alignment: center;
+        font-size: Type.body;
+        color: Theme.text-secondary;
+        wrap: word-wrap;
+    }
+    VerticalLayout {
+        alignment: center;
+        UiButton {
+            label: "Excluir todos";
+            tone: ButtonTone.danger;
+            icon: Icons.trash;
+            enabled: SiteLoginStore.total > 0;
+            clicked => { SiteLoginStore.clear-open = true; }
+        }
+    }
+}
+
+export component ClearLoginsDialog inherits Modal {
+    open: SiteLoginStore.clear-open && !VaultStore.state.locked;
+    title: "Excluir todos os logins?";
+    dismissed => { SiteLoginStore.clear-open = false; }
+
+    Text {
+        text: SiteLoginStore.total == 1 ? "1 login será excluído"
+            : SiteLoginStore.total + " logins serão excluídos";
+        font-size: Type.title;
+        font-weight: Type.weight-semibold;
+        color: Theme.text-primary;
+        wrap: word-wrap;
+    }
+    Text {
+        text: "As senhas vão junto, também nos aparelhos que sincronizam este cofre. Não passam pela lixeira e não dá para desfazer.";
+        font-size: Type.body;
+        color: Theme.text-secondary;
+        wrap: word-wrap;
+    }
+    Text {
+        text: "Conexões, Keychain, Known Hosts, chaves de acesso e notas ficam como estão.";
+        font-size: Type.body;
+        color: Theme.text-secondary;
+        wrap: word-wrap;
+    }
+    if SiteLoginStore.clear-error != "": Text {
+        text: SiteLoginStore.clear-error;
+        font-size: Type.label;
+        color: Theme.danger;
+        wrap: word-wrap;
+    }
+    HorizontalLayout {
+        spacing: Theme.space-sm;
+        alignment: end;
+        UiButton {
+            label: "Cancelar";
+            tone: ButtonTone.ghost;
+            clicked => { SiteLoginStore.clear-open = false; }
+        }
+        UiButton {
+            label: "Excluir todos";
+            tone: ButtonTone.danger;
+            clicked => { SiteLoginStore.clear-confirmed(); }
         }
     }
 }

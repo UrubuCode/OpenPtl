@@ -23,3 +23,33 @@ export struct SiteLoginDraft {
     /// Vale só no endereço exato, não nos subdomínios.
     exact: bool,
 }
+
+/// Uma linha da grade de logins. Montada no Rust, como a das conexões.
+export struct SiteLoginGridRow {
+    cells: [SiteLoginRow],
+}
+
+/// Um domínio na lista, com o que há dentro dele.
+///
+/// A lista mostra o domínio; os endereços e as contas só são montados quando
+/// o grupo é aberto. É o que mantém a tela leve com muitos logins: o custo
+/// não era decifrar, era desenhar um cartão para cada senha.
+export struct LoginGroupRow {
+    domain: string,
+    /// Quantos endereços distintos, e quantas contas ao todo.
+    domains: int,
+    accounts: int,
+    /// Aberto na tela.
+    expanded: bool,
+}
+
+/// Uma conta dentro de um domínio aberto.
+export struct LoginAccountRow {
+    id: string,
+    /// O endereço completo, com subdomínio.
+    host: string,
+    username: string,
+    /// Preenchida só quando o olho é aberto, e limpa ao fechar.
+    password: string,
+    revealed: bool,
+}

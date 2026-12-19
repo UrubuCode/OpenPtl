@@ -19,6 +19,11 @@ impl Backend {
         self.vault()?.site_login_save(login)
     }
 
+    /// Apaga TODOS os logins. Sem lixeira e sem desfazer.
+    pub fn site_logins_clear(&self) -> Result<usize> {
+        self.vault()?.site_logins_clear()
+    }
+
     pub fn site_login_delete(&self, id: &str) -> Result<()> {
         self.vault()?.site_login_delete(id)
     }
@@ -51,5 +56,10 @@ impl Backend {
     /// Senha nova para o formulário. Não é guardada até o usuário salvar.
     pub fn generate_password(&self) -> SecretString {
         crate::libs::password::generate()
+    }
+
+    /// Segredo novo para o formulário. Também não é guardado até salvar.
+    pub fn generate_secret(&self) -> SecretString {
+        crate::libs::password::generate_secret()
     }
 }

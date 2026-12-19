@@ -9,6 +9,56 @@ import { UiSelect, SelectOption } from "../components/select.slint";
 import { Drawer } from "../patterns/drawer.slint";
 import { TabBar, TabContent } from "../patterns/tab-bar.slint";
 
+/// Moldura de um gerador: explica o que vai acontecer e traz o botão.
+///
+/// A mesma caixa para os três tipos. Gerar dentro do formulário é o que evita
+/// o valor passar por arquivo temporário ou pela área de transferência a
+/// caminho do cofre — que é por onde um segredo costuma vazar.
+component GeneratorBox inherits Rectangle {
+    in property <string> title;
+    in property <string> explanation;
+    /// Trabalhando: o botao vira "Gerando..." e para de aceitar clique.
+    in property <bool> busy;
+    callback generate();
+
+    height: body.preferred-height;
+    background: Theme.surface-inset;
+    border-radius: Theme.radius-md;
+    border-width: 1px;
+    border-color: Theme.border;
+
+    body := VerticalLayout {
+        padding: Theme.space-md;
+        spacing: Theme.space-sm;
+
+        Text {
+            text: root.title;
+            font-size: Type.label;
+            font-weight: Type.weight-medium;
+            color: Theme.text-primary;
+        }
+        Text {
+            text: root.explanation;
+            font-size: Type.caption;
+            color: Theme.text-muted;
+            wrap: word-wrap;
+        }
+        HorizontalLayout {
+            alignment: start;
+            @children
+            UiButton {
+                // Sem isto a janela congelava por segundos no RSA 4096 e
+                // parecia travada. Agora o trabalho sai da thread da
+                // interface, e o botao diz que ele esta acontecendo.
+                label: root.busy ? "Gerando..." : "Gerar";
+                tone: ButtonTone.neutral;
+                enabled: !root.busy;
+                clicked => { root.generate(); }
+            }
+        }
+    }
+}
+
 /// Formulário do chaveiro em gaveta. O tipo da entrada vira aba em vez de
 /// interruptor: senha e par de chaves pedem campos diferentes, e a aba deixa
 /// claro que a escolha troca o formulário inteiro.
@@ -23,8 +73,32 @@ export component KeychainForm inherits Drawer {
     dismissed => { root.cancelled(); }
 
     property <KeychainDraft> edited: root.draft;
-    property <int> kind-tab: root.draft.kind == "ssh_key" ? 1 : root.draft.kind == "secret" ? 2 : 0;
     property <string> algorithm: "ed25519";
+
+    // A aba segue o que a entrada JÁ é, e uma entrada nova começa em
+    // "Chave SSH" — que é o que se guarda num chaveiro de SSH na maioria das
+    // vezes. Recalculado a cada abertura: `current <=> kind-tab` solta a
+    // ligação no primeiro clique, então sem isto a gaveta reabria na aba da
+    // vez anterior, mostrando campos de outro tipo.
+    property <int> kind-tab: 1;
+    property <bool> shown: root.open;
+    changed shown => {
+        root.edited = root.draft;
+        root.kind-tab = root.draft.kind == "password" ? 0
+            : root.draft.kind == "secret" ? 2
+            : 1;
+    }
+
+    // O valor gerado chega no rascunho, e o rascunho ja nao alimenta os
+    // campos: a ligacao se desfez no primeiro caractere digitado. Entao ele
+    // e buscado quando a marca sobe — so os campos de segredo, para o nome
+    // que a pessoa acabou de escrever nao ser jogado fora junto.
+    property <int> revision: KeychainStore.generated;
+    changed revision => {
+        root.edited.password = KeychainStore.draft.password;
+        root.edited.private-key = KeychainStore.draft.private-key;
+        root.edited.public-key = KeychainStore.draft.public-key;
+    }
 
     TabBar {
         tabs: ["Senha", "Chave SSH", "Segredo"];
@@ -44,6 +118,13 @@ export component KeychainForm inherits Drawer {
             secret: true;
             revealable: true;
             value <=> root.edited.password;
+        }
+
+        if root.kind-tab == 0: GeneratorBox {
+            busy: KeychainStore.generating;
+            title: "Gerar uma senha";
+            explanation: "Vinte caracteres, com maiúscula, minúscula, número e símbolo. Substitui o que estiver no campo acima.";
+            generate => { KeychainStore.password-generate-requested(); }
         }
 
         // Chave privada, pública e segredo são texto longo: numa linha só, o
@@ -69,59 +150,27 @@ export component KeychainForm inherits Drawer {
             value <=> root.edited.passphrase;
         }
 
-        // Gerar aqui dentro é o que evita a chave privada passar por arquivo
-        // temporário ou pela área de transferência a caminho do cofre.
-        if root.kind-tab == 1: Rectangle {
-            height: generator.preferred-height;
-            background: Theme.surface-inset;
-            border-radius: Theme.radius-md;
-            border-width: 1px;
-            border-color: Theme.border;
+        if root.kind-tab == 1: GeneratorBox {
+            busy: KeychainStore.generating;
+            title: "Gerar um par novo";
+            explanation: "A chave nasce aqui e vai direto para o cofre. Substitui o que estiver nos campos acima.";
+            generate => {
+                KeychainStore.key-generate-requested(
+                    root.algorithm,
+                    root.edited.name,
+                    root.edited.passphrase
+                );
+            }
 
-            generator := VerticalLayout {
-                padding: Theme.space-md;
-                spacing: Theme.space-sm;
-
-                Text {
-                    text: "Gerar um par novo";
-                    font-size: Type.label;
-                    font-weight: Type.weight-medium;
-                    color: Theme.text-primary;
-                }
-
-                Text {
-                    text: "A chave nasce aqui e vai direto para o cofre. Substitui o que estiver nos campos acima.";
-                    font-size: Type.caption;
-                    color: Theme.text-muted;
-                    wrap: word-wrap;
-                }
-
-                HorizontalLayout {
-                    spacing: Theme.space-sm;
-
-                    UiSelect {
-                        horizontal-stretch: 1;
-                        options: [
-                            { id: "ed25519", label: "Ed25519 (recomendado)" },
-                            { id: "ecdsa521", label: "ECDSA P-521" },
-                            { id: "rsa4096", label: "RSA 4096" },
-                            { id: "rsa2048", label: "RSA 2048" },
-                        ];
-                        current <=> root.algorithm;
-                    }
-
-                    UiButton {
-                        label: "Gerar";
-                        tone: ButtonTone.neutral;
-                        clicked => {
-                            KeychainStore.key-generate-requested(
-                                root.algorithm,
-                                root.edited.name,
-                                root.edited.passphrase
-                            );
-                        }
-                    }
-                }
+            UiSelect {
+                width: 220px;
+                options: [
+                    { id: "ed25519", label: "Ed25519 (recomendado)" },
+                    { id: "ecdsa521", label: "ECDSA P-521" },
+                    { id: "rsa4096", label: "RSA 4096" },
+                    { id: "rsa2048", label: "RSA 2048" },
+                ];
+                current <=> root.algorithm;
             }
         }
 
@@ -129,6 +178,13 @@ export component KeychainForm inherits Drawer {
             label: "Segredo";
             placeholder: "Valor protegido";
             value <=> root.edited.password;
+        }
+
+        if root.kind-tab == 2: GeneratorBox {
+            busy: KeychainStore.generating;
+            title: "Gerar um segredo";
+            explanation: "64 caracteres, sem símbolo e sem l, 1, O ou 0. Um segredo é copiado por uma máquina e costuma ir parar numa URL ou num cabeçalho, onde símbolo precisa de escape.";
+            generate => { KeychainStore.secret-generate-requested(); }
         }
 
         if root.error != "": Text {

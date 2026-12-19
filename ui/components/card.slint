@@ -5,6 +5,10 @@ export component UiCard inherits Rectangle {
     in property <bool> raised: false;
     in property <bool> interactive: false;
 
+    /// O ponteiro esta sobre o cartao. Exposto para o conteudo poder revelar
+    /// o que so deve aparecer no hover, como um botao de excluir.
+    out property <bool> has-hover: hover.has-hover;
+
     background: root.raised ? Theme.surface-raised
         : root.interactive && hover.has-hover ? Theme.surface-raised
         : Theme.surface;

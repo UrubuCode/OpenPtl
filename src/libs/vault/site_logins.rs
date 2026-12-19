@@ -73,6 +73,50 @@ impl VaultManager {
         Ok(login)
     }
 
+    /// Acrescenta vários logins de uma vez.
+    ///
+    /// Existe porque importar chamando `site_login_save` em laço é
+    /// **quadrático**: cada chamada lê e reescreve o arquivo inteiro e, pior,
+    /// chama `capture_mutations`, que serializa TODO o cofre — conexões,
+    /// chaves, notas, hosts — para comparar com o diário. Mil logins eram mil
+    /// retratos do cofre inteiro. Aqui é uma leitura, uma escrita e um
+    /// retrato, e o tempo passa a crescer em linha reta.
+    ///
+    /// `on_step` recebe quantos já foram preparados, para a barra andar. Ele
+    /// nunca vê o conteúdo: só o número.
+    ///
+    /// Um login inválido não derruba o lote; ele volta na contagem de
+    /// recusados. Perder noventa importações por causa de uma seria pior.
+    pub fn site_logins_add_many(
+        &mut self,
+        logins: Vec<SiteLogin>,
+        mut on_step: impl FnMut(usize),
+    ) -> Result<(usize, usize)> {
+        self.assert_unlocked()?;
+        let now = Utc::now().timestamp();
+        let mut payload = self.read_site_logins_store()?;
+        let (mut added, mut refused) = (0, 0);
+
+        for (index, mut login) in logins.into_iter().enumerate() {
+            on_step(index + 1);
+            if normalize(&mut login).is_err() {
+                refused += 1;
+                continue;
+            }
+            login.id = uuid::Uuid::new_v4().to_string();
+            login.created_at = now;
+            login.updated_at = now;
+            payload.logins.push(login);
+            added += 1;
+        }
+
+        if added > 0 {
+            self.write_site_logins_store(&payload)?;
+            self.capture_mutations()?;
+        }
+        Ok((added, refused))
+    }
+
     pub fn site_login_delete(&mut self, id: &str) -> Result<()> {
         self.assert_unlocked()?;
         let mut payload = self.read_site_logins_store()?;
@@ -83,6 +127,28 @@ impl VaultManager {
         }
         self.write_site_logins_store(&payload)?;
         self.capture_mutations()
+    }
+
+    /// Apaga todos os logins, num lote só.
+    ///
+    /// Em lote pela mesma razão da importação: um a um, cada remoção reescreve
+    /// o arquivo e tira um retrato do cofre inteiro para o diário.
+    ///
+    /// Não passa pela lixeira. A lixeira existe para o clique errado numa
+    /// linha; isto aqui é um pedido explícito, com confirmação na tela, e
+    /// encher a lixeira com tudo o que se quis apagar só atrapalharia quem
+    /// está recomeçando a lista.
+    pub fn site_logins_clear(&mut self) -> Result<usize> {
+        self.assert_unlocked()?;
+        let mut payload = self.read_site_logins_store()?;
+        let removed = payload.logins.len();
+        if removed == 0 {
+            return Ok(0);
+        }
+        payload.logins.clear();
+        self.write_site_logins_store(&payload)?;
+        self.capture_mutations()?;
+        Ok(removed)
     }
 
     /// O diário tem logins, mas o arquivo nunca foi escrito aqui.
@@ -193,7 +259,12 @@ pub fn replace_sites(login: &mut SiteLogin, typed: Vec<String>, exact: bool) {
 
 /// Reduz o que foi digitado à origem: `exemplo.com/entrar` vira
 /// `https://exemplo.com`.
-fn normalize_site(input: &str) -> Result<String> {
+/// A origem de um endereco digitado: `https://exemplo.com`, sem caminho.
+///
+/// Publica porque o importador de navegador precisa da MESMA normalizacao
+/// para saber se um login ja existe. Uma segunda versao dela em outro
+/// arquivo concordaria hoje e divergiria na primeira correcao.
+pub fn normalize_site(input: &str) -> Result<String> {
     let typed = input.trim();
     let invalid = || anyhow!("Endereço de site inválido: {typed}");
     let full = if typed.contains("://") {
