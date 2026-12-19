@@ -17,6 +17,12 @@ use crate::libs::editor::{Palette, TextEditor};
 
 thread_local! {
     static OPEN: RefCell<Option<TextEditor>> = const { RefCell::new(None) };
+    /// O tamanho que a view mediu por último.
+    ///
+    /// Guardado aqui porque a medida chega enquanto o arquivo ainda está
+    /// sendo lido: sem ela, o editor nasceria com área zero e a primeira
+    /// pintura sairia vazia até o usuário mexer na janela.
+    static LAST_SIZE: std::cell::Cell<(u32, u32)> = const { std::cell::Cell::new((0, 0)) };
 }
 
 /// Corpo da fonte do editor, em pixels.
@@ -31,7 +37,7 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
             let Some(window) = handle.upgrade() else {
                 return;
             };
-            open(&window, &facade, &path);
+            open(&window, Arc::clone(&facade), &path);
         });
 
     let handle = window.as_weak();
@@ -41,6 +47,7 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
             let Some(window) = handle.upgrade() else {
                 return;
             };
+            LAST_SIZE.with(|size| size.set((width.max(1) as u32, height.max(1) as u32)));
             OPEN.with(|slot| {
                 if let Some(editor) = slot.borrow_mut().as_mut() {
                     editor.resize(width.max(1) as u32, height.max(1) as u32);
@@ -81,6 +88,21 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
     });
 
     let handle = window.as_weak();
+    window
+        .global::<FileStore>()
+        .on_editor_scrolled(move |delta| {
+            let Some(window) = handle.upgrade() else {
+                return;
+            };
+            OPEN.with(|slot| {
+                if let Some(editor) = slot.borrow_mut().as_mut() {
+                    editor.scroll(delta);
+                }
+            });
+            draw(&window);
+        });
+
+    let handle = window.as_weak();
     let facade = Arc::clone(&backend);
     window
         .global::<FileStore>()
@@ -107,28 +129,51 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
 }
 
 /// Abre um arquivo remoto no editor e cria o bloco que o mostra.
-fn open(window: &AppWindow, backend: &Backend, path: &str) {
+fn open(window: &AppWindow, backend: Arc<Backend>, path: &str) {
     let session = window.global::<SessionStore>().get_active().to_string();
     let store = window.global::<FileStore>();
 
-    match backend.sftp_read_text(&session, path) {
-        Ok(contents) => {
-            OPEN.with(|slot| {
-                *slot.borrow_mut() = Some(TextEditor::open(path, &contents, FONT_SIZE));
-            });
-            store.set_editor_path(path.into());
-            store.set_editor_dirty(false);
-            store.set_editor_message("".into());
+    // O bloco abre AGORA. Ler um arquivo por SSH leva o tempo que a rede
+    // levar, e esperar aqui congelava a janela inteira sem nada na tela
+    // dizendo que o duplo clique tinha pegado.
+    OPEN.with(|slot| *slot.borrow_mut() = None);
+    store.set_editor_path(path.into());
+    store.set_editor_dirty(false);
+    store.set_editor_message("".into());
+    store.set_editor_loading(true);
+    store.set_editor_surface(slint::Image::default());
 
-            let name = path.rsplit('/').next().unwrap_or(path);
-            super::workspace_flow::open_session_block(window, &session, name, BlockKind::Editor);
-            draw(window);
-        }
-        // A recusa vai para a mensagem do explorador, e não para um bloco
-        // vazio: quem clicou está olhando a lista, e é ali que ele entende
-        // por que nada abriu.
-        Err(error) => store.set_message(format!("{error}").into()),
-    }
+    let name = path.rsplit('/').next().unwrap_or(path);
+    super::workspace_flow::open_session_block(window, &session, name, BlockKind::Editor);
+
+    let handle = window.as_weak();
+    let target = path.to_string();
+    std::thread::spawn(move || {
+        let outcome = backend.sftp_read_text(&session, &target);
+        let _ = handle.upgrade_in_event_loop(move |window| {
+            let store = window.global::<FileStore>();
+            store.set_editor_loading(false);
+
+            match outcome {
+                Ok(contents) => {
+                    OPEN.with(|slot| {
+                        *slot.borrow_mut() = Some(TextEditor::open(&target, &contents, FONT_SIZE));
+                    });
+                    // O tamanho ja foi medido pela view enquanto carregava.
+                    let (width, height) = LAST_SIZE.with(|size| size.get());
+                    OPEN.with(|slot| {
+                        if let Some(editor) = slot.borrow_mut().as_mut() {
+                            editor.resize(width.max(1), height.max(1));
+                        }
+                    });
+                    draw(&window);
+                }
+                // A recusa fica no proprio bloco do editor: o usuario pediu
+                // para abrir ESTE arquivo, e e ali que ele esta olhando.
+                Err(error) => store.set_editor_message(format!("{error}").into()),
+            }
+        });
+    });
 }
 
 fn save(window: &AppWindow, backend: &Backend) {

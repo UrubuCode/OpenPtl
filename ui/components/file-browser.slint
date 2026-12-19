@@ -8,6 +8,7 @@ import { FileLine, FileHeader } from "./file-line.slint";
 import { TransferQueue } from "./transfer-queue.slint";
 import { UiContextMenu } from "./context-menu.slint";
 import { MenuEntry } from "../models/menu.slint";
+import { EditorOption } from "../models/editor-option.slint";
 
 /// O explorador remoto inteiro: barra de caminho, tabela e fila.
 export component FileBrowser inherits VerticalLayout {
@@ -26,6 +27,8 @@ export component FileBrowser inherits VerticalLayout {
     callback permissions-requested(string, int, bool);
     callback copy-path-requested(string);
     callback edit-requested(string);
+    in property <[EditorOption]> editors;
+    callback open-with-requested(string, string);
     callback upload-requested();
     callback transfers-cleared();
 
@@ -89,6 +92,10 @@ export component FileBrowser inherits VerticalLayout {
         x: root.menu-x;
         y: root.menu-y;
         entries: root.menu-entries;
+        editors: root.editors;
+        // So em arquivo: "abrir com" numa pasta nao quer dizer nada.
+        show-editors: !root.acting.is-dir && root.acting.path != "..";
+        open-with(id) => { root.open-with-requested(root.acting.path, id); }
         chosen(id) => {
             if (id == "open") {
                 if (root.acting.path == "..") {

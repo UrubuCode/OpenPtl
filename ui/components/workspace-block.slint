@@ -84,6 +84,8 @@ export component WorkspaceBlock inherits BlockFrame {
             permissions-requested(p, bits, dir) => { FileStore.permissions-requested(p, bits, dir); }
             copy-path-requested(p) => { FileStore.copy-path-requested(p); }
         edit-requested(p) => { FileStore.editor-open-requested(p); }
+        editors: FileStore.editors;
+        open-with-requested(p, id) => { FileStore.open-with-requested(p, id); }
             transfers-cleared => { FileStore.transfers-cleared(); }
         }
 

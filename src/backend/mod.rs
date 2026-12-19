@@ -9,6 +9,7 @@ mod agent;
 mod autosync;
 mod browser;
 mod connecting;
+mod external_edit;
 mod groups;
 mod idle;
 mod ledger;

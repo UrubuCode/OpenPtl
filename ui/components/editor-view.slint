@@ -90,11 +90,60 @@ export component EditorView inherits Rectangle {
             changed height => { FileStore.editor-resized(self.width / 1px, self.height / 1px); }
             init => { FileStore.editor-resized(self.width / 1px, self.height / 1px); }
 
+            // Enquanto o conteudo vem do servidor. O bloco ja esta aberto: o
+            // duplo clique tem de responder na hora, e nao depois do tempo
+            // que a rede levar.
+            if FileStore.editor-loading: Rectangle {
+                background: Theme.terminal-bg;
+
+                HorizontalLayout {
+                    alignment: center;
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: Theme.space-md;
+
+                        HorizontalLayout {
+                            alignment: center;
+                            spacing: 6px;
+                            for index in 3: Rectangle {
+                                width: 7px;
+                                height: 7px;
+                                border-radius: 4px;
+                                background: Theme.accent;
+                                opacity: 0.25;
+                                animate opacity {
+                                    duration: 900ms;
+                                    iteration-count: -1;
+                                    delay: index * 160ms;
+                                    easing: ease-in-out;
+                                    direction: alternate;
+                                }
+                                init => { self.opacity = 1.0; }
+                            }
+                        }
+                        Text {
+                            text: "Lendo o arquivo...";
+                            horizontal-alignment: center;
+                            font-size: Type.caption;
+                            color: Theme.text-muted;
+                        }
+                    }
+                }
+            }
             touch := TouchArea {
                 mouse-cursor: MouseCursor.text;
                 clicked => {
                     keys.focus();
                     FileStore.editor-clicked(self.mouse-x / 1px, self.mouse-y / 1px);
+                }
+
+                // A roda rola o EDITOR, e nao o que esta atras dele. Sem
+                // consumir o evento, ele subia para o `ScrollView` do bloco
+                // e rolava a lista de arquivos enquanto o texto ficava
+                // parado.
+                scroll-event(event) => {
+                    FileStore.editor-scrolled(event.delta-y / 1px);
+                    accept
                 }
             }
 
