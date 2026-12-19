@@ -73,7 +73,13 @@ fn bind_connections(window: &AppWindow, backend: Arc<Backend>) {
                 return;
             };
             match backend.connection_delete(&id) {
-                Ok(()) => refresh(&window, &backend),
+                Ok(()) => {
+                    // A plataforma descoberta era so cache dessa conexao: sem
+                    // isto o arquivo cresceria para sempre, guardando o
+                    // sistema de servidores que o usuario ja apagou.
+                    crate::libs::platform::store::forget(&id);
+                    refresh(&window, &backend);
+                }
                 Err(error) => window
                     .global::<ConnectionStore>()
                     .set_form_error(report(&error)),
@@ -190,6 +196,7 @@ fn refresh_list(window: &AppWindow, backend: &Backend) {
     let filter = store.get_filter().to_string();
     let current = groups_flow::current(window, &tree);
     groups_flow::publish(window, &tree, &profiles, &current);
+    let known = crate::libs::platform::store::load();
 
     // Buscando, vale o cofre inteiro: quem procura não lembra onde guardou.
     let visible: Vec<ConnectionRow> = profiles
@@ -197,7 +204,7 @@ fn refresh_list(window: &AppWindow, backend: &Backend) {
         .filter(|profile| !query.is_empty() || tree.group_of(&profile.id) == current)
         .filter(|profile| matches_filter(profile, &filter))
         .filter(|profile| matches_query(profile, &query))
-        .map(|profile| to_row(profile, &tree))
+        .map(|profile| to_row(profile, &tree, &known))
         .collect();
 
     window
@@ -293,10 +300,11 @@ fn refresh_picker(window: &AppWindow, backend: &Backend) {
         .get_picker_query()
         .to_lowercase();
 
+    let known = crate::libs::platform::store::load();
     let rows = profiles
         .iter()
         .filter(|profile| matches_query(profile, &query))
-        .map(|profile| to_row(profile, &tree))
+        .map(|profile| to_row(profile, &tree, &known))
         .collect::<Vec<_>>();
     window
         .global::<ConnectionStore>()
@@ -313,9 +321,11 @@ fn bind_connection_detail(window: &AppWindow, backend: Arc<Backend>) {
         let (Ok(profile), Ok(tree)) = (backend.connection(&id), backend.groups()) else {
             return;
         };
-        window
-            .global::<ConnectionStore>()
-            .set_detail_row(to_row(&profile, &tree));
+        window.global::<ConnectionStore>().set_detail_row(to_row(
+            &profile,
+            &tree,
+            &crate::libs::platform::store::load(),
+        ));
         window.global::<ConnectionStore>().set_detail_open(true);
     });
 }

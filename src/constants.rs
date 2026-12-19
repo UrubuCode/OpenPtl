@@ -55,6 +55,9 @@ pub const AUTO_SYNC_FILE_NAME: &str = "auto_sync.bin";
 
 /// Preferencias de aparencia, fora do cofre: valem antes de ele abrir.
 pub const PREFERENCES_FILE_NAME: &str = "preferences.json";
+
+/// Plataforma descoberta de cada conexao. Cache derivado, fora do cofre.
+pub const PLATFORMS_FILE_NAME: &str = "platforms.json";
 /// Estado do log de mutações: relógio lógico, fila de envio e mapa CRDT.
 /// Nunca vai para o Drive: é o diário local do dispositivo.
 pub const MUTATIONS_FILE_NAME: &str = "mutations.bin";

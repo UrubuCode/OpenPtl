@@ -228,7 +228,7 @@ impl Backend {
                         .ok()
                         .and_then(|sessions| sessions.get(&opening).map(|s| s.size))
                         .unwrap_or((80, 24));
-                    match open_shell_for(session, emulator, redraw, size).await {
+                    match open_shell_for(session, emulator, redraw.clone(), size).await {
                         Ok(live) => {
                             journal.info(format!("Sessao aberta com {label}"));
                             SessionState::Open(Box::new(live))
@@ -250,6 +250,12 @@ impl Backend {
                 Err(error) => SessionState::Failed(error.to_string()),
             };
             let id = finish(next);
+
+            // A plataforma do servidor, depois de a sessão já estar de pé.
+            // Só agora: um `cat` antes disso atrasaria a abertura por um
+            // ícone, e o usuário espera ver o terminal, não um enfeite.
+            sniff_platform(&sessions, &id, &profile_id, redraw.clone()).await;
+
             if let Some(detail) = challenge {
                 if let Ok(mut slot) = pending_challenges().lock() {
                     slot.push((id, detail));
@@ -274,4 +280,43 @@ fn report_to(
         }
         redraw.notify();
     }
+}
+
+/// Pergunta ao servidor que sistema ele roda e guarda a resposta.
+///
+/// Fora do caminho da conexão: se falhar, se demorar ou se o servidor não
+/// souber responder, a sessão segue igual. Não saber a plataforma é um
+/// resultado legítimo, e um ícone não justifica arriscar uma conexão que
+/// funciona.
+async fn sniff_platform(
+    sessions: &super::sessions::SharedSessions,
+    session_id: &str,
+    profile_id: &str,
+    redraw: super::sessions::Redraw,
+) {
+    // Já se sabe desta conexão: perguntar de novo a cada abertura gastaria um
+    // comando por conexão para confirmar o que não muda.
+    if !crate::libs::platform::store::get(profile_id).is_empty() {
+        return;
+    }
+
+    let live = sessions.lock().ok().and_then(|sessions| {
+        sessions.get(session_id).and_then(|open| match &open.state {
+            SessionState::Open(live) => Some(Arc::clone(&live.session)),
+            SessionState::Browsing(session) => Some(Arc::clone(session)),
+            _ => None,
+        })
+    });
+
+    let Some(session) = live else {
+        return;
+    };
+
+    let found = session.detect_platform().await;
+    if found.is_empty() {
+        return;
+    }
+
+    crate::libs::platform::store::remember(profile_id, &found);
+    redraw.notify();
 }

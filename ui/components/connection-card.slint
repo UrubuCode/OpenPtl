@@ -4,6 +4,7 @@ import { ConnectionRow } from "../models/connection.slint";
 import { UiCard } from "./card.slint";
 import { UiBadge, BadgeTone } from "./badge.slint";
 import { UiIcon, Icons } from "./icon.slint";
+import { OsIcons } from "../theme/platform.slint";
 
 /// Cartão de um perfil. Compacto e clicável: as ações só aparecem depois do
 /// clique, para a grade continuar legível com muitos perfis.
@@ -12,6 +13,9 @@ export component ConnectionCard inherits UiCard {
     /// Na busca, que junta todas as pastas.
     in property <bool> show-group;
     callback opened(string);
+
+    /// Ja sabemos que sistema o servidor roda.
+    property <bool> known: root.data.platform != "";
 
     interactive: true;
 
@@ -33,13 +37,19 @@ export component ConnectionCard inherits UiCard {
                 height: 38px;
                 horizontal-stretch: 0;
                 border-radius: Theme.radius-md;
-                background: Theme.accent.with-alpha(0.14);
+                // O fundo acompanha a marca do sistema quando ele e
+                // conhecido, e fica no azul do produto quando nao e: um
+                // quadrado neutro ao lado de outros coloridos leria como
+                // "falhou", e nao como "ainda nao conectei".
+                background: root.known
+                    ? OsIcons.tint(root.data.platform).with-alpha(0.16)
+                    : Theme.accent.with-alpha(0.14);
 
                 UiIcon {
                     width: 18px;
                     height: 18px;
-                    source: Icons.server;
-                    tint: Theme.accent-bright;
+                    source: root.known ? OsIcons.of(root.data.platform) : Icons.server;
+                    tint: root.known ? OsIcons.tint(root.data.platform) : Theme.accent-bright;
                 }
             }
 
@@ -92,8 +102,12 @@ export component ConnectionCard inherits UiCard {
             }
             Text {
                 horizontal-stretch: 1;
-                text: root.show-group && root.data.group != ""
-                    ? root.data.username + "  ·  " + root.data.group : root.data.username;
+                // O sistema entra ao lado do usuario, e so quando e sabido:
+                // "Ubuntu" diz mais sobre o servidor do que qualquer selo, e
+                // some sozinho enquanto nunca conectamos.
+                text: root.data.username
+                    + (root.known ? "  ·  " + root.data.platform-label : "")
+                    + (root.show-group && root.data.group != "" ? "  ·  " + root.data.group : "");
                 vertical-alignment: center;
                 font-size: Type.caption;
                 color: Theme.text-muted;

@@ -4,6 +4,7 @@ mod auth;
 pub mod certificate;
 pub mod exec;
 pub mod keygen;
+pub mod platform;
 pub mod progress;
 pub mod session;
 #[cfg(test)]

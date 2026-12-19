@@ -11,6 +11,14 @@ export struct ConnectionRow {
     group-id: string,
     /// `Clientes / Marke`; vazio na raiz.
     group: string,
+    /// Id da plataforma descoberta (`ubuntu`, `windows-11`), ou vazio.
+    ///
+    /// Texto e nao enum: quem o escolhe e uma tabela em Rust que cresce com
+    /// cada sistema novo, e repetir essa tabela aqui faria as duas
+    /// divergirem no primeiro acrescimo.
+    platform: string,
+    /// Nome legivel da plataforma (`Ubuntu`), vazio se nao se sabe.
+    platform-label: string,
 }
 
 export struct ConnectionDraft {

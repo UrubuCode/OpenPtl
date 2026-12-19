@@ -2,8 +2,11 @@ use super::secret::SecretString;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
+/// A porta padrão vem da tabela de protocolos, que é onde cada protocolo
+/// declara a sua. Um `22` solto aqui seria o segundo lugar a saber disso, e
+/// o que esqueceria de mudar quando o RDP entrar com a 3389.
 fn default_ssh_port() -> u16 {
-    22
+    crate::libs::protocols::default_port(ConnectionProtocol::Ssh)
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
