@@ -69,6 +69,21 @@ pub struct Preferences {
     /// atualizacao do editor, e um caminho gravado apontaria para o nada.
     #[serde(default)]
     pub editor: String,
+    /// Longest the vault may stay open on THIS machine, in minutes.
+    ///
+    /// Lives here and not in the vault because it is a property of the
+    /// computer, not of the data: the laptop in a cafe and the desktop at
+    /// home deserve different ceilings even when they sync the same vault.
+    ///
+    /// Zero means no ceiling, for whoever wants the old behaviour back.
+    #[serde(default = "default_standby_lock_minutes")]
+    pub standby_lock_minutes: u32,
+}
+
+/// Two hours. Long enough to not interrupt a work session, short enough
+/// that a forgotten machine does not stay open overnight.
+fn default_standby_lock_minutes() -> u32 {
+    120
 }
 
 fn path() -> Option<PathBuf> {
@@ -131,6 +146,13 @@ pub fn set_editor(editor: String) -> anyhow::Result<()> {
     preferences.editor = editor;
     save(&preferences)
 }
+
+pub fn set_standby_lock_minutes(minutes: u32) -> anyhow::Result<()> {
+    let mut preferences = load();
+    preferences.standby_lock_minutes = minutes;
+    save(&preferences)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

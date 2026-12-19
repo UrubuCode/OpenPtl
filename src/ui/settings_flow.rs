@@ -68,6 +68,12 @@ pub fn refresh(window: &AppWindow, backend: &Backend) {
 fn to_draft(settings: &AppSettings) -> SettingsDraft {
     SettingsDraft {
         inactivity_lock_minutes: settings.inactivity_lock_minutes.to_string().into(),
+        // Deste aparelho, nao do cofre: o teto e sobre quem pode chegar
+        // perto desta maquina.
+        standby_lock_minutes: crate::libs::preferences::load()
+            .standby_lock_minutes
+            .to_string()
+            .into(),
         auto_reconnect_enabled: settings.auto_reconnect_enabled,
         reconnect_delay_seconds: settings.reconnect_delay_seconds.to_string().into(),
         terminal_copy_on_select: settings.terminal_copy_on_select,
@@ -83,6 +89,11 @@ fn merge(mut settings: AppSettings, draft: &SettingsDraft) -> AppSettings {
         &draft.inactivity_lock_minutes,
         settings.inactivity_lock_minutes,
     );
+    let standby = crate::libs::preferences::load().standby_lock_minutes;
+    let _ = crate::libs::preferences::set_standby_lock_minutes(parse_or_keep(
+        &draft.standby_lock_minutes,
+        standby,
+    ));
     settings.auto_reconnect_enabled = draft.auto_reconnect_enabled;
     settings.reconnect_delay_seconds = parse_or_keep(
         &draft.reconnect_delay_seconds,

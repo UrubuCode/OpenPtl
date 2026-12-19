@@ -2,6 +2,7 @@ import { MasterPasswordForm } from "../patterns/master-password.slint";
 import { LedgerSection } from "../patterns/ledger-section.slint";
 import { BrowserSection } from "../patterns/browser-section.slint";
 import { ClearSection, ClearLoginsSection } from "../patterns/clear-section.slint";
+import { LockSection } from "../patterns/lock-section.slint";
 import { ImportSection } from "../patterns/import-section.slint";
 import { ConnectionStore } from "../state/connections.slint";
 import { SettingsStore } from "../state/settings.slint";
@@ -194,18 +195,7 @@ export component SettingsPage inherits VerticalLayout {
 
                 Rectangle { height: 1px; background: Theme.border; }
 
-                Text {
-                    text: "Bloquear o cofre";
-                    font-size: Type.body;
-                    font-weight: Type.weight-semibold;
-                    color: Theme.text-primary;
-                }
-
-                UiField {
-                    label: "Bloquear após inatividade (minutos)";
-                    placeholder: "0 desativa";
-                    value <=> root.edited.inactivity-lock-minutes;
-                }
+                LockSection { edited <=> root.edited; }
 
                 HorizontalLayout {
                     spacing: Theme.space-md;

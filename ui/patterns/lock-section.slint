@@ -1,0 +1,43 @@
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+import { SettingsDraft } from "../models/settings.slint";
+import { UiField } from "../components/field.slint";
+
+/// Os dois prazos que trancam o cofre.
+///
+/// São dois porque o que os distingue não é a duração, é quem pode adiar: o
+/// primeiro qualquer atividade adia, inclusive a de um aplicativo
+/// autorizado; o segundo só você. Sem o segundo, o primeiro vale pouco —
+/// um aplicativo que peça algo de minuto em minuto mantém a chave mestra em
+/// memória pelo tempo que quiser.
+export component LockSection inherits VerticalLayout {
+    in-out property <SettingsDraft> edited;
+
+    spacing: Theme.space-md;
+
+    Text {
+        text: "Bloquear o cofre";
+        font-size: Type.body;
+        font-weight: Type.weight-semibold;
+        color: Theme.text-primary;
+    }
+
+    UiField {
+        label: "Bloquear após inatividade (minutos)";
+        placeholder: "0 desativa";
+        value <=> root.edited.inactivity-lock-minutes;
+    }
+
+    UiField {
+        label: "Tempo máximo destrancado (minutos)";
+        placeholder: "0 desativa";
+        value <=> root.edited.standby-lock-minutes;
+    }
+
+    Text {
+        text: "O primeiro prazo é adiado por qualquer atividade, inclusive a de um aplicativo autorizado. O segundo só por você — sem ele, um aplicativo que peça algo de minuto em minuto mantém o cofre aberto a noite inteira. O segundo vale só neste computador.";
+        font-size: Type.caption;
+        color: Theme.text-muted;
+        wrap: word-wrap;
+    }
+}
