@@ -1,0 +1,224 @@
+//! What an application may ask the vault for.
+//!
+//! One vocabulary for every client. Today the browser extension and the AI
+//! each invented their own: the extension is all-or-nothing once paired, and
+//! the AI has a single global switch plus a list of servers. A third client
+//! would have invented a third. This is the shared language.
+//!
+//! # What a scope is, and what it is not
+//!
+//! A scope is a **ceiling**, never a licence. Three classes exist, and the
+//! class is fixed in code — no scope can promote an operation out of its
+//! class:
+//!
+//! 1. **Covered by a grant.** The application asks, the scope allows, it
+//!    happens. Listing logins, filling a form.
+//! 2. **Always asked.** The scope is necessary and not sufficient: the
+//!    person confirms in the window every time, however many scopes the
+//!    application holds. Opening a connection, trusting a new host key,
+//!    verifying a passkey.
+//! 3. **Never served.** No scope exists, and none can be added. A stored SSH
+//!    private key, a TOTP seed, the master password.
+//!
+//! The reason class 2 exists at all: a local channel cannot prove who is on
+//! the other end. Pairing proves *continuity* — "the same party you paired
+//! with" — and that is the most any operating system allows here, because
+//! the process that opens the channel is always our own bridge, never the
+//! application itself. So for the operations where being wrong is expensive,
+//! the person is the authority, not the token.
+//!
+//! # Scope ids are text
+//!
+//! Same reason as everywhere else in this project: the id is written to
+//! disk, and a value already written has to survive a version that does not
+//! know it. An unknown scope is refused, never guessed.
+
+use serde::{Deserialize, Serialize};
+
+/// A named permission an application may hold.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Scope {
+    /// Stable text. Never change one that has shipped.
+    pub id: &'static str,
+    /// What the consent screen says. Written for the person, not for us:
+    /// it has to be true even when it is unflattering.
+    pub label: &'static str,
+    /// Why it is uncomfortable, when it is. Empty when it is not.
+    pub caution: &'static str,
+}
+
+const fn scope(id: &'static str, label: &'static str, caution: &'static str) -> Scope {
+    Scope { id, label, caution }
+}
+
+/// The catalogue. Adding a scope is adding a line here.
+///
+/// Six, deliberately. A longer list reads as fine-grained and is not: what
+/// matters is which of the three classes an operation falls into, and no
+/// amount of splitting changes that.
+pub const CATALOGUE: &[Scope] = &[
+    scope(
+        "sites.list",
+        "Ver seus logins: nome, usuário e endereço",
+        "",
+    ),
+    scope(
+        "sites.fill",
+        "Preencher senhas e códigos de verificação",
+        // This is the honest wording. The origin check compares an origin
+        // the CLIENT sends against the addresses of the login being asked
+        // for, and the listing already hands out those addresses. It stops
+        // a page from asking for another site's password; it does not stop
+        // the application. Saying "only for the site you are on" would be
+        // telling the person something we cannot enforce.
+        "Na prática, isto alcança a senha de qualquer login do cofre.",
+    ),
+    scope(
+        "sites.write",
+        "Criar, alterar e excluir logins",
+        "O excluído vai para a lixeira e some de vez em 30 dias.",
+    ),
+    scope(
+        "passkeys.use",
+        "Listar, criar e usar chaves de acesso",
+        "Assinar ainda pede a sua senha mestre na janela.",
+    ),
+    scope(
+        "servers.use",
+        "Conectar e executar em servidores liberados",
+        "Vale só para os servidores que você liberar, um a um.",
+    ),
+    scope(
+        "servers.organize",
+        "Organizar conexões: criar, mover, renomear, excluir",
+        "Vê endereço e usuário de todas as conexões. Nunca senha nem chave.",
+    ),
+];
+
+pub fn find(id: &str) -> Option<&'static Scope> {
+    CATALOGUE.iter().find(|scope| scope.id == id)
+}
+
+/// Keeps only the scopes this build knows.
+///
+/// An unknown id is dropped rather than refused: it comes from a newer
+/// device with a bigger catalogue, and losing the whole grant over one
+/// unknown line would be worse than losing the line.
+pub fn clean(asked: &[String]) -> Vec<String> {
+    let mut kept: Vec<String> = Vec::new();
+    for id in asked {
+        if find(id).is_some() && !kept.contains(id) {
+            kept.push(id.clone());
+        }
+    }
+    kept
+}
+
+/// Operations that are confirmed in the window every time, whatever the
+/// application holds.
+///
+/// This list is not configuration and must not become configuration. Each
+/// entry is here because a wrong answer costs something that cannot be
+/// taken back, or because the window is the only place the person can see
+/// what is really being asked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AlwaysAsk {
+    /// Registering an application, or widening its scopes. The only moment
+    /// identity is established at all.
+    Register,
+    /// Opening a connection to a server, even in Free mode. It is when a
+    /// stored credential is used in the person's name.
+    Connect,
+    /// A host key never seen before. Accepting syncs it to every device.
+    NewHostKey,
+    /// The `user verified` flag of a passkey. It tells a third party that a
+    /// human was present; a scope cannot make that true.
+    PasskeyVerification,
+    /// Any change to how connections are organized, shown as the exact
+    /// list. Changing an address points a saved password at another host.
+    Organize,
+    /// A password beyond the ordinary pace of form filling.
+    SecretBurst,
+    /// Extending how long the vault stays unlocked.
+    ExtendUnlock,
+}
+
+/// Things no scope reaches, now or later.
+///
+/// Written down so that adding one has to be a deliberate edit of this list,
+/// with a reason, rather than a new string in a catalogue.
+pub const NEVER_SERVED: &[&str] = &[
+    "a senha ou a chave privada de uma conexão SSH",
+    "a semente de um código de verificação",
+    "a chave privada de uma chave de acesso",
+    "a senha mestre do cofre",
+];
+
+/// What an application was granted.
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
+pub struct Grant {
+    pub scopes: Vec<String>,
+}
+
+impl Grant {
+    pub fn allows(&self, scope: &str) -> bool {
+        self.scopes.iter().any(|held| held == scope)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_ids_are_unique() {
+        let mut seen = std::collections::BTreeSet::new();
+        for scope in CATALOGUE {
+            assert!(seen.insert(scope.id), "{} aparece duas vezes", scope.id);
+        }
+    }
+
+    /// Every scope has to say something true to the person.
+    #[test]
+    fn every_scope_explains_itself() {
+        for scope in CATALOGUE {
+            assert!(!scope.label.is_empty(), "{} sem rotulo", scope.id);
+            assert!(
+                scope.label.len() > 10,
+                "{} com rotulo curto demais para explicar",
+                scope.id,
+            );
+        }
+    }
+
+    /// The password scope MUST carry its caution.
+    ///
+    /// Without it the consent screen would imply a limit the code does not
+    /// enforce, which is worse than no screen: it buys agreement with a
+    /// promise we cannot keep.
+    #[test]
+    fn filling_passwords_admits_its_reach() {
+        let fill = find("sites.fill").expect("escopo existe");
+        assert!(!fill.caution.is_empty(), "sem ressalva");
+        assert!(fill.caution.contains("qualquer login"), "{}", fill.caution);
+    }
+
+    #[test]
+    fn an_unknown_scope_is_dropped_and_the_rest_survives() {
+        let asked = vec![
+            "sites.list".to_string(),
+            "sites.everything".to_string(),
+            "sites.list".to_string(),
+        ];
+        assert_eq!(clean(&asked), vec!["sites.list".to_string()]);
+    }
+
+    #[test]
+    fn a_grant_only_allows_what_it_holds() {
+        let grant = Grant {
+            scopes: vec!["sites.list".into()],
+        };
+        assert!(grant.allows("sites.list"));
+        assert!(!grant.allows("sites.fill"));
+    }
+}

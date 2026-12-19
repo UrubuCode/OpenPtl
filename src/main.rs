@@ -4,6 +4,7 @@ mod backend;
 mod constants;
 mod libs;
 mod mcp;
+pub mod permissions;
 mod ui;
 
 fn main() -> anyhow::Result<()> {
