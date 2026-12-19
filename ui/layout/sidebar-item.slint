@@ -50,8 +50,8 @@ export component SidebarItem inherits Rectangle {
             y: (parent.height - self.height) / 2;
             source: Icons.chevron-down;
             tint: Theme.sidebar-text;
-            rotation-angle: root.expanded ? 180deg : 0deg;
-            animate rotation-angle { duration: Theme.motion-base; }
+            transform-rotation: root.expanded ? 180deg : 0deg;
+            animate transform-rotation { duration: Theme.motion-base; }
         }
     }
 

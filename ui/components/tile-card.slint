@@ -1,0 +1,64 @@
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+import { UiIcon } from "./icon.slint";
+import { UiCard } from "./card.slint";
+
+/// Uma escolha em cartão: ícone, nome e uma linha de explicação.
+export component TileCard inherits UiCard {
+    in property <image> icon;
+    in property <color> tone: Theme.accent;
+    in property <string> label;
+    in property <string> detail;
+    in property <bool> enabled: true;
+    callback chosen();
+
+    width: 172px;
+    height: 140px;
+    interactive: root.enabled;
+    opacity: root.enabled ? 1.0 : 0.5;
+
+    VerticalLayout {
+        padding: Theme.space-md;
+        spacing: Theme.space-sm;
+        alignment: center;
+
+        HorizontalLayout {
+            alignment: center;
+
+            Rectangle {
+                width: 48px;
+                height: 48px;
+                border-radius: 24px;
+                background: root.tone.with-alpha(0.14);
+
+                UiIcon {
+                    width: 24px;
+                    height: 24px;
+                    source: root.icon;
+                    tint: root.tone;
+                }
+            }
+        }
+        Text {
+            text: root.label;
+            font-size: Type.body;
+            font-weight: Type.weight-semibold;
+            color: Theme.text-primary;
+            horizontal-alignment: center;
+            overflow: elide;
+        }
+        if root.detail != "": Text {
+            text: root.detail;
+            font-size: Type.caption;
+            color: Theme.text-muted;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+    }
+
+    TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? MouseCursor.pointer : MouseCursor.default;
+        clicked => { root.chosen(); }
+    }
+}

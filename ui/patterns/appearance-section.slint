@@ -1,5 +1,7 @@
 import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
+import { TileCard } from "../components/tile-card.slint";
+import { Icons } from "../components/icon.slint";
 import { UiSelect } from "../components/select.slint";
 import { SettingsStore } from "../state/settings.slint";
 
@@ -9,28 +11,47 @@ import { SettingsStore } from "../state/settings.slint";
 export component AppearanceSection inherits VerticalLayout {
     spacing: Theme.space-sm;
 
-    UiSelect {
-        label: "Tema";
-        options: [
-            { id: "system", label: "Padrao do sistema" },
-            { id: "dark", label: "Escuro" },
-            { id: "light", label: "Claro" },
-        ];
-        current: SettingsStore.theme;
-        // O Slint nao tem laco dentro de funcao, entao quem usa o seletor
-        // informa o rotulo do que esta escolhido. Sem isto o campo caia no
-        // texto de "nada escolhido", que aqui nunca e verdade: sempre ha um
-        // tema, e o padrao e seguir o sistema.
-        current-label: SettingsStore.theme == "dark" ? "Escuro"
-            : SettingsStore.theme == "light" ? "Claro"
-            : "Padrao do sistema";
-        selected(id) => { SettingsStore.theme-chosen(id); }
+    Text {
+        text: "Tema";
+        horizontal-alignment: center;
+        font-size: Type.caption;
+        color: Theme.text-muted;
+    }
+    HorizontalLayout {
+        spacing: Theme.space-md;
+        alignment: center;
+
+        TileCard {
+            width: 128px;
+            height: 112px;
+            icon: Icons.monitor;
+            label: "Sistema";
+            selected: SettingsStore.theme == "system";
+            chosen => { SettingsStore.theme-chosen("system"); }
+        }
+        TileCard {
+            width: 128px;
+            height: 112px;
+            icon: Icons.moon;
+            label: "Escuro";
+            selected: SettingsStore.theme == "dark";
+            chosen => { SettingsStore.theme-chosen("dark"); }
+        }
+        TileCard {
+            width: 128px;
+            height: 112px;
+            icon: Icons.sun;
+            label: "Claro";
+            selected: SettingsStore.theme == "light";
+            chosen => { SettingsStore.theme-chosen("light"); }
+        }
     }
 
     Text {
         // Dizer onde a escolha mora responde a pergunta antes de ela existir:
         // o tema e deste aparelho, e nao acompanha o cofre para outro.
         text: "A escolha fica neste aparelho e vale tambem na tela de destravar.";
+        horizontal-alignment: center;
         font-size: Type.caption;
         color: Theme.text-muted;
         wrap: word-wrap;

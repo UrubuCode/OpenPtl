@@ -1,10 +1,13 @@
 import { TermiusStore, TermiusStep, TermiusRow } from "../state/termius.slint";
+import { BrowserImportStore } from "../state/browser-import.slint";
+import { BrowserImportBody } from "browser-import.slint";
+import { ImportStep } from "../models/browser-import.slint";
 import { VaultStore } from "../state/vault.slint";
 import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
 import { UiButton, ButtonTone } from "../components/button.slint";
 import { UiIcon, Icons } from "../components/icon.slint";
-import { UiCard } from "../components/card.slint";
+import { TileCard } from "../components/tile-card.slint";
 import { Modal } from "../patterns/modal.slint";
 import { UiAlert, AlertTone } from "../patterns/section-card.slint";
 
@@ -42,71 +45,35 @@ component HostLine inherits HorizontalLayout {
     }
 }
 
-/// Um programa de onde importar.
-component SourceCard inherits UiCard {
-    in property <string> name;
-    in property <string> detail;
-    in property <bool> enabled: true;
-    callback chosen();
-
-    height: 68px;
-    interactive: root.enabled;
-    opacity: root.enabled ? 1.0 : 0.5;
-
-    HorizontalLayout {
-        padding: Theme.space-md;
-        spacing: Theme.space-md;
-
-        UiIcon {
-            width: 20px;
-            height: 20px;
-            y: (parent.height - self.height) / 2;
-            source: Icons.terminal;
-            tint: Theme.accent-bright;
-        }
-        VerticalLayout {
-            horizontal-stretch: 1;
-            alignment: center;
-            spacing: Theme.space-xs;
-            Text {
-                text: root.name;
-                font-size: Type.body;
-                font-weight: Type.weight-semibold;
-                color: Theme.text-primary;
-            }
-            Text {
-                text: root.detail;
-                font-size: Type.caption;
-                color: Theme.text-muted;
-                overflow: elide;
-            }
-        }
-    }
-
-    TouchArea {
-        enabled: root.enabled;
-        mouse-cursor: root.enabled ? MouseCursor.pointer : MouseCursor.default;
-        clicked => { root.chosen(); }
-    }
-}
-
 /// Escolhe o programa e traz servidores, chaves e servidores confiáveis dele.
-export component TermiusImportDialog inherits Modal {
-    // Trancar esconde a lista: nomes e endereços também são do cofre.
-    open: TermiusStore.open && !VaultStore.state.locked;
-    panel-width: 600px;
-    title: TermiusStore.step == TermiusStep.source ? "Importar" : "Importar do Termius";
-    dismissed => { TermiusStore.dismissed(); }
+component TermiusImportBody inherits VerticalLayout {
+    spacing: Theme.space-md;
 
     if TermiusStore.step == TermiusStep.source: Body {
         text: "De onde você quer trazer os seus servidores?";
     }
-    if TermiusStore.step == TermiusStep.source: SourceCard {
-        name: "Termius";
-        detail: TermiusStore.available ? "Servidores, senhas, chaves SSH e servidores confiáveis"
-            : "Não encontrado neste computador";
-        enabled: TermiusStore.available;
-        chosen => { TermiusStore.termius-chosen(); }
+    if TermiusStore.step == TermiusStep.source: HorizontalLayout {
+        spacing: Theme.space-md;
+        alignment: center;
+
+        TileCard {
+            icon: Icons.server;
+            label: "Termius";
+            detail: TermiusStore.available ? "Servidores, senhas e chaves SSH"
+                : "Não encontrado neste computador";
+            enabled: TermiusStore.available;
+            chosen => { TermiusStore.termius-chosen(); }
+        }
+        TileCard {
+            icon: Icons.globe;
+            label: "Navegador";
+            detail: "Senhas de sites, por arquivo .csv";
+            // O navegador tem o seu próprio passo a passo, no mesmo modal.
+            chosen => {
+                TermiusStore.dismissed();
+                BrowserImportStore.open-requested();
+            }
+        }
     }
 
     if TermiusStore.step == TermiusStep.intro: Body {
@@ -141,7 +108,7 @@ export component TermiusImportDialog inherits Modal {
     // nada a conferir linha por linha.
     HorizontalLayout {
         spacing: Theme.space-sm;
-        alignment: end;
+        alignment: center;
         UiButton {
             label: TermiusStore.step == TermiusStep.done ? "Fechar" : "Cancelar";
             tone: ButtonTone.ghost;
@@ -165,5 +132,35 @@ export component TermiusImportDialog inherits Modal {
     if TermiusStore.step == TermiusStep.preview: VerticalLayout {
         spacing: Theme.space-md;
         for row in TermiusStore.rows: HostLine { data: row; }
+    }
+}
+
+/// O único modal de importação: a escolha do programa e os passos de cada um.
+export component ImportDialog inherits Modal {
+    property <bool> browsing: BrowserImportStore.open;
+
+    // Trancar esconde a lista: nomes e endereços também são do cofre.
+    open: (TermiusStore.open || root.browsing) && !VaultStore.state.locked;
+    panel-width: 600px;
+    title: root.browsing
+        ? (BrowserImportStore.step == ImportStep.browser ? "Importar de navegador"
+            : BrowserImportStore.step == ImportStep.steps ? "Exportar do " + BrowserImportStore.chosen-label
+            : BrowserImportStore.step == ImportStep.preview ? "Conferir antes de guardar"
+            : "Pronto")
+        : TermiusStore.step == TermiusStep.source ? "Importar" : "Importar do Termius";
+    dismissed => {
+        if (root.browsing) {
+            BrowserImportStore.dismissed();
+        } else {
+            TermiusStore.dismissed();
+        }
+    }
+
+    if !root.browsing: TermiusImportBody { }
+    if root.browsing: BrowserImportBody {
+        back => {
+            BrowserImportStore.dismissed();
+            TermiusStore.open-requested();
+        }
     }
 }
