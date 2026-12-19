@@ -4,15 +4,20 @@
 
 OpenPtl is a native cross-platform application for managing SSH and SFTP connections. The backend is **stable Rust**, the interface is declarative **Slint**, and async work runs on Tokio. There is no WebView, Node, npm or bundler: the binary draws its own interface.
 
-## Current state: rebuild in progress
+## Current state
 
-The SSH/SFTP transport, the terminal emulator and the file editor **have been removed** so they can be rewritten properly. This is deliberate, not breakage.
+The transport rewrite is done: `russh`, `russh-sftp`, `alacritty_terminal`
+and `cosmic-text` are back, and connections open, browse and edit files.
+The note that said they had been removed described a state that ended
+several deliveries ago.
 
-Every Slint page is still in place and still renders. Pages whose backend is gone render empty — connections can be created and listed but not opened, the file browser lists nothing, the workspace creates no blocks, and the log page is empty because only the transport ever wrote to the journal.
-
-What still works end to end: vault unlock, connection records, notes, keychain, settings, known hosts, Drive sync and the updater.
-
-Do not "fix" an empty page by deleting it. Do not reintroduce `russh`, `alacritty_terminal` or `cosmic-text` without being asked.
+What is in progress is the **application and permission layer** that
+replaces the two bespoke surfaces: see `docs/api-de-aplicativos.md`.
+`src/permissions.rs` holds the scopes, `apps.bin` the grants, and
+`src/http/` the routes. The transports do not call the route layer yet —
+the browser path and the AI path still answer through their own request
+enums — and the browser extension is being rewritten against the new
+shape, so it is knowingly broken in the meantime.
 
 ## Project layout
 
@@ -92,8 +97,8 @@ No blocking work runs inside a Slint callback. Long operations go to the runtime
 | `UpdateStore` | `update_flow.rs` |
 | `LogStore` | `logs_flow.rs` |
 | `WorkspaceStore` | `workspace_flow.rs` |
-| `SessionStore` | nobody yet — awaiting the transport rewrite |
-| `FileStore` | nobody yet — awaiting the transport rewrite |
+| `SessionStore` | `session_flow.rs` |
+| `FileStore` | `files_flow.rs` |
 
 Rules that follow from this:
 
@@ -300,6 +305,34 @@ A deep link **fills the form and stops**: it does not write to the vault and doe
 
 An update reaches disk only after the minisign signature checks out, and installing is always an explicit click. Downloading from Drive replaces the local vault only when the remote actually carries content.
 
+### Applications
+
+An application is identified by its **public key**, never by a name or an
+icon it sends: on a local channel nothing a program says about itself can
+be proved, and a hostile one would pick the name and icon of the real
+extension. Pairing proves *continuity*, not identity, and that is the most
+any operating system allows here, because the process that opens the
+channel is always our own bridge.
+
+A scope is a **ceiling, never a licence**. Three classes, fixed in code and
+not promotable by any scope: covered by a grant; always asked in the
+window; never served. `src/permissions.rs` names all three.
+
+Authorizing an application happens **only in the window**. `app-register`
+and `app-update` exist in the routes to be refused: a program that could
+widen its own scopes would make every other check decoration.
+
+There is **no unlock route**, and the master password never crosses an
+application. Two clocks bound how long the vault stays open: the
+inactivity timeout, which any activity postpones including an approved
+application's, and the standby ceiling in `preferences.json`, which only
+the person postpones. Without the second, a client asking for anything
+every few minutes keeps the master key in memory indefinitely — which the
+extension already did.
+
+`apps.bin` stays **out of the mutation log**: approving a program here must
+not approve it on the other devices.
+
 ## Known issues
 
 `bridge.rs` still owns `VaultStore`. Splitting it into `vault_flow.rs` would leave `bridge.rs` with `run()` alone.
@@ -316,7 +349,17 @@ Everything else from the vault and sync audits is fixed. What remains:
 
 **The OAuth callback.** No `state` and no PKCE on the client, so anything that hits the loopback port inside the five-minute window injects an attacker's refresh token and the vault starts syncing to their Drive. The worker accepts `http://localhost.evil.com` as a redirect. The AES key is `SHA256(client_id)` and `client_id` is public, so that encryption protects nothing; the plaintext `refresh_token=` query path still exists, and the token is POSTed to every fallback server, `http://` included. Fixing it means changing `server/` too, so the worker has to ship first, accepting both shapes for one version.
 
-**`known_hosts` while unlocked.** Another process of the same user can append a line to the working file during the session; the connection then accepts that host without asking. Capture is additive, so it reaches the vault and every device. Verifying the host key in the russh handler against the decrypted list, with no file at all, is the real fix and belongs to the transport rewrite.
+**`known_hosts` while unlocked.** Another process of the same user can append a line to the working file during the session; the connection then accepts that host without asking. Capture is additive, so it reaches the vault and every device. Verifying the host key in the russh handler against the decrypted list, with no file at all, is the real fix.
+
+**The extension reaches every password.** The origin check compares an
+origin the CLIENT sends against the addresses of the login being asked
+for, and the listing already hands out those addresses — so a compromised
+extension can walk the list quoting each item's own origin. It protects
+against the page, not against the client. `backend/browser/burst.rs` caps
+the pace (eight distinct logins in five minutes, then the window asks),
+which closes "at once and in silence" but not a patient attacker. The real
+fix is the scope layer, and that cap has to be shared with `src/http/`
+before any third party is served there.
 
 **Remote metadata.** Batch filenames are `<uuidv7>.bin`, and UUIDv7 carries the millisecond the edit happened locally — more than Drive's own `createdTime` would reveal, and contrary to the intent of an opaque name. There is no size padding, so "edited a field" is distinguishable from "added a private key". Use UUIDv4 for the filename, keep the v7 inside the payload, and pad in bands.
 
