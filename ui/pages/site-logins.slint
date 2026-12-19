@@ -1,4 +1,5 @@
 import { SiteLoginStore } from "../state/site-logins.slint";
+import { ShellStore } from "../state/shell.slint";
 import { SiteLoginRow } from "../models/site-login.slint";
 import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
@@ -117,8 +118,9 @@ component SiteLoginCard inherits UiCard {
 }
 
 export component SiteLoginsPage inherits VerticalLayout {
-    property <bool> trash;
-    property <bool> passkeys;
+    // A barra lateral escolhe a visão.
+    property <bool> passkeys: ShellStore.logins-view == 1;
+    property <bool> trash: ShellStore.logins-view == 2;
     property <bool> aside: root.trash || root.passkeys;
 
     padding: Theme.space-lg;
@@ -127,23 +129,10 @@ export component SiteLoginsPage inherits VerticalLayout {
     HorizontalLayout {
         PageHeader {
             horizontal-stretch: 1;
-            title: root.trash ? "Lixeira" : root.passkeys ? "Chaves de acesso" : "Logins";
+            title: root.trash ? "Lixeira" : root.passkeys ? "Chaves de acesso" : "Websites";
             subtitle: root.trash ? "Logins excluídos neste aparelho. Somem de vez depois de 30 dias."
                 : root.passkeys ? "Entram nos sites sem senha. A chave nunca sai do OpenPtl."
                 : "Usuários e senhas de sites guardados no cofre.";
-        }
-        if !root.aside: UiButton {
-            label: "Chaves de acesso (" + SiteLoginStore.passkeys.length + ")";
-            tone: ButtonTone.ghost;
-            clicked => { root.passkeys = true; }
-        }
-        UiButton {
-            label: root.aside ? "Voltar" : "Lixeira (" + SiteLoginStore.trash.length + ")";
-            tone: ButtonTone.ghost;
-            clicked => {
-                root.trash = !root.aside;
-                root.passkeys = false;
-            }
         }
         if root.trash && SiteLoginStore.trash.length > 0: UiButton {
             label: "Esvaziar";

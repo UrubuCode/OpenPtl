@@ -1,0 +1,75 @@
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+import { UiIcon, Icons } from "../components/icon.slint";
+
+export component SidebarItem inherits Rectangle {
+    in property <string> label;
+    in property <image> icon;
+    in property <bool> active: false;
+    in property <bool> collapsed: false;
+    /// Abre um submenu, ou mora dentro de um.
+    in property <bool> expandable: false;
+    in property <bool> expanded: false;
+    in property <bool> nested: false;
+    callback clicked();
+
+    height: 36px;
+    border-radius: Theme.radius-md;
+    background: root.active ? Theme.sidebar-active
+        : touch.has-hover ? Theme.surface
+        : transparent;
+    animate background {
+        duration: Theme.motion-fast;
+        easing: Theme.ease-smooth;
+    }
+
+    HorizontalLayout {
+        padding-left: root.nested && !root.collapsed ? Theme.space-xl : Theme.space-md;
+        padding-right: Theme.space-sm;
+        spacing: Theme.space-md;
+
+        UiIcon {
+            y: (parent.height - self.height) / 2;
+            source: root.icon;
+            tint: root.active ? Theme.text-primary : Theme.sidebar-text;
+        }
+
+        Text {
+            horizontal-stretch: 1;
+            text: root.label;
+            vertical-alignment: center;
+            font-size: Type.body;
+            color: root.active ? Theme.text-primary : Theme.sidebar-text;
+            opacity: root.collapsed ? 0 : 1;
+            animate opacity { duration: Theme.motion-fast; }
+        }
+
+        if root.expandable && !root.collapsed: UiIcon {
+            width: 14px;
+            height: 14px;
+            y: (parent.height - self.height) / 2;
+            source: Icons.chevron-down;
+            tint: Theme.sidebar-text;
+            rotation-angle: root.expanded ? 180deg : 0deg;
+            animate rotation-angle { duration: Theme.motion-base; }
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component GroupLabel inherits Text {
+    in property <bool> collapsed: false;
+
+    height: 26px;
+    vertical-alignment: bottom;
+    font-size: Type.caption;
+    font-weight: Type.weight-medium;
+    letter-spacing: 0.6px;
+    color: Theme.text-muted;
+    opacity: root.collapsed ? 0 : 1;
+    animate opacity { duration: Theme.motion-fast; }
+}

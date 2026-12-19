@@ -24,4 +24,7 @@ export global ShellStore {
     // Tecla que ninguem mais quis. Devolve verdadeiro se virou acao, para o
     // `FocusScope` saber se consome ou deixa passar.
     pure callback shortcut-pressed(string, bool, bool, bool) -> bool;
+
+    /// Visão da página de logins: 0 sites, 1 chaves de acesso, 2 lixeira.
+    in-out property <int> logins-view;
 }
