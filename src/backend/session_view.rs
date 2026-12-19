@@ -5,6 +5,7 @@
 
 use std::sync::Arc;
 
+use super::sessions::SessionState;
 use super::Backend;
 use crate::libs::models::ConnectionProtocol;
 
@@ -38,6 +39,27 @@ impl Backend {
             .unwrap_or(false)
     }
 
+    /// A sessão está pronta para receber um pedido de SFTP?
+    ///
+    /// Diferente de `session_is_browsing`, que responde pela INTENÇÃO: aquele
+    /// é um sinalizador gravado na abertura e já vale verdadeiro antes do
+    /// handshake. Confundir os dois foi o que fez o explorador pedir a
+    /// listagem no instante em que o bloco nasceu, receber "a conexão ainda
+    /// está abrindo" e nunca mais tentar.
+    pub fn session_is_live(&self, session_id: &str) -> bool {
+        self.sessions
+            .lock()
+            .ok()
+            .and_then(|sessions| {
+                sessions.get(session_id).map(|open| {
+                    matches!(
+                        open.state,
+                        SessionState::Open(_) | SessionState::Browsing(_)
+                    )
+                })
+            })
+            .unwrap_or(false)
+    }
     /// O perfil só faz transferência de arquivos?
     ///
     /// Lido do perfil e não da sessão: o bloco abre antes do handshake

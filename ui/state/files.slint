@@ -1,3 +1,4 @@
+import { EditorOption } from "../models/editor-option.slint";
 import { FileRow } from "../models/file.slint";
 import { TransferRow } from "../models/transfer.slint";
 
@@ -19,6 +20,12 @@ export global FileStore {
     /// "linha:coluna", pronto para a barra: montar isso no Slint exigiria
     /// que ele soubesse contar caracteres do jeito que o editor conta.
     in property <string> editor-cursor;
+    /// O conteudo ainda esta vindo do servidor.
+    in property <bool> editor-loading: false;
+    /// Editores instalados nesta maquina, para o "Abrir com".
+    in property <[EditorOption]> editors;
+    /// Caminho e id do editor. Id vazio significa o editor interno.
+    callback open-with-requested(string, string);
 
     callback path-requested(string);
     callback parent-requested();
@@ -44,6 +51,9 @@ export global FileStore {
     callback editor-open-requested(string);
     callback editor-key-pressed(string, bool, bool);
     callback editor-clicked(int, int);
+    /// Quanto a roda andou, em pixels. O editor converte em linhas: quem
+    /// sabe a altura de uma linha e quem desenha.
+    callback editor-scrolled(int);
     callback editor-resized(int, int);
     callback editor-save-requested();
     callback editor-close-requested();

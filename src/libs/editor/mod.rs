@@ -130,6 +130,22 @@ impl TextEditor {
         self.highlighter.set_dark(dark);
         self.restyle();
     }
+
+    /// Rola o texto.
+    ///
+    /// O sinal é invertido: a roda para cima dá deslocamento positivo e deve
+    /// mostrar as linhas ANTERIORES, que é o contrário de mover a janela.
+    pub fn scroll(&mut self, delta_pixels: i32) {
+        if delta_pixels == 0 {
+            return;
+        }
+        self.editor.action(
+            &mut self.fonts,
+            Action::Scroll {
+                pixels: -delta_pixels as f32,
+            },
+        );
+    }
     /// A área de desenho, em pixels.
     pub fn size(&self) -> (u32, u32) {
         (self.width, self.height)

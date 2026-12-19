@@ -7,6 +7,7 @@ pub mod browser_link;
 pub mod cancel;
 pub mod deeplink;
 pub mod editor;
+pub mod editors;
 pub mod file_kind;
 pub mod groups;
 pub mod instance_lock;

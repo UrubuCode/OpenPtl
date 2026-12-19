@@ -195,7 +195,13 @@ pub fn refresh(window: &AppWindow, backend: &Backend) {
         store.set_rows(ModelRc::new(VecModel::from(Vec::<FileRow>::new())));
     }
 
-    if session.is_empty() || !backend.session_is_browsing(&session) {
+    // `is_browsing` sozinho nao basta: ele responde pela intencao, e e
+    // verdadeiro desde antes do handshake. Pedir a listagem ali devolvia "a
+    // conexao ainda esta abrindo", e a tentativa ja tinha sido gasta.
+    if session.is_empty()
+        || !backend.session_is_browsing(&session)
+        || !backend.session_is_live(&session)
+    {
         return;
     }
 

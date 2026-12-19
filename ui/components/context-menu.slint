@@ -1,6 +1,7 @@
 import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
 import { MenuEntry } from "../models/menu.slint";
+import { EditorOption } from "../models/editor-option.slint";
 
 /// Menu de contexto do produto.
 ///
@@ -13,13 +14,36 @@ import { MenuEntry } from "../models/menu.slint";
 /// rótulo: rótulo é texto de tela.
 export component UiContextMenu inherits PopupWindow {
     in property <[MenuEntry]> entries;
+    /// Editores instalados, listados sob "Abrir com".
+    ///
+    /// Lista a parte e nao entradas no mesmo vetor: o Slint nao monta array
+    /// em expressao, entao juntar os dois exigiria que o Rust soubesse o
+    /// rotulo de cada item do menu — texto de tela que e daqui.
+    in property <[EditorOption]> editors;
+    in property <bool> show-editors: false;
     callback chosen(string);
+    callback open-with(string);
+
+    /// Altura de uma entrada e de um separador.
+    property <length> row-height: 28px;
+    property <length> gap-height: 7px;
+    property <length> inset: Theme.space-xs;
+
+    // O tamanho é declarado, e não herdado do conteúdo. Um `Rectangle` que
+    // não está dentro de um layout não ganha tamanho dos filhos: ele ficava
+    // em 0×0 e o menu aparecia como texto solto, sem fundo, por cima da
+    // lista. Contar as linhas é mais honesto do que esperar que o Slint
+    // adivinhe.
+    width: 200px;
+    height: 2 * root.inset + rows.preferred-height;
 
     // Fechar ao clicar fora e o que todo menu faz; sem isto ele so sairia da
     // tela ao escolher alguma coisa.
     close-policy: PopupClosePolicy.close-on-click-outside;
 
     Rectangle {
+        width: 100%;
+        height: 100%;
         background: Theme.surface-raised;
         border-radius: Theme.radius-md;
         border-width: 1px;
@@ -27,12 +51,13 @@ export component UiContextMenu inherits PopupWindow {
         drop-shadow-blur: 18px;
         drop-shadow-offset-y: 4px;
         drop-shadow-color: Theme.shadow-strong;
+        clip: true;
 
-        VerticalLayout {
-            padding: Theme.space-xs;
+        rows := VerticalLayout {
+            padding: root.inset;
 
             for entry in root.entries: Rectangle {
-                min-height: entry.separator ? 7px : 26px;
+                min-height: entry.separator ? root.gap-height : root.row-height;
 
                 if entry.separator: Rectangle {
                     height: 1px;
@@ -48,12 +73,13 @@ export component UiContextMenu inherits PopupWindow {
 
                     HorizontalLayout {
                         padding-left: Theme.space-md;
-                        padding-right: Theme.space-lg;
+                        padding-right: Theme.space-md;
                         Text {
                             text: entry.label;
                             vertical-alignment: center;
                             font-size: Type.body;
                             color: entry.danger ? Theme.danger : Theme.text-secondary;
+                            overflow: elide;
                         }
                     }
 
@@ -61,6 +87,58 @@ export component UiContextMenu inherits PopupWindow {
                         mouse-cursor: MouseCursor.pointer;
                         clicked => {
                             root.chosen(entry.id);
+                            root.close();
+                        }
+                    }
+                }
+            }
+
+            // "Abrir com", so quando ha editor instalado: um submenu vazio
+            // seria uma promessa que a maquina nao cumpre.
+            if root.show-editors && root.editors.length > 0: Rectangle {
+                min-height: root.gap-height;
+                Rectangle {
+                    height: 1px;
+                    width: parent.width - 2 * Theme.space-sm;
+                    background: Theme.border;
+                }
+            }
+            if root.show-editors && root.editors.length > 0: Rectangle {
+                min-height: 22px;
+                HorizontalLayout {
+                    padding-left: Theme.space-md;
+                    Text {
+                        text: "Abrir com";
+                        vertical-alignment: center;
+                        font-size: Type.caption;
+                        color: Theme.text-muted;
+                    }
+                }
+            }
+            for editor in root.editors: Rectangle {
+                visible: root.show-editors;
+                min-height: root.show-editors ? root.row-height : 0px;
+
+                Rectangle {
+                    border-radius: Theme.radius-sm;
+                    background: pick.has-hover ? Theme.surface-hover : transparent;
+
+                    HorizontalLayout {
+                        padding-left: Theme.space-lg;
+                        padding-right: Theme.space-md;
+                        Text {
+                            text: editor.label;
+                            vertical-alignment: center;
+                            font-size: Type.body;
+                            color: Theme.text-secondary;
+                            overflow: elide;
+                        }
+                    }
+
+                    pick := TouchArea {
+                        mouse-cursor: MouseCursor.pointer;
+                        clicked => {
+                            root.open-with(editor.id);
                             root.close();
                         }
                     }

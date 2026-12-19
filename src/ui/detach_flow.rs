@@ -156,7 +156,7 @@ pub fn detach(
     // arquivos nascia vazia, porque o `FileStore` do painel nao atravessa
     // para ca. Se ainda estiver conectando, quem lista e o aviso de
     // redesenho, assim que ela ficar pronta.
-    if matches!(kind, BlockKind::Files) && backend.session_is_browsing(session_id) {
+    if matches!(kind, BlockKind::Files) && backend.session_is_live(session_id) {
         window.set_listed(true);
         super::detach_files::list(&window, &backend, session_id, ".");
     }
@@ -212,7 +212,7 @@ pub fn refresh(main: &AppWindow, backend: &Backend) {
                 // Nada listado ainda e a sessao ja esta pronta: a tentativa
                 // da abertura pegou a conexao no meio do caminho, e sem esta
                 // segunda a janela ficaria parada no aviso para sempre.
-                if !window.get_listed() && backend.session_is_browsing(session_id) {
+                if !window.get_listed() && backend.session_is_live(session_id) {
                     window.set_listed(true);
                     super::detach_files::list(window, backend, session_id, ".");
                 }
