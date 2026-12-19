@@ -36,6 +36,7 @@ use crate::libs::models::{
 
 mod additions;
 mod agent_access;
+mod apps;
 mod auto_sync;
 mod browser_pairings;
 mod crypto;

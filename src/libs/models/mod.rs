@@ -8,6 +8,7 @@
 //! não depende de posição.
 
 pub mod agent_access;
+pub mod apps;
 pub mod base;
 pub mod groups;
 pub mod notes;
@@ -20,6 +21,7 @@ pub mod storage;
 pub mod sync;
 
 pub use agent_access::*;
+pub use apps::*;
 pub use base::*;
 pub use groups::*;
 pub use notes::*;

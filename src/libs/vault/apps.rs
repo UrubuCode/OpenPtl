@@ -1,0 +1,181 @@
+//! Applications authorized on this device, in `apps.bin`.
+//!
+//! Outside the mutation log, on purpose: approving a program here must not
+//! approve it on the other devices. The person authorized something running
+//! on THIS machine, and a program with the same name over there is a
+//! different program.
+//!
+//! Encrypted JSON rather than positional bincode, because the scope list is
+//! going to grow and every new field would otherwise mean another file.
+
+use super::*;
+use crate::constants::APPS_FILE_NAME;
+use crate::libs::models::{App, AppsPayload};
+
+impl VaultManager {
+    pub fn apps(&self) -> Result<AppsPayload> {
+        self.assert_unlocked()?;
+        let path = self.apps_path();
+        if !path.exists() {
+            return Ok(AppsPayload {
+                version: CURRENT_PAYLOAD_VERSION,
+                ..AppsPayload::default()
+            });
+        }
+        let key = self.local_file_key()?;
+        let bytes =
+            fs::read(&path).with_context(|| format!("Falha ao ler arquivo {}", path.display()))?;
+        decrypt_remote_blob(&bytes, &key, &self.aad_for(APPS_FILE_NAME, ""))
+            .context("Falha ao decodificar apps.bin")
+    }
+
+    /// Saves one application, replacing it by key.
+    ///
+    /// Unknown scopes are dropped and the rest is kept: they come from a
+    /// newer build with a bigger catalogue, and losing the whole grant over
+    /// one unknown line would be worse than losing the line.
+    pub fn app_save(&mut self, mut app: App) -> Result<App> {
+        self.assert_unlocked()?;
+        if app.key.trim().is_empty() {
+            return Err(anyhow!("Um aplicativo sem chave não tem identidade"));
+        }
+        app.scopes = crate::permissions::clean(&app.scopes);
+        // A server on the list without the scope to use it is noise that
+        // would read, in the window, as a permission the application does
+        // not have.
+        if !app.allows(crate::permissions::SERVERS_USE) {
+            app.servers.clear();
+        }
+
+        let mut payload = self.apps()?;
+        match payload.apps.iter_mut().find(|known| known.key == app.key) {
+            Some(known) => {
+                app.paired_at = known.paired_at;
+                *known = app.clone();
+            }
+            None => {
+                if app.paired_at == 0 {
+                    app.paired_at = Utc::now().timestamp();
+                }
+                payload.apps.push(app.clone());
+            }
+        }
+        self.write_apps(&payload)?;
+        Ok(app)
+    }
+
+    /// Forgets an application. Its key stops being recognized at once.
+    pub fn app_forget(&mut self, key: &str) -> Result<()> {
+        self.assert_unlocked()?;
+        let mut payload = self.apps()?;
+        let before = payload.apps.len();
+        payload.apps.retain(|app| app.key != key);
+        if payload.apps.len() == before {
+            return Ok(());
+        }
+        self.write_apps(&payload)
+    }
+
+    fn apps_path(&self) -> PathBuf {
+        self.storage_root.join(APPS_FILE_NAME)
+    }
+
+    fn write_apps(&self, payload: &AppsPayload) -> Result<()> {
+        let key = self.local_file_key()?;
+        let bytes = encrypt_remote_blob(payload, &key, &self.aad_for(APPS_FILE_NAME, ""))?;
+        write_atomic(&self.apps_path(), &bytes)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::tests::test_vault_manager;
+    use super::*;
+    use crate::libs::models::{App, AppServer, KIND_AI};
+    use crate::permissions;
+    use tempfile::{tempdir, TempDir};
+
+    const PASSWORD: &str = "senha-mestra-longa";
+
+    fn open_vault() -> (TempDir, VaultManager) {
+        let dir = tempdir().expect("temp dir");
+        let mut vault = test_vault_manager(&dir.path().join("cofre"));
+        vault.init(PASSWORD.into()).expect("init");
+        (dir, vault)
+    }
+
+    fn app(key: &str) -> App {
+        App {
+            key: key.into(),
+            label: "Cliente".into(),
+            kind: KIND_AI.into(),
+            scopes: vec![permissions::SITES_LIST.into()],
+            ..App::default()
+        }
+    }
+
+    #[test]
+    fn an_app_survives_a_round_trip() {
+        let (_dir, mut vault) = open_vault();
+        vault.app_save(app("ab12")).expect("gravar");
+        let read = vault.apps().expect("ler");
+        assert_eq!(read.apps.len(), 1);
+        assert_eq!(read.find("ab12").expect("achar").label, "Cliente");
+    }
+
+    #[test]
+    fn saving_again_replaces_and_keeps_the_pairing_date() {
+        let (_dir, mut vault) = open_vault();
+        let first = vault.app_save(app("ab12")).expect("gravar");
+        let mut again = app("ab12");
+        again.label = "Outro nome".into();
+        again.paired_at = 0;
+        let second = vault.app_save(again).expect("regravar");
+
+        assert_eq!(vault.apps().expect("ler").apps.len(), 1, "nao duplicou");
+        assert_eq!(
+            second.paired_at, first.paired_at,
+            "a data e a do pareamento"
+        );
+        assert_eq!(second.label, "Outro nome");
+    }
+
+    #[test]
+    fn an_unknown_scope_is_dropped_and_the_rest_stays() {
+        let (_dir, mut vault) = open_vault();
+        let mut asking = app("ab12");
+        asking.scopes = vec!["sites.everything".into(), permissions::SITES_LIST.into()];
+        let saved = vault.app_save(asking).expect("gravar");
+        assert_eq!(saved.scopes, vec![permissions::SITES_LIST.to_string()]);
+    }
+
+    /// A released server without the scope would read, in the window, as a
+    /// permission the application does not actually hold.
+    #[test]
+    fn a_server_without_the_scope_is_not_kept() {
+        let (_dir, mut vault) = open_vault();
+        let mut asking = app("ab12");
+        asking.servers = vec![AppServer {
+            connection_id: "c1".into(),
+            ask_every_command: true,
+        }];
+        let saved = vault.app_save(asking).expect("gravar");
+        assert!(saved.servers.is_empty());
+    }
+
+    #[test]
+    fn an_app_without_a_key_is_refused() {
+        let (_dir, mut vault) = open_vault();
+        assert!(vault.app_save(app("   ")).is_err());
+    }
+
+    #[test]
+    fn forgetting_takes_it_off_the_list() {
+        let (_dir, mut vault) = open_vault();
+        vault.app_save(app("ab12")).expect("gravar");
+        vault.app_forget("ab12").expect("esquecer");
+        assert!(vault.apps().expect("ler").apps.is_empty());
+        // Esquecer o que nao existe nao e erro.
+        vault.app_forget("ab12").expect("de novo");
+    }
+}

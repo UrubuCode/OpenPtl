@@ -40,6 +40,9 @@ pub const PASSKEYS_FILE_NAME: &str = "passkeys.bin";
 pub const SITE_ARCHIVE_FILE_NAME: &str = "site_archive.bin";
 /// O que a IA pode usar. Local a este aparelho.
 pub const AGENT_ACCESS_FILE_NAME: &str = "agent_access.bin";
+/// Aplicativos autorizados neste aparelho. JSON cifrado, e nao bincode:
+/// a lista de escopos vai crescer.
+pub const APPS_FILE_NAME: &str = "apps.bin";
 pub const AGENT_MANAGE_FILE_NAME: &str = "agent_manage.bin";
 /// Extensões de navegador autorizadas. Local a este aparelho.
 pub const BROWSER_PAIRINGS_FILE_NAME: &str = "browser_pairings.bin";

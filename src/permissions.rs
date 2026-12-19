@@ -56,14 +56,18 @@ const fn scope(id: &'static str, label: &'static str, caution: &'static str) -> 
 /// Six, deliberately. A longer list reads as fine-grained and is not: what
 /// matters is which of the three classes an operation falls into, and no
 /// amount of splitting changes that.
+/// Stable ids, for the code to name a scope without repeating a string.
+pub const SITES_LIST: &str = "sites.list";
+pub const SITES_FILL: &str = "sites.fill";
+pub const SITES_WRITE: &str = "sites.write";
+pub const PASSKEYS_USE: &str = "passkeys.use";
+pub const SERVERS_USE: &str = "servers.use";
+pub const SERVERS_ORGANIZE: &str = "servers.organize";
+
 pub const CATALOGUE: &[Scope] = &[
+    scope(SITES_LIST, "Ver seus logins: nome, usuário e endereço", ""),
     scope(
-        "sites.list",
-        "Ver seus logins: nome, usuário e endereço",
-        "",
-    ),
-    scope(
-        "sites.fill",
+        SITES_FILL,
         "Preencher senhas e códigos de verificação",
         // This is the honest wording. The origin check compares an origin
         // the CLIENT sends against the addresses of the login being asked
@@ -74,22 +78,22 @@ pub const CATALOGUE: &[Scope] = &[
         "Na prática, isto alcança a senha de qualquer login do cofre.",
     ),
     scope(
-        "sites.write",
+        SITES_WRITE,
         "Criar, alterar e excluir logins",
         "O excluído vai para a lixeira e some de vez em 30 dias.",
     ),
     scope(
-        "passkeys.use",
+        PASSKEYS_USE,
         "Listar, criar e usar chaves de acesso",
         "Assinar ainda pede a sua senha mestre na janela.",
     ),
     scope(
-        "servers.use",
+        SERVERS_USE,
         "Conectar e executar em servidores liberados",
         "Vale só para os servidores que você liberar, um a um.",
     ),
     scope(
-        "servers.organize",
+        SERVERS_ORGANIZE,
         "Organizar conexões: criar, mover, renomear, excluir",
         "Vê endereço e usuário de todas as conexões. Nunca senha nem chave.",
     ),
