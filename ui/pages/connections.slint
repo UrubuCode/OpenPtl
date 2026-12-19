@@ -7,7 +7,6 @@ import { UiButton, ButtonTone } from "../components/button.slint";
 import { ConnectionCard } from "../components/connection-card.slint";
 import { GroupCard, PathStep } from "../components/group-card.slint";
 import { Icons } from "../components/icon.slint";
-import { UiStatCard, StatTone } from "../components/stat-card.slint";
 import { UiSearchField } from "../components/search-field.slint";
 import { UiSelect } from "../components/select.slint";
 import { PageHeader } from "../patterns/page-header.slint";
@@ -66,16 +65,6 @@ export component ConnectionsPage inherits VerticalLayout {
             current-label <=> ConnectionStore.filter-label;
             selected(id) => { ConnectionStore.filter-changed(id); }
         }
-    }
-
-    HorizontalLayout {
-        spacing: Theme.space-md;
-        vertical-stretch: 0;
-
-        UiStatCard { label: "TOTAL"; value: ConnectionStore.total; }
-        UiStatCard { label: "SSH"; value: ConnectionStore.ssh; tone: StatTone.accent; }
-        UiStatCard { label: "SFTP"; value: ConnectionStore.sftp; tone: StatTone.accent; }
-        UiStatCard { label: "PROTOCOLOS"; value: 2; tone: StatTone.warning; }
     }
 
     // O caminho até a pasta aberta, e o que dá para fazer com ela.
