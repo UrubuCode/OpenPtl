@@ -232,7 +232,11 @@ Initialization requires password confirmation. SSH connection blocks unknown hos
 
 ## Browser extension
 
-`extension/` is a single Manifest V3 folder for Firefox, Chrome and Edge, with no npm and no bundler. It holds no vault: every request goes through `openptl-native-host` (`src/bin/`), which only relays, to `src/backend/browser/`. Requests travel inside an encrypted channel (`libs/browser_channel.rs` and `extension/link.js`, which must stay in step) opened only by an extension the user paired by typing a code. The channel is served in development builds only, and the installer does not ship the bridge yet.
+`extension/` is a Manifest V3 extension for Firefox, Chrome and Edge, written in **TypeScript** and bundled with **Bun**: `bun run build` writes `dist/`, which is what gets loaded. The manifest is generated from `src/manifest.ts`, so every permission carries the reason it is there — a list with no reasons is how an extension ends up asking for the web because a file that no longer exists once needed it.
+
+Access to pages is an **optional** permission, requested at runtime from a click. As a required one the browser demands "read and change all your data on all websites" before the person has seen the extension do anything; without it the popup still lists and copies, and only the in-page parts are missing.
+
+It holds no vault: every request goes through `openptl-native-host` (`src/bin/`), which only relays, to `src/backend/browser/`. Requests travel inside an encrypted channel (`libs/browser_channel.rs` and `extension/src/link/`, which must stay in step: the labels, the ORDER of the four crossings and the counters) opened only by an extension the user paired by typing a code. The channel is served in development builds only, and the installer does not ship the bridge yet.
 
 **A password goes out only to its own site.** The origin comes from the browser tab, never from the page, and `libs/site_match.rs` compares it. The extension may list names, usernames and addresses of the whole vault; the password of a login from another site needs a yes in the application window (`approval.rs`).
 

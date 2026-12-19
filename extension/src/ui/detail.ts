@@ -1,0 +1,156 @@
+/**
+ * One login's screen.
+ *
+ * The password is only asked of OpenPtl when revealed or copied, and it is
+ * never kept in a variable: hiding wipes it from the screen, and closing
+ * leaves nothing behind for the next login to inherit.
+ */
+import { codeOf, oldPasswords } from "../api/client.ts";
+import type { LoginSummary, Secret } from "../api/types.ts";
+import {
+  $,
+  copyPassword,
+  copyUser,
+  emptyRow,
+  icon,
+  paintPassword,
+  passwordRow,
+  show,
+} from "./dom.ts";
+
+const HIDDEN = "••••••••••••";
+let ticking: ReturnType<typeof setInterval> | undefined;
+
+export interface LoginActions {
+  here: boolean;
+  origin: string;
+  guard: (action: () => Promise<void>) => (event: Event) => void;
+  secret: () => Promise<Secret>;
+  fill: () => Promise<void>;
+  edit: () => Promise<void>;
+  open: () => Promise<void>;
+  favorite: () => Promise<void>;
+}
+
+function paintCode(codigo: string): void {
+  const half = codigo.length / 2;
+  $("detail-code").textContent = `${codigo.slice(0, half)} ${codigo.slice(half)}`;
+}
+
+/** The 2FA code with its countdown. Asks OpenPtl for another when it expires. */
+async function showCode(login: LoginSummary, actions: LoginActions): Promise<void> {
+  const { origin, guard } = actions;
+  clearInterval(ticking);
+  const { codigo, restante = 0 } = await codeOf(origin, login.item);
+  // The screen may have closed while the request went and came back.
+  if ($("detail").hidden) return;
+
+  paintCode(codigo);
+  ($("detail-copy-code") as HTMLButtonElement).onclick = guard(() =>
+    copyPassword(codigo, "Código copiado"),
+  );
+
+  const end = Date.now() + restante * 1000;
+  const tick = (): void => {
+    const left = Math.ceil((end - Date.now()) / 1000);
+    $("detail-left").textContent = `${Math.max(0, left)} s`;
+    if (left <= 0) showCode(login, actions).catch(() => clearInterval(ticking));
+  };
+  ticking = setInterval(tick, 500);
+  tick();
+}
+
+export function openDetail(login: LoginSummary, actions: LoginActions): void {
+  const { here, origin, guard } = actions;
+  const reveal = $<HTMLButtonElement>("reveal");
+
+  const label = (button: HTMLElement, text: string, name: string): void => {
+    icon(button, name);
+    button.title = text;
+    button.setAttribute("aria-label", text);
+  };
+  const hide = (): void => {
+    $("detail-password").textContent = HIDDEN;
+    reveal.dataset["shown"] = "";
+    label(reveal, "Mostrar senha", "eye");
+  };
+  const close = (): void => {
+    clearInterval(ticking);
+    hide();
+    $("detail-old-list").replaceChildren();
+    $("detail-code").textContent = "";
+    $("detail-left").textContent = "";
+    show("vault");
+  };
+
+  hide();
+  $("detail-user").textContent = login.usuario;
+  $("detail-site").textContent =
+    (login.sites ?? []).map((site) => site.replace(/^https:\/\//, "")).join(", ") || "Nenhum";
+  label(
+    $("detail-star"),
+    login.favorito ? "Tirar dos favoritos" : "Marcar como favorito",
+    "star",
+  );
+  $("detail-star").dataset["on"] = login.favorito ? "1" : "";
+
+  reveal.onclick = guard(async () => {
+    if (reveal.dataset["shown"]) return hide();
+    paintPassword($("detail-password"), (await actions.secret()).senha);
+    reveal.dataset["shown"] = "1";
+    label(reveal, "Ocultar senha", "eye-off");
+  });
+  ($("detail-star") as HTMLButtonElement).onclick = guard(async () => {
+    await actions.favorite();
+    close();
+  });
+  ($("detail-copy-user") as HTMLButtonElement).onclick = guard(() => copyUser(login.usuario));
+  ($("detail-copy-password") as HTMLButtonElement).onclick = guard(async () =>
+    copyPassword((await actions.secret()).senha),
+  );
+  ($("detail-fill") as HTMLButtonElement).onclick = guard(actions.fill);
+  ($("detail-open") as HTMLButtonElement).onclick = guard(actions.open);
+  ($("detail-edit") as HTMLButtonElement).onclick = guard(async () => {
+    close();
+    await actions.edit();
+  });
+  ($("detail-old") as HTMLButtonElement).onclick = guard(async () => {
+    const passwords = (await oldPasswords(origin, login.item)) as Array<{
+      senha: string;
+      ate: number;
+    }>;
+    $("detail-old").hidden = true;
+    $("detail-old-list").hidden = false;
+    const rows = passwords.map(({ senha, ate }) =>
+      passwordRow(`até ${new Date(ate * 1000).toLocaleDateString("pt-BR")}`, senha),
+    );
+    $("detail-old-list").replaceChildren(
+      ...(rows.length ? rows : [emptyRow("Nenhuma troca de senha até agora.")]),
+    );
+  });
+
+  // From another site: no filling here, and editing happens in the app.
+  $("detail-fill").hidden = !here;
+  $("detail-edit").hidden = !here;
+  $("detail-old").hidden = !here;
+  $("detail-open").hidden = here || !(login.sites ?? []).length;
+  $("detail-other").hidden = here;
+  $("detail-old-list").hidden = true;
+  show("detail", { title: login.titulo, back: close });
+
+  $("detail-code-row").hidden = !login.tem_codigo;
+  if (!login.tem_codigo) return;
+
+  if (here) {
+    guard(() => showCode(login, actions))({
+      currentTarget: $("detail-copy-code"),
+    } as unknown as Event);
+  } else {
+    $("detail-code").textContent = "••• •••";
+    ($("detail-copy-code") as HTMLButtonElement).onclick = guard(async () => {
+      const codigo = (await actions.secret()).codigo ?? "";
+      paintCode(codigo);
+      await copyPassword(codigo, "Código copiado");
+    });
+  }
+}
