@@ -167,7 +167,9 @@ pub fn bind(window: &BlockWindow, main: &AppWindow, backend: Arc<Backend>, sessi
         };
         let dir = window.get_path().to_string();
         window.set_permissions_open(false);
-        match facade.sftp_chmod(&id, &path, mode.max(0) as u32) {
+        // Preserva setuid, setgid e sticky, que nao estao nas nove chaves.
+        let kept = window.get_permissions_bits().max(0) as u32 & 0o7000;
+        match facade.sftp_chmod(&id, &path, (mode.max(0) as u32 & 0o777) | kept) {
             Ok(()) => list(&window, &facade, &id, &dir),
             Err(error) => window.set_message(format!("{error}").into()),
         }

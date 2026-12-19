@@ -4,11 +4,12 @@ import { Type } from "../theme/typography.slint";
 import { FileRow } from "../models/file.slint";
 import { TransferRow } from "../models/transfer.slint";
 import { FileToolbar } from "./file-toolbar.slint";
+import { UiButton, ButtonTone } from "./button.slint";
 import { FileLine, FileHeader } from "./file-line.slint";
 import { TransferQueue } from "./transfer-queue.slint";
 import { UiContextMenu } from "./context-menu.slint";
 import { MenuEntry } from "../models/menu.slint";
-import { EditorOption } from "../models/editor-option.slint";
+import { SelectOption } from "../models/select-option.slint";
 
 /// O explorador remoto inteiro: barra de caminho, tabela e fila.
 export component FileBrowser inherits VerticalLayout {
@@ -27,7 +28,7 @@ export component FileBrowser inherits VerticalLayout {
     callback permissions-requested(string, int, bool);
     callback copy-path-requested(string);
     callback edit-requested(string);
-    in property <[EditorOption]> editors;
+    in property <[SelectOption]> editors;
     callback open-with-requested(string, string);
     callback upload-requested();
     callback transfers-cleared();
@@ -39,6 +40,10 @@ export component FileBrowser inherits VerticalLayout {
     /// Vazio quando ninguém está sendo renomeado; senão, o caminho do alvo.
     property <string> renaming;
     property <bool> naming: false;
+    /// O caminho esperando confirmacao de apagar, ou vazio.
+    property <string> deleting;
+    property <string> deleting-name;
+    property <bool> deleting-is-dir;
     /// A linha em que o menu foi aberto, e onde ele abriu.
     property <FileRow> acting;
     property <length> menu-x;
@@ -46,7 +51,21 @@ export component FileBrowser inherits VerticalLayout {
 
     /// As entradas mudam com o alvo: numa pasta a primeira abre, num arquivo
     /// baixa, e `..` nao se renomeia nem se apaga.
-    property <[MenuEntry]> menu-entries: [
+    /// Em `..` o menu oferece so o que faz sentido.
+    ///
+    /// O caminho dela e o literal "..", que o servidor resolve contra o
+    /// diretorio inicial e NAO contra a pasta mostrada. "Permissoes" abria
+    /// com bits zero e aplicar dava `chmod 000` no pai da home — em `/`,
+    /// para quem entra como root.
+    property <bool> on-parent: root.acting.path == "..";
+
+    property <[MenuEntry]> menu-entries: root.on-parent ? [
+        { id: "open", label: "Abrir" },
+        { id: "sep-2", label: "", separator: true },
+        { id: "mkdir", label: "Nova pasta" },
+        { id: "upload", label: "Enviar arquivo" },
+        { id: "reload", label: "Recarregar" },
+    ] : [
         { id: "open", label: root.acting.is-dir ? "Abrir" : "Abrir no editor" },
         { id: "download", label: "Baixar" },
         { id: "rename", label: "Renomear ou mover" },
@@ -86,6 +105,51 @@ export component FileBrowser inherits VerticalLayout {
         }
     }
 
+
+    // Confirmacao de apagar, na barra. Ela EXISTIA na linha e se perdeu
+    // quando a linha virou tabela e as acoes foram para o menu: apagar
+    // remoto nao tem lixeira nem desfazer, e um item de menu nao e aviso.
+    if root.deleting != "": Rectangle {
+        min-height: 30px;
+        vertical-stretch: 0;
+        background: Theme.danger-surface;
+
+        HorizontalLayout {
+            padding-left: Theme.space-md;
+            padding-right: Theme.space-sm;
+            spacing: Theme.space-sm;
+
+            Text {
+                horizontal-stretch: 1;
+                text: "Apagar " + root.deleting-name + "? Nao tem como desfazer.";
+                vertical-alignment: center;
+                font-size: Type.caption;
+                color: Theme.text-primary;
+                overflow: elide;
+            }
+            VerticalLayout {
+                alignment: center;
+                UiButton {
+                    label: "Apagar";
+                    tone: ButtonTone.danger;
+                    compact: true;
+                    clicked => {
+                        root.delete-requested(root.deleting, root.deleting-is-dir);
+                        root.deleting = "";
+                    }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                UiButton {
+                    label: "Cancelar";
+                    tone: ButtonTone.ghost;
+                    compact: true;
+                    clicked => { root.deleting = ""; }
+                }
+            }
+        }
+    }
     FileHeader { vertical-stretch: 0; }
 
     menu := UiContextMenu {
@@ -115,7 +179,9 @@ export component FileBrowser inherits VerticalLayout {
             } else if (id == "copy-path") {
                 root.copy-path-requested(root.acting.path);
             } else if (id == "delete") {
-                root.delete-requested(root.acting.path, root.acting.is-dir);
+                root.deleting = root.acting.path;
+                root.deleting-name = root.acting.name;
+                root.deleting-is-dir = root.acting.is-dir;
             } else if (id == "mkdir") {
                 root.renaming = "";
                 root.naming = true;

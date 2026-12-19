@@ -106,6 +106,7 @@ impl Backend {
     /// barra é mover. Quem decide é o que o usuário digitou, e não dois
     /// comandos diferentes na interface para a mesma chamada.
     pub fn sftp_rename(&self, session_id: &str, from: &str, to: &str) -> Result<String> {
+        refuse_relative(from)?;
         let to = to.trim();
         if to.is_empty() || to == "." || to == ".." {
             return Err(anyhow!("Nome de destino invalido"));
@@ -143,6 +144,7 @@ impl Backend {
 
     /// Troca as permissões de um arquivo ou pasta.
     pub fn sftp_chmod(&self, session_id: &str, path: &str, mode: u32) -> Result<()> {
+        refuse_relative(path)?;
         let session = self.sftp_session(session_id)?;
         let target = path.to_string();
         let bits = mode & 0o7777;
@@ -166,6 +168,7 @@ impl Backend {
     /// Pasta só se estiver vazia, de propósito: apagar recursivamente por
     /// engano em `/` não tem desfazer, e o servidor é que diz não.
     pub fn sftp_remove(&self, session_id: &str, path: &str, is_dir: bool) -> Result<()> {
+        refuse_relative(path)?;
         let session = self.sftp_session(session_id)?;
         let target = path.to_string();
 
@@ -225,6 +228,20 @@ fn is_reserved(name: &str) -> bool {
     RESERVED.iter().any(|bad| stem.eq_ignore_ascii_case(bad))
 }
 
+/// Recusa um caminho que não aponta para um item de verdade.
+///
+/// `.` e `..` chegam da própria lista, e o servidor os resolve contra o
+/// diretório inicial, não contra a pasta mostrada: um `chmod` em `..` cairia
+/// no pai da home, que para quem entra como root é `/`. A interface já evita
+/// oferecer isso, mas a recusa mora aqui porque é aqui que o estrago seria
+/// feito.
+fn refuse_relative(path: &str) -> Result<()> {
+    let trimmed = path.trim();
+    if trimmed.is_empty() || trimmed == "." || trimmed == ".." {
+        return Err(anyhow!("Esse caminho nao aponta para um arquivo ou pasta"));
+    }
+    Ok(())
+}
 /// Junta diretório e nome sem duplicar a barra.
 fn join_remote(dir: &str, name: &str) -> String {
     if dir.is_empty() {

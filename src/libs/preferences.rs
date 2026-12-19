@@ -63,6 +63,12 @@ pub struct Preferences {
     /// quem já abriu o aplicativo uma vez.
     #[serde(default)]
     pub shortcuts: BTreeMap<String, Binding>,
+    /// O editor que o duplo clique usa. Vazio e o embutido.
+    ///
+    /// Guardado por id e nao por caminho: o executavel muda de lugar numa
+    /// atualizacao do editor, e um caminho gravado apontaria para o nada.
+    #[serde(default)]
+    pub editor: String,
 }
 
 fn path() -> Option<PathBuf> {
@@ -116,6 +122,13 @@ pub fn set_theme(theme: ThemePreference) -> anyhow::Result<()> {
 pub fn set_shortcuts(shortcuts: BTreeMap<String, Binding>) -> anyhow::Result<()> {
     let mut preferences = load();
     preferences.shortcuts = shortcuts;
+    save(&preferences)
+}
+
+/// Grava só o editor escolhido, preservando o resto.
+pub fn set_editor(editor: String) -> anyhow::Result<()> {
+    let mut preferences = load();
+    preferences.editor = editor;
     save(&preferences)
 }
 #[cfg(test)]

@@ -36,3 +36,33 @@ export component AppearanceSection inherits VerticalLayout {
         wrap: word-wrap;
     }
 }
+
+/// Com que editor o duplo clique abre um arquivo remoto.
+///
+/// Junto da aparência porque é a mesma natureza: preferência deste aparelho,
+/// fora do cofre, que não acompanha o cofre para outra máquina.
+export component EditorSection inherits VerticalLayout {
+    // A linha separa do bloco de cima: as duas secoes dividem o mesmo cartao
+    // porque sao a mesma natureza, mas nao sao o mesmo assunto.
+    Rectangle { height: 1px; background: Theme.border; }
+
+    spacing: Theme.space-sm;
+
+    UiSelect {
+        label: "Abrir arquivos com";
+        options: SettingsStore.editors;
+        current: SettingsStore.editor;
+        // O rótulo vem pronto do Rust: ele depende de QUAIS editores a
+        // máquina tem, e o Slint não procura numa lista dentro de uma
+        // expressão.
+        current-label: SettingsStore.editor-label;
+        selected(id) => { SettingsStore.editor-chosen(id); }
+    }
+
+    Text {
+        text: "Vale para o duplo clique no explorador. O menu do botao direito continua oferecendo todos.";
+        font-size: Type.caption;
+        color: Theme.text-muted;
+        wrap: word-wrap;
+    }
+}

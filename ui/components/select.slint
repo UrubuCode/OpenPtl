@@ -1,12 +1,9 @@
+import { SelectOption } from "../models/select-option.slint";
+export { SelectOption }
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
 import { UiIcon, Icons } from "./icon.slint";
-
-export struct SelectOption {
-    id: string,
-    label: string,
-}
 
 component OptionRow inherits Rectangle {
     in property <string> label;

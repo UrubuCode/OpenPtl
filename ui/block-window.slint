@@ -11,7 +11,7 @@ import { TermLine } from "models/terminal.slint";
 import { FileRow } from "models/file.slint";
 import { BlockKind } from "models/workspace.slint";
 import { ConnectProgress, HostChallenge } from "models/session.slint";
-import { EditorOption } from "models/editor-option.slint";
+import { SelectOption } from "models/select-option.slint";
 import { ConnectView } from "components/connect-view.slint";
 
 /// Um bloco destacado, em janela própria.
@@ -68,7 +68,7 @@ export component BlockWindow inherits Window {
     callback permissions-requested(string, int, bool);
     callback copy-path-requested(string);
     callback edit-requested(string);
-    in property <[EditorOption]> editors;
+    in property <[SelectOption]> editors;
     callback open-with-requested(string, string);
     in property <bool> permissions-open: false;
     in property <string> permissions-target;

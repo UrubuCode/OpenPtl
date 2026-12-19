@@ -1,0 +1,10 @@
+/// Uma opção de uma lista de escolha.
+///
+/// Em `models/` e não dentro do componente de seleção porque quem publica as
+/// opções é o Rust, pelos globais de `state/`, e nada em `state/` pode
+/// depender de `components/` — isso inverteria a dependência. Já houve dois
+/// tipos idênticos por falta deste arquivo.
+export struct SelectOption {
+    id: string,
+    label: string,
+}

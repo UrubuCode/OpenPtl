@@ -1,7 +1,7 @@
 import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
 import { MenuEntry } from "../models/menu.slint";
-import { EditorOption } from "../models/editor-option.slint";
+import { SelectOption } from "../models/select-option.slint";
 
 /// Menu de contexto do produto.
 ///
@@ -19,7 +19,7 @@ export component UiContextMenu inherits PopupWindow {
     /// Lista a parte e nao entradas no mesmo vetor: o Slint nao monta array
     /// em expressao, entao juntar os dois exigiria que o Rust soubesse o
     /// rotulo de cada item do menu — texto de tela que e daqui.
-    in property <[EditorOption]> editors;
+    in property <[SelectOption]> editors;
     in property <bool> show-editors: false;
     callback chosen(string);
     callback open-with(string);
