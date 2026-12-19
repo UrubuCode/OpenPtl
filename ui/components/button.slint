@@ -22,6 +22,8 @@ export component UiButton inherits Rectangle {
     in property <bool> icon-only: false;
     /// Icone opcional a esquerda do rotulo.
     in property <image> icon;
+    /// Gira o ícone: há trabalho em andamento.
+    in property <bool> spinning: false;
     callback clicked();
 
     height: root.compact ? 26px : Theme.control-height;
@@ -90,6 +92,8 @@ export component UiButton inherits Rectangle {
             height: 14px;
             y: (parent.height - self.height) / 2;
             source: root.icon;
+            rotation-angle: root.spinning
+                ? Math.mod(animation-tick() / 1ms, 900) / 900 * 360deg : 0deg;
             tint: root.content-color;
         }
 

@@ -179,13 +179,15 @@ export component ConnectionsPage inherits VerticalLayout {
                 gap: Theme.space-sm;
             }
 
-            for line in ConnectionStore.grid: HorizontalLayout {
+            for line[row] in ConnectionStore.grid: HorizontalLayout {
                 spacing: Theme.space-md;
                 height: 60px;
 
                 alignment: start;
 
-                for cell in line.cells: ConnectionCard {
+                for cell[column] in line.cells: ConnectionCard {
+                    order: row * line.cells.length + column;
+                    staggered: !root.searching;
                     width: scroll.column;
                     data: cell;
                     show-group: root.searching;

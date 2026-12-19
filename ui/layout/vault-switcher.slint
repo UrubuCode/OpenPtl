@@ -1,3 +1,4 @@
+import { PageTransition } from "../patterns/page-transition.slint";
 import { VaultStore } from "../state/vault.slint";
 import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
@@ -99,7 +100,8 @@ export component VaultSwitcher inherits Rectangle {
         height: list.preferred-height;
         close-policy: close-on-click-outside;
 
-        Rectangle {
+        PageTransition {
+            span: Theme.motion-base;
             background: Theme.surface-raised;
             border-radius: Theme.radius-md;
             border-width: 1px;

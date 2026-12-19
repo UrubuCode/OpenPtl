@@ -1,3 +1,4 @@
+import { PageTransition } from "../patterns/page-transition.slint";
 import { SelectOption } from "../models/select-option.slint";
 export { SelectOption }
 import { ScrollView } from "std-widgets.slint";
@@ -111,7 +112,8 @@ export component UiSelect inherits VerticalLayout {
             height: min(list.preferred-height + 2px, root.max-list-height);
             close-policy: close-on-click-outside;
 
-            Rectangle {
+            PageTransition {
+                span: Theme.motion-base;
                 background: Theme.surface-raised;
                 border-radius: Theme.radius-md;
                 border-width: 1px;

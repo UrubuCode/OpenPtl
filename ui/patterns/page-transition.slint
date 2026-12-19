@@ -5,6 +5,8 @@ import { Theme } from "../theme/tokens.slint";
 /// ativa, o `init` dispara a transição a cada troca.
 export component PageTransition inherits Rectangle {
     property <bool> revealed: false;
+    /// Quanto dura a entrada; menus usam menos que páginas.
+    in property <duration> span: Theme.motion-slow;
 
     // Um quadro depois de criada, e não no `init`: mudado antes do primeiro
     // desenho, o valor já nasce no destino e nada se move.
@@ -18,7 +20,7 @@ export component PageTransition inherits Rectangle {
     opacity: root.revealed ? 1.0 : 0.0;
 
     animate y, opacity {
-        duration: Theme.motion-slow;
+        duration: root.span;
         easing: Theme.ease-out-soft;
     }
 
