@@ -3,7 +3,6 @@ import { Section } from "../models/section.slint";
 import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
 import { UiIcon, Icons } from "../components/icon.slint";
-import { UiButton, ButtonTone } from "../components/button.slint";
 
 
 component SidebarItem inherits Rectangle {
@@ -67,7 +66,6 @@ component GroupLabel inherits Text {
 /// Barra lateral no formato anterior ao porte: marca do aplicativo no topo, a
 /// ação principal em destaque logo abaixo, e os destinos agrupados por rótulo.
 export component Sidebar inherits Rectangle {
-    callback create-requested();
 
     // Recolhida vira uma faixa de ícones; o conteúdo ao lado ganha o espaço.
     width: ShellStore.sidebar-collapsed ? 64px : Theme.sidebar-width;
@@ -125,19 +123,6 @@ export component Sidebar inherits Rectangle {
                 }
             }
         }
-
-        Rectangle { height: Theme.space-sm; }
-
-        UiButton {
-            label: "Nova conexão";
-            tone: ButtonTone.primary;
-            wide: true;
-            icon: Icons.plus;
-            icon-only: ShellStore.sidebar-collapsed;
-            clicked => { root.create-requested(); }
-        }
-
-        Rectangle { height: Theme.space-md; }
 
         GroupLabel { text: "PRINCIPAL"; collapsed: ShellStore.sidebar-collapsed; }
 
