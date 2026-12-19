@@ -11,10 +11,29 @@ import { UiSearchField } from "../components/search-field.slint";
 import { UiSelect } from "../components/select.slint";
 import { PageHeader } from "../patterns/page-header.slint";
 
+/// Rótulo de seção na grade. Maiúsculas pequenas e apagadas: separa sem
+/// competir com os nomes das conexões, que é o que a pessoa está procurando.
+component SectionLabel inherits VerticalLayout {
+    in property <string> caption;
+    /// Espaço extra acima, para a segunda seção respirar depois da primeira.
+    in property <length> gap;
+
+    vertical-stretch: 0;
+    padding-top: root.gap;
+
+    Text {
+        text: root.caption;
+        font-size: Type.caption;
+        font-weight: Type.weight-semibold;
+        color: Theme.text-muted;
+        letter-spacing: 0.6px;
+    }
+}
+
 export component ConnectionsPage inherits VerticalLayout {
     property <bool> searching: ConnectionStore.query != "";
     property <bool> inside: GroupStore.path.length > 0 && !root.searching;
-    property <bool> has-folders: GroupStore.grid.length > 0 && !root.searching;
+    property <bool> has-groups: GroupStore.grid.length > 0 && !root.searching;
 
     padding: Theme.space-lg;
     spacing: Theme.space-lg;
@@ -28,7 +47,7 @@ export component ConnectionsPage inherits VerticalLayout {
             subtitle: "Gerencie conexões SSH e SFTP em um único painel.";
         }
         UiButton {
-            label: "Nova pasta";
+            label: "Novo grupo";
             tone: ButtonTone.ghost;
             icon: Icons.group;
             clicked => { GroupStore.create-requested(); }
@@ -67,7 +86,7 @@ export component ConnectionsPage inherits VerticalLayout {
         }
     }
 
-    // O caminho até a pasta aberta, e o que dá para fazer com ela.
+    // O caminho até o grupo aberto, e o que dá para fazer com ele.
     if root.inside: HorizontalLayout {
         height: Theme.control-height;
         vertical-stretch: 0;
@@ -99,7 +118,7 @@ export component ConnectionsPage inherits VerticalLayout {
         }
         Rectangle { horizontal-stretch: 1; }
         UiButton {
-            label: "Editar pasta";
+            label: "Editar grupo";
             tone: ButtonTone.ghost;
             icon: Icons.pencil;
             clicked => { GroupStore.edit-requested(GroupStore.current); }
@@ -112,19 +131,19 @@ export component ConnectionsPage inherits VerticalLayout {
         }
     }
 
-    if ConnectionStore.empty && !root.has-folders: Rectangle {
+    if ConnectionStore.empty && !root.has-groups: Rectangle {
         vertical-stretch: 1;
         Text {
             text: root.searching ? "Nenhuma conexão encontrada para esta busca."
                 : ConnectionStore.filter != "" ? "Nenhuma conexão deste protocolo aqui."
-                : root.inside ? "Esta pasta está vazia."
+                : root.inside ? "Este grupo está vazio."
                 : "Nenhuma conexão cadastrada. Crie a primeira.";
             font-size: Type.body;
             color: Theme.text-muted;
         }
     }
 
-    if !ConnectionStore.empty || root.has-folders: scroll := ScrollView {
+    if !ConnectionStore.empty || root.has-groups: scroll := ScrollView {
         // Três colunas iguais, cheias ou não: com o estiramento, o último
         // cartão mudava de largura conforme quantos havia na linha.
         property <length> column: (self.visible-width - 2 * Theme.space-md) / 3;
@@ -138,9 +157,13 @@ export component ConnectionsPage inherits VerticalLayout {
             spacing: Theme.space-md;
             alignment: start;
 
+            // Os rÃ³tulos sÃ³ aparecem quando hÃ¡ as duas coisas: um "CONEXÃES"
+            // sozinho em cima da Ãºnica lista da tela nÃ£o separa nada.
+            if root.has-groups: SectionLabel { caption: "GRUPOS"; }
+
             for line in root.searching ? [] : GroupStore.grid: HorizontalLayout {
                 spacing: Theme.space-md;
-                height: 64px;
+                height: 60px;
 
                 alignment: start;
 
@@ -151,9 +174,14 @@ export component ConnectionsPage inherits VerticalLayout {
                 }
             }
 
+            if root.has-groups && !ConnectionStore.empty: SectionLabel {
+                caption: "CONEXÃES";
+                gap: Theme.space-sm;
+            }
+
             for line in ConnectionStore.grid: HorizontalLayout {
                 spacing: Theme.space-md;
-                height: 124px;
+                height: 60px;
 
                 alignment: start;
 

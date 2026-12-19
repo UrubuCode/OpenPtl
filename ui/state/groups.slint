@@ -1,16 +1,16 @@
 import { GroupRow, GroupGridRow, GroupDraft } from "../models/group.slint";
 import { SelectOption } from "../components/select.slint";
 
-/// Pastas de conexões.
+/// Grupos de conexões.
 ///
 /// Escrito por `src/ui/groups_flow.rs`.
 export global GroupStore {
-    /// A pasta aberta; vazio na raiz.
+    /// O grupo aberto; vazio na raiz.
     in-out property <string> current;
-    /// Da raiz até a pasta aberta, inclusive.
+    /// Da raiz até o grupo aberto, inclusive.
     in property <[GroupRow]> path;
     in property <[GroupGridRow]> grid;
-    /// Todas as pastas, para escolher um destino.
+    /// Todos os grupos, para escolher um destino.
     in property <[SelectOption]> options;
 
     in property <bool> form-open;

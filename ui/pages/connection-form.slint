@@ -143,7 +143,7 @@ export component ConnectionForm inherits Modal {
     }
 
     if root.step == 1: UiSelect {
-        label: "Pasta";
+        label: "Grupo";
         placeholder: "Nenhuma (tela inicial)";
         options: root.groups;
         current <=> root.edited.group-id;

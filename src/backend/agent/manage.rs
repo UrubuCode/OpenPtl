@@ -242,7 +242,7 @@ fn propose(vault: &VaultManager, change: &Change) -> Result<Proposal, Refusal> {
                     old.map(|b| b.username.clone()),
                     after.username.clone(),
                 ),
-                ("Pasta", old_folder, new_folder),
+                ("Grupo", old_folder, new_folder),
             ];
             let mut detail: Vec<String> = fields
                 .iter()
