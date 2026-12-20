@@ -25,8 +25,7 @@ pub fn paste_bytes() -> Vec<u8> {
 
 /// Puts text on the clipboard.
 ///
-/// Today it serves the explorer's "copy path". Copying from the terminal still
-/// waits for text selection, which does not exist.
+/// Serves the explorer's "copy path" and the terminal selection.
 pub fn copy(text: &str) {
     if let Ok(mut board) = arboard::Clipboard::new() {
         let _ = board.set_text(text.to_string());

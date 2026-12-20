@@ -6,6 +6,8 @@ mod browser_import_flow;
 mod clipboard;
 mod connect_flow;
 mod connection_editor_flow;
+mod connection_editor_lists;
+mod connection_editor_rail;
 mod connection_options_map;
 mod connections_flow;
 mod detach_chrome;
@@ -35,6 +37,7 @@ mod site_logins_flow;
 #[path = "slint_lint_tests.rs"]
 mod slint_lint_tests;
 mod sync_flow;
+mod terminal_pointer_flow;
 mod termius_flow;
 mod theme_flow;
 mod update_flow;

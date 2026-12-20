@@ -1,0 +1,87 @@
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+import { UiToggle } from "../components/toggle.slint";
+import { RailItem } from "../models/settings-rail.slint";
+
+/// The list of sections, down the left of a settings screen.
+///
+/// A rail and not a row of tabs. Seven tabs in a row is seven cells of equal
+/// weight, which flattens importance and, at the 880px minimum width, cuts
+/// the longer names off. A rail keeps every name readable at once, shows
+/// which group a section belongs to, and takes a new section without
+/// rebalancing anything.
+///
+/// Pure: it takes its items and reports what was clicked. It never reads a
+/// store, so the same rail can serve another screen.
+export component SettingsRail inherits Rectangle {
+    in property <[RailItem]> items;
+    in property <string> current;
+    callback selected(string);
+    callback switch-toggled(string, bool);
+
+    width: 196px;
+    background: transparent;
+
+    VerticalLayout {
+        spacing: 1px;
+        alignment: start;
+
+        for item in root.items: Rectangle {
+            height: item.is-header ? 34px : 32px;
+            border-radius: Theme.radius-sm;
+            background: item.is-header
+                ? transparent
+                : item.id == root.current
+                    ? Theme.sidebar-active
+                    : touch.has-hover ? Theme.surface-hover : transparent;
+            animate background { duration: Theme.motion-fast; }
+
+            touch := TouchArea {
+                enabled: !item.is-header;
+                mouse-cursor: item.is-header ? MouseCursor.default : MouseCursor.pointer;
+                clicked => { root.selected(item.id); }
+            }
+
+            HorizontalLayout {
+                padding-left: item.is-header ? Theme.space-xs : Theme.space-md;
+                padding-right: Theme.space-xs;
+                spacing: Theme.space-xs;
+
+                Text {
+                    horizontal-stretch: 1;
+                    text: item.label;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    font-size: item.is-header ? Type.caption : Type.body;
+                    font-weight: item.is-header
+                        ? Type.weight-semibold
+                        : item.id == root.current ? Type.weight-medium : Type.weight-regular;
+                    color: item.is-header
+                        ? Theme.text-muted
+                        : item.id == root.current ? Theme.text-primary : Theme.text-secondary;
+                }
+
+                // A dot where the section holds something the person chose.
+                // Without it, auditing a connection means opening every
+                // section to find out that six of them are untouched.
+                if !item.is-header && item.modified: Rectangle {
+                    width: 6px;
+                    height: 6px;
+                    y: (parent.height - self.height) / 2;
+                    border-radius: 3px;
+                    background: Theme.accent;
+                }
+
+                // What is reported is the value ASKED FOR, not the one the
+                // toggle flipped itself to: Rust owns the model and publishes
+                // the truth back, so the switch can never end up showing a
+                // state the connection does not have.
+                if item.has-switch: UiToggle {
+                    y: (parent.height - self.height) / 2;
+                    checked: item.switch-on;
+                    toggled => { root.switch-toggled(item.id, !item.switch-on); }
+                }
+            }
+        }
+    }
+}

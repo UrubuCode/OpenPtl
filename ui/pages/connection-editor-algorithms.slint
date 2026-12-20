@@ -1,40 +1,129 @@
 import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
 import { AlgorithmRow } from "../models/connection-options.slint";
 import { UiButton, ButtonTone } from "../components/button.slint";
-import { EditorGroup, EditorHeading, EditorNote, EditorCheck } from "connection-editor-parts.slint";
+import { UiIcon, Icons } from "../components/icon.slint";
+import { SettingsCard, SettingLink } from "../patterns/setting-row.slint";
+import { UiAlert, AlertTone } from "../patterns/section-card.slint";
 
-/// One category of algorithms: a heading, the rows in preference order and
-/// the way back to the library's order.
-component AlgorithmList inherits EditorGroup {
-    in property <string> title;
-    in property <string> category;
-    in property <[AlgorithmRow]> rows;
-    callback toggled(string, string);
-    callback reset(string);
+/// A box with a tick: the control for "offer this one". A switch would
+/// suggest a setting, and these are members of a set.
+component AlgorithmCheck inherits Rectangle {
+    in property <string> label;
+    in property <bool> checked;
+    in property <bool> weak;
+    callback toggled();
+    height: 28px;
 
     HorizontalLayout {
         spacing: Theme.space-md;
-        EditorHeading {
-            horizontal-stretch: 1;
-            text: root.title;
+        Rectangle {
+            width: 18px;
+            height: 18px;
+            y: (parent.height - self.height) / 2;
+            horizontal-stretch: 0;
+            border-radius: 4px;
+            border-width: 1px;
+            background: root.checked ? Theme.accent : Theme.surface-inset;
+            border-color: root.checked ? Theme.accent-bright : Theme.border-strong;
+            animate background, border-color { duration: Theme.motion-fast; }
+            if root.checked: UiIcon {
+                width: 12px;
+                height: 12px;
+                source: Icons.check;
+                tint: Theme.text-on-accent;
+            }
         }
-        UiButton {
-            label: @tr("Back to the default order");
-            tone: ButtonTone.ghost;
-            compact: true;
-            clicked => { root.reset(root.category); }
+        Text {
+            horizontal-stretch: 1;
+            text: root.label;
+            vertical-alignment: center;
+            font-family: Type.mono-family;
+            font-size: Type.label;
+            color: Theme.text-secondary;
+            overflow: elide;
+        }
+        if root.weak: Text {
+            horizontal-stretch: 0;
+            text: @tr("weak");
+            vertical-alignment: center;
+            font-size: Type.caption;
+            font-weight: Type.weight-medium;
+            color: Theme.warning;
         }
     }
-    for row in root.rows: EditorCheck {
-        label: row.label;
-        checked: row.chosen;
-        tag: row.weak ? @tr("weak") : "";
-        toggled => { root.toggled(root.category, row.id); }
+    TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { root.toggled(); }
     }
 }
 
-/// Algorithms tab. The rows come from the library as built, in preference
-/// order, and choosing is done in Rust, so what shows is what will be offered.
+/// One category: a row that opens its list in place.
+///
+/// Opened in place, and only one at a time, because four lists of up to
+/// twenty rows each would be eighty lines of checkboxes before the second
+/// category begins. Folded, the whole page is four rows.
+component AlgorithmCategory inherits VerticalLayout {
+    in property <string> title;
+    in property <string> hint;
+    in property <string> category;
+    in property <[AlgorithmRow]> rows;
+    in property <bool> open;
+    in property <bool> last;
+    in property <string> caution;
+    callback toggled(string, string);
+    callback reset(string);
+    callback opened();
+
+    SettingLink {
+        title: root.title;
+        hint: root.hint;
+        summary: root.open ? @tr("Close") : @tr("Edit");
+        last: root.last && !root.open;
+        clicked => { root.opened(); }
+    }
+
+    if root.open: VerticalLayout {
+        padding-left: Theme.space-md;
+        padding-bottom: Theme.space-md;
+        spacing: Theme.space-sm;
+
+        // The control inverts what a checkbox usually means, so it says so.
+        Text {
+            text: @tr("Nothing ticked: every algorithm below is offered, in this order. Tick some and only those are offered.");
+            font-size: Type.caption;
+            font-weight: Type.weight-medium;
+            color: Theme.text-secondary;
+            wrap: word-wrap;
+        }
+        if root.caution != "": UiAlert {
+            tone: AlertTone.warning;
+            icon: Icons.warning;
+            title: @tr("Narrowing this can trigger a host key prompt");
+            message: root.caution;
+        }
+        for row in root.rows: AlgorithmCheck {
+            label: row.label;
+            checked: row.chosen;
+            weak: row.weak;
+            toggled => { root.toggled(root.category, row.id); }
+        }
+        HorizontalLayout {
+            alignment: start;
+            UiButton {
+                label: @tr("Untick all — use the usual order");
+                tone: ButtonTone.ghost;
+                compact: true;
+                clicked => { root.reset(root.category); }
+            }
+        }
+    }
+}
+
+/// Algorithms section. The rows come from the library as built, in
+/// preference order, and choosing is done in Rust, so what shows is what
+/// will be offered. An empty choice is what gets stored, so that a better
+/// default later still reaches this connection.
 export component EditorAlgorithms inherits VerticalLayout {
     in property <[AlgorithmRow]> key-exchange;
     in property <[AlgorithmRow]> ciphers;
@@ -44,40 +133,62 @@ export component EditorAlgorithms inherits VerticalLayout {
     callback reset(string);
     spacing: Theme.space-md;
 
-    // The empty selection is a trap if read wrong, so it is spelled out.
-    EditorNote {
-        text: @tr("With nothing ticked, the usual order is used — it does not mean nothing is allowed. Tick only what you want to restrict the connection to. Some old servers still require the ones marked weak, so turning those off hardens the connection and can also stop it from reaching such a server.");
+    /// Which category is unfolded, by id, or empty.
+    property <string> open;
+
+    UiAlert {
+        tone: AlertTone.warning;
+        icon: Icons.warning;
+        title: @tr("Most connections should leave this alone");
+        message: @tr("Algorithms marked weak are there because some old servers still require them. Turning them off hardens the connection and can also stop it reaching such a server.");
     }
 
-    AlgorithmList {
-        title: @tr("Key exchange");
-        category: "kex";
-        rows: root.key-exchange;
-        toggled(c, a) => { root.toggled(c, a); }
-        reset(c) => { root.reset(c); }
-    }
-    AlgorithmList {
-        title: @tr("Ciphers");
-        category: "cipher";
-        rows: root.ciphers;
-        toggled(c, a) => { root.toggled(c, a); }
-        reset(c) => { root.reset(c); }
-    }
-    AlgorithmList {
-        title: @tr("MACs");
-        category: "mac";
-        rows: root.macs;
-        toggled(c, a) => { root.toggled(c, a); }
-        reset(c) => { root.reset(c); }
-    }
-    AlgorithmList {
-        title: @tr("Host key types");
-        // The id Rust spells, not a prettier one: `Category::parse` is the
-        // single place that knows these, and a toggle whose id does not
-        // match simply does nothing, in silence.
-        category: "host_key";
-        rows: root.host-keys;
-        toggled(c, a) => { root.toggled(c, a); }
-        reset(c) => { root.reset(c); }
+    SettingsCard {
+        title: @tr("Algorithms");
+
+        AlgorithmCategory {
+            title: @tr("Key exchange");
+            hint: @tr("How both sides agree on a secret key. The one that matters most for security.");
+            category: "kex";
+            rows: root.key-exchange;
+            open: root.open == "kex";
+            opened => { root.open = root.open == "kex" ? "" : "kex"; }
+            toggled(c, a) => { root.toggled(c, a); }
+            reset(c) => { root.reset(c); }
+        }
+        AlgorithmCategory {
+            title: @tr("Ciphers");
+            hint: @tr("How traffic is encrypted. Restrict to one to force a specific cipher, for example a hardware-accelerated one.");
+            category: "cipher";
+            rows: root.ciphers;
+            open: root.open == "cipher";
+            opened => { root.open = root.open == "cipher" ? "" : "cipher"; }
+            toggled(c, a) => { root.toggled(c, a); }
+            reset(c) => { root.reset(c); }
+        }
+        AlgorithmCategory {
+            title: @tr("Host key types");
+            hint: @tr("Which kinds of server key you accept as proof of identity.");
+            // The id Rust spells: `Category::parse` is the one place that
+            // knows these, and a toggle with another id does nothing, silently.
+            category: "host_key";
+            rows: root.host-keys;
+            open: root.open == "host_key";
+            caution: @tr("A server you already trust may then present a key of a type you excluded, and that appears as a new host key prompt. Do not accept those out of habit: a real attack looks exactly the same.");
+            opened => { root.open = root.open == "host_key" ? "" : "host_key"; }
+            toggled(c, a) => { root.toggled(c, a); }
+            reset(c) => { root.reset(c); }
+        }
+        AlgorithmCategory {
+            last: true;
+            title: @tr("MACs");
+            hint: @tr("Integrity checks. Modern ciphers carry their own, so this list is usually not even consulted; change it only for an old cipher.");
+            category: "mac";
+            rows: root.macs;
+            open: root.open == "mac";
+            opened => { root.open = root.open == "mac" ? "" : "mac"; }
+            toggled(c, a) => { root.toggled(c, a); }
+            reset(c) => { root.reset(c); }
+        }
     }
 }

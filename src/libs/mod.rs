@@ -32,6 +32,7 @@ pub mod ssh;
 pub mod sync;
 pub mod terminal;
 pub mod terminal_keys;
+pub mod terminal_pointer;
 pub mod termius;
 pub mod totp;
 pub mod updater;

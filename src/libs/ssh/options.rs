@@ -8,17 +8,14 @@ use std::borrow::Cow;
 use std::time::Duration;
 
 use russh::client::Config;
-use russh::{compression, Limits};
+use russh::compression;
 
 use super::algorithms;
-use crate::libs::models::ConnectionOptions;
+use crate::libs::models::{ConnectionOptions, KEEPALIVE_DEFAULT_SECONDS};
 
 /// The ceiling the code has always put on one TCP attempt. Kept when the
 /// person set nothing: removing it would let a dead address hang a block.
 const DEFAULT_REACH_LIMIT: Duration = Duration::from_secs(10);
-
-/// The largest value `Limits::new` accepts without risking nonce reuse.
-const REKEY_CEILING: u64 = 1 << 30;
 
 /// How long one TCP attempt may take.
 pub fn reach_limit(options: &ConnectionOptions) -> Duration {
@@ -42,25 +39,17 @@ pub fn reach_limit(options: &ConnectionOptions) -> Duration {
 pub fn client_config(options: &ConnectionOptions, known_types: &[String]) -> Config {
     let mut config = Config::default();
 
-    if options.keepalive_seconds > 0 {
-        config.keepalive_interval = Some(Duration::from_secs(options.keepalive_seconds.into()));
-    }
-    if options.keepalive_max > 0 {
-        config.keepalive_max = options.keepalive_max as usize;
-    }
-    if options.inactivity_timeout_seconds > 0 {
-        config.inactivity_timeout = Some(Duration::from_secs(
-            options.inactivity_timeout_seconds.into(),
-        ));
-    }
-    config.nodelay = options.tcp_nodelay;
-    if options.window_size > 0 {
-        config.window_size = options.window_size;
-    }
-    if options.maximum_packet_size > 0 {
-        config.maximum_packet_size = options.maximum_packet_size;
-    }
-    config.limits = limits(options);
+    // Keepalive is on unless the person chose another interval: zero means
+    // the default, not "none". A connection behind a NAT otherwise dies
+    // without anyone noticing.
+    let keepalive = match options.keepalive_seconds {
+        0 => KEEPALIVE_DEFAULT_SECONDS,
+        chosen => chosen,
+    };
+    config.keepalive_interval = Some(Duration::from_secs(keepalive.into()));
+    // No switch for this one, on purpose: without it every keystroke waits
+    // for Nagle's algorithm to fill a packet, which is what makes typing lag.
+    config.nodelay = true;
 
     let mut preferred = config.preferred.clone();
     if !options.key_exchange.is_empty() {
@@ -115,19 +104,6 @@ fn known_first(
     ordered
 }
 
-fn limits(options: &ConnectionOptions) -> Limits {
-    let mut limits = Limits::default();
-    if options.rekey_bytes > 0 {
-        let bytes = options.rekey_bytes.min(REKEY_CEILING) as usize;
-        limits.rekey_write_limit = bytes;
-        limits.rekey_read_limit = bytes;
-    }
-    if options.rekey_seconds > 0 {
-        limits.rekey_time_limit = Duration::from_secs(options.rekey_seconds.into());
-    }
-    limits
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -136,12 +112,25 @@ mod tests {
     fn untouched_options_leave_the_library_defaults() {
         let config = client_config(&ConnectionOptions::default(), &[]);
         let library = Config::default();
-        assert_eq!(config.keepalive_interval, library.keepalive_interval);
+        // Keepalive is deliberately NOT the library default (none): zero here
+        // means thirty seconds.
+        assert_eq!(config.keepalive_interval, Some(Duration::from_secs(30)));
+        assert!(config.nodelay);
         assert_eq!(config.keepalive_max, library.keepalive_max);
         assert_eq!(config.window_size, library.window_size);
         assert_eq!(config.preferred.cipher, library.preferred.cipher);
         assert_eq!(config.preferred.kex, library.preferred.kex);
         assert_eq!(config.preferred.key, library.preferred.key);
+    }
+
+    #[test]
+    fn a_chosen_keepalive_replaces_the_default() {
+        let options = ConnectionOptions {
+            keepalive_seconds: 90,
+            ..ConnectionOptions::default()
+        };
+        let config = client_config(&options, &[]);
+        assert_eq!(config.keepalive_interval, Some(Duration::from_secs(90)));
     }
 
     #[test]

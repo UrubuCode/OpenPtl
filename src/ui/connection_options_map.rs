@@ -10,7 +10,8 @@ use slint::{ModelRc, SharedString, VecModel};
 use super::{AlgorithmRow, ConnectionOptionsDraft, EnvironmentRow, ForwardRow};
 use crate::lang;
 use crate::libs::models::{
-    ConnectionOptions, EnvironmentVariable, Forward, ForwardKind, Proxy, ProxyKind,
+    ConnectionOptions, EnvironmentVariable, Forward, ForwardKind, Proxy, ProxyKind, SftpConflict,
+    SFTP_BLOCK_KB, SFTP_REPLY_SECONDS, SFTP_REQUESTS, SFTP_SPEED_LIMIT_KB,
 };
 use crate::libs::ssh::algorithms::{self, Category};
 
@@ -22,12 +23,6 @@ fn number(value: u64) -> SharedString {
     } else {
         value.to_string().into()
     }
-}
-
-/// A number from the screen. Anything that is not a number reads as not set,
-/// which is what a half-typed field holds while someone is typing in it.
-fn parse(value: &SharedString) -> u64 {
-    value.trim().parse().unwrap_or(0)
 }
 
 fn rows<T: Clone + 'static>(items: Vec<T>) -> ModelRc<T> {
@@ -117,7 +112,6 @@ fn chosen_in(model: &ModelRc<AlgorithmRow>) -> Vec<String> {
 pub fn to_draft(options: &ConnectionOptions) -> ConnectionOptionsDraft {
     ConnectionOptionsDraft {
         use_agent: options.use_agent,
-        keyboard_interactive: options.keyboard_interactive,
 
         terminal_type: options.terminal_type.as_str().into(),
         command_on_connect: options.command_on_connect.as_str().into(),
@@ -134,14 +128,7 @@ pub fn to_draft(options: &ConnectionOptions) -> ConnectionOptionsDraft {
 
         connect_timeout_seconds: number(options.connect_timeout_seconds.into()),
         keepalive_seconds: number(options.keepalive_seconds.into()),
-        keepalive_max: number(options.keepalive_max.into()),
-        inactivity_timeout_seconds: number(options.inactivity_timeout_seconds.into()),
-        tcp_nodelay: options.tcp_nodelay,
         compression: options.compression,
-        window_size: number(options.window_size.into()),
-        maximum_packet_size: number(options.maximum_packet_size.into()),
-        rekey_bytes: number(options.rekey_bytes),
-        rekey_seconds: number(options.rekey_seconds.into()),
 
         key_exchange: algorithms_of(Category::KeyExchange, &options.key_exchange),
         ciphers: algorithms_of(Category::Cipher, &options.ciphers),
@@ -159,6 +146,22 @@ pub fn to_draft(options: &ConnectionOptions) -> ConnectionOptionsDraft {
         proxy_password: options.proxy.password.as_str().into(),
 
         forwards: rows(options.forwards.iter().map(forward_row).collect()),
+
+        monitor: options.monitor,
+        monitor_interval_seconds: number(options.monitor_interval_seconds.into()),
+
+        sftp_start_directory: options.sftp_start_directory.as_str().into(),
+        sftp_keep_timestamps: options.sftp_keep_timestamps,
+        sftp_keep_permissions: options.sftp_keep_permissions,
+        sftp_on_conflict: options.sftp_conflict().as_str().into(),
+        sftp_temporary_name: options.sftp_temporary_name,
+        sftp_show_hidden: options.sftp_show_hidden,
+        sftp_speed_limit_kb: number(options.sftp_speed_limit_kb.into()),
+        sftp_requests_in_flight: number(options.sftp_requests_in_flight.into()),
+        sftp_block_size_kb: number(options.sftp_block_size_kb.into()),
+        sftp_reply_timeout_seconds: number(options.sftp_reply_timeout_seconds.into()),
+        sftp_fsync: options.sftp_fsync,
+        sftp_follow_symlinks: options.sftp_follow_symlinks,
     }
 }
 
@@ -175,13 +178,95 @@ fn forward_row(forward: &Forward) -> ForwardRow {
     }
 }
 
-pub fn from_draft(id: &str, draft: &ConnectionOptionsDraft) -> ConnectionOptions {
+/// A draft the model cannot take, and which field to blame.
+///
+/// Wrapping used to hide this: a port of 70000 became 4464 without a word.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Refused {
+    /// The draft field, in the Slint spelling (`proxy-port`, `sftp-block-size-kb`).
+    /// A tunnel row is blamed as `forwards`.
+    pub field: &'static str,
+    /// Already translated, ready to show next to the field.
+    pub message: String,
+}
+
+fn not_a_number(field: &'static str, text: &str, largest: u64) -> Refused {
+    Refused {
+        field,
+        message: lang::tr_args(
+            "\"{}\" is not a whole number from 0 to {}",
+            &[&text.trim(), &largest],
+        ),
+    }
+}
+
+/// A number from the screen that must fit `T`. Empty is zero ("not set");
+/// anything that is not a number, or does not fit, is refused.
+fn bounded<T: TryFrom<u64>>(
+    field: &'static str,
+    text: &SharedString,
+    largest: u64,
+) -> Result<T, Refused> {
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return T::try_from(0).map_err(|_| not_a_number(field, trimmed, largest));
+    }
+    trimmed
+        .parse::<u64>()
+        .ok()
+        .and_then(|value| T::try_from(value).ok())
+        .ok_or_else(|| not_a_number(field, trimmed, largest))
+}
+
+fn seconds(field: &'static str, text: &SharedString) -> Result<u32, Refused> {
+    bounded(field, text, u64::from(u32::MAX))
+}
+
+fn port(field: &'static str, text: &SharedString) -> Result<u16, Refused> {
+    bounded(field, text, u64::from(u16::MAX))
+}
+
+/// A number with a working range. Zero stays zero ("the library decides");
+/// anything else outside the range is refused rather than silently clamped,
+/// because a field that stores other than what it shows is a field that lies.
+fn within(
+    field: &'static str,
+    text: &SharedString,
+    (low, high): (u32, u32),
+) -> Result<u32, Refused> {
+    let value = seconds(field, text)?;
+    if value == 0 || (low..=high).contains(&value) {
+        return Ok(value);
+    }
+    Err(Refused {
+        field,
+        message: lang::tr_args(
+            "Use a value from {} to {}, or leave it empty",
+            &[&low, &high],
+        ),
+    })
+}
+
+/// The model out of the draft, or the first field that cannot be taken.
+pub fn from_draft(id: &str, draft: &ConnectionOptionsDraft) -> Result<ConnectionOptions, Refused> {
     use slint::Model;
 
-    ConnectionOptions {
+    let mut forwards = Vec::new();
+    for row in draft.forwards.iter() {
+        forwards.push(Forward {
+            id: row.id.to_string(),
+            kind: kind_of(&row.kind),
+            enabled: row.enabled,
+            bind_host: row.bind_host.trim().to_string(),
+            bind_port: port("forwards", &row.bind_port)?,
+            target_host: row.target_host.trim().to_string(),
+            target_port: port("forwards", &row.target_port)?,
+        });
+    }
+
+    Ok(ConnectionOptions {
         id: id.to_string(),
         use_agent: draft.use_agent,
-        keyboard_interactive: draft.keyboard_interactive,
 
         terminal_type: draft.terminal_type.trim().to_string(),
         command_on_connect: draft.command_on_connect.trim().to_string(),
@@ -195,16 +280,12 @@ pub fn from_draft(id: &str, draft: &ConnectionOptionsDraft) -> ConnectionOptions
             })
             .collect(),
 
-        connect_timeout_seconds: parse(&draft.connect_timeout_seconds) as u32,
-        keepalive_seconds: parse(&draft.keepalive_seconds) as u32,
-        keepalive_max: parse(&draft.keepalive_max) as u32,
-        inactivity_timeout_seconds: parse(&draft.inactivity_timeout_seconds) as u32,
-        tcp_nodelay: draft.tcp_nodelay,
+        connect_timeout_seconds: seconds(
+            "connect-timeout-seconds",
+            &draft.connect_timeout_seconds,
+        )?,
+        keepalive_seconds: seconds("keepalive-seconds", &draft.keepalive_seconds)?,
         compression: draft.compression,
-        window_size: parse(&draft.window_size) as u32,
-        maximum_packet_size: parse(&draft.maximum_packet_size) as u32,
-        rekey_bytes: parse(&draft.rekey_bytes),
-        rekey_seconds: parse(&draft.rekey_seconds) as u32,
 
         key_exchange: chosen_in(&draft.key_exchange),
         ciphers: chosen_in(&draft.ciphers),
@@ -215,40 +296,70 @@ pub fn from_draft(id: &str, draft: &ConnectionOptionsDraft) -> ConnectionOptions
             kind: proxy_of(&draft.proxy_kind),
             connection_id: draft.proxy_connection_id.to_string(),
             host: draft.proxy_host.trim().to_string(),
-            port: parse(&draft.proxy_port) as u16,
+            port: port("proxy-port", &draft.proxy_port)?,
             username: draft.proxy_username.trim().to_string(),
             password: draft.proxy_password.to_string(),
         },
 
-        forwards: draft
-            .forwards
-            .iter()
-            .map(|row| Forward {
-                id: row.id.to_string(),
-                kind: kind_of(&row.kind),
-                enabled: row.enabled,
-                bind_host: row.bind_host.trim().to_string(),
-                bind_port: parse(&row.bind_port) as u16,
-                target_host: row.target_host.trim().to_string(),
-                target_port: parse(&row.target_port) as u16,
-            })
-            .collect(),
-    }
+        forwards,
+
+        monitor: draft.monitor,
+        monitor_interval_seconds: seconds(
+            "monitor-interval-seconds",
+            &draft.monitor_interval_seconds,
+        )?,
+
+        sftp_start_directory: draft.sftp_start_directory.trim().to_string(),
+        sftp_keep_timestamps: draft.sftp_keep_timestamps,
+        sftp_keep_permissions: draft.sftp_keep_permissions,
+        sftp_on_conflict: SftpConflict::from_stored(&draft.sftp_on_conflict)
+            .as_str()
+            .to_string(),
+        sftp_temporary_name: draft.sftp_temporary_name,
+        sftp_show_hidden: draft.sftp_show_hidden,
+        sftp_speed_limit_kb: within(
+            "sftp-speed-limit-kb",
+            &draft.sftp_speed_limit_kb,
+            SFTP_SPEED_LIMIT_KB,
+        )?,
+        sftp_requests_in_flight: within(
+            "sftp-requests-in-flight",
+            &draft.sftp_requests_in_flight,
+            SFTP_REQUESTS,
+        )?,
+        sftp_block_size_kb: within(
+            "sftp-block-size-kb",
+            &draft.sftp_block_size_kb,
+            SFTP_BLOCK_KB,
+        )?,
+        sftp_reply_timeout_seconds: within(
+            "sftp-reply-timeout-seconds",
+            &draft.sftp_reply_timeout_seconds,
+            SFTP_REPLY_SECONDS,
+        )?,
+        sftp_fsync: draft.sftp_fsync,
+        sftp_follow_symlinks: draft.sftp_follow_symlinks,
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    fn text(value: &str) -> SharedString {
+        value.into()
+    }
+
     /// Zero is how the domain spells "not set", and the field has to be
-    /// empty for that. Showing "0" would say the person chose zero, and a
-    /// keepalive of zero is a real and different setting.
+    /// empty for that. Showing "0" would say the person chose zero.
     #[test]
     fn a_setting_nobody_chose_crosses_as_an_empty_field() {
         let draft = to_draft(&ConnectionOptions::default());
         assert_eq!(draft.keepalive_seconds, "");
-        assert_eq!(draft.window_size, "");
+        assert_eq!(draft.sftp_block_size_kb, "");
         assert_eq!(draft.proxy_kind, "direct");
+        assert_eq!(draft.sftp_on_conflict, "ask");
+        assert!(draft.sftp_temporary_name);
     }
 
     #[test]
@@ -256,22 +367,74 @@ mod tests {
         let options = ConnectionOptions {
             id: "abc".into(),
             keepalive_seconds: 30,
-            rekey_bytes: 1_073_741_824,
+            sftp_block_size_kb: 64,
+            sftp_on_conflict: "rename".into(),
+            sftp_keep_timestamps: false,
             ..ConnectionOptions::default()
         };
-        let back = from_draft("abc", &to_draft(&options));
-        assert_eq!(back.keepalive_seconds, 30);
-        assert_eq!(back.rekey_bytes, 1_073_741_824);
+        let back = from_draft("abc", &to_draft(&options)).unwrap();
+        assert_eq!(back, options);
     }
 
-    /// Someone is always halfway through typing. A field holding "1" and a
-    /// field holding "1x" must both be survivable, never a panic.
+    /// An untouched draft must come back equal to the defaults, or saving
+    /// would store a record of nothing.
     #[test]
-    fn a_half_typed_number_reads_as_not_set() {
-        assert_eq!(parse(&"".into()), 0);
-        assert_eq!(parse(&"  ".into()), 0);
-        assert_eq!(parse(&"12x".into()), 0);
-        assert_eq!(parse(&" 12 ".into()), 12);
+    fn an_untouched_draft_is_the_default() {
+        let back = from_draft("abc", &to_draft(&ConnectionOptions::default())).unwrap();
+        assert_eq!(
+            back,
+            ConnectionOptions {
+                id: "abc".into(),
+                ..ConnectionOptions::default()
+            }
+        );
+    }
+
+    #[test]
+    fn empty_is_not_set_and_garbage_is_refused() {
+        assert_eq!(seconds("f", &text("")).unwrap(), 0);
+        assert_eq!(seconds("f", &text("  ")).unwrap(), 0);
+        assert_eq!(seconds("f", &text(" 12 ")).unwrap(), 12);
+        assert!(seconds("f", &text("12x")).is_err());
+        assert!(seconds("f", &text("-1")).is_err());
+    }
+
+    /// 70000 used to wrap to 4464 without a word.
+    #[test]
+    fn a_port_out_of_range_is_refused_not_wrapped() {
+        assert_eq!(port("p", &text("65535")).unwrap(), 65535);
+        let refused = port("proxy-port", &text("70000")).unwrap_err();
+        assert_eq!(refused.field, "proxy-port");
+        let mut draft = to_draft(&ConnectionOptions::default());
+        draft.proxy_port = text("70000");
+        assert_eq!(from_draft("abc", &draft).unwrap_err().field, "proxy-port");
+    }
+
+    #[test]
+    fn an_sftp_number_outside_its_range_is_refused() {
+        let mut draft = to_draft(&ConnectionOptions::default());
+        draft.sftp_requests_in_flight = text("500");
+        assert_eq!(
+            from_draft("abc", &draft).unwrap_err().field,
+            "sftp-requests-in-flight"
+        );
+        draft.sftp_requests_in_flight = text("8");
+        draft.sftp_reply_timeout_seconds = text("1");
+        assert_eq!(
+            from_draft("abc", &draft).unwrap_err().field,
+            "sftp-reply-timeout-seconds"
+        );
+        draft.sftp_reply_timeout_seconds = text("");
+        assert!(from_draft("abc", &draft).is_ok());
+    }
+
+    /// A conflict policy the screen sends that this build does not know is
+    /// stored as `ask`, never as the unknown word.
+    #[test]
+    fn an_unknown_conflict_policy_is_stored_as_ask() {
+        let mut draft = to_draft(&ConnectionOptions::default());
+        draft.sftp_on_conflict = text("from-the-future");
+        assert_eq!(from_draft("abc", &draft).unwrap().sftp_on_conflict, "ask");
     }
 
     /// An empty name is a row somebody started and abandoned; sending it
@@ -291,7 +454,7 @@ mod tests {
             ],
             ..ConnectionOptions::default()
         };
-        let back = from_draft("abc", &to_draft(&options));
+        let back = from_draft("abc", &to_draft(&options)).unwrap();
         assert_eq!(back.environment.len(), 1);
         assert_eq!(back.environment[0].name, "LANG");
     }

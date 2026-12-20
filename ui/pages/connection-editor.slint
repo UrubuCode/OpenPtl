@@ -1,52 +1,49 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
-import { ConnectionDraft } from "../models/connection.slint";
-import { ConnectionOptionsDraft, ForwardRow, EnvironmentRow, AlgorithmRow } from "../models/connection-options.slint";
+import { ConnectionOptionsDraft, ForwardRow, AlgorithmRow, EnvironmentRow } from "../models/connection-options.slint";
+import { SelectOption } from "../models/select-option.slint";
 import { ConnectionEditorStore } from "../state/connection-editor.slint";
 import { UiButton, ButtonTone } from "../components/button.slint";
-import { Icons } from "../components/icon.slint";
+import { UiSelect } from "../components/select.slint";
+import { UiToggle } from "../components/toggle.slint";
 import { PageHeader } from "../patterns/page-header.slint";
-import { TabBar, TabContent } from "../patterns/tab-bar.slint";
-import { EditorBasic } from "connection-editor-basic.slint";
-import { EditorAuth } from "connection-editor-auth.slint";
-import { EditorSession } from "connection-editor-session.slint";
-import { EditorNetwork } from "connection-editor-network.slint";
-import { EditorAlgorithms } from "connection-editor-algorithms.slint";
-import { EditorProxy } from "connection-editor-proxy.slint";
-import { EditorForwarding } from "connection-editor-forwarding.slint";
+import { SettingsRail } from "../patterns/settings-rail.slint";
+import { SettingMetrics } from "../patterns/setting-row.slint";
+import { EditorGeneral } from "connection-editor-general.slint";
+import { EditorSignin } from "connection-editor-signin.slint";
+import { EditorSsh } from "connection-editor-ssh.slint";
+import { EditorEnvironment } from "connection-editor-environment.slint";
+import { EditorTunnels } from "connection-editor-forwarding.slint";
 import { EditorSftp } from "connection-editor-sftp.slint";
+import { EditorNetwork } from "connection-editor-network.slint";
+import { EditorRoute } from "connection-editor-proxy.slint";
+import { EditorAlgorithms } from "connection-editor-algorithms.slint";
 
-/// The screen that creates and edits a connection.
+/// The screen that creates and edits a connection: a rail of sections on the
+/// left, the chosen section on the right, Save and Cancel pinned below.
 ///
-/// It works on copies. The store's properties are `in`, and typing into a
-/// field must not write to Rust on every key: the copies are taken again
-/// whenever the screen opens, and handed back whole on Save. Add, remove and
-/// algorithm choices are different: Rust answers them, and the copies of
+/// It works on copies of the OPTIONS. The store's properties are `in`, and
+/// typing must not write to Rust on every key: the copy is taken again
+/// whenever the screen opens, and handed back whole on Save. The address and
+/// the credential (`draft`) are different: the sections of "General" and
+/// "Sign-in" write them in the store directly, and Save hands that back, so a
+/// protocol switch can edit the same draft from Rust without losing what was
+/// typed. For that reason the page reseeds only when it OPENS, never when the
+/// draft changes.
+///
+/// Add, remove and algorithm choices are answered by Rust, and the copies of
 /// those lists follow what it publishes.
 export component ConnectionEditorPage inherits VerticalLayout {
-    // One entry per protocol, in the same order in both lists: a third
-    // protocol is one id, one label and one `if` below.
-    property <[string]> protocol-ids: ["ssh", "sftp"];
-    property <[string]> protocol-labels: ["SSH", "SFTP"];
-    property <[image]> protocol-icons: [Icons.terminal, Icons.files];
-    property <[string]> ssh-tabs: [
-        @tr("Basic"), @tr("Authentication"), @tr("Terminal"), @tr("Network"),
-        @tr("Algorithms"), @tr("Proxy"), @tr("Forwarding"),
-    ];
+    // Below this the rail does not fit beside the application's own sidebar
+    // and becomes a select above the content.
+    property <length> rail-breakpoint: 980px;
+    property <bool> compact: root.width < root.rail-breakpoint;
 
-    property <ConnectionDraft> edited: ConnectionEditorStore.draft;
     property <ConnectionOptionsDraft> opts: ConnectionEditorStore.options;
     property <[ForwardRow]> forwards: ConnectionEditorStore.options.forwards;
-    property <[EnvironmentRow]> environment: ConnectionEditorStore.options.environment;
 
-    // Editing a field breaks the binding to its source, so every opening and
-    // every new draft copies again.
     property <bool> shown: ConnectionEditorStore.open;
-    property <ConnectionDraft> store-draft: ConnectionEditorStore.draft;
-    property <string> store-protocol: ConnectionEditorStore.protocol;
-    property <int> protocol-index: 0;
-
     property <[ForwardRow]> store-forwards: ConnectionEditorStore.options.forwards;
     property <[EnvironmentRow]> store-environment: ConnectionEditorStore.options.environment;
     property <[AlgorithmRow]> store-kex: ConnectionEditorStore.options.key-exchange;
@@ -54,107 +51,151 @@ export component ConnectionEditorPage inherits VerticalLayout {
     property <[AlgorithmRow]> store-macs: ConnectionEditorStore.options.macs;
     property <[AlgorithmRow]> store-host-keys: ConnectionEditorStore.options.host-keys;
 
+    // The same ten ids Rust builds the rail from; only used by the compact
+    // select, because Slint cannot turn the rail's model into these.
+    property <[SelectOption]> section-options: [
+        { id: "general", label: @tr("General") },
+        { id: "signin", label: @tr("Sign-in") },
+        { id: "ssh", label: @tr("Terminal") },
+        { id: "environment", label: @tr("Environment") },
+        { id: "tunnels", label: @tr("Tunnels") },
+        { id: "sftp", label: @tr("Browser") },
+        { id: "network", label: @tr("Network") },
+        { id: "route", label: @tr("Route") },
+        { id: "algorithms", label: @tr("Algorithms") },
+    ];
+    // Slint has no loop inside a function, hence the index into the list.
     pure function index-of(id: string) -> int {
-        return id == "sftp" ? 1 : 0;
+        return id == "general" ? 0 : id == "signin" ? 1 : id == "ssh" ? 2
+            : id == "environment" ? 3 : id == "tunnels" ? 4 : id == "sftp" ? 5
+            : id == "network" ? 6 : id == "route" ? 7 : 8;
     }
+
     function reseed() {
-        root.edited = ConnectionEditorStore.draft;
         root.opts = ConnectionEditorStore.options;
         root.forwards = ConnectionEditorStore.options.forwards;
-        root.environment = ConnectionEditorStore.options.environment;
-        root.protocol-index = root.index-of(ConnectionEditorStore.protocol);
     }
     function submit() {
-        // The lists live outside `opts` while being edited.
+        // The tunnel list lives outside `opts` while being edited.
         root.opts.forwards = root.forwards;
-        root.opts.environment = root.environment;
-        ConnectionEditorStore.saved(root.edited, root.opts);
+        ConnectionEditorStore.saved(ConnectionEditorStore.draft, root.opts);
     }
 
     init => { root.reseed(); }
     changed shown => { root.reseed(); }
-    changed store-draft => { root.reseed(); }
-    changed store-protocol => { root.protocol-index = root.index-of(root.store-protocol); }
-    changed protocol-index => { ConnectionEditorStore.protocol = root.protocol-ids[root.protocol-index]; }
     changed store-forwards => { root.forwards = root.store-forwards; }
-    changed store-environment => { root.environment = root.store-environment; }
+    changed store-environment => { root.opts.environment = root.store-environment; }
     changed store-kex => { root.opts.key-exchange = root.store-kex; }
     changed store-ciphers => { root.opts.ciphers = root.store-ciphers; }
     changed store-macs => { root.opts.macs = root.store-macs; }
     changed store-host-keys => { root.opts.host-keys = root.store-host-keys; }
-
-    property <bool> has-protocol: root.edited.use-ssh || root.edited.use-sftp;
-    property <bool> can-save: root.has-protocol
-        && root.edited.name != ""
-        && root.edited.host != ""
-        && root.edited.username != ""
-        && !ConnectionEditorStore.saving;
 
     padding: Theme.space-lg;
     spacing: Theme.space-md;
 
     PageHeader {
         title: ConnectionEditorStore.creating ? @tr("New connection") : @tr("Edit connection");
-        subtitle: @tr("Choose a protocol, then its settings.");
+        subtitle: @tr("Choose a section on the left. A dot marks one with settings of your own.");
     }
 
-    TabBar {
-        tabs: root.protocol-labels;
-        icons: root.protocol-icons;
-        current <=> root.protocol-index;
+    if root.compact: VerticalLayout {
+        spacing: Theme.space-sm;
+        vertical-stretch: 0;
+        UiSelect {
+            options: root.section-options;
+            current: ConnectionEditorStore.section;
+            current-label: root.section-options[root.index-of(ConnectionEditorStore.section)].label;
+            selected(id) => { ConnectionEditorStore.section-chosen(id); }
+        }
+        // The switches that live in the rail's group headers.
+        HorizontalLayout {
+            spacing: Theme.space-lg;
+            HorizontalLayout {
+                spacing: Theme.space-xs;
+                Text {
+                    text: @tr("SSH TERMINAL");
+                    font-size: Type.caption;
+                    color: Theme.text-muted;
+                    vertical-alignment: center;
+                }
+                UiToggle {
+                    checked: ConnectionEditorStore.draft.use-ssh;
+                    toggled => { ConnectionEditorStore.protocol-toggled("ssh", !ConnectionEditorStore.draft.use-ssh); }
+                }
+            }
+            HorizontalLayout {
+                spacing: Theme.space-xs;
+                Text {
+                    text: @tr("SFTP FILES");
+                    font-size: Type.caption;
+                    color: Theme.text-muted;
+                    vertical-alignment: center;
+                }
+                UiToggle {
+                    checked: ConnectionEditorStore.draft.use-sftp;
+                    toggled => { ConnectionEditorStore.protocol-toggled("sftp", !ConnectionEditorStore.draft.use-sftp); }
+                }
+            }
+        }
     }
 
-    if root.protocol-index == 0: TabBar {
-        tabs: root.ssh-tabs;
-        current <=> ConnectionEditorStore.tab;
-    }
-
-    ScrollView {
+    HorizontalLayout {
         vertical-stretch: 1;
+        spacing: Theme.space-lg;
 
-        TabContent {
-            current: root.protocol-index * 100 + ConnectionEditorStore.tab;
-            alignment: start;
+        if !root.compact: SettingsRail {
+            items: ConnectionEditorStore.rail;
+            current: ConnectionEditorStore.section;
+            selected(id) => { ConnectionEditorStore.section-chosen(id); }
+            switch-toggled(id, on) => { ConnectionEditorStore.protocol-toggled(id, on); }
+        }
 
-            if root.protocol-index == 0 && ConnectionEditorStore.tab == 0: EditorBasic {
-                draft <=> root.edited;
-                groups: ConnectionEditorStore.groups;
-            }
-            if root.protocol-index == 0 && ConnectionEditorStore.tab == 1: EditorAuth {
-                draft <=> root.edited;
-                o <=> root.opts;
-                keychain: ConnectionEditorStore.keychain;
-            }
-            if root.protocol-index == 0 && ConnectionEditorStore.tab == 2: EditorSession {
-                o <=> root.opts;
-                draft <=> root.edited;
-                environment <=> root.environment;
-                terminal-types: ConnectionEditorStore.terminal-types;
-                environment-added => { ConnectionEditorStore.environment-added(); }
-                environment-removed(name) => { ConnectionEditorStore.environment-removed(name); }
-            }
-            if root.protocol-index == 0 && ConnectionEditorStore.tab == 3: EditorNetwork {
-                o <=> root.opts;
-            }
-            if root.protocol-index == 0 && ConnectionEditorStore.tab == 4: EditorAlgorithms {
-                key-exchange: ConnectionEditorStore.options.key-exchange;
-                ciphers: ConnectionEditorStore.options.ciphers;
-                macs: ConnectionEditorStore.options.macs;
-                host-keys: ConnectionEditorStore.options.host-keys;
-                toggled(category, id) => { ConnectionEditorStore.algorithm-toggled(category, id); }
-                reset(category) => { ConnectionEditorStore.algorithms-reset(category); }
-            }
-            if root.protocol-index == 0 && ConnectionEditorStore.tab == 5: EditorProxy {
-                o <=> root.opts;
-                jump-hosts: ConnectionEditorStore.jump-hosts;
-            }
-            if root.protocol-index == 0 && ConnectionEditorStore.tab == 6: EditorForwarding {
-                forwards <=> root.forwards;
-                added => { ConnectionEditorStore.forward-added(); }
-                removed(id) => { ConnectionEditorStore.forward-removed(id); }
-            }
-            if root.protocol-index == 1: EditorSftp {
-                draft <=> root.edited;
+        ScrollView {
+            horizontal-stretch: 1;
+
+            HorizontalLayout {
+                alignment: start;
+
+                VerticalLayout {
+                    width: min(root.width, SettingMetrics.content-width);
+                    alignment: start;
+
+                    if ConnectionEditorStore.section == "general": EditorGeneral { }
+                    if ConnectionEditorStore.section == "signin": EditorSignin { }
+                    if ConnectionEditorStore.section == "ssh": EditorSsh {
+                        o <=> root.opts;
+                        draft: ConnectionEditorStore.draft;
+                        highlight: ConnectionEditorStore.highlight;
+                    }
+                    if ConnectionEditorStore.section == "environment": EditorEnvironment {
+                        o <=> root.opts;
+                    }
+                    if ConnectionEditorStore.section == "tunnels": EditorTunnels {
+                        forwards <=> root.forwards;
+                        added => { ConnectionEditorStore.forward-added(); }
+                        removed(id) => { ConnectionEditorStore.forward-removed(id); }
+                    }
+                    if ConnectionEditorStore.section == "sftp": EditorSftp {
+                        o <=> root.opts;
+                        draft: ConnectionEditorStore.draft;
+                        highlight: ConnectionEditorStore.highlight;
+                    }
+                    if ConnectionEditorStore.section == "network": EditorNetwork {
+                        o <=> root.opts;
+                    }
+                    if ConnectionEditorStore.section == "route": EditorRoute {
+                        o <=> root.opts;
+                        jump-hosts: ConnectionEditorStore.jump-hosts;
+                    }
+                    if ConnectionEditorStore.section == "algorithms": EditorAlgorithms {
+                        key-exchange: ConnectionEditorStore.options.key-exchange;
+                        ciphers: ConnectionEditorStore.options.ciphers;
+                        macs: ConnectionEditorStore.options.macs;
+                        host-keys: ConnectionEditorStore.options.host-keys;
+                        toggled(category, id) => { ConnectionEditorStore.algorithm-toggled(category, id); }
+                        reset(category) => { ConnectionEditorStore.algorithms-reset(category); }
+                    }
+                }
             }
         }
     }
@@ -183,7 +224,7 @@ export component ConnectionEditorPage inherits VerticalLayout {
         UiButton {
             label: ConnectionEditorStore.creating ? @tr("Create connection") : @tr("Save connection");
             tone: ButtonTone.primary;
-            enabled: root.can-save;
+            enabled: !ConnectionEditorStore.saving;
             clicked => { root.submit(); }
         }
     }

@@ -20,6 +20,9 @@ export component TerminalView inherits Rectangle {
     /// because only the interface can measure the font; Rust converts it into columns and
     /// rows.
     callback surface-resized(length, length, length, length);
+    /// A mouse gesture: `press`, `drag`, `release`, `paste` (right button) or
+    /// `scroll`, with a cell (column, row) or, for `scroll`, a line count.
+    callback pointer(string, int, int);
 
     /// Monospaced font gauge.
     ///
@@ -35,8 +38,17 @@ export component TerminalView inherits Rectangle {
         font-size: Type.mono-size;
     }
 
-    property <length> cell-width: metrics.preferred-width / 10;
-    property <length> cell-height: metrics.preferred-height;
+    // The font's own advance, fractional. Glyphs inside a run march at this rate.
+    property <length> natural-width: metrics.preferred-width / 10;
+    // Whole pixels: a fractional origin puts glyphs on subpixel offsets, which the
+    // rasteriser blurs.
+    property <length> cell-width: Math.round(root.natural-width / 1px) * 1px;
+    property <length> cell-height: Math.round(metrics.preferred-height / 1px) * 1px;
+    property <bool> blink-on: true;
+    property <length> scroll-pending: 0px;
+
+    function cell-at-x(x: length) -> int { return Math.floor((x - root.gutter) / root.cell-width); }
+    function cell-at-y(y: length) -> int { return Math.floor((y - root.gutter) / root.cell-height); }
 
     /// Inside a block the frame is the block's: two nested frames give
     /// that double border with an eaten corner, because the parent clips with rounded
@@ -75,6 +87,27 @@ export component TerminalView inherits Rectangle {
     changed height => { root.report-size(); }
     init => { root.report-size(); }
 
+    // Cursor, drawn BENEATH the text: the glyph stays readable on top of it, and
+    // cells with an explicit background still cover it, as they should.
+    //
+    // It blinks on a real timer, 500ms on and 500ms off, and only while the block has
+    // focus: a cursor blinking in an inactive panel says that typing goes there, and
+    // it does not. Without focus it is a dim steady block.
+    Timer {
+        interval: 500ms;
+        running: root.focused;
+        triggered => { root.blink-on = !root.blink-on; }
+    }
+
+    Rectangle {
+        x: root.gutter + root.cursor-col * root.cell-width;
+        y: root.gutter + root.cursor-row * root.cell-height;
+        width: root.cell-width;
+        height: root.cell-height;
+        background: Theme.accent;
+        opacity: root.focused ? (root.blink-on ? 1.0 : 0.0) : 0.35;
+    }
+
     ScrollView {
         VerticalLayout {
             padding: root.gutter;
@@ -100,6 +133,10 @@ export component TerminalView inherits Rectangle {
                         vertical-alignment: center;
                         horizontal-alignment: left;
                         font-family: Type.mono-family;
+                        // The run sits on whole-pixel cells while the font advances by its
+                        // fractional width; the difference per glyph keeps every character
+                        // on its column instead of drifting along the run.
+                        letter-spacing: root.cell-width - root.natural-width;
                         font-size: Type.mono-size;
                         font-weight: span.bold ? Type.weight-bold : Type.weight-regular;
                         color: span.inverse
@@ -111,35 +148,10 @@ export component TerminalView inherits Rectangle {
         }
     }
 
-    // Cursor. Blinks to say where the text goes in -- without it the terminal gives
-    // no sign of where the insertion point is, and with the grid still without a
-    // cursor attribute there is no other way to show it.
-    //
-    // Only blinks while the block has focus: a cursor blinking in an inactive panel says
-    // that typing goes there, and it does not.
-    Rectangle {
-        x: root.gutter + root.cursor-col * root.cell-width;
-        y: root.gutter + root.cursor-row * root.cell-height;
-        width: root.cell-width;
-        height: root.cell-height;
-        background: Theme.accent;
-        opacity: root.focused ? blink.opacity : 0.35;
-
-        blink := Rectangle {
-            width: 0px;
-            height: 0px;
-            opacity: 1.0;
-            animate opacity {
-                duration: 1000ms;
-                iteration-count: -1;
-                easing: cubic-bezier(1, 0, 1, 0);
-            }
-            init => { self.opacity = 0.0; }
-        }
-    }
-
     input := FocusScope {
         key-pressed(event) => {
+            // Typing shows the cursor at once, then the blink carries on.
+            root.blink-on = true;
             root.key-pressed(event.text, event.modifiers.control, event.modifiers.alt, event.modifiers.shift);
             return accept;
         }
@@ -147,10 +159,42 @@ export component TerminalView inherits Rectangle {
 
     // Clicking on the terminal gives it focus AND notifies whoever hosts it, which uses this
     // to bring the block to the front.
+    // Mouse: drag selects, a release copies, right click pastes, the wheel walks the
+    // scrollback. Cells are computed here because only the interface knows the font;
+    // Rust decides what a click count means.
     TouchArea {
+        mouse-cursor: MouseCursor.text;
+
         clicked => {
             input.focus();
             root.pressed();
+        }
+
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                root.pointer("press", root.cell-at-x(self.mouse-x), root.cell-at-y(self.mouse-y));
+            } else if event.kind == PointerEventKind.up && event.button == PointerEventButton.left {
+                root.pointer("release", 0, 0);
+            } else if event.kind == PointerEventKind.down && event.button == PointerEventButton.right {
+                root.pointer("paste", 0, 0);
+            }
+        }
+
+        moved => {
+            root.pointer("drag", root.cell-at-x(self.mouse-x), root.cell-at-y(self.mouse-y));
+        }
+
+        scroll-event(event) => {
+            root.scroll-pending += event.delta-y;
+            // A wheel notch is about three lines; a touchpad sends small deltas that
+            // add up, so it does not jump a line per event.
+            let lines = root.scroll-pending / (root.cell-height * 1.2);
+            let whole = lines > 0 ? Math.floor(lines) : Math.ceil(lines);
+            if whole != 0 {
+                root.scroll-pending -= whole * root.cell-height * 1.2;
+                root.pointer("scroll", whole, 0);
+            }
+            return accept;
         }
     }
 }

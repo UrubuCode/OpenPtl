@@ -1,0 +1,87 @@
+import { Theme } from "../theme/tokens.slint";
+import { UiField } from "../components/field.slint";
+import { UiSelect } from "../components/select.slint";
+import { ConnectionEditorStore } from "../state/connection-editor.slint";
+import { SettingsCard, SettingRow } from "../patterns/setting-row.slint";
+
+/// The connection itself, whichever protocol opens it: what it is called,
+/// where it lives, where it points and who signs in. Name and folder sit
+/// here and not under SSH because one connection has one name.
+export component EditorGeneral inherits VerticalLayout {
+    spacing: Theme.space-lg;
+
+    SettingsCard {
+        title: @tr("Connection");
+        caption: @tr("Shared by the terminal and the file browser.");
+
+        SettingRow {
+            title: @tr("Name");
+            hint: @tr("How this connection appears in your list.");
+            id: "name";
+            highlighted: ConnectionEditorStore.highlight == "name";
+            UiField {
+                placeholder: @tr("Production API");
+                value <=> ConnectionEditorStore.draft.name;
+            }
+        }
+        SettingRow {
+            title: @tr("Folder");
+            hint: @tr("Where it sits on the home screen. Leave empty to keep it at the top level.");
+            id: "group";
+            highlighted: ConnectionEditorStore.highlight == "group";
+            last: true;
+            UiSelect {
+                placeholder: @tr("None (home screen)");
+                options: ConnectionEditorStore.groups;
+                current <=> ConnectionEditorStore.draft.group-id;
+                current-label <=> ConnectionEditorStore.draft.group-label;
+            }
+        }
+    }
+
+    SettingsCard {
+        title: @tr("Server");
+
+        SettingRow {
+            title: @tr("Server");
+            hint: @tr("The address or hostname of the machine to connect to.");
+            id: "host";
+            highlighted: ConnectionEditorStore.highlight == "host";
+            UiField {
+                placeholder: "203.0.113.10";
+                value <=> ConnectionEditorStore.draft.host;
+            }
+        }
+        SettingRow {
+            title: @tr("Port");
+            hint: @tr("22 is the usual one. Change it only if the server listens elsewhere.");
+            id: "port";
+            highlighted: ConnectionEditorStore.highlight == "port";
+            UiField {
+                placeholder: "22";
+                value <=> ConnectionEditorStore.draft.port;
+            }
+        }
+        SettingRow {
+            title: @tr("User");
+            hint: @tr("The account to sign in as on the server.");
+            id: "username";
+            highlighted: ConnectionEditorStore.highlight == "username";
+            UiField {
+                placeholder: "root";
+                value <=> ConnectionEditorStore.draft.username;
+            }
+        }
+        SettingRow {
+            title: @tr("Start folder");
+            hint: @tr("Where the terminal starts and where the file browser opens. One setting serves both; empty means the account's home folder.");
+            id: "remote-path";
+            highlighted: ConnectionEditorStore.highlight == "remote-path";
+            last: true;
+            UiField {
+                placeholder: "/var/www";
+                value <=> ConnectionEditorStore.draft.remote-path;
+            }
+        }
+    }
+}

@@ -1,0 +1,121 @@
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+import { UiField } from "../components/field.slint";
+import { UiFieldArea } from "../components/field-area.slint";
+import { UiSegmented } from "../components/segmented.slint";
+import { UiSelect } from "../components/select.slint";
+import { ConnectionEditorStore } from "../state/connection-editor.slint";
+import { SettingsCard, SettingRow } from "../patterns/setting-row.slint";
+
+/// How the connection proves who it is. One method at a time is shown.
+///
+/// The method is seeded ONCE from the draft that arrives and then belongs to
+/// the person. It used to be derived live from `private-key != ""`, so
+/// clearing the box to paste another key flipped the method back to password
+/// and the box vanished mid-edit.
+export component EditorSignin inherits VerticalLayout {
+    spacing: Theme.space-lg;
+
+    /// 0 password, 1 private key, 2 keychain entry, 3 system agent.
+    property <int> mode: 0;
+    /// True while the method is being seeded, so seeding is not mistaken for
+    /// a choice and does not wipe the credential the draft arrived with.
+    property <bool> seeding: false;
+    property <string> incoming: ConnectionEditorStore.draft.id;
+
+    function seed() {
+        root.seeding = true;
+        root.mode = ConnectionEditorStore.draft.private-key != "" ? 1
+            : ConnectionEditorStore.draft.keychain-id != "" ? 2
+            : ConnectionEditorStore.options.use-agent ? 3
+            : 0;
+        root.seeding = false;
+    }
+    init => { root.seed(); }
+    changed incoming => { root.seed(); }
+    changed mode => {
+        if (root.seeding) { return; }
+        // A deliberate switch drops what the other methods held, so the saved
+        // connection never carries a secret the screen no longer shows.
+        ConnectionEditorStore.draft.password = "";
+        if (root.mode != 1) { ConnectionEditorStore.draft.private-key = ""; }
+        if (root.mode != 2) { ConnectionEditorStore.draft.keychain-id = ""; }
+        ConnectionEditorStore.options.use-agent = root.mode == 3;
+    }
+
+    SettingsCard {
+        title: @tr("Sign-in method");
+        caption: @tr("Choose one. Switching clears what the previous method held.");
+
+        UiSegmented {
+            options: [@tr("Password"), @tr("Private key"), @tr("Keychain"), @tr("System agent")];
+            current <=> root.mode;
+        }
+
+        if root.mode == 0: SettingRow {
+            title: @tr("Password");
+            hint: @tr("Sent to the server when it asks. If the server then asks further questions, this same password answers them.");
+            id: "password";
+            highlighted: ConnectionEditorStore.highlight == "password";
+            last: true;
+            UiField {
+                placeholder: @tr("Optional");
+                secret: true;
+                revealable: true;
+                value <=> ConnectionEditorStore.draft.password;
+            }
+        }
+
+        // Multi-line on purpose: on one line every line break of a pasted key
+        // becomes a space and the key reaches the server corrupted.
+        if root.mode == 1: Text {
+            text: @tr("Paste the whole private key, including the BEGIN and END lines. An OpenSSH certificate can go in the same box as the key it belongs to.");
+            font-size: Type.caption;
+            color: Theme.text-muted;
+            wrap: word-wrap;
+        }
+        if root.mode == 1: UiFieldArea {
+            placeholder: "-----BEGIN OPENSSH PRIVATE KEY-----";
+            value <=> ConnectionEditorStore.draft.private-key;
+        }
+
+        // The same stored value as the password above, shown under the name
+        // it actually has in this mode. One field, one meaning at a time:
+        // the old form showed both at once, writing the same value, so
+        // typing in one silently changed the other.
+        if root.mode == 1: SettingRow {
+            title: @tr("Key passphrase");
+            hint: @tr("Only if the key is protected by one. Leave empty for a key without a passphrase.");
+            id: "password";
+            highlighted: ConnectionEditorStore.highlight == "password";
+            last: true;
+
+            UiField {
+                placeholder: @tr("None");
+                secret: true;
+                revealable: true;
+                value <=> ConnectionEditorStore.draft.password;
+            }
+        }
+
+        if root.mode == 2: SettingRow {
+            title: @tr("Keychain entry");
+            hint: @tr("Use a password or key saved in your keychain, so several connections can share it.");
+            id: "keychain";
+            highlighted: ConnectionEditorStore.highlight == "keychain";
+            last: true;
+            UiSelect {
+                placeholder: @tr("No keychain");
+                options: ConnectionEditorStore.keychain;
+                current <=> ConnectionEditorStore.draft.keychain-id;
+            }
+        }
+
+        if root.mode == 3: Text {
+            text: @tr("The keys come from the SSH agent running on this computer, and nothing is stored in the vault for this connection.");
+            font-size: Type.caption;
+            color: Theme.text-muted;
+            wrap: word-wrap;
+        }
+    }
+}

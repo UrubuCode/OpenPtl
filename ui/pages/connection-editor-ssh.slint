@@ -1,0 +1,88 @@
+import { Theme } from "../theme/tokens.slint";
+import { ConnectionDraft } from "../models/connection.slint";
+import { ConnectionOptionsDraft } from "../models/connection-options.slint";
+import { ConnectionEditorStore } from "../state/connection-editor.slint";
+import { UiField } from "../components/field.slint";
+import { UiToggle } from "../components/toggle.slint";
+import { UiSelect } from "../components/select.slint";
+import { SettingsCard, SettingRow, SettingLink } from "../patterns/setting-row.slint";
+
+/// The SSH terminal section: what the remote shell starts with, and the
+/// session monitor.
+///
+/// Host, port and user are NOT editable here: they are the connection's, and
+/// SFTP rides the same one. The first row only says where this goes and jumps
+/// to `general`, which is where it is changed.
+export component EditorSsh inherits VerticalLayout {
+    /// Working copies, taken again by the shell whenever the screen opens.
+    in-out property <ConnectionOptionsDraft> o;
+    in property <ConnectionDraft> draft;
+    in property <string> highlight;
+    spacing: Theme.space-md;
+
+    SettingsCard {
+        SettingLink {
+            title: @tr("Server");
+            hint: @tr("Address, port, user and credential are set once and used by SSH and SFTP alike.");
+            summary: root.draft.username + "@" + root.draft.host + ":" + root.draft.port;
+            last: true;
+            clicked => { ConnectionEditorStore.section = "general"; }
+        }
+    }
+
+    SettingsCard {
+        title: @tr("Terminal");
+        SettingRow {
+            title: @tr("Terminal type");
+            hint: @tr("The name the server looks up to learn what this terminal can do, such as colours and cursor keys. Leave xterm-256color unless a server complains.");
+            id: "terminal-type";
+            highlighted: root.highlight == self.id;
+            UiSelect {
+                placeholder: @tr("xterm-256color");
+                options: ConnectionEditorStore.terminal-types;
+                current <=> root.o.terminal-type;
+            }
+        }
+        SettingRow {
+            title: @tr("Command on connect");
+            hint: @tr("Typed once into the shell right after it opens, for example cd /var/www or tmux attach. Leave empty to start at the prompt.");
+            id: "command-on-connect";
+            highlighted: root.highlight == self.id;
+            UiField {
+                placeholder: @tr("None");
+                value <=> root.o.command-on-connect;
+            }
+        }
+        SettingLink {
+            title: @tr("Environment variables");
+            hint: @tr("Values handed to the shell before it starts. A server only keeps the names its own configuration allows.");
+            summary: root.o.environment.length == 0 ? @tr("None") : @tr("{} set", root.o.environment.length);
+            last: true;
+            clicked => { ConnectionEditorStore.section = "environment"; }
+        }
+    }
+
+    SettingsCard {
+        title: @tr("Session monitor");
+        caption: @tr("Draws CPU and memory use in the terminal's title bar.");
+        SettingRow {
+            title: @tr("Show server load");
+            hint: @tr("Runs a small command on the server every few seconds to read CPU and memory. It shows in the server's process list and in its logs.");
+            id: "monitor";
+            highlighted: root.highlight == self.id;
+            UiToggle { checked <=> root.o.monitor; }
+        }
+        SettingRow {
+            title: @tr("Refresh every (seconds)");
+            hint: @tr("How often the command runs. Shorter is livelier and busier for the server; the least allowed is 3.");
+            id: "monitor-interval";
+            highlighted: root.highlight == self.id;
+            last: true;
+            UiField {
+                placeholder: @tr("Default");
+                enabled: root.o.monitor;
+                value <=> root.o.monitor-interval-seconds;
+            }
+        }
+    }
+}

@@ -11,6 +11,8 @@ use alacritty_terminal::term::cell::Flags;
 use alacritty_terminal::term::{Config, Term};
 use alacritty_terminal::vte::ansi::{Color, NamedColor, Processor};
 
+use super::terminal_pointer::PointerState;
+
 /// A run of text with the same colour and the same weight.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Span {
@@ -40,7 +42,7 @@ pub struct Row {
 /// and the title report comes from the server — terminal output is hostile
 /// input, and wiring that up without a policy is a known vector.
 #[derive(Clone)]
-struct Silent;
+pub(super) struct Silent;
 
 impl EventListener for Silent {
     fn send_event(&self, _event: Event) {}
@@ -48,7 +50,8 @@ impl EventListener for Silent {
 
 /// The grid of a session.
 pub struct Emulator {
-    term: Term<Silent>,
+    pub(super) pointer: PointerState,
+    pub(super) term: Term<Silent>,
     parser: Processor,
 }
 
@@ -59,6 +62,7 @@ impl Emulator {
             screen_lines: rows.max(1) as usize,
         };
         Self {
+            pointer: PointerState::default(),
             term: Term::new(Config::default(), &size, Silent),
             parser: Processor::new(),
         }
@@ -83,13 +87,15 @@ impl Emulator {
     pub fn rows(&self) -> Vec<Row> {
         let grid = self.term.grid();
         let columns = grid.columns();
+        let offset = grid.display_offset() as i32;
+        let selected = self.selected_range();
         let mut out = Vec::with_capacity(grid.screen_lines());
 
         for line in 0..grid.screen_lines() {
             let mut spans: Vec<Span> = Vec::new();
 
             for column in 0..columns {
-                let cell = &grid[Line(line as i32)][Column(column)];
+                let cell = &grid[Line(line as i32 - offset)][Column(column)];
 
                 // The second half of a wide character is not drawn: it
                 // only reserves the cell.
@@ -97,7 +103,13 @@ impl Emulator {
                     continue;
                 }
 
-                let style = CellStyle::of(cell);
+                let mut style = CellStyle::of(cell);
+                // A selected cell is drawn inverted, which needs no extra field.
+                if selected.is_some_and(|range| {
+                    range.contains(Point::new(Line(line as i32 - offset), Column(column)))
+                }) {
+                    style.inverse = !style.inverse;
+                }
                 let width = if cell.flags.contains(Flags::WIDE_CHAR) {
                     2
                 } else {
@@ -140,7 +152,10 @@ impl Emulator {
 
     pub fn cursor(&self) -> (i32, i32) {
         let Point { line, column } = self.term.grid().cursor.point;
-        (column.0 as i32, line.0)
+        (
+            column.0 as i32,
+            line.0 + self.term.grid().display_offset() as i32,
+        )
     }
 }
 

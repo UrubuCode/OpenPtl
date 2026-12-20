@@ -5,12 +5,13 @@ import { UiField } from "../components/field.slint";
 import { UiToggle } from "../components/toggle.slint";
 import { UiButton, ButtonTone } from "../components/button.slint";
 import { UiSegmented } from "../components/segmented.slint";
-import { UiIcon, Icons } from "../components/icon.slint";
-import { EditorGroup, EditorHeading, EditorNote } from "connection-editor-parts.slint";
+import { Icons } from "../components/icon.slint";
+import { SettingsCard } from "../patterns/setting-row.slint";
+import { UiAlert, AlertTone } from "../patterns/section-card.slint";
 
 /// One tunnel. It edits a copy and reports the whole row back, so the page
 /// owns the list and this owns nothing.
-component ForwardLine inherits Rectangle {
+component TunnelLine inherits Rectangle {
     in property <ForwardRow> line;
     callback edited(ForwardRow);
     callback removed();
@@ -21,9 +22,15 @@ component ForwardLine inherits Rectangle {
     property <[string]> kinds: ["local", "remote", "dynamic"];
     property <int> kind: root.local.kind == "remote" ? 1 : root.local.kind == "dynamic" ? 2 : 0;
     property <bool> has-target: root.local.kind != "dynamic";
+    // Only tunnels that listen on THIS computer can be reached by others on
+    // the network. Empty means the loopback default.
+    property <bool> exposed: root.local.kind != "remote"
+        && root.local.bind-host != ""
+        && root.local.bind-host != "127.0.0.1"
+        && root.local.bind-host != "localhost"
+        && root.local.bind-host != "::1";
 
     height: body.preferred-height + 2 * Theme.space-md;
-    vertical-stretch: 0;
     background: Theme.surface-inset;
     border-radius: Theme.radius-md;
     border-width: 1px;
@@ -54,6 +61,15 @@ component ForwardLine inherits Rectangle {
                 clicked => { root.removed(); }
             }
         }
+        Text {
+            text: root.local.kind == "remote" ? @tr("A port on the server reaches a target from this computer.")
+                : root.local.kind == "dynamic" ? @tr("A SOCKS proxy on this computer. Each app picks its own target.")
+                : @tr("A port on this computer reaches a target through the server.");
+            font-family: Type.family;
+            font-size: Type.caption;
+            color: Theme.text-muted;
+            wrap: word-wrap;
+        }
         HorizontalLayout {
             spacing: Theme.space-md;
             UiField {
@@ -82,6 +98,12 @@ component ForwardLine inherits Rectangle {
                 value <=> root.local.target-port;
             }
         }
+        if root.exposed: UiAlert {
+            tone: AlertTone.warning;
+            icon: Icons.warning;
+            title: @tr("Open to your whole network");
+            message: @tr("Anyone who can reach this computer can use this tunnel, with the server's access and none of your sign-in. Leave it on 127.0.0.1 unless that is the point.");
+        }
         if root.local.problem != "": Text {
             text: root.local.problem;
             font-family: Type.family;
@@ -92,28 +114,36 @@ component ForwardLine inherits Rectangle {
     }
 }
 
-/// Forwarding tab: tunnels opened together with the connection.
-export component EditorForwarding inherits VerticalLayout {
+/// Tunnels section: ports forwarded while the connection is open.
+export component EditorTunnels inherits VerticalLayout {
     in-out property <[ForwardRow]> forwards;
     callback added();
     callback removed(string);
     spacing: Theme.space-md;
 
-    EditorGroup {
-        EditorHeading { text: @tr("Port forwarding"); }
-        EditorNote {
-            text: @tr("Local: a port here reaches a target through the server. Remote: a port on the server reaches a target from here. Dynamic: a SOCKS proxy on this computer, with no fixed target.");
-        }
-        for item[index] in root.forwards: ForwardLine {
+    SettingsCard {
+        title: @tr("Port forwarding");
+        caption: @tr("Tunnels open together with the connection and close with it. A tunnel that cannot be opened as written shows why, and does not stop the connection.");
+
+        for item[index] in root.forwards: TunnelLine {
             line: item;
             edited(next) => { root.forwards[index] = next; }
             removed => { root.removed(item.id); }
         }
-        UiButton {
-            label: @tr("Add forward");
-            icon: Icons.plus;
-            tone: ButtonTone.ghost;
-            clicked => { root.added(); }
+        if root.forwards.length == 0: Text {
+            text: @tr("No tunnels yet.");
+            font-family: Type.family;
+            font-size: Type.caption;
+            color: Theme.text-muted;
+        }
+        HorizontalLayout {
+            alignment: start;
+            UiButton {
+                label: @tr("Add tunnel");
+                icon: Icons.plus;
+                tone: ButtonTone.ghost;
+                clicked => { root.added(); }
+            }
         }
     }
 }

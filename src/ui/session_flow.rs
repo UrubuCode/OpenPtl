@@ -10,8 +10,8 @@ use std::sync::{Arc, Mutex};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 use super::{
-    AppWindow, BlockKind, HostChallenge, Section, SessionRow, SessionStore, ShellStore, TermLine,
-    TermSpan,
+    AppWindow, BlockKind, GaugeRow, HostChallenge, Section, SessionRow, SessionStore, ShellStore,
+    TermLine, TermSpan,
 };
 use crate::backend::Backend;
 use crate::lang;
@@ -48,6 +48,8 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
             super::files_flow::refresh(&window, &facade);
         });
     });
+
+    bind_gauges(window, &backend);
 
     let handle = window.as_weak();
     let facade = Arc::clone(&backend);
@@ -139,6 +141,13 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
             }
 
             send_key(&facade, &session, &text, ctrl, alt, shift);
+        });
+
+    let facade = Arc::clone(&backend);
+    window
+        .global::<SessionStore>()
+        .on_terminal_pointer(move |session, action, a, b| {
+            super::terminal_pointer_flow::handle(&facade, &session, &action, a, b);
         });
 
     let facade = Arc::clone(&backend);
@@ -305,15 +314,19 @@ pub(super) fn send_key(
 ) {
     use crate::libs::shortcuts::Shortcut;
     use crate::libs::terminal_keys::encode;
+    use crate::libs::terminal_pointer::Pointer;
 
     // The configured shortcut comes first: if the user changed "paste" to
     // another key, theirs is the one that counts, not the factory combination
     // that was built into the key translator.
     match super::shortcuts_flow::terminal_action(text, ctrl, shift, alt) {
         Some(Shortcut::TerminalPaste) => return paste(backend, session),
-        // Copy waits for text selection, which does not exist in the terminal
-        // yet.
-        Some(Shortcut::TerminalCopy) => return,
+        Some(Shortcut::TerminalCopy) => {
+            if let Some(text) = backend.terminal_pointer(session, Pointer::Copy) {
+                super::clipboard::copy(&text);
+            }
+            return;
+        }
         _ => {}
     }
 
@@ -325,14 +338,16 @@ pub(super) fn send_key(
         return paste(backend, session);
     }
 
-    let bytes = encode(text, ctrl, alt);
+    let bytes = encode(text, ctrl, alt, shift);
     if !bytes.is_empty() {
+        // Typing returns to the live screen, as every terminal does.
+        backend.terminal_pointer(session, Pointer::Bottom);
         backend.session_send(session, bytes);
     }
 }
 
 /// Pastes the clipboard content into the session.
-fn paste(backend: &Backend, session: &str) {
+pub(super) fn paste(backend: &Backend, session: &str) {
     let bytes = super::clipboard::paste_bytes();
     if !bytes.is_empty() {
         backend.session_paste(session, bytes);
@@ -373,5 +388,48 @@ fn start_session(window: &AppWindow, backend: &Backend, profile_id: &str, browse
         Err(error) => {
             store.set_status_message(format!("{error}").into());
         }
+    }
+}
+
+/// Publishes the server strips whenever one changes.
+///
+/// Its own notice and not the terminal's: that one fires on every byte of
+/// output, and a strip changes once every few seconds at most.
+fn bind_gauges(window: &AppWindow, backend: &Arc<Backend>) {
+    let handle = window.as_weak();
+    let facade = Arc::clone(backend);
+    backend.on_gauges_changed(move || {
+        let facade = Arc::clone(&facade);
+        let _ = handle.upgrade_in_event_loop(move |window| {
+            let rows: Vec<GaugeRow> = facade.gauges().iter().map(to_gauge_row).collect();
+            window
+                .global::<SessionStore>()
+                .set_gauges(ModelRc::new(VecModel::from(rows)));
+        });
+    });
+}
+
+/// `-1` and an empty text are how the interface spells "not read".
+fn to_gauge_row(view: &crate::backend::GaugeView) -> GaugeRow {
+    let percent = |value: Option<f32>| value.unwrap_or(-1.0);
+    let history = |points: &[f32]| ModelRc::new(VecModel::from(points.to_vec()));
+    GaugeRow {
+        session: view.session.as_str().into(),
+        cpu: percent(view.cpu),
+        memory: percent(view.memory),
+        swap: percent(view.swap),
+        disk: percent(view.disk),
+        load: view
+            .load
+            .map(|load| format!("{load:.2}"))
+            .unwrap_or_default()
+            .into(),
+        uptime: view
+            .uptime_seconds
+            .map(crate::backend::format_uptime)
+            .unwrap_or_default()
+            .into(),
+        cpu_history: history(&view.cpu_history),
+        memory_history: history(&view.memory_history),
     }
 }

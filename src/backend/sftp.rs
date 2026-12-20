@@ -70,6 +70,8 @@ impl Backend {
             // instead of the real parent.
             let canonical = sftp.canonicalize(&requested).await?.to_string();
 
+            // The date layout belongs to the language, not to the code.
+            let pattern = crate::lang::tr("%Y-%m-%d %H:%M");
             let mut out = Vec::new();
             for entry in sftp.read_dir(&canonical).await? {
                 let name = entry.file_name();
@@ -103,10 +105,7 @@ impl Backend {
                         // the date in their own timezone. In Brazil that was a
                         // three-hour difference on every row of the table.
                         .map(|moment| {
-                            moment
-                                .with_timezone(&chrono::Local)
-                                .format("%d/%m/%Y %H:%M")
-                                .to_string()
+                            format_moment(&moment.with_timezone(&chrono::Local), &pattern)
                         })
                         .unwrap_or_default(),
                 });
@@ -131,4 +130,18 @@ impl Backend {
             Some(cut) => path[..cut].to_string(),
         }
     }
+}
+
+/// Renders a moment with a layout taken from the catalogue.
+///
+/// A translator can write an invalid specifier, and chrono panics when asked
+/// to display one, so the layout is tried into a buffer first and the
+/// English one is the fallback.
+fn format_moment(moment: &chrono::DateTime<chrono::Local>, pattern: &str) -> String {
+    use std::fmt::Write;
+    let mut text = String::new();
+    if write!(text, "{}", moment.format(pattern)).is_ok() {
+        return text;
+    }
+    moment.format("%Y-%m-%d %H:%M").to_string()
 }

@@ -50,3 +50,20 @@ export struct ConnectProgress {
 export struct KnownHostGridRow {
     cells: [KnownHostRow],
 }
+
+/// The live strip of one session, by session id. A figure that could not be
+/// read is `-1` (or an empty text): a blank is honest, a zero is a lie.
+export struct GaugeRow {
+    session: string,
+    /// Percent, 0 to 100.
+    cpu: float,
+    memory: float,
+    swap: float,
+    disk: float,
+    /// Already formatted: `0.52`, `3d 4h`.
+    load: string,
+    uptime: string,
+    /// Always the same length, oldest first, `-1` where nothing was read yet.
+    cpu-history: [float],
+    memory-history: [float],
+}

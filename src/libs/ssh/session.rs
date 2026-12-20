@@ -25,7 +25,7 @@ use tokio::net::TcpStream;
 pub(super) use super::attempt::{
     ConnectError, Credential, SessionSettings, Target, UntrustedHost, DEFAULT_TERM,
 };
-use super::progress::{silent, Report, Stage};
+use super::progress::{silent, Report, Said, Stage};
 use super::verify::{preferred_key_types, verify_host_key, HostVerdict};
 use crate::libs::known_hosts::TrustedHost;
 use crate::libs::models::ConnectionOptions;
@@ -114,6 +114,10 @@ pub struct SshSession {
     handle: Arc<Handle<SessionHandler>>,
     tunnels: super::forward::Tunnels,
     settings: SessionSettings,
+    /// How the SFTP subsystem is tuned, from the connection's settings.
+    sftp_config: russh_sftp::client::Config,
+    /// The SFTP start directory the person chose; empty defers to `settings`.
+    sftp_start: String,
 }
 
 const GREETING_LIMIT: Duration = Duration::from_secs(20);
@@ -124,23 +128,17 @@ pub(super) async fn reach(
     limit: Duration,
     report: Report<'_>,
 ) -> Result<TcpStream> {
-    report(
-        Stage::Reach,
-        crate::lang::tr_args("Looking up {}", &[&host]),
-    );
+    report(Stage::Reach, Said::tr_args("Looking up {}", &[&host]));
     let found = tokio::net::lookup_host((host, port)).await;
     let found: Vec<_> = found
         .map_err(|_| anyhow!("The address {host} was not found"))?
         .collect();
     let mut reason = format!("The address {host} was not found");
     for address in found {
-        report(
-            Stage::Reach,
-            crate::lang::tr_args("Opening {}", &[&address]),
-        );
+        report(Stage::Reach, Said::tr_args("Opening {}", &[&address]));
         reason = match tokio::time::timeout(limit, TcpStream::connect(address)).await {
             Ok(Ok(stream)) => {
-                report(Stage::Reach, crate::lang::tr("The server answered"));
+                report(Stage::Reach, Said::tr("The server answered"));
                 return Ok(stream);
             }
             Err(_) => "The server did not answer".into(),
@@ -240,7 +238,7 @@ impl SshSession {
         let stream = link.stream;
         report(
             Stage::Identity,
-            crate::lang::tr("Negotiating the secure connection"),
+            Said::tr("Negotiating the secure connection"),
         );
         let greeting = client::connect_stream(config, stream, handler);
         let connected = tokio::time::timeout(GREETING_LIMIT, greeting)
@@ -258,9 +256,9 @@ impl SshSession {
             let algorithm = key.algorithm();
             let text = match verdict {
                 Some(HostVerdict::Trusted) => {
-                    crate::lang::tr_args("Identity verified: {} {}", &[&algorithm, &print])
+                    Said::tr_args("Identity verified: {} {}", &[&algorithm, &print])
                 }
-                _ => crate::lang::tr_args("Identity presented: {} {}", &[&algorithm, &print]),
+                _ => Said::tr_args("Identity presented: {} {}", &[&algorithm, &print]),
             };
             report(Stage::Identity, text);
         }
@@ -307,6 +305,8 @@ impl SshSession {
             handle,
             tunnels,
             settings,
+            sftp_config: options.sftp_config(),
+            sftp_start: options.sftp_start_directory.trim().to_string(),
         })
     }
 
@@ -382,14 +382,21 @@ impl SshSession {
             .await
             .context("The server did not accept the SFTP subsystem")?;
 
-        russh_sftp::client::SftpSession::new(channel.into_stream())
-            .await
-            .context("Failed to start the SFTP session")
+        russh_sftp::client::SftpSession::new_with_config(
+            channel.into_stream(),
+            self.sftp_config.clone(),
+        )
+        .await
+        .context("Failed to start the SFTP session")
     }
 
     /// Where the file browser opens; empty leaves it to the server.
     pub fn start_directory(&self) -> &str {
-        self.settings.start_directory.trim()
+        if self.sftp_start.is_empty() {
+            self.settings.start_directory.trim()
+        } else {
+            &self.sftp_start
+        }
     }
 
     /// Opens or closes one tunnel to match `forward`, without touching the

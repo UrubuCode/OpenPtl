@@ -16,11 +16,65 @@ pub enum Stage {
     Open,
 }
 
+/// What a step says, in both languages at once.
+///
+/// The journal takes `logged` and the screen takes `shown`. One string
+/// could not serve both: the journal must be English so a report is
+/// readable by whoever receives it, and the screen must be the person's
+/// language. Neither carries a secret.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Said {
+    pub logged: String,
+    pub shown: String,
+}
+
+impl Said {
+    /// A sentence from the catalogue: English in the journal, translated on
+    /// the screen.
+    pub fn tr(english: &str) -> Self {
+        Self {
+            logged: english.to_owned(),
+            shown: crate::lang::tr(english),
+        }
+    }
+
+    /// The same, with its `{}` placeholders filled by values the person is
+    /// already looking at (a host, a user, a port), never a credential.
+    pub fn tr_args(english: &str, arguments: &[&dyn std::fmt::Display]) -> Self {
+        let mut logged = english.to_owned();
+        for value in arguments {
+            logged = logged.replacen("{}", &value.to_string(), 1);
+        }
+        Self {
+            logged,
+            shown: crate::lang::tr_args(english, arguments),
+        }
+    }
+
+    /// A value that reads the same either way: a fingerprint, a host.
+    #[cfg(test)]
+    pub fn plain(text: impl Into<String>) -> Self {
+        let text = text.into();
+        Self {
+            logged: text.clone(),
+            shown: text,
+        }
+    }
+
+    /// A sentence that wraps another step, such as a jump host's.
+    pub fn around(english: &str, inner: Said) -> Self {
+        Self {
+            logged: Self::tr_args(english, &[&inner.logged]).logged,
+            shown: crate::lang::tr_args(english, &[&inner.shown]),
+        }
+    }
+}
+
 /// Receives each step, right away. The text never carries a secret.
-pub type Report<'a> = &'a (dyn Fn(Stage, String) + Send + Sync);
+pub type Report<'a> = &'a (dyn Fn(Stage, Said) + Send + Sync);
 
 /// For whoever does not show the steps.
-pub fn silent(_: Stage, _: String) {}
+pub fn silent(_: Stage, _: Said) {}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Step {
@@ -58,7 +112,7 @@ mod tests {
 
     async fn attempt(port: u16, password: &str, server: &TestServer) -> (Progress, Option<String>) {
         let progress = Mutex::new(Progress::default());
-        let report = |stage, text| progress.lock().expect("steps").add(stage, text);
+        let report = |stage, said: Said| progress.lock().expect("steps").add(stage, said.shown);
         let credential = Credential::Password(SecretString::from(password.to_string()));
         let hosts = std::slice::from_ref(&server.host_key);
         let done =
@@ -90,5 +144,25 @@ mod tests {
         let (closed, error) = attempt(port, PASSWORD, &server).await;
         assert_eq!(closed.stage, Stage::Reach);
         assert!(error.expect("closed").contains("closed"));
+    }
+
+    #[test]
+    fn a_step_journals_english_and_shows_the_translation() {
+        // Looked up by name: putting a language in force is global and would
+        // race every other test in the process.
+        let translated = crate::lang::text_in("pt-BR", "Access granted");
+        let said = Said::tr("Access granted");
+        assert_eq!(said.logged, "Access granted");
+        assert_eq!(said.shown, crate::lang::tr("Access granted"));
+        assert!(translated.is_some_and(|text| text != said.logged));
+
+        let with = Said::tr_args("Signing in as {} with a password", &[&"root"]);
+        assert_eq!(with.logged, "Signing in as root with a password");
+
+        let plain = Said::plain("SHA256:abc");
+        assert_eq!(plain.logged, plain.shown);
+
+        let wrapped = Said::around("Jump host: {}", Said::tr("Access granted"));
+        assert_eq!(wrapped.logged, "Jump host: Access granted");
     }
 }

@@ -3,6 +3,8 @@ import { Type } from "../theme/typography.slint";
 import { WindowControl } from "./window-control.slint";
 import { UiIcon, Icons } from "./icon.slint";
 import { BlockKind } from "../models/workspace.slint";
+import { GaugeRow } from "../models/session.slint";
+import { SessionGauge } from "./session-gauge.slint";
 
 /// Title bar of the detached block window.
 ///
@@ -13,6 +15,8 @@ export component BlockTitleBar inherits Rectangle {
     in property <string> label;
     in property <BlockKind> kind;
     in property <bool> chrome-maximized: false;
+    /// The server strip of this block's session; empty when there is none.
+    in property <GaugeRow> gauge;
 
     callback drag-started();
     callback dragged(length, length);
@@ -61,6 +65,12 @@ export component BlockTitleBar inherits Rectangle {
             color: Theme.text-primary;
             horizontal-stretch: 1;
             overflow: elide;
+        }
+
+        // Narrow window: graphics only, so the buttons stay where they are.
+        SessionGauge {
+            data: root.gauge;
+            compact: root.width < 720px;
         }
 
         // Return the block to the panel. It sits far from close on

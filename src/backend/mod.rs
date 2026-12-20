@@ -19,6 +19,8 @@ mod groups;
 mod idle;
 mod ledger;
 mod local_channel;
+mod monitor;
+mod session_pointer;
 mod session_state;
 mod session_view;
 pub mod sessions;
@@ -59,6 +61,7 @@ pub use agent::{
     visible_command, AgentAnswer, AgentEvent, AgentQuestion, AgentScreen, QuestionKind,
 };
 pub use connecting::ConnectView;
+pub use monitor::{format_uptime, GaugeView};
 
 pub use termius::TermiusSummary;
 
@@ -85,6 +88,8 @@ pub struct Backend {
     browser: Arc<browser::BrowserLink>,
     agent: Arc<agent::AgentLink>,
     auto_sync: autosync::AutoSync,
+    /// The live strip of each session that has one turned on.
+    monitors: monitor::Monitors,
 }
 
 impl Backend {
@@ -137,6 +142,7 @@ impl Backend {
             browser,
             agent,
             auto_sync: autosync::AutoSync::default(),
+            monitors: Default::default(),
         };
         // Development only until the installer carries the bridge: a published
         // build does not open a channel nobody uses.
@@ -147,6 +153,7 @@ impl Backend {
         // vault cannot be read. When off, the channel only answers that.
         backend.serve_agent(&storage_root);
         backend.watch_lock_for_tunnels();
+        backend.watch_sessions_for_monitor();
         Ok(backend)
     }
 

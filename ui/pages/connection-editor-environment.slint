@@ -1,0 +1,62 @@
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+import { ConnectionOptionsDraft } from "../models/connection-options.slint";
+import { ConnectionEditorStore } from "../state/connection-editor.slint";
+import { UiField } from "../components/field.slint";
+import { UiButton, ButtonTone } from "../components/button.slint";
+import { Icons } from "../components/icon.slint";
+import { SettingsCard } from "../patterns/setting-row.slint";
+
+/// Environment variables asked of the server before the shell starts.
+///
+/// Adding and removing go through Rust, which owns the list. Removal is by
+/// NAME, so two rows with an empty name cannot be told apart and one click
+/// removes both: a defect in `connection_editor_flow.rs`, not fixable here.
+export component EditorEnvironment inherits VerticalLayout {
+    in-out property <ConnectionOptionsDraft> o;
+    spacing: Theme.space-md;
+
+    SettingsCard {
+        title: @tr("Environment variables");
+        caption: @tr("Asked of the server before the shell starts, as NAME and value. Many servers refuse every name their configuration does not list under AcceptEnv, and say nothing when they do.");
+
+        if root.o.environment.length == 0: Text {
+            text: @tr("No variables yet. Add one to hand the shell a setting such as LANG or EDITOR.");
+            font-family: Type.family;
+            font-size: Type.caption;
+            color: Theme.text-muted;
+            wrap: word-wrap;
+        }
+        for row[index] in root.o.environment: HorizontalLayout {
+            spacing: Theme.space-sm;
+            UiField {
+                horizontal-stretch: 1;
+                placeholder: @tr("Name");
+                value: row.name;
+                changed value => {
+                    root.o.environment[index] = { name: self.value, value: row.value };
+                }
+            }
+            UiField {
+                horizontal-stretch: 2;
+                placeholder: @tr("Value");
+                value: row.value;
+                changed value => {
+                    root.o.environment[index] = { name: row.name, value: self.value };
+                }
+            }
+            UiButton {
+                icon-only: true;
+                icon: Icons.trash;
+                tone: ButtonTone.ghost;
+                clicked => { ConnectionEditorStore.environment-removed(row.name); }
+            }
+        }
+        UiButton {
+            label: @tr("Add variable");
+            icon: Icons.plus;
+            tone: ButtonTone.ghost;
+            clicked => { ConnectionEditorStore.environment-added(); }
+        }
+    }
+}

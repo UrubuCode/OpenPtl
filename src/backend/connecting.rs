@@ -9,7 +9,7 @@ use super::sessions::{OpenSession, SessionState};
 use super::Backend;
 use crate::libs::known_hosts::TrustedHost;
 use crate::libs::models::{ConnectionOptions, ConnectionProfile, ConnectionProtocol, ProxyKind};
-use crate::libs::ssh::progress::{Progress, Stage, Step};
+use crate::libs::ssh::progress::{Progress, Said, Stage, Step};
 use crate::libs::ssh::proxy::{self, Hop};
 use crate::libs::ssh::{ConnectError, Credential, SessionSettings, SshSession, Target};
 
@@ -202,7 +202,7 @@ impl Backend {
         let report = report_to(progress, journal.clone(), redraw.clone());
         report(
             Stage::Credential,
-            "Reading the credential from the vault".into(),
+            Said::tr("Reading the credential from the vault"),
         );
 
         let sessions = Arc::clone(&self.sessions);
@@ -259,11 +259,11 @@ impl Backend {
             let mut challenge = None;
             let next = match connecting.await {
                 Ok(session) if browse => {
-                    report(Stage::Open, "Opening the files".into());
+                    report(Stage::Open, Said::tr("Opening the files"));
                     SessionState::Browsing(Arc::new(session))
                 }
                 Ok(session) => {
-                    report(Stage::Open, "Opening the terminal".into());
+                    report(Stage::Open, Said::tr("Opening the terminal"));
                     let size = sessions
                         .lock()
                         .ok()
@@ -284,7 +284,7 @@ impl Backend {
                         true => "This server's identity CHANGED",
                         false => "New server: check its identity",
                     };
-                    report(Stage::Identity, text.into());
+                    report(Stage::Identity, Said::tr(text));
                     challenge = Some(*detail);
                     SessionState::AwaitingHost(text.into())
                 }
@@ -302,7 +302,7 @@ impl Backend {
                     slot.push((id, detail));
                 }
                 // Again, now with the question in the queue.
-                report(Stage::Identity, "Waiting for your confirmation".into());
+                report(Stage::Identity, Said::tr("Waiting for your confirmation"));
             }
         });
     }
@@ -334,11 +334,11 @@ fn report_to(
     progress: Arc<Mutex<Progress>>,
     journal: crate::libs::journal::Journal,
     redraw: super::sessions::Redraw,
-) -> impl Fn(Stage, String) + Send + Sync + 'static {
-    move |stage, text| {
-        journal.info(text.clone());
+) -> impl Fn(Stage, Said) + Send + Sync + 'static {
+    move |stage, said| {
+        journal.info(said.logged);
         if let Ok(mut progress) = progress.lock() {
-            progress.add(stage, text);
+            progress.add(stage, said.shown);
         }
         redraw.notify();
     }

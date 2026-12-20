@@ -3,68 +3,94 @@ import { ConnectionOptionsDraft } from "../models/connection-options.slint";
 import { UiField } from "../components/field.slint";
 import { UiSegmented } from "../components/segmented.slint";
 import { UiSelect, SelectOption } from "../components/select.slint";
-import { EditorGroup, EditorHeading, EditorNote } from "connection-editor-parts.slint";
+import { Icons } from "../components/icon.slint";
+import { SettingsCard, SettingRow } from "../patterns/setting-row.slint";
+import { UiAlert, AlertTone } from "../patterns/section-card.slint";
 
-/// Proxy tab: how the connection reaches the server.
-export component EditorProxy inherits VerticalLayout {
+/// Route section: straight to the server, through another saved connection,
+/// or through an HTTP or SOCKS5 proxy.
+export component EditorRoute inherits VerticalLayout {
     in-out property <ConnectionOptionsDraft> o;
     in property <[SelectOption]> jump-hosts;
     spacing: Theme.space-md;
 
     property <[string]> kinds: ["direct", "jump", "http", "socks5"];
-    /// Read once: the tab is created each time it opens.
+    // Derived from the draft and written back on change, so the control and
+    // the draft cannot disagree.
     property <int> kind: root.o.proxy-kind == "jump" ? 1
         : root.o.proxy-kind == "http" ? 2
         : root.o.proxy-kind == "socks5" ? 3
         : 0;
-    changed kind => { root.o.proxy-kind = root.kinds[root.kind]; }
     property <bool> network-proxy: root.kind == 2 || root.kind == 3;
 
-    EditorGroup {
-        EditorHeading { text: @tr("Route"); }
+    SettingsCard {
+        title: @tr("How to reach the server");
+        caption: root.kind == 0 ? @tr("Connects straight to the server, with nothing in between.")
+            : root.kind == 1 ? @tr("Connects to another saved connection first, then reaches this server from there.")
+            : root.kind == 2 ? @tr("Sends the connection through an HTTP proxy that allows CONNECT.")
+            : @tr("Sends the connection through a SOCKS5 proxy.");
+
         UiSegmented {
             options: [@tr("Direct"), @tr("Jump host"), "HTTP", "SOCKS5"];
-            current <=> root.kind;
-        }
-        if root.kind == 0: EditorNote {
-            text: @tr("Connects straight to the server.");
-        }
-        if root.kind == 1: UiSelect {
-            label: @tr("Jump host");
-            placeholder: @tr("Choose a saved connection");
-            options: root.jump-hosts;
-            current <=> root.o.proxy-connection-id;
-            current-label <=> root.o.proxy-connection-label;
-        }
-        if root.kind == 1: EditorNote {
-            text: @tr("Reaches the server through another saved connection, using that connection's own settings and credential.");
+            current: root.kind;
+            changed current => { root.o.proxy-kind = root.kinds[self.current]; }
         }
     }
 
-    if root.network-proxy: EditorGroup {
-        EditorHeading { text: root.kind == 2 ? @tr("HTTP proxy") : @tr("SOCKS5 proxy"); }
-        HorizontalLayout {
-            spacing: Theme.space-md;
+    if root.kind == 1: SettingsCard {
+        title: @tr("Jump host");
+
+        SettingRow {
+            last: true;
+            title: @tr("Through");
+            hint: @tr("A saved connection that can reach this server. It opens with its own address and credential, and its host key is checked like any other.");
+            UiSelect {
+                placeholder: @tr("Choose a connection");
+                options: root.jump-hosts;
+                current <=> root.o.proxy-connection-id;
+                current-label <=> root.o.proxy-connection-label;
+            }
+        }
+    }
+    if root.kind == 1: UiAlert {
+        tone: AlertTone.info;
+        icon: Icons.warning;
+        title: @tr("The jump host is a real connection");
+        message: @tr("The first time an unknown jump host appears, the connection stops and asks you to confirm its fingerprint, before the server you chose is even contacted.");
+    }
+
+    if root.network-proxy: SettingsCard {
+        title: root.kind == 2 ? @tr("HTTP proxy") : @tr("SOCKS5 proxy");
+
+        SettingRow {
+            title: @tr("Proxy address");
+            hint: @tr("The host name or IP of the proxy, not of the server.");
             UiField {
-                horizontal-stretch: 3;
-                label: "Host";
+                placeholder: "proxy.example.com";
                 value <=> root.o.proxy-host;
             }
+        }
+        SettingRow {
+            title: @tr("Proxy port");
+            hint: @tr("Usually 8080 for HTTP and 1080 for SOCKS5.");
             UiField {
-                horizontal-stretch: 1;
-                label: @tr("Port");
+                placeholder: root.kind == 2 ? "8080" : "1080";
                 value <=> root.o.proxy-port;
             }
         }
-        HorizontalLayout {
-            spacing: Theme.space-md;
+        SettingRow {
+            title: @tr("Proxy user");
+            hint: @tr("Only if the proxy asks you to sign in. Leave empty otherwise.");
             UiField {
-                label: @tr("User");
                 placeholder: @tr("Optional");
                 value <=> root.o.proxy-username;
             }
+        }
+        SettingRow {
+            last: true;
+            title: @tr("Proxy password");
+            hint: @tr("Stored with the connection, in the vault.");
             UiField {
-                label: @tr("Password");
                 placeholder: @tr("Optional");
                 secret: true;
                 revealable: true;

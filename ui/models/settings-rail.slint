@@ -1,0 +1,18 @@
+/// One entry of the settings rail.
+///
+/// Groups and items are one flat list rather than a tree: Slint cannot build
+/// a nested model in an expression, and the rail is drawn by a single `for`.
+/// `is-header` is what tells the two apart.
+export struct RailItem {
+    /// Section id, empty for a header.
+    id: string,
+    label: string,
+    /// A header may carry a switch — that is where a protocol is turned on
+    /// and off, so the answer to "is SFTP in use" sits beside its settings
+    /// instead of hiding in a tab somebody has to find.
+    is-header: bool,
+    has-switch: bool,
+    switch-on: bool,
+    /// The section holds something the person set, so it is worth opening.
+    modified: bool,
+}

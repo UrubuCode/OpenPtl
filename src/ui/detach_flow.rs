@@ -71,6 +71,12 @@ pub fn detach(
 
     let facade = Arc::clone(&backend);
     let id = session_id.to_string();
+    window.on_pointer(move |action, a, b| {
+        super::terminal_pointer_flow::handle(&facade, &id, &action, a, b);
+    });
+
+    let facade = Arc::clone(&backend);
+    let id = session_id.to_string();
     window.on_surface_resized(move |width, height, cell_w, cell_h| {
         let cols = if cell_w > 0.0 {
             (width / cell_w) as u32

@@ -1,5 +1,6 @@
 import { ConnectionDraft } from "../models/connection.slint";
 import { ConnectionOptionsDraft, ForwardRow, EnvironmentRow } from "../models/connection-options.slint";
+import { RailItem } from "../models/settings-rail.slint";
 import { SelectOption } from "../models/select-option.slint";
 
 /// The screen that creates and edits a connection.
@@ -11,22 +12,39 @@ import { SelectOption } from "../models/select-option.slint";
 /// it holds. It is reached from Connections and gives the section back when
 /// it closes, so `ShellStore.section` stays the single answer to "what is on
 /// screen".
+///
+/// # One level of navigation, two levels of labelling
+///
+/// It used to be a row of two protocol tabs above a row of seven setting
+/// tabs. Two rows of equal weight tell you nothing about where you are, and
+/// seven equal cells say that "Algorithms" matters as much as "Basic". Worse,
+/// the protocol row only LOOKED like it chose the protocol: the real choice
+/// was a pair of switches buried in one of the tabs, so you could sit on the
+/// SFTP tab of a connection that does not use SFTP.
+///
+/// Now there is a rail of sections with group headers, and the switch that
+/// turns a protocol on lives in its group header — beside its settings,
+/// where the question "is SFTP in use here" is answered by looking.
 export global ConnectionEditorStore {
     /// Whether the screen is the one being shown.
     in-out property <bool> open;
     /// True when creating, so the title and the main action can say so.
     in property <bool> creating;
 
-    /// The address and the credential: the same draft the old dialog used,
-    /// because they are the same fields and nothing about them changed.
+    /// The address and the credential.
     in property <ConnectionDraft> draft;
     /// Everything else.
     in property <ConnectionOptionsDraft> options;
 
-    /// Which protocol tab is showing: `ssh` or `sftp`.
-    in-out property <string> protocol: "ssh";
-    /// Which settings tab is showing, within the protocol.
-    in-out property <int> tab;
+    /// The rail, headers included, built by Rust.
+    in property <[RailItem]> rail;
+    /// Which section is showing. One of: `general`, `signin`, `ssh`,
+    /// `environment`, `tunnels`, `sftp`, `transfers`, `network`, `route`,
+    /// `algorithms`. A string and not an enum: Rust builds the rail, and two
+    /// lists of sections to keep in step would diverge at the first addition.
+    in-out property <string> section: "general";
+    /// A row to point at after arriving from somewhere else, or empty.
+    in property <string> highlight;
 
     in property <[SelectOption]> keychain;
     in property <[SelectOption]> groups;
@@ -34,13 +52,28 @@ export global ConnectionEditorStore {
     in property <[SelectOption]> jump-hosts;
     in property <[SelectOption]> terminal-types;
 
+    /// What the server does when nothing was chosen, so a blank field can
+    /// say what it will actually do. Published by Rust, because only Rust
+    /// knows what the library's default is this build.
+    in property <string> keepalive-default;
+    in property <string> connect-timeout-default;
+    in property <string> sftp-requests-default;
+    in property <string> sftp-block-default;
+    in property <string> sftp-timeout-default;
+
     /// What went wrong with the last save, or empty.
     in property <string> error;
+    /// Which draft field the error is about, by its Slint name, so the row
+    /// can be pointed at instead of leaving the person hunting for it.
+    in property <string> error-field;
     /// True while the save is in flight.
     in property <bool> saving;
 
     callback saved(ConnectionDraft, ConnectionOptionsDraft);
     callback cancelled();
+    callback section-chosen(string);
+    /// A protocol switch in a group header.
+    callback protocol-toggled(string, bool);
 
     /// Adding and removing rows goes through Rust rather than being done in
     /// Slint: the id of a new row and the check on an unfinished one are the

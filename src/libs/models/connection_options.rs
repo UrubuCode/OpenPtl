@@ -17,23 +17,35 @@
 
 use serde::{Deserialize, Serialize};
 
+mod sftp;
+
+pub use sftp::{
+    SftpConflict, SFTP_BLOCK_KB, SFTP_REPLY_SECONDS, SFTP_REQUESTS, SFTP_SPEED_LIMIT_KB,
+};
+
 /// What this build writes. Read for the benefit of a future reader, which
 /// may have to treat an older payload differently.
 pub const CONNECTION_OPTIONS_VERSION: u32 = 1;
 
+/// Seconds of silence before a keepalive goes out, when none was chosen.
+pub const KEEPALIVE_DEFAULT_SECONDS: u32 = 30;
+
 /// The settings of one connection, keyed by the connection's id.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+///
+/// Several SFTP settings default to ON, so `Default` is written by hand
+/// below and each of them carries a `serde(default = ...)` that must agree
+/// with it: `connection_options_save` drops a record equal to the default,
+/// and a disagreement would store a record of nothing.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ConnectionOptions {
     pub id: String,
 
     // -- Authentication ------------------------------------------------
+    // Keyboard-interactive has no switch: it is tried automatically, after
+    // a password refusal and only when the server lists the method.
     /// Offer the keys held by the system's SSH agent.
     #[serde(default)]
     pub use_agent: bool,
-    /// Answer the server's keyboard-interactive prompts with the stored
-    /// password. Some servers offer only this, never plain password auth.
-    #[serde(default)]
-    pub keyboard_interactive: bool,
 
     // -- Session -------------------------------------------------------
     /// What `TERM` says. Empty leaves the build's own default.
@@ -51,34 +63,21 @@ pub struct ConnectionOptions {
     /// Zero means "no limit of ours"; the operating system still has one.
     #[serde(default)]
     pub connect_timeout_seconds: u32,
-    /// Silence after which a keepalive goes out. Zero turns it off, which is
-    /// how a connection behind a NAT dies without anyone noticing.
+    /// Seconds of silence before a keepalive goes out.
+    ///
+    /// **Zero means the default, [`KEEPALIVE_DEFAULT_SECONDS`]**: keepalive
+    /// is on unless someone says otherwise, because a connection behind a
+    /// NAT dies without anyone noticing. There is deliberately no value that
+    /// turns it off; a person who really wants none sets a very large number
+    /// (a day is 86400).
     #[serde(default)]
     pub keepalive_seconds: u32,
-    /// Unanswered keepalives before the connection is given up.
-    #[serde(default)]
-    pub keepalive_max: u32,
-    /// Silence after which the connection is dropped. Zero never drops.
-    #[serde(default)]
-    pub inactivity_timeout_seconds: u32,
-    /// Send small packets at once instead of waiting to fill one. It is what
-    /// makes typing feel immediate, and it costs bandwidth.
-    #[serde(default)]
-    pub tcp_nodelay: bool,
+    // No `tcp_nodelay` switch: it is always on. It is what makes a keystroke
+    // leave at once instead of waiting to fill a packet, and the bandwidth
+    // it costs is nothing next to typing that lags.
     /// Ask for zlib. The server decides whether it happens.
     #[serde(default)]
     pub compression: bool,
-    /// Flow-control window and largest packet. Zero leaves the default.
-    #[serde(default)]
-    pub window_size: u32,
-    #[serde(default)]
-    pub maximum_packet_size: u32,
-    /// Re-exchange keys after this much data or this much time. Zero leaves
-    /// the library's limits, which already follow the RFC's advice.
-    #[serde(default)]
-    pub rekey_bytes: u64,
-    #[serde(default)]
-    pub rekey_seconds: u32,
 
     // -- Algorithms ----------------------------------------------------
     /// Empty means the library's order, which is the safe one. A list here
@@ -103,6 +102,122 @@ pub struct ConnectionOptions {
     /// list rather than merging into something neither of them wrote.
     #[serde(default)]
     pub forwards: Vec<Forward>,
+
+    // -- Monitoring ----------------------------------------------------
+    /// Show the server's CPU, memory, load and uptime in the block's bar.
+    ///
+    /// Off by default, because it is a side effect on someone else's machine:
+    /// a small command runs there every few seconds, on a channel of its own.
+    #[serde(default)]
+    pub monitor: bool,
+    /// Seconds between samples. Zero means [`MONITOR_DEFAULT_SECONDS`]; see
+    /// [`ConnectionOptions::monitor_interval`] for the floor.
+    #[serde(default)]
+    pub monitor_interval_seconds: u32,
+
+    // -- SFTP ----------------------------------------------------------
+    /// Where the file browser starts. Empty falls back to the profile's
+    /// `remote_path`. Its own field: one value serving both the terminal and
+    /// the files meant that editing one silently edited the other.
+    #[serde(default)]
+    pub sftp_start_directory: String,
+    /// Copy the modification time to the destination.
+    #[serde(default = "on")]
+    pub sftp_keep_timestamps: bool,
+    /// Copy the mode to the destination.
+    #[serde(default = "on")]
+    pub sftp_keep_permissions: bool,
+    /// What to do when the destination exists: `ask`, `overwrite`, `resume`,
+    /// `rename` or `skip`. Read through [`ConnectionOptions::sftp_conflict`],
+    /// which turns a word from a newer device into `ask`.
+    #[serde(default = "ask")]
+    pub sftp_on_conflict: String,
+    /// Upload to `name.part` and rename on success, so a broken upload never
+    /// replaces a working file.
+    #[serde(default = "on")]
+    pub sftp_temporary_name: bool,
+    /// List dotfiles.
+    #[serde(default)]
+    pub sftp_show_hidden: bool,
+    /// Kilobytes per second. Zero is unlimited.
+    #[serde(default)]
+    pub sftp_speed_limit_kb: u32,
+    /// Requests kept in flight. Zero is the library's 16.
+    #[serde(default)]
+    pub sftp_requests_in_flight: u32,
+    /// Size of one write packet in KiB. Zero is the library's 32.
+    #[serde(default)]
+    pub sftp_block_size_kb: u32,
+    /// Seconds to wait for a reply. Zero is the library's 10.
+    #[serde(default)]
+    pub sftp_reply_timeout_seconds: u32,
+    /// Ask the server to commit to disk before reporting success.
+    #[serde(default)]
+    pub sftp_fsync: bool,
+    /// Follow symbolic links instead of treating them as entries.
+    #[serde(default)]
+    pub sftp_follow_symlinks: bool,
+}
+
+fn on() -> bool {
+    true
+}
+
+fn ask() -> String {
+    "ask".to_string()
+}
+
+impl Default for ConnectionOptions {
+    fn default() -> Self {
+        Self {
+            id: String::new(),
+            use_agent: false,
+            terminal_type: String::new(),
+            environment: Vec::new(),
+            command_on_connect: String::new(),
+            connect_timeout_seconds: 0,
+            keepalive_seconds: 0,
+            compression: false,
+            key_exchange: Vec::new(),
+            ciphers: Vec::new(),
+            macs: Vec::new(),
+            host_keys: Vec::new(),
+            proxy: Proxy::default(),
+            forwards: Vec::new(),
+            monitor: false,
+            monitor_interval_seconds: 0,
+            sftp_start_directory: String::new(),
+            sftp_keep_timestamps: on(),
+            sftp_keep_permissions: on(),
+            sftp_on_conflict: ask(),
+            sftp_temporary_name: on(),
+            sftp_show_hidden: false,
+            sftp_speed_limit_kb: 0,
+            sftp_requests_in_flight: 0,
+            sftp_block_size_kb: 0,
+            sftp_reply_timeout_seconds: 0,
+            sftp_fsync: false,
+            sftp_follow_symlinks: false,
+        }
+    }
+}
+/// The interval used when none was chosen.
+pub const MONITOR_DEFAULT_SECONDS: u32 = 5;
+/// The shortest interval accepted. A command every second on a shared
+/// server is a load nobody asked for.
+pub const MONITOR_MIN_SECONDS: u32 = 3;
+/// The longest interval accepted: past it the figures are history, not state.
+pub const MONITOR_MAX_SECONDS: u32 = 300;
+
+impl ConnectionOptions {
+    /// The interval to sample at, with the floor and the ceiling applied.
+    pub fn monitor_interval(&self) -> std::time::Duration {
+        let seconds = match self.monitor_interval_seconds {
+            0 => MONITOR_DEFAULT_SECONDS,
+            chosen => chosen.clamp(MONITOR_MIN_SECONDS, MONITOR_MAX_SECONDS),
+        };
+        std::time::Duration::from_secs(u64::from(seconds))
+    }
 }
 
 /// One `KEY=value` asked of the server.
@@ -258,10 +373,40 @@ mod tests {
     fn nothing_is_set_until_someone_sets_it() {
         let options = ConnectionOptions::default();
         assert_eq!(options.keepalive_seconds, 0);
-        assert_eq!(options.window_size, 0);
-        assert_eq!(options.rekey_bytes, 0);
+        assert_eq!(options.sftp_block_size_kb, 0);
         assert!(options.ciphers.is_empty());
         assert_eq!(options.proxy.kind, ProxyKind::Direct);
+    }
+
+    /// The mistake this catches: a `serde(default = ...)` that disagrees with
+    /// the hand-written `Default`. A record read back from the log would then
+    /// differ from the default, and `connection_options_save` would store a
+    /// record of nothing for every connection.
+    #[test]
+    fn the_hand_written_default_agrees_with_every_serde_default() {
+        let read: ConnectionOptions = serde_json::from_str(r#"{"id":"x"}"#).unwrap();
+        let expected = ConnectionOptions {
+            id: "x".into(),
+            ..ConnectionOptions::default()
+        };
+        assert_eq!(read, expected);
+        assert!(read.sftp_keep_timestamps);
+        assert!(read.sftp_keep_permissions);
+        assert!(read.sftp_temporary_name);
+        assert_eq!(read.sftp_on_conflict, "ask");
+    }
+
+    #[test]
+    fn the_monitor_is_off_and_never_faster_than_the_floor() {
+        let mut options = ConnectionOptions::default();
+        assert!(!options.monitor);
+        assert_eq!(options.monitor_interval().as_secs(), 5);
+        options.monitor_interval_seconds = 1;
+        assert_eq!(options.monitor_interval().as_secs(), 3);
+        options.monitor_interval_seconds = 99_999;
+        assert_eq!(options.monitor_interval().as_secs(), 300);
+        options.monitor_interval_seconds = 10;
+        assert_eq!(options.monitor_interval().as_secs(), 10);
     }
 
     #[test]

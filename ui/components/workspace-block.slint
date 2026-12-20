@@ -43,6 +43,7 @@ export component WorkspaceBlock inherits BlockFrame {
             surface-resized(w, h, cw, ch) => {
                 SessionStore.terminal-resized(root.data.session, w, h, cw, ch);
             }
+            pointer(action, a, b) => { SessionStore.terminal-pointer(root.data.session, action, a, b); }
         }
 
         // Each AI connection has its own screen: the user can watch two and

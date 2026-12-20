@@ -15,7 +15,7 @@ use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::TcpStream;
 
 use super::handshake::{authority, http_connect, socks5_connect};
-use super::progress::{Report, Stage};
+use super::progress::{Report, Said, Stage};
 use super::session::{ConnectError, Credential, SessionSettings, SshSession, Target};
 use crate::libs::known_hosts::TrustedHost;
 use crate::libs::models::{ConnectionOptions, Proxy, ProxyKind};
@@ -66,15 +66,10 @@ pub fn chain(
     let mut current = start.to_string();
     while let Some(next) = next_jump(&current)? {
         if seen.contains(&next) {
-            bail!(crate::lang::tr(
-                "The jump hosts of this connection loop back on themselves"
-            ));
+            bail!("The jump hosts of this connection loop back on themselves");
         }
         if found.len() >= MAX_JUMPS {
-            bail!(crate::lang::tr_args(
-                "Too many jump hosts in a row: the limit is {}",
-                &[&MAX_JUMPS]
-            ));
+            bail!("Too many jump hosts in a row: the limit is {MAX_JUMPS}");
         }
         seen.push(next.clone());
         found.push(next.clone());
@@ -124,9 +119,8 @@ pub async fn open_stream(
     let (name, default_port) = match proxy.kind {
         ProxyKind::Direct => {
             let stream = super::session::reach(host, port, limit, report).await?;
-            if options.tcp_nodelay {
-                let _ = stream.set_nodelay(true);
-            }
+            // Always on: see `ConnectionOptions`, which has no switch for it.
+            let _ = stream.set_nodelay(true);
             return Ok(Box::new(stream));
         }
         ProxyKind::Http => ("HTTP", 8080),
@@ -137,15 +131,14 @@ pub async fn open_stream(
     };
     report(
         Stage::Reach,
-        crate::lang::tr_args("Reaching the {} proxy", &[&name]),
+        Said::tr_args("Reaching the {} proxy", &[&name]),
     );
     let mut stream = open_proxy(proxy, default_port, limit, name).await?;
-    if options.tcp_nodelay {
-        let _ = stream.set_nodelay(true);
-    }
+    // Always on: see `ConnectionOptions`, which has no switch for it.
+    let _ = stream.set_nodelay(true);
     report(
         Stage::Reach,
-        crate::lang::tr_args("Asking the proxy for {}", &[&authority(host, port)]),
+        Said::tr_args("Asking the proxy for {}", &[&authority(host, port)]),
     );
     let handshake = async {
         match proxy.kind {
@@ -156,7 +149,7 @@ pub async fn open_stream(
     tokio::time::timeout(HANDSHAKE_LIMIT, handshake)
         .await
         .map_err(|_| anyhow!("The {name} proxy did not answer the request"))??;
-    report(Stage::Reach, crate::lang::tr("The proxy opened the way"));
+    report(Stage::Reach, Said::tr("The proxy opened the way"));
     Ok(Box::new(stream))
 }
 
@@ -182,15 +175,13 @@ impl SshSession {
             let label = hop.label.clone();
             report(
                 Stage::Reach,
-                crate::lang::tr_args("Reaching the jump host {}", &[&label]),
+                Said::tr_args("Reaching the jump host {}", &[&label]),
             );
             let stream = match &via {
                 None => open_stream(&hop.host, hop.port, &hop.options, report).await?,
                 Some(previous) => previous.open_tunnel(&hop.host, hop.port).await?,
             };
-            let inside = |stage, text: String| {
-                report(stage, crate::lang::tr_args("Jump host: {}", &[&text]))
-            };
+            let inside = |stage, said: Said| report(stage, Said::around("Jump host: {}", said));
             let hop_target = Target {
                 host: &hop.host,
                 port: hop.port,
@@ -224,7 +215,7 @@ impl SshSession {
             Some(previous) => {
                 report(
                     Stage::Reach,
-                    crate::lang::tr_args(
+                    Said::tr_args(
                         "Opening {} through the jump host",
                         &[&authority(target.host, target.port)],
                     ),

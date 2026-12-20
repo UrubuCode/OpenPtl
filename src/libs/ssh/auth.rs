@@ -9,7 +9,7 @@ use russh::keys::agent::AgentIdentity;
 use russh::MethodKind;
 
 use super::certificate;
-use super::progress::{Report, Stage};
+use super::progress::{Report, Said, Stage};
 use super::Credential;
 use crate::libs::models::ConnectionOptions;
 
@@ -23,18 +23,18 @@ pub(super) async fn enter<H: Handler>(
     options: &ConnectionOptions,
     report: Report<'_>,
 ) -> Result<()> {
-    let trying = |text: String| report(Stage::Enter, text);
+    let trying = |said: Said| report(Stage::Enter, said);
     let mut refusal = "The server refused the user or the credential".to_string();
     // The agent goes first, as in OpenSSH. A missing or empty agent is an
     // absence, not an error: the credential below still gets its turn.
     if options.use_agent && try_agent(handle, username, report).await {
-        report(Stage::Enter, crate::lang::tr("Access granted"));
+        report(Stage::Enter, Said::tr("Access granted"));
         return Ok(());
     }
 
     let answer = match credential {
         Credential::Password(secret) => {
-            trying(crate::lang::tr_args(
+            trying(Said::tr_args(
                 "Signing in as {} with a password",
                 &[&username],
             ));
@@ -46,10 +46,8 @@ pub(super) async fn enter<H: Handler>(
                 AuthResult::Failure {
                     ref remaining_methods,
                     ..
-                } if options.keyboard_interactive
-                    && remaining_methods.contains(&MethodKind::KeyboardInteractive) =>
-                {
-                    trying(crate::lang::tr_args(
+                } if remaining_methods.contains(&MethodKind::KeyboardInteractive) => {
+                    trying(Said::tr_args(
                         "Signing in as {} by answering the server's questions",
                         &[&username],
                     ));
@@ -85,9 +83,15 @@ pub(super) async fn enter<H: Handler>(
             let mut entered = None;
             if let Some(found) = certificate {
                 match &problem {
-                    Some(problem) => report(Stage::Enter, problem.shown()),
+                    Some(problem) => report(
+                        Stage::Enter,
+                        Said {
+                            logged: problem.plain(),
+                            shown: problem.shown(),
+                        },
+                    ),
                     None => {
-                        trying(crate::lang::tr_args(
+                        trying(Said::tr_args(
                             "Signing in as {} with a certificate",
                             &[&username],
                         ));
@@ -108,7 +112,7 @@ pub(super) async fn enter<H: Handler>(
             match entered {
                 Some(answer) => answer,
                 None => {
-                    trying(crate::lang::tr_args(
+                    trying(Said::tr_args(
                         "Signing in as {} with an SSH key",
                         &[&username],
                     ));
@@ -122,7 +126,7 @@ pub(super) async fn enter<H: Handler>(
     };
     match answer {
         AuthResult::Success => {
-            report(Stage::Enter, crate::lang::tr("Access granted"));
+            report(Stage::Enter, Said::tr("Access granted"));
             Ok(())
         }
         AuthResult::Failure {
@@ -130,7 +134,7 @@ pub(super) async fn enter<H: Handler>(
         } => {
             let names: Vec<_> = remaining_methods.iter().map(name).collect();
             if !names.is_empty() {
-                let text = crate::lang::tr_args("The server accepts: {}", &[&names.join(", ")]);
+                let text = Said::tr_args("The server accepts: {}", &[&names.join(", ")]);
                 report(Stage::Enter, text);
             }
             Err(anyhow!(refusal))
@@ -192,19 +196,19 @@ async fn keyboard_interactive<H: Handler>(
 /// Offers each key of the system's SSH agent. True when one was accepted.
 async fn try_agent<H: Handler>(handle: &mut Handle<H>, username: &str, report: Report<'_>) -> bool {
     let Some(mut agent) = connect_agent().await else {
-        report(Stage::Enter, crate::lang::tr("No SSH agent is running"));
+        report(Stage::Enter, Said::tr("No SSH agent is running"));
         return false;
     };
     let identities = match agent.request_identities().await {
         Ok(found) if !found.is_empty() => found,
         _ => {
-            report(Stage::Enter, crate::lang::tr("The SSH agent holds no keys"));
+            report(Stage::Enter, Said::tr("The SSH agent holds no keys"));
             return false;
         }
     };
     report(
         Stage::Enter,
-        crate::lang::tr_args("Signing in as {} with the SSH agent", &[&username]),
+        Said::tr_args("Signing in as {} with the SSH agent", &[&username]),
     );
     let hash = handle
         .best_supported_rsa_hash()
@@ -233,7 +237,7 @@ async fn try_agent<H: Handler>(handle: &mut Handle<H>, username: &str, report: R
     }
     report(
         Stage::Enter,
-        crate::lang::tr("The server accepted none of the agent's keys"),
+        Said::tr("The server accepted none of the agent's keys"),
     );
     false
 }

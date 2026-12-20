@@ -2,6 +2,8 @@ import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
 import { BlockRow } from "../models/workspace.slint";
 import { UiIcon, Icons } from "./icon.slint";
+import { SessionGauge } from "./session-gauge.slint";
+import { SessionStore } from "../state/session.slint";
 
 component FrameButton inherits Rectangle {
     in property <image> icon;
@@ -143,6 +145,14 @@ export component BlockFrame inherits Rectangle {
                     font-weight: Type.weight-medium;
                     color: root.data.active ? Theme.text-primary : Theme.text-secondary;
                     overflow: elide;
+                }
+
+                // The server's pulse, when this session has a strip. Found by
+                // session id: the store holds one entry per monitored session.
+                for strip in SessionStore.gauges: SessionGauge {
+                    visible: strip.session == root.data.session;
+                    data: strip.session == root.data.session ? strip : { session: "" };
+                    compact: root.data.width < 520px;
                 }
 
                 VerticalLayout {

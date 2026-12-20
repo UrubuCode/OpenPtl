@@ -1,4 +1,4 @@
-import { HostChallenge, SessionRow, ConnectProgress } from "../models/session.slint";
+import { HostChallenge, SessionRow, ConnectProgress, GaugeRow } from "../models/session.slint";
 import { TermLine } from "../models/terminal.slint";
 
 /// Open sessions, host confirmation and the terminal grid.
@@ -19,6 +19,8 @@ export global SessionStore {
     in property <string> status-message;
     /// The ones that are opening or stopped along the way.
     in property <[ConnectProgress]> connecting;
+    /// The server strip of each monitored session, found by session id.
+    in property <[GaugeRow]> gauges;
 
     callback retry-requested(string);
     callback edit-requested(string);
@@ -39,4 +41,6 @@ export global SessionStore {
     /// paste shortcuts are Ctrl+Shift: Ctrl+C alone must keep interrupting.
     callback terminal-input-sent(string, bool, bool, bool);
     callback terminal-resized(string, length, length, length, length);
+    /// Session, gesture (`press`, `drag`, `release`, `paste`, `scroll`), and a cell or line count.
+    callback terminal-pointer(string, string, int, int);
 }

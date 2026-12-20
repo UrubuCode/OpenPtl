@@ -10,7 +10,7 @@ import { UiIcon, Icons } from "components/icon.slint";
 import { TermLine } from "models/terminal.slint";
 import { FileRow } from "models/file.slint";
 import { BlockKind } from "models/workspace.slint";
-import { ConnectProgress, HostChallenge } from "models/session.slint";
+import { ConnectProgress, GaugeRow, HostChallenge } from "models/session.slint";
 import { SelectOption } from "models/select-option.slint";
 import { ConnectView } from "components/connect-view.slint";
 
@@ -34,6 +34,8 @@ export component BlockWindow inherits Window {
     /// The steps, while the session has not opened.
     in property <bool> connecting;
     in property <ConnectProgress> progress;
+    /// The server strip of the session, fed by Rust like everything here.
+    in property <GaugeRow> gauge;
     callback retry-requested();
     callback log-copied();
     in property <[FileRow]> rows;
@@ -52,6 +54,7 @@ export component BlockWindow inherits Window {
 
     callback input-sent(string, bool, bool, bool);
     callback surface-resized(length, length, length, length);
+    callback pointer(string, int, int);
     callback reattach-requested();
     in property <HostChallenge> challenge;
     callback challenge-accepted();
@@ -104,6 +107,7 @@ export component BlockWindow inherits Window {
                 label: root.label;
                 kind: root.kind;
                 chrome-maximized: root.chrome-maximized;
+                gauge: root.gauge;
                 drag-started => { root.drag-started(); }
                 dragged(dx, dy) => { root.dragged(dx, dy); }
                 minimize-requested => { root.minimize-requested(); }
@@ -149,6 +153,7 @@ export component BlockWindow inherits Window {
                     root.input-sent(text, ctrl, alt, shift);
                 }
                 surface-resized(w, h, cw, ch) => { root.surface-resized(w, h, cw, ch); }
+                pointer(action, a, b) => { root.pointer(action, a, b); }
             }
 
             // Remote explorer. The window only drew a terminal, so

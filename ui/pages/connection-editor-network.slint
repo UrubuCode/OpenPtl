@@ -1,84 +1,56 @@
 import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
 import { ConnectionOptionsDraft } from "../models/connection-options.slint";
+import { ConnectionEditorStore } from "../state/connection-editor.slint";
 import { UiField } from "../components/field.slint";
 import { UiToggle } from "../components/toggle.slint";
-import { EditorGroup, EditorHeading, EditorNote } from "connection-editor-parts.slint";
+import { SettingsCard, SettingRow } from "../patterns/setting-row.slint";
 
-/// Network tab: timing, keepalive and the size of what travels.
+/// Network section: how long to wait, how to keep the line alive, and
+/// whether to compress.
+///
+/// Three rows and no more. The settings that used to sit here — window size,
+/// packet size, rekey limits, inactivity timeout, probe count — were removed
+/// from the model because they were meaningless, harmful or not wired.
 export component EditorNetwork inherits VerticalLayout {
     in-out property <ConnectionOptionsDraft> o;
     spacing: Theme.space-md;
 
-    // Said once here, not under every field.
-    EditorNote {
-        text: @tr("Leave a number empty to keep the usual behaviour. Only a value you type is stored, so a better default still reaches this connection later.");
-    }
+    SettingsCard {
+        title: @tr("Network");
 
-    EditorGroup {
-        EditorHeading { text: @tr("Timeouts"); }
-        HorizontalLayout {
-            spacing: Theme.space-md;
+        SettingRow {
+            title: @tr("Connect timeout");
+            hint: @tr("Seconds to wait for the server to answer before giving up. Raise it for slow or distant servers.");
             UiField {
-                label: @tr("Connect timeout (seconds)");
+                placeholder: ConnectionEditorStore.connect-timeout-default;
                 value <=> root.o.connect-timeout-seconds;
             }
-            UiField {
-                label: @tr("Inactivity timeout (seconds)");
-                value <=> root.o.inactivity-timeout-seconds;
-            }
         }
-    }
-
-    EditorGroup {
-        EditorHeading { text: @tr("Keepalive"); }
-        HorizontalLayout {
-            spacing: Theme.space-md;
+        SettingRow {
+            title: @tr("Keepalive");
+            hint: @tr("Seconds between small messages that stop routers and NAT from dropping a quiet line. Empty means 30. There is no off switch; a very large number is the closest.");
             UiField {
-                label: @tr("Interval (seconds)");
+                placeholder: ConnectionEditorStore.keepalive-default;
                 value <=> root.o.keepalive-seconds;
             }
-            UiField {
-                label: @tr("Unanswered probes before giving up");
-                value <=> root.o.keepalive-max;
+        }
+        SettingRow {
+            last: true;
+            title: @tr("Compression");
+            hint: @tr("Asks the server to compress traffic. Helps on slow links; the server decides whether it happens, and on a fast link it only costs CPU.");
+            UiToggle {
+                checked <=> root.o.compression;
             }
         }
     }
 
-    EditorGroup {
-        EditorHeading { text: @tr("Transport"); }
-        UiToggle {
-            label: @tr("TCP no-delay");
-            checked <=> root.o.tcp-nodelay;
-        }
-        UiToggle {
-            label: @tr("Compression");
-            checked <=> root.o.compression;
-        }
-        HorizontalLayout {
-            spacing: Theme.space-md;
-            UiField {
-                label: @tr("Window size (bytes)");
-                value <=> root.o.window-size;
-            }
-            UiField {
-                label: @tr("Maximum packet size (bytes)");
-                value <=> root.o.maximum-packet-size;
-            }
-        }
-    }
-
-    EditorGroup {
-        EditorHeading { text: @tr("Key re-exchange"); }
-        HorizontalLayout {
-            spacing: Theme.space-md;
-            UiField {
-                label: @tr("After this many bytes");
-                value <=> root.o.rekey-bytes;
-            }
-            UiField {
-                label: @tr("After this many seconds");
-                value <=> root.o.rekey-seconds;
-            }
-        }
+    // Static text, not a control: there is nothing to choose.
+    Text {
+        text: @tr("TCP no-delay is always on, so each keystroke is sent at once instead of waiting to be batched.");
+        font-family: Type.family;
+        font-size: Type.caption;
+        color: Theme.text-muted;
+        wrap: word-wrap;
     }
 }

@@ -43,24 +43,16 @@ export struct AlgorithmRow {
 export struct ConnectionOptionsDraft {
     // Authentication
     use-agent: bool,
-    keyboard-interactive: bool,
 
     // Session
     terminal-type: string,
     command-on-connect: string,
     environment: [EnvironmentRow],
 
-    // Network. Empty means the library's own choice.
+    // Network. Empty means the default: for keepalive that is 30 seconds.
     connect-timeout-seconds: string,
     keepalive-seconds: string,
-    keepalive-max: string,
-    inactivity-timeout-seconds: string,
-    tcp-nodelay: bool,
     compression: bool,
-    window-size: string,
-    maximum-packet-size: string,
-    rekey-bytes: string,
-    rekey-seconds: string,
 
     // Algorithms. Nothing chosen means the library's order, which is safe.
     key-exchange: [AlgorithmRow],
@@ -78,4 +70,23 @@ export struct ConnectionOptionsDraft {
     proxy-password: string,
 
     forwards: [ForwardRow],
+
+    // Monitoring. Empty interval means the default.
+    monitor: bool,
+    monitor-interval-seconds: string,
+
+    // SFTP. Empty numbers mean the library's own value.
+    // `sftp-on-conflict` is `ask`, `overwrite`, `resume`, `rename` or `skip`.
+    sftp-start-directory: string,
+    sftp-keep-timestamps: bool,
+    sftp-keep-permissions: bool,
+    sftp-on-conflict: string,
+    sftp-temporary-name: bool,
+    sftp-show-hidden: bool,
+    sftp-speed-limit-kb: string,
+    sftp-requests-in-flight: string,
+    sftp-block-size-kb: string,
+    sftp-reply-timeout-seconds: string,
+    sftp-fsync: bool,
+    sftp-follow-symlinks: bool,
 }

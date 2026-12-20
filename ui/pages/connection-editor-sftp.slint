@@ -1,23 +1,82 @@
 import { Theme } from "../theme/tokens.slint";
 import { ConnectionDraft } from "../models/connection.slint";
+import { ConnectionOptionsDraft } from "../models/connection-options.slint";
+import { ConnectionEditorStore } from "../state/connection-editor.slint";
 import { UiField } from "../components/field.slint";
-import { EditorGroup, EditorHeading, EditorNote } from "connection-editor-parts.slint";
+import { SettingsCard, SettingRow, SettingLink } from "../patterns/setting-row.slint";
 
-/// SFTP rides the connection SSH opens, so it has little of its own: the
-/// folder it starts in. Everything else comes from the SSH tabs.
+/// The SFTP files section.
+///
+/// SFTP rides the connection SSH opens, so it shares host, user and
+/// credential; the first row says so and jumps to `general`. What is below is
+/// what only the file side has: where it starts and how hard it pushes.
+///
+/// Every number is stored empty-as-default. The server's own advertised
+/// limit always wins, so a larger number may simply do nothing.
 export component EditorSftp inherits VerticalLayout {
-    in-out property <ConnectionDraft> draft;
+    in-out property <ConnectionOptionsDraft> o;
+    in property <ConnectionDraft> draft;
+    in property <string> highlight;
     spacing: Theme.space-md;
 
-    EditorGroup {
-        EditorHeading { text: @tr("Files"); }
-        UiField {
-            label: @tr("Start directory");
-            placeholder: "/";
-            value <=> root.draft.remote-path;
+    SettingsCard {
+        SettingLink {
+            title: @tr("Server");
+            hint: @tr("Files travel over the same connection as the terminal, so the address and credential are the ones set under General.");
+            summary: root.draft.username + "@" + root.draft.host + ":" + root.draft.port;
+            last: true;
+            clicked => { ConnectionEditorStore.section = "general"; }
         }
-        EditorNote {
-            text: @tr("Address, user, credential, network, algorithms, proxy and forwarding are the ones set in the SSH tabs: SFTP uses the same connection.");
+    }
+
+    SettingsCard {
+        title: @tr("Starting point");
+        SettingRow {
+            title: @tr("Start directory");
+            hint: @tr("The folder the file browser opens in. Left empty, it uses the connection's start folder, and failing that the server's default.");
+            id: "sftp-start-directory";
+            highlighted: root.highlight == self.id;
+            last: true;
+            UiField {
+                placeholder: "/";
+                value <=> root.o.sftp-start-directory;
+            }
+        }
+    }
+
+    SettingsCard {
+        title: @tr("Speed");
+        caption: @tr("Leave a number empty to use the usual value. The server states its own limit and it always wins, so a larger number may change nothing.");
+        SettingRow {
+            title: @tr("Requests at once");
+            hint: @tr("How many reads or writes are kept in flight, from 1 to 64. More is faster on a slow, distant link and heavier on the server.");
+            id: "sftp-requests-in-flight";
+            highlighted: root.highlight == self.id;
+            UiField {
+                placeholder: ConnectionEditorStore.sftp-requests-default;
+                value <=> root.o.sftp-requests-in-flight;
+            }
+        }
+        SettingRow {
+            title: @tr("Block size (KiB)");
+            hint: @tr("Size of each piece written, from 4 to 256. Bigger pieces cost less overhead; some servers refuse anything large.");
+            id: "sftp-block-size-kb";
+            highlighted: root.highlight == self.id;
+            UiField {
+                placeholder: ConnectionEditorStore.sftp-block-default;
+                value <=> root.o.sftp-block-size-kb;
+            }
+        }
+        SettingRow {
+            title: @tr("Reply timeout (seconds)");
+            hint: @tr("How long to wait for the server to answer one request before giving up, from 5 to 600. Raise it for a slow disk or link.");
+            id: "sftp-reply-timeout-seconds";
+            highlighted: root.highlight == self.id;
+            last: true;
+            UiField {
+                placeholder: ConnectionEditorStore.sftp-timeout-default;
+                value <=> root.o.sftp-reply-timeout-seconds;
+            }
         }
     }
 }

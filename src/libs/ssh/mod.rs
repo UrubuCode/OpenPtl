@@ -8,6 +8,7 @@ pub mod exec;
 pub mod forward;
 mod handshake;
 pub mod keygen;
+pub mod monitor;
 pub mod options;
 pub mod platform;
 pub mod progress;
