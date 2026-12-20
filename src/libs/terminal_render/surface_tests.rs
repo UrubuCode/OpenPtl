@@ -116,3 +116,40 @@ fn hit_agrees_with_the_painted_cell_origins() {
     }
     assert_eq!(sf.hit(-5.0, 1e9), (0, ROWS - 1));
 }
+
+/// The crash the owner hit: a cursor on a row BELOW the band being repainted
+/// made the band's cursor expression run anyway, and `c.row - from`
+/// underflowed. It took the whole application down with every open session.
+///
+/// The guard was correct; `then_some` evaluates its argument eagerly, so the
+/// guard never got a chance. Any band that does not contain the cursor
+/// reproduces it.
+#[test]
+fn a_cursor_outside_the_repainted_band_does_not_panic() {
+    let (mut sf, mut s, t) = (surface(), screen(), theme());
+    s.cursor = Some(Cursor {
+        row: ROWS - 1,
+        col: 0,
+        shape: CursorShape::Block,
+        visible: true,
+        focused: true,
+    });
+    sf.paint(&s, &t).expect("the first paint");
+
+    // Change one cell on the FIRST row, so the band repainted is rows 0..2
+    // and the cursor on the last row falls outside it.
+    s.cell_mut(0, 0).ch = 'x';
+    sf.paint(&s, &t).expect("the changed row repaints");
+
+    // And the other way round: a change below a cursor sitting at the top.
+    s.cursor = Some(Cursor {
+        row: 0,
+        col: 0,
+        shape: CursorShape::Block,
+        visible: true,
+        focused: true,
+    });
+    sf.paint(&s, &t).expect("the cursor moved");
+    s.cell_mut(ROWS - 1, 0).ch = 'y';
+    sf.paint(&s, &t).expect("the last row repaints");
+}

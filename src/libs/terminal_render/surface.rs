@@ -186,8 +186,12 @@ impl Surface {
         self.band
             .cells
             .extend_from_slice(&screen.cells[from * cols..to * cols]);
+        // `then` and not `then_some`: the latter evaluates its argument
+        // BEFORE testing the condition, so `c.row - from` ran even for a
+        // cursor above the band and underflowed. The guard was right; the
+        // combinator was not.
         self.band.cursor = screen.cursor.and_then(|c| {
-            (c.row >= from && c.row < to).then_some(Cursor {
+            (c.row >= from && c.row < to).then(|| Cursor {
                 row: c.row - from,
                 ..c
             })
