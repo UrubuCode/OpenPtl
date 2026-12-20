@@ -8,8 +8,8 @@ import { Icons } from "icon.slint";
 import { ConnectEmblem, ConnectMood, ConnectRail } from "connect-parts.slint";
 import { ConnectLog } from "connect-log.slint";
 
-/// O aviso de quando a conexão para: o motivo, o que conferir e o que fazer.
-/// A faixa lateral dá o tom; o texto fica na cor de leitura, sem gritar.
+/// The notice for when the connection stops: the reason, what to check and what to do.
+/// The side stripe sets the tone; the text stays in the reading colour, without shouting.
 component ConnectNotice inherits Rectangle {
     in property <color> tone;
     in property <string> title;
@@ -53,17 +53,17 @@ component ConnectNotice inherits Rectangle {
     }
 }
 
-/// Uma conexão sendo aberta: em que etapa está e, se parou, por quê.
+/// A connection being opened: which stage it is at and, if it stopped, why.
 ///
-/// Ocupa o lugar do terminal até ele existir.
+/// Takes the place of the terminal until it exists.
 export component ConnectView inherits Rectangle {
     in property <ConnectProgress> data;
-    /// Na janela destacada não há formulário de conexão.
+    /// In the detached window there is no connection form.
     in property <bool> can-edit: true;
     callback retry-requested();
     callback edit-requested();
     callback copy-requested();
-    /// A pergunta sobre a chave do host, se for desta sessao.
+    /// The question about the host key, if it belongs to this session.
     in property <HostChallenge> challenge;
     callback accepted();
     callback rejected();
@@ -71,15 +71,15 @@ export component ConnectView inherits Rectangle {
     property <bool> failed: root.data.failure != "";
     property <ConnectMood> mood: root.failed ? ConnectMood.failed
         : root.data.waiting ? ConnectMood.waiting : ConnectMood.running;
-    property <[string]> stages: ["Credencial", "Servidor", "Identidade", "Acesso", "Sessão"];
-    // Num bloco pequeno tudo encolhe um passo, para o registro ainda caber.
+    property <[string]> stages: [@tr("Credential"), @tr("Server"), @tr("Identity"), @tr("Access"), @tr("Session")];
+    // In a small block everything shrinks a step, so the log still fits.
     property <bool> compact: root.width < 480px;
     property <length> pad: root.compact ? Theme.space-md
         : root.height < 440px ? Theme.space-md + Theme.space-xs : Theme.space-lg;
 
     background: Theme.canvas;
 
-    // O terminal por baixo não recebe o clique.
+    // The terminal underneath does not receive the click.
     TouchArea { }
 
     scroll := ScrollView {
@@ -88,7 +88,7 @@ export component ConnectView inherits Rectangle {
         content-width: self.visible-width;
         content-height: max(self.visible-height, column.min-height + 2 * root.pad);
 
-        // Maximizado, o conteúdo não estica: fica numa coluna, no meio.
+        // Maximized, the content does not stretch: it stays in a column, in the middle.
         column := VerticalLayout {
             x: (scroll.content-width - self.width) / 2;
             y: (scroll.content-height - self.height) / 2;
@@ -111,8 +111,8 @@ export component ConnectView inherits Rectangle {
                     alignment: center;
                     spacing: 2px;
                     Text {
-                        text: root.failed ? "Não foi possível conectar"
-                            : root.data.waiting ? "Confirme o servidor" : "Conectando";
+                        text: root.failed ? @tr("Could not connect")
+                            : root.data.waiting ? @tr("Confirm the server") : @tr("Connecting");
                         font-size: root.compact ? Type.title : Type.display;
                         font-weight: Type.weight-semibold;
                         color: Theme.text-primary;
@@ -129,9 +129,9 @@ export component ConnectView inherits Rectangle {
                 if !root.compact: VerticalLayout {
                     alignment: center;
                     UiBadge {
-                        label: root.failed ? "Parou em " + root.stages[root.data.stage]
-                            : root.data.waiting ? "Aguardando você"
-                            : "Etapa " + (root.data.stage + 1) + " de 5";
+                        label: root.failed ? @tr("Stopped at {}", root.stages[root.data.stage])
+                            : root.data.waiting ? @tr("Waiting for you")
+                            : @tr("Step {} of 5", root.data.stage + 1);
                         tone: root.data.waiting && !root.failed ? BadgeTone.warning : BadgeTone.neutral;
                     }
                 }
@@ -154,29 +154,29 @@ export component ConnectView inherits Rectangle {
                     spacing: Theme.space-sm;
                     alignment: start;
                     UiButton {
-                        label: "Tentar de novo";
+                        label: @tr("Try again");
                         tone: ButtonTone.primary;
                         icon: Icons.reload;
                         compact: root.compact;
                         clicked => { root.retry-requested(); }
                     }
                     if root.can-edit: UiButton {
-                        label: "Editar conexão";
+                        label: @tr("Edit connection");
                         icon: Icons.pencil;
                         compact: root.compact;
                         clicked => { root.edit-requested(); }
                     }
                 }
             }
-            // A pergunta em si, e nao so o aviso de que ela existe: ate aqui
-            // o bloco dizia "este servidor pede a sua confirmacao" sem
-            // oferecer com que confirmar.
+            // The question itself, and not just the notice that it exists: until now
+            // the block said "this server asks for your confirmation" without
+            // offering anything to confirm with.
             if root.data.waiting && !root.failed: ConnectNotice {
                 tone: Theme.warning;
-                title: "Este servidor pede a sua confirmação";
+                title: @tr("This server asks for your confirmation");
                 detail: root.challenge.active
-                    ? "Confira a impressão digital. Aceite só se ela bater com a do servidor."
-                    : "A conexão continua assim que você aceitar.";
+                    ? @tr("Check the fingerprint. Accept only if it matches the server's.")
+                    : @tr("The connection continues as soon as you accept.");
                 compact: root.compact;
 
                 if root.challenge.active: Rectangle {
@@ -191,9 +191,9 @@ export component ConnectView inherits Rectangle {
                             font-size: Type.label;
                             color: Theme.text-muted;
                         }
-                        // Inteira e em mono: e o unico dado que o usuario tem
-                        // para comparar, e reflui-la tiraria dele a chance de
-                        // conferir caractere a caractere.
+                        // Whole and in mono: it is the only data the user has
+                        // to compare, and reflowing it would take away the chance to
+                        // check it character by character.
                         Text {
                             text: root.challenge.fingerprint;
                             font-size: Type.label;
@@ -208,13 +208,13 @@ export component ConnectView inherits Rectangle {
                     spacing: Theme.space-sm;
                     alignment: start;
                     UiButton {
-                        label: "Confio nesta chave";
+                        label: @tr("I trust this key");
                         tone: ButtonTone.primary;
                         compact: root.compact;
                         clicked => { root.accepted(); }
                     }
                     UiButton {
-                        label: "Recusar";
+                        label: @tr("Decline");
                         tone: ButtonTone.ghost;
                         compact: root.compact;
                         clicked => { root.rejected(); }

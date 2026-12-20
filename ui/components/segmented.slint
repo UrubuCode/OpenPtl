@@ -1,8 +1,8 @@
 import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
 
-/// Escolha entre poucas opções mutuamente exclusivas, no formato do seletor de
-/// autenticação anterior: uma trilha com a opção ativa preenchida em destaque.
+/// Choice among a few mutually exclusive options, in the format of the previous
+/// authentication selector: a track with the active option filled in, highlighted.
 export component UiSegmented inherits Rectangle {
     in property <[string]> options;
     in-out property <int> current: 0;

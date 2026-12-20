@@ -3,39 +3,39 @@ import { Type } from "../theme/typography.slint";
 import { SettingsDraft } from "../models/settings.slint";
 import { UiField } from "../components/field.slint";
 
-/// Os dois prazos que trancam o cofre.
+/// The two deadlines that lock the vault.
 ///
-/// São dois porque o que os distingue não é a duração, é quem pode adiar: o
-/// primeiro qualquer atividade adia, inclusive a de um aplicativo
-/// autorizado; o segundo só você. Sem o segundo, o primeiro vale pouco —
-/// um aplicativo que peça algo de minuto em minuto mantém a chave mestra em
-/// memória pelo tempo que quiser.
+/// There are two because what tells them apart is not the duration, it is who
+/// can postpone: any activity postpones the first, including that of an
+/// authorized application; only you postpone the second. Without the second,
+/// the first is worth little — an application that asks for something every
+/// minute keeps the master key in memory for as long as it likes.
 export component LockSection inherits VerticalLayout {
     in-out property <SettingsDraft> edited;
 
     spacing: Theme.space-md;
 
     Text {
-        text: "Bloquear o cofre";
+        text: @tr("Lock the vault");
         font-size: Type.body;
         font-weight: Type.weight-semibold;
         color: Theme.text-primary;
     }
 
     UiField {
-        label: "Bloquear após inatividade (minutos)";
-        placeholder: "0 desativa";
+        label: @tr("Lock after inactivity (minutes)");
+        placeholder: @tr("0 turns it off");
         value <=> root.edited.inactivity-lock-minutes;
     }
 
     UiField {
-        label: "Tempo máximo destrancado (minutos)";
-        placeholder: "0 desativa";
+        label: @tr("Maximum time unlocked (minutes)");
+        placeholder: @tr("0 turns it off");
         value <=> root.edited.standby-lock-minutes;
     }
 
     Text {
-        text: "O primeiro prazo é adiado por qualquer atividade, inclusive a de um aplicativo autorizado. O segundo só por você — sem ele, um aplicativo que peça algo de minuto em minuto mantém o cofre aberto a noite inteira. O segundo vale só neste computador.";
+        text: @tr("The first deadline is postponed by any activity, including that of an authorized application. The second only by you — without it, an application that asks for something every minute keeps the vault open all night. The second applies only on this computer.");
         font-size: Type.caption;
         color: Theme.text-muted;
         wrap: word-wrap;

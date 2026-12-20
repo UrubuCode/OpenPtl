@@ -1,17 +1,17 @@
 import { Theme } from "tokens.slint";
 
-// Ícone e cor de cada plataforma de servidor.
+// Icon and colour of each server platform.
 //
-// Espelha `src/libs/platform/mod.rs`, que é a tabela de verdade: lá se decide
-// QUE plataformas existem, aqui só como elas aparecem. Um teste em Rust falha
-// se as duas divergirem — divergir em silêncio daria um ícone vazio para um
-// sistema recém-acrescentado, que é o pior resultado possível, porque parece
-// "não detectei".
+// Mirrors `src/libs/platform/mod.rs`, which is the table of truth: there it is decided
+// WHICH platforms exist, here only how they look. A Rust test fails
+// if the two diverge — diverging silently would give an empty icon for a
+// newly added system, which is the worst possible outcome, because it looks like
+// "I did not detect it".
 //
-// Os marcadores sao os logotipos oficiais, do simple-icons (CC0 1.0): um
-// unico `path` num viewBox de 24x24, sem `fill`, que e exatamente o que
-// `colorize` precisa para pinta-los com a cor da marca. As marcas em si
-// pertencem a cada projeto; aqui so dizem que sistema o servidor roda.
+// The marks are the official logos, from simple-icons (CC0 1.0): a
+// single `path` in a 24x24 viewBox, with no `fill`, which is exactly what
+// `colorize` needs to paint them in the brand colour. The marks themselves
+// belong to each project; here they only say which system the server runs.
 export global OsIcons {
     out property <image> ubuntu: @image-url("../../assets/icons/os/ubuntu.svg");
     out property <image> debian: @image-url("../../assets/icons/os/debian.svg");
@@ -32,10 +32,10 @@ export global OsIcons {
     out property <image> windows: @image-url("../../assets/icons/os/windows.svg");
     out property <image> windows-old: @image-url("../../assets/icons/os/windows-old.svg");
 
-    /// O marcador de uma plataforma, pelo id que o Rust descobriu.
+    /// A platform's mark, by the id Rust discovered.
     ///
-    /// Id vazio devolve imagem vazia de propósito: ainda não conectamos, e
-    /// um genérico mentiria dizendo que sabemos.
+    /// An empty id returns an empty image on purpose: we have not connected yet, and
+    /// a generic one would lie by saying we know.
     pure public function of(id: string) -> image {
         return id == "ubuntu" ? self.ubuntu
             : id == "debian" ? self.debian
@@ -59,11 +59,11 @@ export global OsIcons {
             : @image-url("");
     }
 
-    /// A cor da marca, já ajustada ao tema.
+    /// The brand colour, already adjusted to the theme.
     ///
-    /// No tema claro os tons são escurecidos: cor pensada para brilhar sobre
-    /// fundo escuro vira pastel sobre branco. É o mesmo tratamento que as
-    /// famílias de arquivo recebem.
+    /// In the light theme the tones are darkened: a colour designed to shine on
+    /// a dark background becomes pastel on white. It is the same treatment the
+    /// file families get.
     pure public function tint(id: string) -> color {
         return Theme.dark ? self.brand(id) : self.brand(id).darker(0.35);
     }

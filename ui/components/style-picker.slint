@@ -3,8 +3,8 @@ import { Type } from "../theme/typography.slint";
 import { UiIcon } from "./icon.slint";
 import { GroupStyle } from "../theme/group-style.slint";
 
-/// Uma cor para escolher. Só a cor, cheia: pedir para reconhecer "âmbar" por
-/// um nome escrito seria pedir para ler o que dá para ver.
+/// A colour to choose. Only the colour, solid: asking to recognize "amber" by
+/// a written name would be asking to read what can be seen.
 component ColourCell inherits Rectangle {
     in property <string> id;
     in property <bool> chosen;
@@ -14,8 +14,8 @@ component ColourCell inherits Rectangle {
     height: 26px;
     border-radius: self.width / 2;
     background: GroupStyle.tint(root.id);
-    // O escolhido ganha um anel, e não um sinal de visto por cima: um visto
-    // sobre a cor muda a cor que a pessoa está julgando.
+    // The chosen one gets a ring, and not a check mark on top: a check
+    // over the colour changes the colour the person is judging.
     border-width: root.chosen ? 2px : 0;
     border-color: Theme.text-primary;
 
@@ -35,7 +35,7 @@ component ColourCell inherits Rectangle {
     }
 }
 
-/// Um ícone para escolher.
+/// An icon to choose.
 component IconCell inherits Rectangle {
     in property <string> id;
     in property <string> colour;
@@ -54,8 +54,8 @@ component IconCell inherits Rectangle {
         width: 18px;
         height: 18px;
         source: GroupStyle.icon(root.id);
-        // O ícone já aparece na cor escolhida: a pessoa vê o resultado, e
-        // não uma peça que ainda precisa ser combinada com outra.
+        // The icon already shows in the chosen colour: the person sees the result, and
+        // not a piece that still needs to be combined with another.
         tint: root.chosen ? GroupStyle.tint(root.colour) : Theme.text-secondary;
     }
     touch := TouchArea {
@@ -64,11 +64,11 @@ component IconCell inherits Rectangle {
     }
 }
 
-/// Cor e ícone de um grupo, lado a lado.
+/// Colour and icon of a group, side by side.
 ///
-/// Tudo visível de uma vez, sem lista suspensa: são oito cores e doze
-/// ícones, e esconder vinte opções atrás de dois cliques custa mais do que
-/// o espaço que elas ocupam.
+/// All visible at once, with no dropdown: there are eight colours and twelve
+/// icons, and hiding twenty options behind two clicks costs more than
+/// the space they take.
 export component GroupStylePicker inherits VerticalLayout {
     in-out property <string> colour;
     in-out property <string> icon;
@@ -76,7 +76,7 @@ export component GroupStylePicker inherits VerticalLayout {
     spacing: Theme.space-sm;
 
     Text {
-        text: "Cor";
+        text: @tr("Color");
         font-size: Type.label;
         color: Theme.text-secondary;
     }
@@ -96,11 +96,11 @@ export component GroupStylePicker inherits VerticalLayout {
     }
 
     Text {
-        text: "Ícone";
+        text: @tr("Icon");
         font-size: Type.label;
         color: Theme.text-secondary;
-        // Respiro só aqui: os dois grupos de escolha precisam se separar
-        // mais entre si do que de seus próprios rótulos.
+        // Breathing room only here: the two choice groups need to separate
+        // more from each other than from their own labels.
         height: self.preferred-height + Theme.space-xs;
         vertical-alignment: bottom;
     }

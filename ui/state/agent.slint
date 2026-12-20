@@ -1,6 +1,6 @@
 import { TermLine } from "../models/terminal.slint";
 
-/// O terminal de uma conexão da IA. Cada bloco acha o seu pela sessão.
+/// The terminal of an AI connection. Each block finds its own by the session.
 export struct AgentScreenRow {
     session: string,
     lines: [TermLine],
@@ -11,7 +11,7 @@ export struct AgentServerRow {
     name: string,
     address: string,
     allowed: bool,
-    /// Sem perguntar a cada comando.
+    /// Without asking on every command.
     free: bool,
 }
 
@@ -31,24 +31,24 @@ export struct AgentQuestionRow {
     kind: AgentAsk,
     server: string,
     agent: string,
-    /// O comando inteiro, a impressão digital do servidor ou o que muda no cofre.
+    /// The whole command, the server's fingerprint or what changes in the vault.
     detail: string,
     free: bool,
 }
 
-/// Uso por IA: permissões, perguntas e o que ela fez.
+/// AI usage: permissions, questions and what it did.
 ///
-/// Escrito por `src/ui/agent_flow.rs`.
+/// Written by `src/ui/agent_flow.rs`.
 export global AgentStore {
     in property <bool> enabled;
-    /// Pode organizar as conexões do cofre.
+    /// May organize the vault's connections.
     in property <bool> manage;
     in property <[AgentServerRow]> servers;
     in property <[AgentEventRow]> events;
-    /// Servidores com conexão aberta agora; vazio sem nenhuma.
+    /// Servers with a connection open right now; empty with none.
     in property <string> connected;
     in property <AgentQuestionRow> question;
-    /// Comando que cadastra o OpenPtl na IA.
+    /// Command that registers OpenPtl with the AI.
     in property <string> register-command;
     in property <string> error;
     in property <[AgentScreenRow]> screens;
@@ -59,7 +59,7 @@ export global AgentStore {
     callback server-changed(id: string, allowed: bool, free: bool);
     callback refused(int);
     callback allowed(int);
-    /// Este comando e os próximos da mesma conexão.
+    /// This command and the next ones on the same connection.
     callback all-allowed(int);
     callback cut-requested();
     callback register-copied();

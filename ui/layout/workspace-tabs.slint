@@ -22,7 +22,7 @@ component Tab inherits Rectangle {
         easing: Theme.ease-smooth;
     }
 
-    // Antes do conteúdo: depois dele, esta área cobriria o botão de fechar.
+    // Before the content: after it, this area would cover the close button.
     touch := TouchArea {
         mouse-cursor: MouseCursor.pointer;
         clicked => { root.selected(); }
@@ -75,8 +75,8 @@ component Tab inherits Rectangle {
     }
 }
 
-/// Faixa de abas de área de trabalho. Cada aba é uma área com seus blocos; o
-/// mais cria uma nova. Sem áreas abertas a faixa é só o mais.
+/// Strip of workspace tabs. Each tab is a workspace with its blocks; the
+/// plus creates a new one. With no workspaces open the strip is just the plus.
 export component WorkspaceTabs inherits HorizontalLayout {
     in property <[WorkspaceTab]> tabs;
     in property <string> active;
@@ -84,7 +84,7 @@ export component WorkspaceTabs inherits HorizontalLayout {
     callback closed(string);
     callback created();
 
-    // Centraliza as abas na altura da barra em vez de as encostar no topo.
+    // Centres the tabs on the bar's height instead of pushing them to the top.
     padding-top: (Theme.titlebar-height - 28px) / 2;
     padding-bottom: (Theme.titlebar-height - 28px) / 2;
     spacing: Theme.space-xs;
@@ -99,7 +99,7 @@ export component WorkspaceTabs inherits HorizontalLayout {
         closed => { root.closed(tab.id); }
     }
 
-    // Sem moldura: é um afixo da faixa de abas, não um botão por si só.
+    // No frame: it is an affix of the tab strip, not a button in its own right.
     Rectangle {
         width: 28px;
         height: 28px;

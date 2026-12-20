@@ -4,11 +4,11 @@ import { WindowControl } from "./window-control.slint";
 import { UiIcon, Icons } from "./icon.slint";
 import { BlockKind } from "../models/workspace.slint";
 
-/// Barra de titulo da janela de bloco destacado.
+/// Title bar of the detached block window.
 ///
-/// Em arquivo proprio porque a janela roda com `no-frame`: arrastar e os
-/// tres botoes precisam existir aqui, e sao peca suficiente para pesar no
-/// limite de linhas da janela.
+/// In its own file because the window runs with `no-frame`: dragging and the
+/// three buttons must exist here, and they are enough of a piece to weigh on the
+/// window's line limit.
 export component BlockTitleBar inherits Rectangle {
     in property <string> label;
     in property <BlockKind> kind;
@@ -24,8 +24,8 @@ export component BlockTitleBar inherits Rectangle {
     height: 34px;
     background: Theme.surface-inset;
 
-    // Arrastar a barra move a janela. Declarada antes dos botões
-    // para ficar atrás deles: senão engoliria o clique de fechar.
+    // Dragging the bar moves the window. Declared before the buttons
+    // so it stays behind them: otherwise it would swallow the close click.
     TouchArea {
         mouse-cursor: MouseCursor.move;
         moved => {
@@ -63,9 +63,9 @@ export component BlockTitleBar inherits Rectangle {
             overflow: elide;
         }
 
-        // Devolver o bloco ao painel. Fica longe do fechar de
-        // proposito: sao as duas unicas formas de a janela sumir, e
-        // uma delas encerra a sessao.
+        // Return the block to the panel. It sits far from close on
+        // purpose: they are the only two ways for the window to go away, and
+        // one of them ends the session.
         VerticalLayout {
             alignment: center;
             Rectangle {
@@ -90,7 +90,7 @@ export component BlockTitleBar inherits Rectangle {
                         }
                     }
                     Text {
-                        text: "Voltar ao painel";
+                        text: @tr("Back to the panel");
                         vertical-alignment: center;
                         font-size: Type.caption;
                         color: Theme.text-muted;

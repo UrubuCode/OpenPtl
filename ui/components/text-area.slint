@@ -2,30 +2,30 @@ import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
 
-/// Entrada de texto de várias linhas, com rolagem.
+/// Multi-line text input, with scrolling.
 ///
-/// Separada de `UiTextInput` porque quebra de linha, rolagem vertical e
-/// altura elástica não cabem no primitivo de uma linha sem enchê-lo de
-/// condicionais.
+/// Separate from `UiTextInput` because line wrapping, vertical scrolling and
+/// elastic height do not fit in the one-line primitive without filling it with
+/// conditionals.
 ///
-/// Não é editor de código: não há estilo por trecho nem numeração. Quando o
-/// editor voltar, ele continua sendo superfície rasterizada à parte.
+/// It is not a code editor: there is no per-span style or numbering. When the
+/// editor returns, it remains a separately rasterized surface.
 export component UiTextArea inherits Rectangle {
     in property <string> placeholder;
     in property <bool> enabled: true;
     in property <length> font-size: Type.body;
-    /// Monoespacada para chave e segredo: fonte proporcional esconde a
-    /// diferenca entre l, 1 e I, e esses conteudos sao conferidos caractere a
-    /// caractere.
+    /// Monospaced for keys and secrets: a proportional font hides the
+    /// difference between l, 1 and I, and this content is checked character by
+    /// character.
     in property <string> font-family: Type.family;
     in-out property <string> text;
 
     out property <bool> has-focus: input.has-focus;
-    /// Altura que o texto ocupa, ja quebrado na largura atual.
+    /// Height the text takes up, already wrapped at the current width.
     ///
-    /// Serve para a moldura crescer com o conteudo em vez de rolar por
-    /// dentro: duas areas de rolagem encaixadas disputam a roda do mouse, e
-    /// quem perde e sempre a de dentro, que e a que a pessoa esta usando.
+    /// It lets the frame grow with the content instead of scrolling
+    /// inside: two nested scroll areas fight over the mouse wheel, and
+    /// the one that loses is always the inner one, which is the one the person is using.
     out property <length> content-height: input.preferred-height;
 
     callback edited(string);

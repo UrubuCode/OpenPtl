@@ -41,13 +41,13 @@ component ServerLine inherits HorizontalLayout {
     }
     UiToggle {
         width: 130px;
-        label: "Liberado";
+        label: @tr("Released");
         checked: root.data.allowed;
         toggled => { AgentStore.server-changed(root.data.id, !root.data.allowed, root.data.free); }
     }
     UiToggle {
         width: 230px;
-        label: "Perguntar a cada comando";
+        label: @tr("Ask for every command");
         enabled: root.data.allowed;
         checked: !root.data.free;
         toggled => { AgentStore.server-changed(root.data.id, root.data.allowed, !root.data.free); }
@@ -73,7 +73,7 @@ component EventCard inherits UiCard {
             if root.data.output != "": UiButton {
                 compact: true;
                 tone: ButtonTone.ghost;
-                label: root.expanded ? "Ocultar saída" : "Ver saída";
+                label: root.expanded ? @tr("Hide output") : @tr("Show output");
                 clicked => { root.expanded = !root.expanded; }
             }
         }
@@ -86,7 +86,7 @@ component EventCard inherits UiCard {
     }
 }
 
-/// Uso dos servidores por uma IA, pelo MCP.
+/// Use of the servers by an AI, through MCP.
 export component AgentPage inherits VerticalLayout {
     property <int> tab: 0;
 
@@ -98,13 +98,13 @@ export component AgentPage inherits VerticalLayout {
     HorizontalLayout {
         PageHeader {
             horizontal-stretch: 1;
-            title: "IA";
-            subtitle: AgentStore.connected != "" ? "Conectada agora em: " + AgentStore.connected
-                : AgentStore.enabled ? "Ligado. Nenhuma IA conectada."
-                : "Desligado. Nenhuma IA usa os seus servidores.";
+            title: @tr("AI");
+            subtitle: AgentStore.connected != "" ? @tr("Connected now to: {}", AgentStore.connected)
+                : AgentStore.enabled ? @tr("On. No AI connected.")
+                : @tr("Off. No AI uses your servers.");
         }
         if AgentStore.connected != "": UiButton {
-            label: "Cortar acesso";
+            label: @tr("Cut off access");
             tone: ButtonTone.danger;
             icon: Icons.close;
             clicked => { AgentStore.cut-requested(); }
@@ -112,7 +112,7 @@ export component AgentPage inherits VerticalLayout {
     }
 
     TabBar {
-        tabs: ["Permissões", "Atividade"];
+        tabs: [@tr("Permissions"), @tr("Activity")];
         icons: [Icons.security, Icons.logs];
         current <=> root.tab;
     }
@@ -131,49 +131,49 @@ export component AgentPage inherits VerticalLayout {
             alignment: start;
 
             SectionCard {
-                title: "Uso por IA";
+                title: @tr("Use by AI");
                 icon: Icons.terminal;
 
                 UiToggle {
-                    label: "Permitir que uma IA use os servidores liberados abaixo";
+                    label: @tr("Allow an AI to use the servers released below");
                     checked: AgentStore.enabled;
                     toggled => { AgentStore.enabled-changed(!AgentStore.enabled); }
                 }
-                Hint { text: "Ela nunca recebe senha nem chave: o OpenPtl conecta e devolve só o resultado. Vale neste computador e enquanto o cofre estiver aberto."; }
+                Hint { text: @tr("It never receives a password or a key: OpenPtl connects and returns only the result. It applies on this computer and while the vault is open."); }
                 UiAlert {
                     tone: AlertTone.warning;
                     icon: Icons.warning;
-                    title: "O que aparecer na saída vai para o provedor da IA";
-                    message: "Um “cat .env” entrega o conteúdo do arquivo, e um texto no servidor pode tentar enganar a IA. Leia os comandos e prefira um usuário com acesso limitado.";
+                    title: @tr("Whatever shows up in the output goes to the AI provider");
+                    message: @tr("A “cat .env” hands over the file's content, and text on the server may try to trick the AI. Read the commands and prefer a user with limited access.");
                 }
             }
 
             SectionCard {
-                title: "Organizar conexões";
+                title: @tr("Organize connections");
                 icon: Icons.group;
 
                 UiToggle {
-                    label: "Permitir que a IA organize as conexões deste cofre";
+                    label: @tr("Allow the AI to organize this vault's connections");
                     enabled: AgentStore.enabled;
                     checked: AgentStore.manage;
                     toggled => { AgentStore.manage-changed(!AgentStore.manage); }
                 }
-                Hint { text: "Criar, editar, mover, excluir, agrupar e importar do Termius. Ela vê nome, endereço e usuário de todas as conexões, mas nunca senha ou chave. Cada alteração pede a sua confirmação."; }
+                Hint { text: @tr("Create, edit, move, delete, group and import from Termius. It sees the name, address and user of every connection, but never a password or key. Every change asks for your confirmation."); }
             }
 
             SectionCard {
-                title: "Servidores";
+                title: @tr("Servers");
                 icon: Icons.server;
 
-                if AgentStore.servers.length == 0: Hint { text: "Nenhuma conexão SSH no cofre."; }
+                if AgentStore.servers.length == 0: Hint { text: @tr("No SSH connection in the vault."); }
                 for row in AgentStore.servers: ServerLine { data: row; }
             }
 
             SectionCard {
-                title: "Cadastrar na IA";
+                title: @tr("Register with the AI");
                 icon: Icons.key;
 
-                Hint { text: "Claude Code: rode uma vez no terminal. Depois de atualizar o OpenPtl, talvez seja preciso repetir."; }
+                Hint { text: @tr("Claude Code: run once in the terminal. After updating OpenPtl, you may need to repeat it."); }
                 HorizontalLayout {
                     spacing: Theme.space-md;
                     Mono {
@@ -182,12 +182,12 @@ export component AgentPage inherits VerticalLayout {
                         text: AgentStore.register-command;
                     }
                     UiButton {
-                        label: "Copiar";
+                        label: @tr("Copy");
                         tone: ButtonTone.neutral;
                         clicked => { AgentStore.register-copied(); }
                     }
                 }
-                Hint { text: "Outras IAs: cadastre um servidor MCP do tipo stdio com esse mesmo programa e o argumento mcp."; }
+                Hint { text: @tr("Other AIs: register an MCP server of type stdio with this same program and the argument mcp."); }
             }
         }
     }
@@ -195,7 +195,7 @@ export component AgentPage inherits VerticalLayout {
     if root.tab == 1: ListPanel {
         vertical-stretch: 1;
         empty: AgentStore.events.length == 0;
-        empty-message: "Nada ainda. O que a IA fizer aparece aqui até o cofre trancar.";
+        empty-message: @tr("Nothing yet. What the AI does shows up here until the vault locks.");
 
         for row in AgentStore.events: EventCard { data: row; }
     }

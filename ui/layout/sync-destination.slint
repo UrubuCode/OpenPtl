@@ -4,15 +4,15 @@ import { Type } from "../theme/typography.slint";
 import { UiButton, ButtonTone } from "../components/button.slint";
 import { UiToggle } from "../components/toggle.slint";
 
-/// Escolha do destino da sincronização e os passos do GitHub.
+/// Choosing the synchronization destination and the GitHub steps.
 ///
-/// Mora em `layout/` porque lê `SyncStore` direto: é parte do painel da conta,
-/// não um primitivo reutilizável.
+/// It lives in `layout/` because it reads `SyncStore` directly: it is part of the account
+/// panel, not a reusable primitive.
 export component SyncDestination inherits VerticalLayout {
     spacing: Theme.space-sm;
 
     Text {
-        text: "Sincronizar com";
+        text: @tr("Sync with");
         font-size: Type.caption;
         color: Theme.text-muted;
     }
@@ -35,7 +35,7 @@ export component SyncDestination inherits VerticalLayout {
     }
 
     if SyncStore.connected: UiToggle {
-        label: "Sincronizar automaticamente";
+        label: @tr("Sync automatically");
         checked: SyncStore.auto-sync;
         enabled: !SyncStore.busy;
         toggled => { SyncStore.auto-sync-toggled(self.checked); }
@@ -51,7 +51,7 @@ export component SyncDestination inherits VerticalLayout {
         spacing: Theme.space-sm;
 
         Text {
-            text: "Instale o app OpenPtl e conecte a conta. Se você ainda não tiver o repositório do cofre, o app cria um privado chamado openptl-vault.";
+            text: @tr("Install the OpenPtl app and connect the account. If you do not have the vault repository yet, the app creates a private one called openptl-vault.");
             font-size: Type.caption;
             color: Theme.text-muted;
             wrap: word-wrap;
@@ -61,7 +61,7 @@ export component SyncDestination inherits VerticalLayout {
             spacing: Theme.space-sm;
 
             UiButton {
-                label: "Instalar app";
+                label: @tr("Install app");
                 compact: true;
                 enabled: SyncStore.install-url != "";
                 clicked => { SyncStore.github-page-requested("install"); }
@@ -73,7 +73,7 @@ export component SyncDestination inherits VerticalLayout {
         spacing: Theme.space-xs;
 
         Text {
-            text: "Digite este código em " + SyncStore.device-url + ":";
+            text: @tr("Enter this code at {}:", SyncStore.device-url);
             font-size: Type.caption;
             color: Theme.text-muted;
             wrap: word-wrap;
@@ -85,7 +85,7 @@ export component SyncDestination inherits VerticalLayout {
             color: Theme.text-primary;
         }
         UiButton {
-            label: "Abrir o GitHub";
+            label: @tr("Open GitHub");
             compact: true;
             clicked => { SyncStore.github-page-requested("device"); }
         }

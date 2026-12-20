@@ -4,8 +4,8 @@ export struct VaultState {
     recoverable: bool,
 }
 
-// Um cofre da lista de abertura. `initialized` separa o que já tem senha
-// mestre do que ainda vai receber uma.
+// A vault from the opening list. `initialized` separates the one that already has a master
+// password from the one that is still going to get one.
 export struct VaultRow {
     id: string,
     label: string,

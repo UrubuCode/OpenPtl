@@ -3,15 +3,15 @@ import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
 import { UiIcon, Icons } from "./icon.slint";
 
-// `LineEdit` do std-widgets desenha o próprio Rectangle com fundo, borda e raio
-// da paleta Fluent. Envolvê-lo produzia duas molduras sobrepostas, a de dentro
-// com cores claras brigando com o tema. Usamos `TextInput`, que é só o texto,
-// e a moldura fica sendo apenas esta.
+// The std-widgets `LineEdit` draws its own Rectangle with background, border and radius
+// from the Fluent palette. Wrapping it produced two overlapping frames, the inner one
+// with light colours fighting the theme. We use `TextInput`, which is just the text,
+// and the frame is left being only this one.
 export component UiField inherits VerticalLayout {
     in property <string> label;
     in property <string> placeholder;
     in property <bool> secret: false;
-    /// Mostra o olho que revela o conteudo, para conferir o que foi digitado.
+    /// Shows the eye that reveals the content, to check what was typed.
     in property <bool> revealable: false;
     property <bool> revealed: false;
     in property <bool> enabled: true;
@@ -19,8 +19,8 @@ export component UiField inherits VerticalLayout {
     callback accepted();
 
     spacing: Theme.space-xs;
-    // Sem isto o campo estica dentro do formulario e o espaco extra vira uma
-    // lacuna entre o rotulo e a caixa de texto.
+    // Without this the field stretches inside the form and the extra space becomes a
+    // gap between the label and the text box.
     vertical-stretch: 0;
 
     if root.label != "": Text {

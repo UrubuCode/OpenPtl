@@ -1,13 +1,13 @@
 import { Section } from "../models/section.slint";
 
-/// Estado do invólucro da interface.
+/// State of the interface shell.
 ///
-/// `section`, `sidebar-collapsed` e `account-open` são estado puro de
-/// apresentação: o Rust nunca os toca. Moram num global mesmo assim porque
-/// são lidos por mais de um arquivo — sidebar, barra de título e app-shell —
-/// e era o repasse entre eles que exigia binding de duas vias.
+/// `section`, `sidebar-collapsed` and `account-open` are pure presentation
+/// state: Rust never touches them. They live in a global anyway because
+/// they are read by more than one file — sidebar, title bar and app-shell —
+/// and it was the passing down between them that required two-way binding.
 ///
-/// `version` e `storage-path` vêm do domínio, escritos no início por
+/// `version` and `storage-path` come from the domain, written at startup by
 /// `src/ui/bridge.rs`.
 export global ShellStore {
     in-out property <Section> section: Section.home;
@@ -17,14 +17,14 @@ export global ShellStore {
     in property <string> version;
     in property <string> storage-path;
 
-    /// Movimento do ponteiro ou tecla em qualquer ponto da janela. Alimenta
-    /// o trancamento por inatividade; escrito por `inactivity_flow.rs`.
+    /// Pointer movement or key press anywhere in the window. It feeds
+    /// the inactivity lock; written by `inactivity_flow.rs`.
     callback activity();
 
-    // Tecla que ninguem mais quis. Devolve verdadeiro se virou acao, para o
-    // `FocusScope` saber se consome ou deixa passar.
+    // Key that nobody else wanted. Returns true if it became an action, so the
+    // `FocusScope` knows whether to consume it or let it through.
     pure callback shortcut-pressed(string, bool, bool, bool) -> bool;
 
-    /// Visão da página de logins: 0 sites, 1 chaves de acesso, 2 lixeira.
+    /// View of the logins page: 0 sites, 1 passkeys, 2 trash.
     in-out property <int> logins-view;
 }

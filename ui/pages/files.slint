@@ -59,7 +59,7 @@ component FileEntry inherits Rectangle {
         }
         UiButton {
             compact: true;
-            label: "Excluir";
+            label: @tr("Delete");
             tone: ButtonTone.danger;
             clicked => { root.delete-requested(root.data); }
         }
@@ -92,8 +92,8 @@ export component FilesPage inherits VerticalLayout {
     callback upload-requested();
     callback transfers-cleared();
 
-    // Limpa o campo aqui, na propria pagina, para nao precisar expor o
-    // rascunho da nova pasta ate a janela raiz.
+    // Clears the field here, in the page itself, so the new folder's
+    // draft does not have to be exposed all the way up to the root window.
     function create-folder() {
         root.folder-created(root.new-folder);
         root.new-folder = "";
@@ -103,33 +103,33 @@ export component FilesPage inherits VerticalLayout {
     spacing: Theme.space-md;
 
     if root.sessions.length == 0: PageHeader {
-        title: "Arquivos";
-        subtitle: "Abra uma conexão SFTP na aba Conexões para navegar no servidor.";
+        title: @tr("Files");
+        subtitle: @tr("Open an SFTP connection in the Connections tab to browse the server.");
     }
 
     if root.sessions.length > 0: PageHeader {
-        title: "Arquivos";
+        title: @tr("Files");
         subtitle: root.path;
     }
 
     if root.sessions.length > 0: HorizontalLayout {
         spacing: Theme.space-sm;
 
-        UiButton { label: "Acima"; tone: ButtonTone.ghost; clicked => { root.parent-requested(); } }
-        UiButton { label: "Recarregar"; tone: ButtonTone.ghost; clicked => { root.reload-requested(); } }
-        UiButton { label: "Enviar arquivo"; tone: ButtonTone.ghost; clicked => { root.upload-requested(); } }
+        UiButton { label: @tr("Up"); tone: ButtonTone.ghost; clicked => { root.parent-requested(); } }
+        UiButton { label: @tr("Reload"); tone: ButtonTone.ghost; clicked => { root.reload-requested(); } }
+        UiButton { label: @tr("Upload file"); tone: ButtonTone.ghost; clicked => { root.upload-requested(); } }
 
         Rectangle { horizontal-stretch: 1; }
 
         UiField {
             width: 220px;
             label: "";
-            placeholder: "Nova pasta";
+            placeholder: @tr("New folder");
             value <=> root.new-folder;
             accepted => { root.create-folder(); }
         }
         UiButton {
-            label: "Criar";
+            label: @tr("Create");
             tone: ButtonTone.primary;
             y: 18px;
             enabled: root.new-folder != "";
@@ -157,7 +157,7 @@ export component FilesPage inherits VerticalLayout {
             width: parent.width - 2 * Theme.space-sm;
             height: parent.height - 2 * Theme.space-sm;
             empty: root.entries.length == 0;
-            empty-message: "Pasta vazia.";
+            empty-message: @tr("Empty folder.");
 
             for entry in root.entries: FileEntry {
                 data: entry;

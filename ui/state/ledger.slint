@@ -1,18 +1,18 @@
-/// Desbloqueio do cofre por Ledger.
+/// Vault unlocking by Ledger.
 ///
-/// Escrito por `src/ui/ledger_flow.rs`. Aqui só mora estado de apresentação:
-/// a assinatura do aparelho nunca chega à interface, e a senha pedida para
-/// ativar viaja no callback, sem ficar guardada em propriedade.
+/// Written by `src/ui/ledger_flow.rs`. Only presentation state lives here:
+/// the device's signature never reaches the interface, and the password asked to
+/// activate travels in the callback, without being kept in a property.
 export global LedgerStore {
-    /// Há como falar com um Ledger nesta plataforma. Falso no celular.
+    /// There is a way to talk to a Ledger on this platform. False on mobile.
     in property <bool> supported;
-    /// O cofre selecionado abre pelo Ledger.
+    /// The selected vault opens through the Ledger.
     in property <bool> enabled;
-    /// Endereço da carteira que abre o cofre.
+    /// Address of the wallet that opens the vault.
     in property <string> address;
-    /// Esperando o dono confirmar no aparelho.
+    /// Waiting for the owner to confirm on the device.
     in property <bool> waiting;
-    /// Resultado de ativar ou desativar, mostrado nas Configurações.
+    /// Result of turning it on or off, shown in Settings.
     in property <string> message;
 
     callback unlock-requested();

@@ -4,30 +4,30 @@ import { Type } from "../theme/typography.slint";
 import { Palette } from "../theme/palette.slint";
 import { TermLine } from "../models/terminal.slint";
 
-/// Superfície de saída do terminal.
+/// Terminal output surface.
 ///
-/// Cada trecho recebe largura fixa, calculada pelo número de células que ocupa.
-/// Sem isso o texto era posicionado pela largura natural de cada pedaço e as
-/// colunas não fechavam — tabelas e desenhos de caixa saíam tortos, mesmo com
-/// fonte monoespaçada.
+/// Each run gets a fixed width, computed from the number of cells it occupies.
+/// Without that, text was positioned by the natural width of each piece and the
+/// columns did not line up — tables and box drawings came out crooked, even with a
+/// monospaced font.
 export component TerminalView inherits Rectangle {
     in property <[TermLine]> lines;
     in property <bool> focused: false;
     callback key-pressed(string, bool, bool, bool);
-    /// O usuario clicou na superficie do terminal.
+    /// The user clicked on the terminal surface.
     callback pressed();
-    /// Tamanho útil e tamanho da célula, ambos em pixels. A célula vai junto
-    /// porque só a interface sabe medir a fonte; o Rust converte em colunas e
-    /// linhas.
+    /// Usable size and cell size, both in pixels. The cell goes along
+    /// because only the interface can measure the font; Rust converts it into columns and
+    /// rows.
     callback surface-resized(length, length, length, length);
 
-    /// Medidor da fonte monoespaçada.
+    /// Monospaced font gauge.
     ///
-    /// A largura da célula era uma constante de 7px, chutada para o Consolas
-    /// em 13px. O avanço real não é exatamente isso, e o erro se acumulava a
-    /// cada coluna: no fim da linha o texto já não caía sobre o retângulo que
-    /// deveria ocupar. Medir dez zeros e dividir dá o avanço verdadeiro, seja
-    /// qual for a fonte que o sistema entregou.
+    /// The cell width used to be a constant of 7px, guessed for Consolas
+    /// at 13px. The real advance is not exactly that, and the error accumulated at
+    /// each column: by the end of the line the text no longer fell on the rectangle it
+    /// should occupy. Measuring ten zeros and dividing gives the true advance, whatever
+    /// font the system delivered.
     metrics := Text {
         visible: false;
         text: "0000000000";
@@ -38,12 +38,12 @@ export component TerminalView inherits Rectangle {
     property <length> cell-width: metrics.preferred-width / 10;
     property <length> cell-height: metrics.preferred-height;
 
-    /// Dentro de um bloco a moldura e a do bloco: duas molduras aninhadas dao
-    /// aquela borda dupla com o canto comido, porque o pai recorta em cantos
-    /// arredondados e o filho e quadrado.
+    /// Inside a block the frame is the block's: two nested frames give
+    /// that double border with an eaten corner, because the parent clips with rounded
+    /// corners and the child is square.
     in property <bool> framed: true;
-    /// Onde desenhar o cursor, em celulas. Vem do emulador: so ele sabe onde
-    /// o shell deixou o ponto de insercao.
+    /// Where to draw the cursor, in cells. It comes from the emulator: only it knows where
+    /// the shell left the insertion point.
     in property <int> cursor-col: 0;
     in property <int> cursor-row: 0;
 
@@ -54,12 +54,12 @@ export component TerminalView inherits Rectangle {
     forward-focus: input;
     clip: true;
 
-    /// Respiro interno. Entra na conta do tamanho util: a grade e dimensionada
-    /// pela area onde o texto cabe, nao pela superficie inteira -- senao o PTY
-    /// remoto recebe mais colunas e linhas do que ha espaco, e sobra rolagem
-    /// onde nao deveria haver.
-    /// Sem respiro: o terminal ocupa a caixa inteira. Cada pixel aqui e uma
-    /// coluna ou uma linha a menos do PTY remoto.
+    /// Inner padding. It counts toward the usable size: the grid is sized
+    /// by the area where the text fits, not by the whole surface -- otherwise the remote
+    /// PTY receives more columns and rows than there is room for, and scrolling is left
+    /// where there should be none.
+    /// Without padding: the terminal takes the whole box. Every pixel here is a
+    /// column or a row less for the remote PTY.
     property <length> gutter: 0px;
 
     function report-size() {
@@ -88,8 +88,8 @@ export component TerminalView inherits Rectangle {
 
                 for span in line.spans: Rectangle {
                     width: span.cells * root.cell-width;
-                    // Recorta: o negrito costuma avançar mais que o regular e,
-                    // sem isto, invadia a coluna seguinte.
+                    // Clips: bold usually advances more than regular and,
+                    // without this, it invaded the next column.
                     clip: true;
                     background: span.inverse
                         ? Palette.foreground(span.foreground, span.foreground-rgb)
@@ -111,12 +111,12 @@ export component TerminalView inherits Rectangle {
         }
     }
 
-    // Cursor. Pisca para dizer onde o texto entra -- sem ele o terminal nao da
-    // nenhum sinal de onde esta o ponto de insercao, e com a grade ainda sem
-    // atributo de cursor nao ha outro jeito de mostrar.
+    // Cursor. Blinks to say where the text goes in -- without it the terminal gives
+    // no sign of where the insertion point is, and with the grid still without a
+    // cursor attribute there is no other way to show it.
     //
-    // So pisca com o foco no bloco: um cursor piscando em painel inativo diz
-    // que a digitacao vai para la, e nao vai.
+    // Only blinks while the block has focus: a cursor blinking in an inactive panel says
+    // that typing goes there, and it does not.
     Rectangle {
         x: root.gutter + root.cursor-col * root.cell-width;
         y: root.gutter + root.cursor-row * root.cell-height;
@@ -145,8 +145,8 @@ export component TerminalView inherits Rectangle {
         }
     }
 
-    // Clicar no terminal da foco a ele E avisa quem o hospeda, que usa isso
-    // para trazer o bloco a frente.
+    // Clicking on the terminal gives it focus AND notifies whoever hosts it, which uses this
+    // to bring the block to the front.
     TouchArea {
         clicked => {
             input.focus();

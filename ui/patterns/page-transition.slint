@@ -1,15 +1,15 @@
 import { Theme } from "../theme/tokens.slint";
 
-/// Entrada de página: sobe alguns pixels enquanto aparece, a mesma ideia do
-/// `fade-in-up` do design anterior. Como cada seção só existe enquanto está
-/// ativa, o `init` dispara a transição a cada troca.
+/// Page entrance: it rises a few pixels while appearing, the same idea as the
+/// previous design's `fade-in-up`. Since each section only exists while it is
+/// active, `init` fires the transition on every switch.
 export component PageTransition inherits Rectangle {
     property <bool> revealed: false;
-    /// Quanto dura a entrada; menus usam menos que páginas.
+    /// How long the entrance lasts; menus use less than pages.
     in property <duration> span: Theme.motion-slow;
 
-    // Um quadro depois de criada, e não no `init`: mudado antes do primeiro
-    // desenho, o valor já nasce no destino e nada se move.
+    // One frame after creation, and not in `init`: changed before the first
+    // draw, the value is born at the destination and nothing moves.
     Timer {
         interval: 16ms;
         running: !root.revealed;

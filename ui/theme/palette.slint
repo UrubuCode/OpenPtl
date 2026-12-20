@@ -1,19 +1,19 @@
 import { Theme } from "tokens.slint";
 
-// Paleta ANSI de 16 cores. Índice -1 significa "usar a cor do tema", o que
-// mantém o terminal coerente com o resto da interface.
+// 16-colour ANSI palette. Index -1 means "use the theme colour", which
+// keeps the terminal consistent with the rest of the interface.
 export global Palette {
-    // Cores de destaque das notas, na mesma ordem do enum NoteColor.
+    // Note accent colours, in the same order as the NoteColor enum.
     out property <[color]> note: [
         #29384a, #ffd782, #84bbff, #86dfae,
         #ff9fd0, #c79bff, #ff969f, #ffb17a,
         #7fdbd4,
     ];
 
-    // Duas paletas ANSI, e nao uma clareada: sobre papel branco o verde e o
-    // amarelo do tema escuro somem. Os dezesseis indices continuam os mesmos,
-    // so os valores mudam, porque o programa remoto escolhe por indice e nao
-    // sabe em que tema esta sendo desenhado.
+    // Two ANSI palettes, and not one lightened: on white paper the green and the
+    // yellow of the dark theme disappear. The sixteen indices stay the same,
+    // only the values change, because the remote program chooses by index and does not
+    // know which theme it is being drawn in.
     out property <[color]> ansi: Theme.dark ? root.ansi-dark : root.ansi-light;
 
     out property <[color]> ansi-dark: [
@@ -29,8 +29,8 @@ export global Palette {
         #6b7382, #d84a3a, #22a567, #bf8c0f,
         #3a86d6, #a259c6, #17a79b, #171920,
     ];
-    // -2 significa "a cor ja veio resolvida"; e o caso do cubo de 256 e do
-    // truecolor, que nao cabem nesta paleta.
+    // -2 means "the colour already came resolved"; it is the case of the 256 cube and of
+    // truecolor, which do not fit in this palette.
     pure public function foreground(index: int, rgb: color) -> color {
         return index == -2 ? rgb
             : index < 0 ? Theme.text-primary
@@ -44,18 +44,18 @@ export global Palette {
     }
 }
 
-// Cor por família de arquivo. A família é decidida em Rust, em
-// `libs/file_kind.rs`; qual tom ela ganha é decisão do tema, e por isso mora
-// aqui e não lá.
+// Colour per file family. The family is decided in Rust, in
+// `libs/file_kind.rs`; which tone it gets is a theme decision, and so it lives
+// here and not there.
 //
-// Os tons seguem a convenção de quem já olha essas extensões todo dia — o
-// amarelo do JavaScript, o azul do TypeScript, o laranja do Rust —, menos um:
-// credencial vai de âmbar, a mesma cor de aviso do resto da interface. Uma
-// chave privada no meio de uma pasta deve saltar aos olhos.
+// The tones follow the convention of those who already look at these extensions every day — the
+// yellow of JavaScript, the blue of TypeScript, the orange of Rust —, except one:
+// credentials go amber, the same warning colour as the rest of the interface. A
+// private key in the middle of a folder must jump out at the eye.
 export global FileTint {
-    // Os mesmos tons, escurecidos no tema claro: cor pensada para brilhar
-    // sobre fundo escuro vira pastel ilegivel sobre branco, e o `.env` em
-    // ambar — o que mais precisa saltar — e o pior caso disso.
+    // The same tones, darkened in the light theme: a colour designed to shine
+    // on a dark background becomes illegible pastel on white, and the `.env` in
+    // amber — what most needs to jump out — is the worst case of this.
     out property <bool> light: !Theme.dark;
 
     out property <color> folder: Theme.accent;

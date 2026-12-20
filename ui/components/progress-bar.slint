@@ -1,20 +1,20 @@
 import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
 
-/// Barra de progresso segmentada.
+/// Segmented progress bar.
 ///
-/// Segmentada, e não uma faixa lisa, por um motivo prático: numa faixa lisa
-/// que anda devagar não dá para saber se ela está andando ou parada. Com
-/// blocos, cada bloco que acende é um fato — e quando são muitos itens, cada
-/// bloco é um pedaço do todo, não um item.
+/// Segmented, and not a smooth strip, for a practical reason: on a smooth strip
+/// that moves slowly you cannot tell whether it is moving or stopped. With
+/// blocks, each block that lights up is a fact — and when there are many items, each
+/// block is a piece of the whole, not an item.
 ///
-/// Sem total conhecido ela não aparece: uma barra que não sabe onde termina
-/// mente sobre o tempo que falta.
+/// With no known total it does not appear: a bar that does not know where it ends
+/// lies about the time left.
 export component UiProgress inherits VerticalLayout {
     in property <int> done;
     in property <int> total;
     in property <string> label;
-    /// Quantos blocos desenhar. Vinte lê bem de 300 a 500 pixels.
+    /// How many blocks to draw. Twenty reads well from 300 to 500 pixels.
     in property <int> segments: 20;
 
     property <float> fraction: root.total > 0
@@ -48,7 +48,7 @@ export component UiProgress inherits VerticalLayout {
         for index in root.segments: Rectangle {
             horizontal-stretch: 1;
             border-radius: 2px;
-            // Um bloco acende quando o progresso passa do começo dele.
+            // A block lights up when the progress passes its start.
             background: root.fraction * root.segments > index
                 ? Theme.accent
                 : Theme.surface-inset;

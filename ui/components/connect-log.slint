@@ -3,13 +3,13 @@ import { Type } from "../theme/typography.slint";
 import { ConnectLine } from "../models/session.slint";
 import { UiButton, ButtonTone } from "button.slint";
 
-/// O registro da conexão, com cara de terminal: hora, o que foi feito e, se
-/// ainda segue, o cursor esperando a próxima linha.
+/// The connection log, terminal-like: time, what was done and, if
+/// it is still going, the cursor waiting for the next line.
 ///
-/// Mostra só o que o backend gravou. Segredo nenhum chega aqui.
+/// Shows only what the backend recorded. No secret reaches here.
 export component ConnectLog inherits Rectangle {
     in property <[ConnectLine]> lines;
-    /// Por que parou; vira a última linha.
+    /// Why it stopped; becomes the last line.
     in property <string> failure;
     in property <bool> running;
     callback copy-requested();
@@ -20,7 +20,7 @@ export component ConnectLog inherits Rectangle {
     border-color: Theme.border;
     clip: true;
 
-    // A coluna da hora tem a largura de uma hora, seja qual for a fonte.
+    // The time column is as wide as one time, whatever the font.
     probe := Text {
         visible: false;
         text: "00:00:00";
@@ -37,7 +37,7 @@ export component ConnectLog inherits Rectangle {
 
             Text {
                 horizontal-stretch: 1;
-                text: "REGISTRO";
+                text: @tr("LOG");
                 vertical-alignment: center;
                 font-size: Type.caption;
                 font-weight: Type.weight-medium;
@@ -47,7 +47,7 @@ export component ConnectLog inherits Rectangle {
             VerticalLayout {
                 alignment: center;
                 UiButton {
-                    label: "Copiar registro";
+                    label: @tr("Copy log");
                     tone: ButtonTone.ghost;
                     compact: true;
                     clicked => { root.copy-requested(); }
@@ -60,8 +60,8 @@ export component ConnectLog inherits Rectangle {
             background: Theme.border;
         }
 
-        // Sem espaço para tudo, ficam à vista as linhas mais novas; a roda
-        // do mouse volta às antigas.
+        // With no room for everything, the newest lines stay in view; the mouse
+        // wheel goes back to the old ones.
         body := Flickable {
             vertical-stretch: 1;
             min-height: 64px;
@@ -99,7 +99,7 @@ export component ConnectLog inherits Rectangle {
                     spacing: Theme.space-md;
                     Text {
                         width: probe.preferred-width;
-                        text: "parou";
+                        text: @tr("stopped");
                         font-family: Type.mono-family;
                         font-size: Type.label;
                         color: Theme.danger;
@@ -114,7 +114,7 @@ export component ConnectLog inherits Rectangle {
                     }
                 }
 
-                // Só enquanto segue: o cursor pisca lendo o relógio de animação.
+                // Only while it is going: the cursor blinks reading the animation clock.
                 if root.running: HorizontalLayout {
                     spacing: Theme.space-md;
                     alignment: start;

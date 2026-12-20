@@ -2,8 +2,8 @@ import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
 import { UiIcon } from "../components/icon.slint";
 
-/// Cartão com cabeçalho de ícone e título, o recipiente que agrupava as
-/// configurações antes do porte.
+/// Card with an icon and title header, the container that grouped the
+/// settings before the port.
 export component SectionCard inherits Rectangle {
     in property <string> title;
     in property <image> icon;
@@ -63,7 +63,7 @@ export component SectionCard inherits Rectangle {
 
 export enum AlertTone { danger, warning, info }
 
-/// Aviso destacado, como a faixa vermelha da tela de segurança.
+/// Highlighted notice, like the red strip on the security screen.
 export component UiAlert inherits Rectangle {
     in property <string> title;
     in property <string> message;

@@ -3,17 +3,17 @@ export struct BrowserRow {
     since: string,
 }
 
-/// Extensões de navegador pareadas com o cofre aberto.
+/// Browser extensions paired with the open vault.
 ///
-/// Escrito por `src/ui/browser_flow.rs`. O código nunca vem do Rust para cá:
-/// quem o mostra é a extensão, e o usuário o digita.
+/// Written by `src/ui/browser_flow.rs`. The code never comes from Rust to here:
+/// the extension is what shows it, and the user types it.
 export global BrowserStore {
-    /// Navegador que pediu para parear; vazio quando não há pedido.
+    /// Browser that asked to pair; empty when there is no request.
     in property <string> pending;
     in property <string> error;
-    /// Login de outro site cuja senha a extensão pediu; vazio sem pedido.
+    /// Login of another site whose password the extension asked for; empty with no request.
     in property <string> asked;
-    /// Pedido de um site que exige verificar quem usa a chave de acesso.
+    /// Request from a site that requires verifying who uses the passkey.
     in property <string> presence;
     in property <string> presence-error;
     in property <bool> presence-busy;

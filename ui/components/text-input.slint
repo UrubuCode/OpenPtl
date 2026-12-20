@@ -1,14 +1,14 @@
 import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
 
-/// Entrada de texto de uma linha, sem moldura.
+/// One-line text input, with no frame.
 ///
-/// É o primitivo por trás de `UiField` e `UiSearchField`: eles desenham
-/// rótulo, borda e ícone em volta, e delegam o texto para cá. O placeholder
-/// mora aqui para que os três não o reimplementem cada um do seu jeito.
+/// It is the primitive behind `UiField` and `UiSearchField`: they draw
+/// label, border and icon around it, and delegate the text to here. The placeholder
+/// lives here so that the three do not each reimplement it their own way.
 ///
-/// O `TextInput` interno é mais largo que o recorte de propósito: é isso que
-/// deixa o texto rolar na horizontal enquanto se digita, em vez de truncar.
+/// The inner `TextInput` is wider than the clip on purpose: that is what
+/// lets the text scroll horizontally while typing, instead of truncating.
 export component UiTextInput inherits Rectangle {
     in property <string> placeholder;
     in property <bool> enabled: true;
@@ -17,7 +17,7 @@ export component UiTextInput inherits Rectangle {
     in property <int> font-weight: Type.weight-regular;
     in-out property <string> text;
 
-    /// Quem desenha a moldura precisa disto para acender a borda no foco.
+    /// Whoever draws the frame needs this to light up the border on focus.
     out property <bool> has-focus: input.has-focus;
 
     callback accepted();

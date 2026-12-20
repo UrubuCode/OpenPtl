@@ -3,7 +3,7 @@ import { Type } from "../theme/typography.slint";
 import { UiIcon, Icons } from "./icon.slint";
 import { UiTextInput } from "./text-input.slint";
 
-/// Um botão da barra de ferramentas do explorador.
+/// A button of the explorer's toolbar.
 component ToolButton inherits Rectangle {
     in property <image> source;
     callback clicked();
@@ -26,12 +26,12 @@ component ToolButton inherits Rectangle {
     }
 }
 
-/// A barra de caminho e ferramentas do explorador remoto.
+/// The path and tools bar of the remote explorer.
 ///
-/// O campo de texto é um só para criar pasta e para renomear, porque é um só
-/// lugar na barra: `naming` e `renaming` dizem qual dos dois está em curso, e
-/// ambos são in-out porque quem abre é o menu, lá fora, e quem fecha é o
-/// Enter, aqui dentro.
+/// The text field is a single one for creating a folder and for renaming, because it is a single
+/// place in the bar: `naming` and `renaming` say which of the two is in progress, and
+/// both are in-out because the one who opens is the menu, out there, and the one who closes is
+/// Enter, in here.
 export component FileToolbar inherits Rectangle {
     in property <string> path;
     in-out property <bool> naming: false;
@@ -70,12 +70,12 @@ export component FileToolbar inherits Rectangle {
             horizontal-stretch: 1;
             alignment: center;
             field := UiTextInput {
-                // Renomear e mover sao a mesma chamada no SFTP: um nome
-                // fica na pasta, um caminho com barra muda de pasta. Dizer
-                // isso no campo evita um segundo comando para o mesmo.
+                // Rename and move are the same call in SFTP: a name
+                // stays in the folder, a path with a slash changes folder. Saying
+                // this in the field avoids a second command for the same thing.
                 placeholder: root.naming
-                    ? "nome da pasta nova"
-                    : "novo nome, ou caminho com / para mover";
+                    ? @tr("name of the new folder")
+                    : @tr("new name, or a path with / to move");
                 font-size: Type.caption;
                 accepted => {
                     if (root.naming) {

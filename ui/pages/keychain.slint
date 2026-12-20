@@ -9,11 +9,11 @@ import { PageHeader } from "../patterns/page-header.slint";
 import { CardGrid, CardRow } from "../patterns/card-grid.slint";
 import { Modal } from "../patterns/modal.slint";
 
-/// Ícone e cor de cada tipo de entrada.
+/// Icon and colour of each entry kind.
 ///
-/// Três famílias, não um ícone só: numa lista de trinta entradas, achar "a
-/// chave de produção" entre senhas e tokens é trabalho de reconhecimento, e
-/// forma reconhece mais rápido que texto.
+/// Three families, not a single icon: in a list of thirty entries, finding "the
+/// production key" among passwords and tokens is recognition work, and
+/// shape is recognised faster than text.
 global KindMark {
     pure public function icon(family: string) -> image {
         return family == "ssh_key" ? Icons.key
@@ -32,11 +32,11 @@ global KindMark {
     }
 }
 
-/// Uma entrada, no mesmo formato do cartão de conexão: ícone, nome e tipo.
+/// One entry, in the same format as the connection card: icon, name and kind.
 ///
-/// Clicar abre a edição. Os botões "Editar" e "Excluir" que ficavam aqui
-/// sumiram — o primeiro repetia o clique, e o segundo apagava um segredo sem
-/// perguntar, a um pixel de distância de abrir a entrada.
+/// Clicking opens the edit. The "Edit" and "Delete" buttons that used to be
+/// here are gone — the first repeated the click, and the second erased a
+/// secret without asking, one pixel away from opening the entry.
 component KeychainCard inherits UiCard {
     in property <KeychainRow> data;
     callback edit-requested(string);
@@ -98,9 +98,9 @@ component KeychainCard inherits UiCard {
             alignment: center;
             horizontal-stretch: 0;
 
-            // Só aparece sob o ponteiro: numa lista de segredos, um botão de
-            // excluir permanentemente ao lado de cada linha é um convite ao
-            // clique errado.
+            // Only shows under the pointer: in a list of secrets, a button that
+            // permanently deletes beside every row is an invitation to the
+            // wrong click.
             Rectangle {
                 width: 28px;
                 height: 28px;
@@ -132,11 +132,11 @@ export component KeychainPage inherits VerticalLayout {
     HorizontalLayout {
         PageHeader {
             horizontal-stretch: 1;
-            title: "Chaveiro";
-            subtitle: "Senhas, chaves SSH e segredos guardados no cofre.";
+            title: @tr("Keychain");
+            subtitle: @tr("Passwords, SSH keys and secrets kept in the vault.");
         }
         UiButton {
-            label: "Nova entrada";
+            label: @tr("New entry");
             tone: ButtonTone.primary;
             icon: Icons.plus;
             clicked => { KeychainStore.create-requested(); }
@@ -146,7 +146,7 @@ export component KeychainPage inherits VerticalLayout {
     grid := CardGrid {
         vertical-stretch: 1;
         empty: KeychainStore.rows.length == 0;
-        empty-message: "Nenhuma entrada no chaveiro.";
+        empty-message: @tr("No entries in the keychain.");
 
         for line in KeychainStore.grid: CardRow {
             for cell in line.cells: KeychainCard {
@@ -163,13 +163,13 @@ export component KeychainPage inherits VerticalLayout {
     }
 }
 
-/// Confirmar a exclusão de uma entrada.
+/// Confirm the deletion of an entry.
 ///
-/// Diferente de revogar um host: aqui não há recuperação. A chave privada
-/// some do cofre e de todos os aparelhos, e não existe lixeira.
+/// Unlike revoking a host: here there is no recovery. The private key
+/// disappears from the vault and from every device, and there is no trash.
 export component KeychainDeleteDialog inherits Modal {
     open: KeychainStore.delete-open;
-    title: "Excluir esta entrada?";
+    title: @tr("Delete this entry?");
     dismissed => { KeychainStore.delete-open = false; }
 
     Text {
@@ -180,8 +180,7 @@ export component KeychainDeleteDialog inherits Modal {
         wrap: word-wrap;
     }
     Text {
-        text: "O segredo some do cofre e de todos os aparelhos que sincronizam. "
-            + "Não há lixeira, e as conexões que usam esta entrada param de abrir.";
+        text: @tr("The secret disappears from the vault and from every device that syncs. There is no trash, and connections that use this entry stop opening.");
         font-size: Type.body;
         color: Theme.text-secondary;
         wrap: word-wrap;
@@ -190,12 +189,12 @@ export component KeychainDeleteDialog inherits Modal {
         spacing: Theme.space-sm;
         alignment: end;
         UiButton {
-            label: "Cancelar";
+            label: @tr("Cancel");
             tone: ButtonTone.ghost;
             clicked => { KeychainStore.delete-open = false; }
         }
         UiButton {
-            label: "Excluir";
+            label: @tr("Delete");
             tone: ButtonTone.danger;
             clicked => {
                 KeychainStore.delete-requested(KeychainStore.deleting);

@@ -17,8 +17,8 @@ export component VaultPage inherits Rectangle {
     in property <bool> busy: false;
     in property <string> error;
     in property <int> failures;
-    // Cada recusa leva `shake` de um inteiro ao seguinte; a parte fracionária
-    // desenha o "não" do cartão, que termina parado onde estava.
+    // Each refusal takes `shake` from one integer to the next; the fractional part
+    // draws the card's "no", which ends up still where it was.
     property <float> shake: root.failures;
     property <float> step: root.shake - floor(root.shake);
     animate shake { duration: 450ms; }
@@ -28,14 +28,14 @@ export component VaultPage inherits Rectangle {
 
     property <string> password;
     property <string> confirmation;
-    // A criacao de cofre e um modo da mesma tela: abrir outra janela para
-    // digitar um nome seria desproporcional ao gesto.
+    // Creating a vault is a mode of the same screen: opening another window to
+    // type a name would be out of proportion to the gesture.
     in-out property <bool> naming: false;
     property <string> new-label;
 
-    /// Com um cofre escolhido a tela pede a senha; sem, mostra os cartões.
+    /// With a vault chosen the screen asks for the password; without one, it shows the cards.
     in-out property <bool> unlocking: false;
-    // Com um cofre só não há o que escolher.
+    // With a single vault there is nothing to choose.
     property <bool> cards: !root.naming && !root.unlocking && root.vaults.length > 1;
 
     function submit() {
@@ -55,7 +55,7 @@ export component VaultPage inherits Rectangle {
 
     background: Theme.canvas;
 
-    // Antes do cartao: clicar no fundo tira o foco do campo de senha.
+    // Before the card: clicking the background takes focus off the password field.
     FocusSink { }
 
     if root.cards: PageTransition {
@@ -64,7 +64,7 @@ export component VaultPage inherits Rectangle {
             spacing: Theme.space-lg;
 
             Text {
-                text: "Escolha um cofre";
+                text: @tr("Choose a vault");
                 font-size: Type.display;
                 font-weight: Type.weight-bold;
                 color: Theme.text-primary;
@@ -95,19 +95,19 @@ export component VaultPage inherits Rectangle {
             raised: true;
         x: (parent.width - self.width) / 2 + Math.sin(root.step * 1440deg) * (1 - root.step) * 14px;
             width: 400px;
-            // min-height e a altura justa do conteudo; preferred-height inclui a
-            // sobra que o layout aceitaria, e deixava um vazio no rodape do cartao.
+            // min-height is the exact height of the content; preferred-height includes the
+            // slack the layout would accept, and left a gap at the foot of the card.
             height: form.min-height;
 
             form := VerticalLayout {
                 padding: Theme.space-xl;
                 spacing: Theme.space-md;
-                // Sem isto o formulario distribui a sobra entre os filhos e abre
-                // lacunas entre o rotulo e o campo.
+                // Without this the form spreads the slack among the children and opens
+                // gaps between the label and the field.
                 alignment: start;
 
                 if !root.naming && root.vaults.length > 1: Text {
-                    text: "‹ Trocar de cofre";
+                    text: @tr("‹ Switch vault");
                     font-size: Type.label;
                     color: back.has-hover ? Theme.accent : Theme.text-muted;
 
@@ -123,10 +123,10 @@ export component VaultPage inherits Rectangle {
                 }
 
                 Text {
-                    text: root.naming ? "Novo cofre"
+                    text: root.naming ? @tr("New vault")
                         : root.vaults.length > 1 ? root.selected-label
-                        : root.state.initialized ? "Desbloquear cofre"
-                        : "Criar cofre";
+                        : root.state.initialized ? @tr("Unlock vault")
+                        : @tr("Create vault");
                     font-size: Type.display;
                     font-weight: Type.weight-bold;
                     color: Theme.text-primary;
@@ -134,18 +134,18 @@ export component VaultPage inherits Rectangle {
 
                 Text {
                     text: root.naming
-                            ? "Cada cofre guarda conexões, chaves e notas próprias, com senha mestre própria."
+                            ? @tr("Each vault keeps its own connections, keys and notes, with its own master password.")
                         : root.state.initialized
-                            ? "Informe a senha mestre para acessar seus perfis."
-                            : "Escolha uma senha mestre. Ela não pode ser recuperada.";
+                            ? @tr("Enter the master password to access your profiles.")
+                            : @tr("Choose a master password. It cannot be recovered.");
                     font-size: Type.body;
                     color: Theme.text-muted;
                     wrap: word-wrap;
                 }
 
                 if root.naming: UiField {
-                    label: "Nome do cofre";
-                    placeholder: "Trabalho, Pessoal, Cliente...";
+                    label: @tr("Vault name");
+                    placeholder: @tr("Work, Personal, Client...");
                     enabled: !root.busy;
                     value <=> root.new-label;
                     accepted => { root.create-vault(); }
@@ -155,7 +155,7 @@ export component VaultPage inherits Rectangle {
                     spacing: Theme.space-sm;
 
                     UiButton {
-                        label: "Cancelar";
+                        label: @tr("Cancel");
                         tone: ButtonTone.ghost;
                         enabled: !root.busy;
                         clicked => {
@@ -165,7 +165,7 @@ export component VaultPage inherits Rectangle {
                     }
 
                     UiButton {
-                        label: "Criar";
+                        label: @tr("Create");
                         tone: ButtonTone.primary;
                         enabled: !root.busy && root.new-label != "";
                         clicked => { root.create-vault(); }
@@ -173,19 +173,19 @@ export component VaultPage inherits Rectangle {
                 }
 
                 if !root.naming: UiField {
-                    label: "Senha mestre";
-                    placeholder: root.state.initialized ? "Digite a senha mestre" : "Mínimo de 6 caracteres";
+                    label: @tr("Master password");
+                    placeholder: root.state.initialized ? @tr("Enter the master password") : @tr("Minimum of 8 characters");
                     secret: true;
                     enabled: !root.busy;
                     value <=> root.password;
-                    // Enter confirma direto: exigir o clique no botao depois de
-                    // digitar a senha e um passo a mais sem motivo.
+                    // Enter confirms directly: requiring a click on the button after
+                    // typing the password is one more step for no reason.
                     accepted => { root.submit(); }
                 }
 
                 if !root.naming && !root.state.initialized: UiField {
-                    label: "Confirmar senha";
-                    placeholder: "Repita a senha mestre";
+                    label: @tr("Confirm password");
+                    placeholder: @tr("Repeat the master password");
                     secret: true;
                     enabled: !root.busy;
                     value <=> root.confirmation;
@@ -200,7 +200,7 @@ export component VaultPage inherits Rectangle {
                 }
 
                 if !root.naming: UiButton {
-                    label: root.busy ? "Desbloqueando..." : root.state.initialized ? "Desbloquear" : "Criar cofre";
+                    label: root.busy ? @tr("Unlocking...") : root.state.initialized ? @tr("Unlock") : @tr("Create vault");
                 icon: root.busy ? Icons.reload : @image-url("");
                 spinning: root.busy;
                     tone: ButtonTone.primary;
@@ -209,25 +209,25 @@ export component VaultPage inherits Rectangle {
                     clicked => { root.submit(); }
                 }
 
-                // Só aparece quando há transporte nesta plataforma e o cofre
-                // selecionado tem o embrulho do Ledger.
+                // Only shows when there is a transport on this platform and the selected
+                // vault has the Ledger wrapping.
                 if !root.naming && root.state.initialized && LedgerStore.supported && LedgerStore.enabled: UiButton {
-                    label: "Abrir com Ledger";
+                    label: @tr("Open with Ledger");
                     wide: true;
                     enabled: !root.busy;
                     clicked => { LedgerStore.unlock-requested(); }
                 }
 
                 if LedgerStore.waiting: Text {
-                    text: "Confirme no Ledger";
+                    text: @tr("Confirm on the Ledger");
                     font-size: Type.label;
                     color: Theme.text-muted;
                     horizontal-alignment: center;
                 }
 
-                // Com vários cofres o convite mora nos cartões.
+                // With several vaults the invitation lives on the cards.
                 if !root.naming && root.vaults.length <= 1: Text {
-                    text: "+ Adicionar outro cofre";
+                    text: @tr("+ Add another vault");
                     font-size: Type.label;
                     color: add.has-hover ? Theme.accent : Theme.text-muted;
                     horizontal-alignment: center;

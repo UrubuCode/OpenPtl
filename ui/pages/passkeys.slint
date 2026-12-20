@@ -8,7 +8,7 @@ import { ListPanel } from "../patterns/list-panel.slint";
 
 component PasskeyCard inherits UiCard {
     in property <SiteLoginRow> data;
-    /// Não há lixeira: sem a chave, o usuário pode perder a conta no site.
+    /// There is no trash: without the key, the user may lose their account on the site.
     property <bool> confirming;
 
     height: 68px;
@@ -30,7 +30,7 @@ component PasskeyCard inherits UiCard {
                 overflow: elide;
             }
             Text {
-                text: root.confirming ? "Sem ela você pode não conseguir mais entrar. Não dá para desfazer."
+                text: root.confirming ? @tr("Without it you may no longer be able to sign in. This cannot be undone.")
                     : root.data.username + "  ·  " + root.data.sites;
                 font-size: Type.caption;
                 color: root.confirming ? Theme.danger : Theme.text-muted;
@@ -42,12 +42,12 @@ component PasskeyCard inherits UiCard {
             spacing: Theme.space-sm;
             alignment: center;
             if root.confirming: UiButton {
-                label: "Cancelar";
+                label: @tr("Cancel");
                 tone: ButtonTone.ghost;
                 clicked => { root.confirming = false; }
             }
             UiButton {
-                label: root.confirming ? "Excluir de vez" : "Excluir";
+                label: root.confirming ? @tr("Delete for good") : @tr("Delete");
                 tone: ButtonTone.danger;
                 clicked => {
                     if (root.confirming) {
@@ -61,10 +61,10 @@ component PasskeyCard inherits UiCard {
     }
 }
 
-/// Chaves de acesso criadas pela extensão do navegador.
+/// Passkeys created by the browser extension.
 export component PasskeyList inherits ListPanel {
     empty: SiteLoginStore.passkeys.length == 0;
-    empty-message: "Nenhuma chave de acesso. Elas são criadas no site, pela extensão do navegador.";
+    empty-message: @tr("No passkeys. They are created on the site, through the browser extension.");
 
     for row in SiteLoginStore.passkeys: PasskeyCard { data: row; }
 }

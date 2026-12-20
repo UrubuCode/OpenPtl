@@ -5,8 +5,8 @@ export component UiCard inherits Rectangle {
     in property <bool> raised: false;
     in property <bool> interactive: false;
 
-    /// O ponteiro esta sobre o cartao. Exposto para o conteudo poder revelar
-    /// o que so deve aparecer no hover, como um botao de excluir.
+    /// The pointer is over the card. Exposed so the content can reveal
+    /// what should only appear on hover, such as a delete button.
     out property <bool> has-hover: hover.has-hover;
 
     background: root.raised ? Theme.surface-raised
@@ -23,8 +23,8 @@ export component UiCard inherits Rectangle {
         easing: Theme.ease-smooth;
     }
 
-    // Só escuta o ponteiro quando o cartão se declara interativo, para não
-    // roubar o hover dos botões que vivem dentro dele.
+    // Only listens to the pointer when the card declares itself interactive, so it does not
+    // steal the hover from the buttons that live inside it.
     hover := TouchArea {
         enabled: root.interactive;
     }

@@ -13,27 +13,27 @@ import { FileBrowser } from "./file-browser.slint";
 import { ConnectView } from "./connect-view.slint";
 import { EditorView } from "./editor-view.slint";
 
-/// Uma linha da listagem remota dentro de um bloco de arquivos.
-/// Bloco do workspace: a moldura do `BlockFrame` mais o corpo que corresponde
-/// ao tipo.
+/// One row of the remote listing inside a file block.
+/// Workspace block: the `BlockFrame` frame plus the body that corresponds
+/// to the kind.
 ///
-/// Existe como componente, e não inline na página, porque o mesmo bloco
-/// precisa renderizar em dois lugares: no canvas do workspace e numa janela
-/// própria, quando for arrastado para fora. Slint não reparenta componente
-/// vivo, então destacar é recriar este componente na janela nova.
+/// It exists as a component, and not inline in the page, because the same block
+/// needs to render in two places: on the workspace canvas and in a window
+/// of its own, when dragged out. Slint does not reparent a live component,
+/// so detaching is recreating this component in the new window.
 ///
-/// Por isso o corpo lê os globais de sessão e de arquivo diretamente: cada
-/// janela tem a sua instância deles, alimentada pelo Rust. Já os gestos da
-/// moldura seguem como callbacks herdados do `BlockFrame`, porque arrastar
-/// significa coisas diferentes nos dois hosts — mover o bloco no canvas, ou
-/// mover a janela no sistema.
+/// That is why the body reads the session and file globals directly: each
+/// window has its own instance of them, fed by Rust. The frame's gestures,
+/// on the other hand, remain callbacks inherited from `BlockFrame`, because dragging
+/// means different things in the two hosts — moving the block on the canvas, or
+/// moving the window in the system.
 export component WorkspaceBlock inherits BlockFrame {
     Rectangle {
         if root.data.kind == BlockKind.terminal: TerminalView {
-            // Sem moldura propria: quem emoldura e o bloco.
+            // No frame of its own: the block does the framing.
             framed: false;
-            // O terminal consome o clique para pegar o foco, entao a area de
-            // levantar do `BlockFrame` nunca o veria.
+            // The terminal consumes the click to take focus, so the raise
+            // area of `BlockFrame` would never see it.
             pressed => { root.raised(); root.settled(); }
             lines: SessionStore.terminal-lines;
             cursor-col: SessionStore.terminal-cursor-col;
@@ -45,8 +45,8 @@ export component WorkspaceBlock inherits BlockFrame {
             }
         }
 
-        // Cada conexão da IA tem a própria tela: o usuário pode assistir a duas e
-        // ainda usar o terminal dele.
+        // Each AI connection has its own screen: the user can watch two and
+        // still use their own terminal.
         if root.data.kind == BlockKind.agent: Rectangle {
             for screen in AgentStore.screens: Rectangle {
                 width: 100%;
@@ -58,7 +58,7 @@ export component WorkspaceBlock inherits BlockFrame {
                     height: 100%;
                     framed: false;
                     lines: screen.lines;
-                    // Ninguém digita aqui: sem cursor.
+                    // Nobody types here: no cursor.
                     cursor-row: -1;
                     pressed => { root.raised(); root.settled(); }
                     surface-resized(w, h, cw, ch) => {
@@ -91,14 +91,14 @@ export component WorkspaceBlock inherits BlockFrame {
 
         if root.data.kind == BlockKind.editor: EditorView { }
 
-        // Por cima, até a sessão abrir. O terminal por baixo já mede o espaço,
-        // e o remoto nasce do tamanho certo.
+        // On top, until the session opens. The terminal underneath already measures the space,
+        // and the remote is born the right size.
         for item in SessionStore.connecting: Rectangle {
             visible: item.session == root.data.session;
             if item.session == root.data.session: ConnectView {
                 data: item;
-                // A pergunta so aparece no bloco a quem ela pertence: duas
-                // conexoes subindo juntas nao podem mostrar a mesma chave.
+                // The question only appears in the block it belongs to: two
+                // connections coming up together must not show the same key.
                 challenge: SessionStore.challenge.id == item.session
                     ? SessionStore.challenge
                     : { active: false };

@@ -4,42 +4,42 @@ import { Type } from "../theme/typography.slint";
 import { MenuEntry } from "../models/menu.slint";
 import { SelectOption } from "../models/select-option.slint";
 
-/// Menu de contexto do produto.
+/// The product's context menu.
 ///
-/// Não usa `ContextMenuArea` com `Menu` porque aquele desenha o menu do
-/// sistema: no Windows ele vem com a moldura clara, o tipo do sistema e os
-/// cantos do sistema, no meio de uma janela que desenha tudo o resto por
-/// conta própria. Aqui é um `PopupWindow`, que é nosso.
+/// Does not use `ContextMenuArea` with `Menu` because that draws the
+/// system menu: on Windows it comes with the light frame, the system type and the
+/// system corners, in the middle of a window that draws everything else on
+/// its own. Here it is a `PopupWindow`, which is ours.
 ///
-/// As entradas vêm por propriedade e a escolha volta por `id`, nunca por
-/// rótulo: rótulo é texto de tela.
+/// The entries come in by property and the choice comes back by `id`, never by
+/// label: a label is screen text.
 export component UiContextMenu inherits PopupWindow {
     in property <[MenuEntry]> entries;
-    /// Editores instalados, listados sob "Abrir com".
+    /// Installed editors, listed under "Open with".
     ///
-    /// Lista a parte e nao entradas no mesmo vetor: o Slint nao monta array
-    /// em expressao, entao juntar os dois exigiria que o Rust soubesse o
-    /// rotulo de cada item do menu — texto de tela que e daqui.
+    /// A separate list and not entries in the same vector: Slint does not build an array
+    /// in an expression, so joining the two would require Rust to know the
+    /// label of each menu item — screen text that belongs here.
     in property <[SelectOption]> editors;
     in property <bool> show-editors: false;
     callback chosen(string);
     callback open-with(string);
 
-    /// Altura de uma entrada e de um separador.
+    /// Height of an entry and of a separator.
     property <length> row-height: 28px;
     property <length> gap-height: 7px;
     property <length> inset: Theme.space-xs;
 
-    // O tamanho é declarado, e não herdado do conteúdo. Um `Rectangle` que
-    // não está dentro de um layout não ganha tamanho dos filhos: ele ficava
-    // em 0×0 e o menu aparecia como texto solto, sem fundo, por cima da
-    // lista. Contar as linhas é mais honesto do que esperar que o Slint
-    // adivinhe.
+    // The size is declared, not inherited from the content. A `Rectangle` that
+    // is not inside a layout does not get a size from its children: it stayed
+    // at 0×0 and the menu appeared as loose text, with no background, on top of the
+    // list. Counting the rows is more honest than hoping Slint
+    // guesses.
     width: 200px;
     height: 2 * root.inset + rows.preferred-height;
 
-    // Fechar ao clicar fora e o que todo menu faz; sem isto ele so sairia da
-    // tela ao escolher alguma coisa.
+    // Closing on a click outside is what every menu does; without this it would only leave the
+    // screen when something was chosen.
     close-policy: PopupClosePolicy.close-on-click-outside;
 
     PageTransition {
@@ -95,8 +95,8 @@ export component UiContextMenu inherits PopupWindow {
                 }
             }
 
-            // "Abrir com", so quando ha editor instalado: um submenu vazio
-            // seria uma promessa que a maquina nao cumpre.
+            // "Open with", only when an editor is installed: an empty submenu
+            // would be a promise the machine does not keep.
             if root.show-editors && root.editors.length > 0: Rectangle {
                 min-height: root.gap-height;
                 Rectangle {
@@ -110,7 +110,7 @@ export component UiContextMenu inherits PopupWindow {
                 HorizontalLayout {
                     padding-left: Theme.space-md;
                     Text {
-                        text: "Abrir com";
+                        text: @tr("Open with");
                         vertical-alignment: center;
                         font-size: Type.caption;
                         color: Theme.text-muted;

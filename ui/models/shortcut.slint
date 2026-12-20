@@ -1,15 +1,15 @@
-/// Um atalho na tela de Controles.
+/// A shortcut on the Controls screen.
 ///
-/// `keys` e `default-keys` vêm prontos do Rust: montar o texto da combinação
-/// é a mesma regra que casa a tecla quando ela é pressionada, e as duas não
-/// podem divergir.
+/// `keys` and `default-keys` come ready from Rust: building the text of the combination
+/// is the same rule that matches the key when it is pressed, and the two
+/// cannot diverge.
 export struct ShortcutRow {
     id: string,
     label: string,
     scope: string,
     keys: string,
-    // Verdadeiro quando o usuário trocou: só aí faz sentido oferecer
-    // "restaurar", e só aí o padrão interessa a alguém.
+    // True when the user changed it: only then does it make sense to offer
+    // "restore", and only then does the default matter to anyone.
     changed: bool,
     default-keys: string,
 }

@@ -5,7 +5,7 @@ import { UiIcon, Icons } from "../components/icon.slint";
 import { ShortcutRow } from "../models/shortcut.slint";
 import { ShortcutStore } from "../state/shortcuts.slint";
 
-/// Uma linha de atalho: o que faz, e a tecla que o dispara.
+/// One shortcut row: what it does, and the key that triggers it.
 component ShortcutLine inherits Rectangle {
     in property <ShortcutRow> data;
     in property <bool> capturing: false;
@@ -31,8 +31,8 @@ component ShortcutLine inherits Rectangle {
             overflow: elide;
         }
 
-        // Restaurar so aparece quando ha o que restaurar: um botao permanente
-        // que na maioria das linhas nao faz nada e so ruido.
+        // Restore only shows when there is something to restore: a permanent
+        // button that does nothing on most rows is just noise.
         if root.data.changed && !root.capturing: VerticalLayout {
             alignment: center;
             Rectangle {
@@ -67,7 +67,7 @@ component ShortcutLine inherits Rectangle {
                     padding-left: Theme.space-sm;
                     padding-right: Theme.space-sm;
                     Text {
-                        text: root.capturing ? "pressione as teclas" : root.data.keys;
+                        text: root.capturing ? @tr("press the keys") : root.data.keys;
                         horizontal-alignment: center;
                         vertical-alignment: center;
                         font-size: Type.caption;
@@ -91,15 +91,15 @@ component ShortcutLine inherits Rectangle {
     }
 }
 
-/// A lista de atalhos, agrupada por onde cada um vale.
+/// The list of shortcuts, grouped by where each one applies.
 export component ControlsSection inherits VerticalLayout {
     in property <string> scope;
 
     spacing: 2px;
 
     for item in ShortcutStore.rows: ShortcutLine {
-        // Um `for` por escopo, filtrando: o Slint nao tem lista aninhada, e
-        // duas listas no Rust fariam a tela saber a ordem dos grupos.
+        // One `for` per scope, filtering: Slint has no nested list, and two
+        // lists in Rust would make the screen know the order of the groups.
         visible: item.scope == root.scope;
         height: item.scope == root.scope ? 34px : 0px;
         data: item;
@@ -107,31 +107,31 @@ export component ControlsSection inherits VerticalLayout {
     }
 }
 
-/// A aba inteira de Controles.
+/// The whole Controls tab.
 ///
-/// Os cartões moram aqui e não na página porque a página já não cabia no
-/// limite de linhas, e porque os dois grupos e o aviso são uma coisa só:
-/// quem mexer num mexe nos outros.
+/// The cards live here and not in the page because the page no longer fit
+/// within the line limit, and because the two groups and the notice are one
+/// thing: whoever touches one touches the others.
 export component ControlsTab inherits VerticalLayout {
     spacing: Theme.space-md;
 
     SectionCard {
-        title: "Atalhos do painel";
+        title: @tr("Panel shortcuts");
         icon: Icons.app;
 
-        ControlsSection { scope: "Painel"; }
+        ControlsSection { scope: "panel"; }
     }
 
     SectionCard {
-        title: "Atalhos do terminal";
+        title: @tr("Terminal shortcuts");
         icon: Icons.terminal;
 
-        ControlsSection { scope: "Terminal"; }
+        ControlsSection { scope: "terminal"; }
 
         Text {
-            // Explica a escolha antes de ela parecer arbitraria: no terminal
-            // quase toda tecla pertence ao servidor.
-            text: "No terminal, Ctrl+C e Ctrl+V pertencem ao servidor — por isso copiar e colar levam Shift. Shift+Insert tambem cola.";
+            // Explains the choice before it looks arbitrary: in the terminal
+            // almost every key belongs to the server.
+            text: @tr("In the terminal, Ctrl+C and Ctrl+V belong to the server — that is why copy and paste take Shift. Shift+Insert also pastes.");
             font-size: Type.caption;
             color: Theme.text-muted;
             wrap: word-wrap;

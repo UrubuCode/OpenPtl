@@ -2,11 +2,11 @@ import { SelectOption } from "../models/select-option.slint";
 import { FileRow } from "../models/file.slint";
 import { TransferRow } from "../models/transfer.slint";
 
-/// Navegação remota, fila de transferências e o editor de arquivo.
+/// Remote browsing, transfer queue and the file editor.
 ///
-/// SEM ESCRITOR: SFTP e editor foram removidos para serem reescritos. Separe
-/// um `EditorStore` daqui quando o editor voltar — enquanto é só uma imagem
-/// rasterizada e quatro campos, não compensa o arquivo a mais.
+/// NO WRITER: SFTP and the editor were removed to be rewritten. Split
+/// an `EditorStore` out of here when the editor comes back — while it is just an image
+/// rasterized and four fields, the extra file is not worth it.
 export global FileStore {
     in property <[FileRow]> rows;
     in property <string> path;
@@ -17,14 +17,14 @@ export global FileStore {
     in property <image> editor-surface;
     in property <bool> editor-dirty;
     in property <string> editor-message;
-    /// "linha:coluna", pronto para a barra: montar isso no Slint exigiria
-    /// que ele soubesse contar caracteres do jeito que o editor conta.
+    /// "line:column", ready for the bar: building this in Slint would require
+    /// it to know how to count characters the way the editor counts them.
     in property <string> editor-cursor;
-    /// O conteudo ainda esta vindo do servidor.
+    /// The content is still arriving from the server.
     in property <bool> editor-loading: false;
-    /// Editores instalados nesta maquina, para o "Abrir com".
+    /// Editors installed on this machine, for "Open with".
     in property <[SelectOption]> editors;
-    /// Caminho e id do editor. Id vazio significa o editor interno.
+    /// Path and id of the editor. An empty id means the internal editor.
     callback open-with-requested(string, string);
 
     callback path-requested(string);
@@ -38,9 +38,9 @@ export global FileStore {
     callback rename-requested(string, string);
     callback copy-path-requested(string);
 
-    // Dialogo de permissoes. O estado vem do Rust, nao do Slint: quem decidiu
-    // abrir foi um clique, mas quem sabe os bits atuais e quem acabou de
-    // listar, e manter um escritor so e a regra desta camada.
+    // Permissions dialog. The state comes from Rust, not from Slint: what decided
+    // to open was a click, but what knows the current bits is whoever just
+    // listed, and keeping a single writer is the rule of this layer.
     in property <bool> permissions-open: false;
     in property <string> permissions-target;
     in property <int> permissions-bits;
@@ -51,8 +51,8 @@ export global FileStore {
     callback editor-open-requested(string);
     callback editor-key-pressed(string, bool, bool);
     callback editor-clicked(int, int);
-    /// Quanto a roda andou, em pixels. O editor converte em linhas: quem
-    /// sabe a altura de uma linha e quem desenha.
+    /// How far the wheel moved, in pixels. The editor converts it into lines: whoever
+    /// knows the height of a line is whoever draws.
     callback editor-scrolled(int);
     callback editor-resized(int, int);
     callback editor-save-requested();

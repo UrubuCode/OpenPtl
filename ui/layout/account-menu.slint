@@ -23,8 +23,8 @@ component MenuRow inherits Rectangle {
         padding-right: Theme.space-sm;
         spacing: Theme.space-sm;
 
-        // Nome em cima e endereco embaixo: lado a lado, o endereco longo
-        // espremia o nome ate sobrar so um pedaco dele.
+        // Name on top and address below: side by side, a long address
+        // squeezed the name until only a piece of it was left.
         VerticalLayout {
             horizontal-stretch: 1;
             alignment: center;
@@ -58,16 +58,16 @@ component MenuRow inherits Rectangle {
     }
 }
 
-/// Avatar da conta na barra de título e o menu que ele abre.
+/// The account avatar in the title bar and the menu it opens.
 ///
-/// A sincronização deixou a sidebar: ela pertence à conta, não a uma seção. O
-/// menu também escolhe por qual servidor a autenticação passa, que era o que
-/// faltava para trocar de servidor sem editar configurações.
+/// Synchronization left the sidebar: it belongs to the account, not to a section. The
+/// menu also chooses which server authentication goes through, which was what
+/// was missing to switch servers without editing settings.
 export component AccountAvatar inherits Rectangle {
     in property <bool> connected: false;
     in property <bool> busy: false;
     in property <string> account;
-    /// Iniciais ja prontas: o Slint nao indexa string, entao quem monta e o Rust.
+    /// Initials already built: Slint does not index a string, so Rust assembles them.
     in property <string> initials: "?";
     in property <string> message;
     in property <bool> open: false;
@@ -92,7 +92,7 @@ export component AccountAvatar inherits Rectangle {
             color: root.connected ? Theme.text-on-accent : Theme.text-muted;
         }
 
-        // Ponto de atividade enquanto a sincronização roda.
+        // Activity dot while synchronization runs.
         if root.busy: Rectangle {
             x: parent.width - 7px;
             y: parent.height - 7px;
@@ -109,8 +109,8 @@ export component AccountAvatar inherits Rectangle {
     }
 }
 
-/// Painel da conta. Vive no nível da janela, não dentro da barra de título: ali
-/// a área de conteúdo é desenhada depois e cobriria o menu.
+/// The account panel. It lives at the window level, not inside the title bar: there
+/// the content area is drawn later and would cover the menu.
 export component AccountPanel inherits Rectangle {
     in property <bool> open: false;
 
@@ -118,7 +118,7 @@ export component AccountPanel inherits Rectangle {
 
     visible: root.open;
 
-    // Véu invisível: um clique fora fecha o menu.
+    // Invisible veil: a click outside closes the menu.
     TouchArea {
         clicked => { root.dismissed(); }
     }
@@ -142,7 +142,7 @@ export component AccountPanel inherits Rectangle {
             spacing: Theme.space-sm;
 
             Text {
-                text: SyncStore.connected ? SyncStore.account : "Nenhuma conta conectada";
+                text: SyncStore.connected ? SyncStore.account : @tr("No account connected");
                 font-size: Type.label;
                 font-weight: Type.weight-medium;
                 color: Theme.text-primary;
@@ -162,10 +162,10 @@ export component AccountPanel inherits Rectangle {
 
             Rectangle { height: 1px; background: Theme.border; }
 
-            // O servidor de autenticação é só do Google: o GitHub não usa
-            // intermediário, o login é o fluxo de dispositivo.
+            // The authentication server is Google's only: GitHub uses no
+            // intermediary, the login is the device flow.
             if !SyncStore.github: Text {
-                text: "Servidor de autenticação";
+                text: @tr("Authentication server");
                 font-size: Type.caption;
                 color: Theme.text-muted;
             }
@@ -183,13 +183,13 @@ export component AccountPanel inherits Rectangle {
             Rectangle { height: 1px; background: Theme.border; }
 
             if !SyncStore.connected: UiButton {
-                label: "Conectar conta";
+                label: @tr("Connect account");
                 tone: ButtonTone.primary;
                 wide: true;
                 enabled: !SyncStore.busy;
                 clicked => {
-                    // No GitHub o painel fica aberto: é nele que aparece o
-                    // código a digitar no navegador.
+                    // On GitHub the panel stays open: that is where the
+                    // code to type in the browser appears.
                     if !SyncStore.github {
                         root.dismissed();
                     }
@@ -201,7 +201,7 @@ export component AccountPanel inherits Rectangle {
                 spacing: Theme.space-sm;
 
                 UiButton {
-                    label: "Enviar";
+                    label: @tr("Upload");
                     tone: ButtonTone.primary;
                     enabled: !SyncStore.busy;
                     clicked => {
@@ -210,7 +210,7 @@ export component AccountPanel inherits Rectangle {
                     }
                 }
                 UiButton {
-                    label: "Baixar";
+                    label: @tr("Download");
                     enabled: !SyncStore.busy;
                     clicked => {
                         root.dismissed();
@@ -218,7 +218,7 @@ export component AccountPanel inherits Rectangle {
                     }
                 }
                 UiButton {
-                    label: "Sair";
+                    label: @tr("Sign out");
                     tone: ButtonTone.danger;
                     enabled: !SyncStore.busy;
                     clicked => {

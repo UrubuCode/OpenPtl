@@ -9,12 +9,12 @@ import { PageHeader } from "../patterns/page-header.slint";
 import { CardGrid, CardRow } from "../patterns/card-grid.slint";
 import { Modal } from "../patterns/modal.slint";
 
-/// Um host confirmado, no mesmo formato dos outros cartões.
+/// A confirmed host, in the same format as the other cards.
 ///
-/// A impressão digital não cabe num terço da largura e é cortada de
-/// propósito: quem confere uma chave faz isso no diálogo de revogar, onde
-/// ela aparece inteira. Na lista o que importa é QUAIS servidores estão
-/// confirmados, não os caracteres de cada um.
+/// The fingerprint does not fit in a third of the width and is cut off on
+/// purpose: whoever checks a key does so in the revoke dialog, where it
+/// shows in full. In the list what matters is WHICH servers are
+/// confirmed, not the characters of each one.
 component KnownHostCard inherits UiCard {
     in property <KnownHostRow> data;
     callback revoke-requested(KnownHostRow);
@@ -68,8 +68,8 @@ component KnownHostCard inherits UiCard {
             alignment: center;
             horizontal-stretch: 0;
 
-            // Só sob o ponteiro, como no chaveiro: um botão de revogar fixo
-            // ao lado de cada host é um clique errado esperando acontecer.
+            // Only under the pointer, as in the keychain: a fixed revoke button
+            // beside every host is a wrong click waiting to happen.
             Rectangle {
                 width: 28px;
                 height: 28px;
@@ -99,8 +99,8 @@ export component KnownHostsPage inherits VerticalLayout {
     spacing: Theme.space-lg;
 
     PageHeader {
-        title: "Hosts conhecidos";
-        subtitle: "Servidores cuja impressão digital você já confirmou. Revogar exige nova confirmação na próxima conexão.";
+        title: @tr("Known hosts");
+        subtitle: @tr("Servers whose fingerprint you have already confirmed. Revoking requires a new confirmation on the next connection.");
     }
 
     if KnownHostsStore.message != "": Text {
@@ -121,7 +121,7 @@ export component KnownHostsPage inherits VerticalLayout {
     grid := CardGrid {
         vertical-stretch: 1;
         empty: KnownHostsStore.rows.length == 0;
-        empty-message: "Nenhum host confirmado ainda.";
+        empty-message: @tr("No confirmed hosts yet.");
 
         for line in KnownHostsStore.grid: CardRow {
             for cell in line.cells: KnownHostCard {
@@ -136,20 +136,21 @@ export component KnownHostsPage inherits VerticalLayout {
     }
 }
 
-/// Confirmar a revogação, com a impressão digital à vista.
+/// Confirm the revocation, with the fingerprint in view.
 ///
-/// O botão sozinho apagava na hora. Revogar não é destrutivo como apagar um
-/// arquivo — o host volta a ser perguntado na próxima conexão — mas é a
-/// decisão de segurança mais delicada do programa: quem revoga por engano
-/// aceita de novo sem olhar, e é exatamente assim que um host trocado passa.
+/// The button alone deleted on the spot. Revoking is not destructive like
+/// deleting a file — the host is asked about again on the next connection —
+/// but it is the most delicate security decision in the program: whoever
+/// revokes by mistake accepts again without looking, and that is exactly how
+/// a swapped host gets through.
 ///
-/// Por isso o diálogo mostra a impressão digital, e não só o nome: a pergunta
-/// certa não é "tem certeza?", é "é esta chave mesmo?".
+/// That is why the dialog shows the fingerprint, and not just the name: the
+/// right question is not "are you sure?", it is "is this really the key?".
 export component KnownHostRevokeDialog inherits Modal {
     property <KnownHostRow> target: KnownHostsStore.revoking;
 
     open: KnownHostsStore.revoke-open;
-    title: "Revogar este host?";
+    title: @tr("Revoke this host?");
     dismissed => { KnownHostsStore.revoke-open = false; }
 
     Text {
@@ -167,8 +168,7 @@ export component KnownHostRevokeDialog inherits Modal {
         wrap: word-wrap;
     }
     Text {
-        text: "A chave sai do cofre e de todos os aparelhos que sincronizam. "
-            + "Na próxima conexão este servidor pede a sua confirmação de novo.";
+        text: @tr("The key leaves the vault and every device that syncs. On the next connection this server asks for your confirmation again.");
         font-size: Type.body;
         color: Theme.text-secondary;
         wrap: word-wrap;
@@ -177,12 +177,12 @@ export component KnownHostRevokeDialog inherits Modal {
         spacing: Theme.space-sm;
         alignment: end;
         UiButton {
-            label: "Cancelar";
+            label: @tr("Cancel");
             tone: ButtonTone.ghost;
             clicked => { KnownHostsStore.revoke-open = false; }
         }
         UiButton {
-            label: "Revogar";
+            label: @tr("Revoke");
             tone: ButtonTone.danger;
             clicked => {
                 KnownHostsStore.remove-requested(root.target.line-raw);

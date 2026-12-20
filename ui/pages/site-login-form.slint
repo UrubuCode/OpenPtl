@@ -8,15 +8,15 @@ import { UiFieldArea } from "../components/field-area.slint";
 import { UiToggle } from "../components/toggle.slint";
 import { Drawer } from "../patterns/drawer.slint";
 
-/// Formulário de login de site, em gaveta.
+/// Site login form, in a drawer.
 export component SiteLoginForm inherits Drawer {
     in property <SiteLoginDraft> draft;
     in property <string> error;
     callback saved(SiteLoginDraft);
     callback cancelled();
 
-    title: root.draft.id == "" ? "Novo login" : "Editar login";
-    description: "A extensão do navegador só vai oferecer este login nos endereços abaixo.";
+    title: root.draft.id == "" ? @tr("New login") : @tr("Edit login");
+    description: @tr("The browser extension will only offer this login on the addresses below.");
     dismissed => { root.cancelled(); }
 
     property <SiteLoginDraft> edited: root.draft;
@@ -26,26 +26,26 @@ export component SiteLoginForm inherits Drawer {
         alignment: start;
 
         UiField {
-            label: "Nome";
-            placeholder: "Vazio usa o endereço do site";
+            label: @tr("Name");
+            placeholder: @tr("Empty uses the site address");
             value <=> root.edited.title;
         }
 
         UiFieldArea {
-            label: "Endereços, um por linha";
-            placeholder: "exemplo.com";
+            label: @tr("Addresses, one per line");
+            placeholder: @tr("example.com");
             box-height: 64px;
             value <=> root.edited.sites;
         }
 
         UiToggle {
-            label: "Só neste endereço exato, sem subdomínios";
+            label: @tr("Only this exact address, no subdomains");
             checked <=> root.edited.exact;
         }
 
         UiField {
-            label: "Usuário";
-            placeholder: "Nome de usuário ou e-mail";
+            label: @tr("User");
+            placeholder: @tr("Username or email");
             value <=> root.edited.username;
         }
 
@@ -54,8 +54,8 @@ export component SiteLoginForm inherits Drawer {
 
             UiField {
                 horizontal-stretch: 1;
-                label: "Senha";
-                placeholder: "Valor protegido";
+                label: @tr("Password");
+                placeholder: @tr("Protected value");
                 secret: true;
                 revealable: true;
                 value <=> root.edited.password;
@@ -63,36 +63,38 @@ export component SiteLoginForm inherits Drawer {
             VerticalLayout {
                 alignment: end;
                 UiButton {
-                    label: "Gerar";
+                    label: @tr("Generate");
                     clicked => { root.edited.password = SiteLoginStore.generate-password(); }
                 }
             }
         }
 
         UiField {
-            label: "Chave 2FA";
-            placeholder: "Opcional: a chave que o site mostra com o QR code";
+            label: @tr("2FA key");
+            placeholder: @tr("Optional: the key the site shows with the QR code");
             secret: true;
             revealable: true;
             value <=> root.edited.totp;
         }
 
         UiFieldArea {
-            label: "Observações";
-            placeholder: "Opcional";
+            // The same English word names the notes section and this field, and the
+            // two do not translate alike; the context separates them.
+            label: @tr("field" => "Notes");
+            placeholder: @tr("Optional");
             box-height: 88px;
             value <=> root.edited.notes;
         }
 
         if SiteLoginStore.history.length > 0: Text {
-            text: "Senhas anteriores";
+            text: @tr("Previous passwords");
             font-size: Type.label;
             font-weight: Type.weight-medium;
             color: Theme.text-primary;
         }
 
         for old in SiteLoginStore.history: UiField {
-            label: "Até " + old.changed-at;
+            label: @tr("Until {}", old.changed-at);
             secret: true;
             revealable: true;
             value: old.password;
@@ -110,12 +112,12 @@ export component SiteLoginForm inherits Drawer {
             alignment: end;
 
             UiButton {
-                label: "Cancelar";
+                label: @tr("Cancel");
                 tone: ButtonTone.ghost;
                 clicked => { root.cancelled(); }
             }
             UiButton {
-                label: "Salvar";
+                label: @tr("Save");
                 tone: ButtonTone.primary;
                 clicked => { root.saved(root.edited); }
             }

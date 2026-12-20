@@ -8,8 +8,8 @@ component FrameButton inherits Rectangle {
     in property <bool> destructive: false;
     callback clicked();
 
-    // Um pouco menor que a barra, para sobrar respiro em cima e embaixo: com
-    // a mesma altura dela os botoes encostavam nas duas bordas.
+    // A little smaller than the bar, to leave breathing room above and below: at
+    // the same height as the bar the buttons touched both edges.
     width: 20px;
     height: 20px;
     border-radius: Theme.radius-sm;
@@ -30,30 +30,30 @@ component FrameButton inherits Rectangle {
     }
 }
 
-/// Moldura de um bloco flutuante: cabeçalho para arrastar, botões de minimizar
-/// e fechar, e uma alça de redimensionamento no canto.
+/// Frame of a floating block: a header to drag, minimize and close buttons,
+/// and a resize handle in the corner.
 ///
-/// A pilha interna é um `VerticalLayout`. Posicionar cabeçalho e corpo à mão,
-/// com `y` e `height` calculados, deixava o cabeçalho renderizando vazio;
-/// deixar o layout resolver a divisão é mais simples e não quebra.
+/// The inner stack is a `VerticalLayout`. Placing header and body by hand,
+/// with computed `y` and `height`, left the header rendering empty;
+/// letting the layout resolve the split is simpler and does not break.
 export component BlockFrame inherits Rectangle {
     in property <BlockRow> data;
     callback moved(length, length);
     callback resized(length, length);
     callback raised();
-    /// O gesto terminou: e a hora de reordenar sem interromper a captura.
+    /// The gesture ended: this is the moment to reorder without interrupting the capture.
     callback settled();
-    /// Vira janela propria. O Slint nao reparenta componente vivo, entao isto
-    /// destroi o bloco aqui e cria um equivalente la -- a sessao sobrevive
-    /// porque mora em Rust, nao no bloco.
+    /// Becomes its own window. Slint does not reparent a live component, so this
+    /// destroys the block here and creates an equivalent one there -- the session survives
+    /// because it lives in Rust, not in the block.
     callback detached();
-    /// Ocupa o canvas inteiro, ou volta ao tamanho anterior.
+    /// Takes the whole canvas, or returns to the previous size.
     callback maximize-toggled();
     callback minimize-toggled();
     callback closed();
 
-    // Barra enxuta: ela e cromo, nao conteudo. Cada pixel aqui sai do
-    // terminal, que e o que o usuario veio ver.
+    // Lean bar: it is chrome, not content. Every pixel here comes out of the
+    // terminal, which is what the user came to see.
     property <length> bar-height: 24px;
 
     x: root.data.x;
@@ -62,21 +62,21 @@ export component BlockFrame inherits Rectangle {
     height: root.data.minimized ? root.bar-height : root.data.height;
     background: Theme.surface;
     border-radius: Theme.radius-md;
-    // Cinza sempre, azul no bloco ativo. A borda separa um bloco do outro
-    // quando eles se encostam no canvas, que a barra sozinha nao fazia; e o
-    // azul diz onde o teclado vai cair, que num canvas com varios blocos
-    // abertos nao se adivinha.
+    // Grey always, blue on the active block. The border separates one block from another
+    // when they touch on the canvas, which the bar alone did not do; and the
+    // blue says where the keyboard will land, which on a canvas with several
+    // open blocks cannot be guessed.
     border-width: 1px;
     border-color: root.data.active ? Theme.accent : Theme.border;
     animate border-color { duration: Theme.motion-fast; }
     clip: true;
 
-    // Clicar em QUALQUER ponto do bloco traz ele a frente. Declarada antes do
-    // conteudo, esta area fica atras dele: o terminal e a lista de arquivos
-    // continuam recebendo o clique, e so o que ninguem trata chega aqui.
+    // Clicking ANYWHERE on the block brings it to the front. Declared before the
+    // content, this area sits behind it: the terminal and the file list
+    // keep receiving the click, and only what nobody handles reaches here.
     //
-    // Sem isto so a barra levantava, entao clicar no terminal de um bloco
-    // coberto nao o trazia para cima.
+    // Without this only the bar raised it, so clicking on the terminal of a
+    // covered block did not bring it up.
     TouchArea {
         pointer-event(event) => {
             if (event.kind == PointerEventKind.down) {
@@ -86,8 +86,8 @@ export component BlockFrame inherits Rectangle {
         }
     }
 
-    // A altura não é animada: durante o redimensionamento a animação persegue
-    // o alvo e o bloco parece não acompanhar o ponteiro.
+    // The height is not animated: during resizing the animation chases
+    // the target and the block seems not to follow the pointer.
 
     VerticalLayout {
         Rectangle {
@@ -112,18 +112,18 @@ export component BlockFrame inherits Rectangle {
                 double-clicked => { root.minimize-toggled(); }
             }
 
-            // Cada item vai dentro de um VerticalLayout centrado. Um
-            // HorizontalLayout IGNORA o `y` que o filho pede e o estica na
-            // vertical: era por isso que o ponto e os botoes saiam fora de
-            // linha com o titulo.
+            // Each item goes inside a centred VerticalLayout. A
+            // HorizontalLayout IGNORES the `y` the child asks for and stretches it
+            // vertically: that is why the dot and the buttons came out of
+            // line with the title.
             HorizontalLayout {
                 padding-left: Theme.space-sm;
                 padding-right: 2px;
                 spacing: Theme.space-sm;
 
-                // Ponto do tipo do bloco. Diz "terminal" sem gastar uma
-                // palavra: o subtitulo competia com o titulo pela mesma linha
-                // e era o texto menos util dos dois.
+                // Dot for the block kind. It says "terminal" without spending a
+                // word: the subtitle competed with the title for the same line
+                // and was the less useful text of the two.
                 VerticalLayout {
                     alignment: center;
                     Rectangle {
@@ -188,8 +188,8 @@ export component BlockFrame inherits Rectangle {
         }
     }
 
-    // Alça de redimensionamento. Fica por último para receber o ponteiro antes
-    // do conteúdo que encosta no canto.
+    // Resize handle. Last, so it receives the pointer before the
+    // content that touches the corner.
     if !root.data.minimized: Rectangle {
         x: parent.width - 22px;
         y: parent.height - 22px;

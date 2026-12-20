@@ -3,11 +3,11 @@ import { Type } from "../theme/typography.slint";
 import { UiIcon, Icons } from "./icon.slint";
 import { FileStore } from "../state/files.slint";
 
-/// O editor de texto remoto.
+/// The remote text editor.
 ///
-/// O conteúdo é uma imagem: o Slint não estiliza texto por trecho, então o
-/// `cosmic-text` rasteriza no Rust e aqui só se mostra o resultado. Teclas e
-/// cliques voltam para lá pelo `FileStore`.
+/// The content is an image: Slint does not style text per span, so
+/// `cosmic-text` rasterizes in Rust and here only the result is shown. Keys and
+/// clicks go back there through `FileStore`.
 export component EditorView inherits Rectangle {
     background: Theme.terminal-bg;
 
@@ -24,8 +24,8 @@ export component EditorView inherits Rectangle {
 
                 Text {
                     horizontal-stretch: 1;
-                    // O ponto de alterado fica junto do nome, como em todo
-                    // editor: e ali que o olho procura antes de fechar.
+                    // The modified dot sits next to the name, as in every
+                    // editor: it is where the eye looks before closing.
                     text: FileStore.editor-path + (FileStore.editor-dirty ? " •" : "");
                     vertical-alignment: center;
                     font-size: Type.caption;
@@ -79,20 +79,20 @@ export component EditorView inherits Rectangle {
                 width: 100%;
                 height: 100%;
                 source: FileStore.editor-surface;
-                // Sem suavizar: a imagem ja esta na resolucao da tela, e
-                // interpolar so borraria as letras.
+                // No smoothing: the image is already at screen resolution, and
+                // interpolating would only blur the letters.
                 image-rendering: pixelated;
             }
 
-            // O tamanho vai para o Rust, que e quem desenha: sem isto o
-            // editor rasterizaria num buffer de tamanho zero.
+            // The size goes to Rust, which is what draws: without this the
+            // editor would rasterize into a zero-size buffer.
             changed width => { FileStore.editor-resized(self.width / 1px, self.height / 1px); }
             changed height => { FileStore.editor-resized(self.width / 1px, self.height / 1px); }
             init => { FileStore.editor-resized(self.width / 1px, self.height / 1px); }
 
-            // Enquanto o conteudo vem do servidor. O bloco ja esta aberto: o
-            // duplo clique tem de responder na hora, e nao depois do tempo
-            // que a rede levar.
+            // While the content comes from the server. The block is already open: the
+            // double click has to respond at once, and not after however long
+            // the network takes.
             if FileStore.editor-loading: Rectangle {
                 background: Theme.terminal-bg;
 
@@ -122,7 +122,7 @@ export component EditorView inherits Rectangle {
                             }
                         }
                         Text {
-                            text: "Lendo o arquivo...";
+                            text: @tr("Reading the file...");
                             horizontal-alignment: center;
                             font-size: Type.caption;
                             color: Theme.text-muted;
@@ -137,10 +137,10 @@ export component EditorView inherits Rectangle {
                     FileStore.editor-clicked(self.mouse-x / 1px, self.mouse-y / 1px);
                 }
 
-                // A roda rola o EDITOR, e nao o que esta atras dele. Sem
-                // consumir o evento, ele subia para o `ScrollView` do bloco
-                // e rolava a lista de arquivos enquanto o texto ficava
-                // parado.
+                // The wheel scrolls the EDITOR, and not what is behind it. Without
+                // consuming the event, it went up to the block's `ScrollView`
+                // and scrolled the file list while the text stayed
+                // still.
                 scroll-event(event) => {
                     FileStore.editor-scrolled(event.delta-y / 1px);
                     accept

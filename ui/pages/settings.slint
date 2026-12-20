@@ -34,16 +34,16 @@ export component SettingsPage inherits VerticalLayout {
     spacing: Theme.space-md;
 
     PageHeader {
-        title: "Configurações";
-        subtitle: root.tab == 0 ? "Aplicação"
-            : root.tab == 1 ? "Terminal"
-            : root.tab == 2 ? "Controles"
-            : root.tab == 3 ? "Atualizações"
-            : "Segurança";
+        title: @tr("Settings");
+        subtitle: root.tab == 0 ? @tr("Application")
+            : root.tab == 1 ? @tr("Terminal")
+            : root.tab == 2 ? @tr("Controls")
+            : root.tab == 3 ? @tr("Updates")
+            : @tr("Security");
     }
 
     TabBar {
-        tabs: ["Aplicação", "Terminal", "Controles", "Atualizações", "Segurança"];
+        tabs: [@tr("Application"), @tr("Terminal"), @tr("Controls"), @tr("Updates"), @tr("Security")];
         icons: [Icons.app, Icons.terminal, Icons.keychain, Icons.reload, Icons.security];
         current <=> root.tab;
     }
@@ -51,23 +51,23 @@ export component SettingsPage inherits VerticalLayout {
     ScrollView {
         vertical-stretch: 1;
 
-        // `TabContent` da o mesmo respiro e a mesma separacao do controle que
-        // o formulario do chaveiro usa: duas telas com abas tem de parecer a
-        // mesma coisa.
+        // `TabContent` gives the same breathing room and the same control
+        // separation the keychain form uses: two screens with tabs must look
+        // like the same thing.
         TabContent {
             current: root.tab;
             alignment: start;
 
             if root.tab == 0: SectionCard {
-                title: "Conexão";
+                title: @tr("Connection");
                 icon: Icons.connections;
 
                 UiToggle {
-                    label: "Reconectar automaticamente ao perder a sessão";
+                    label: @tr("Reconnect automatically when the session is lost");
                     checked <=> root.edited.auto-reconnect-enabled;
                 }
                 UiField {
-                    label: "Espera antes de reconectar (segundos)";
+                    label: @tr("Wait before reconnecting (seconds)");
                     placeholder: "5";
                     enabled: root.edited.auto-reconnect-enabled;
                     value <=> root.edited.reconnect-delay-seconds;
@@ -75,7 +75,7 @@ export component SettingsPage inherits VerticalLayout {
             }
 
             if root.tab == 0: SectionCard {
-                title: "Aparência";
+                title: @tr("Appearance");
                 icon: Icons.app;
 
                 AppearanceSection { }
@@ -85,16 +85,16 @@ export component SettingsPage inherits VerticalLayout {
             }
 
             if root.tab == 0: SectionCard {
-                title: "Importar";
+                title: @tr("Import");
                 icon: Icons.download;
 
                 ImportSection { }
             }
 
-            // Os dois num cartao so: sao a mesma decisao — recomecar uma
-            // lista do zero — e cada secao ja diz qual lista e a sua.
+            // Both in one card: they are the same decision — starting a list
+            // over from scratch — and each section already says which list is its own.
             if root.tab == 0: SectionCard {
-                title: "Limpar";
+                title: @tr("Clear");
                 icon: Icons.trash;
 
                 ClearSection { }
@@ -102,34 +102,34 @@ export component SettingsPage inherits VerticalLayout {
             }
 
             if root.tab == 1: SectionCard {
-                title: "Terminal";
+                title: @tr("Terminal");
                 icon: Icons.terminal;
 
                 UiToggle {
-                    label: "Copiar ao selecionar";
+                    label: @tr("Copy on select");
                     checked <=> root.edited.terminal-copy-on-select;
                 }
                 UiToggle {
-                    label: "Colar com o botão direito";
+                    label: @tr("Paste with right click");
                     checked <=> root.edited.terminal-right-click-paste;
                 }
                 UiToggle {
-                    label: "Atalhos com Ctrl+Shift";
+                    label: @tr("Ctrl+Shift shortcuts");
                     checked <=> root.edited.terminal-ctrl-shift-shortcuts;
                 }
             }
             if root.tab == 2: ControlsTab { }
             if root.tab == 3: SectionCard {
-                title: "Atualizações";
+                title: @tr("Updates");
                 icon: Icons.reload;
 
                 Text {
-                    text: "Versão instalada: " + root.version;
+                    text: @tr("Installed version: {}", root.version);
                     font-size: Type.body;
                     color: Theme.text-secondary;
                 }
                 UiToggle {
-                    label: "Receber versões de teste (canary)";
+                    label: @tr("Receive test versions (canary)");
                     checked: UpdateStore.canary;
                     toggled => { UpdateStore.channel-changed(!UpdateStore.canary); }
                 }
@@ -143,18 +143,18 @@ export component SettingsPage inherits VerticalLayout {
                     spacing: Theme.space-sm;
                     alignment: start;
                     UiButton {
-                        label: "Procurar atualização";
+                        label: @tr("Check for updates");
                         icon: Icons.reload;
                         clicked => { UpdateStore.check-requested(); }
                     }
                     UiButton {
-                        label: "Baixar";
+                        label: @tr("Download");
                         tone: ButtonTone.primary;
                         icon: Icons.download;
                         clicked => { UpdateStore.download-requested(); }
                     }
                     if UpdateStore.ready: UiButton {
-                        label: "Abrir instalador";
+                        label: @tr("Open installer");
                         tone: ButtonTone.primary;
                         clicked => { UpdateStore.install-requested(); }
                     }
@@ -162,24 +162,24 @@ export component SettingsPage inherits VerticalLayout {
             }
 
             if root.tab == 4: SectionCard {
-                title: "Segurança";
+                title: @tr("Security");
                 icon: Icons.security;
 
                 UiAlert {
                     tone: AlertTone.danger;
                     icon: Icons.warning;
-                    title: "Aviso crítico de criptografia";
-                    message: "A senha mestre controla toda a criptografia local do OpenPtl. Alterá-la recriptografa os dados atuais do aplicativo.";
+                    title: @tr("Critical encryption warning");
+                    message: @tr("The master password controls all of OpenPtl's local encryption. Changing it re-encrypts the application's current data.");
                 }
 
                 Text {
-                    text: "Trocar senha mestre";
+                    text: @tr("Change master password");
                     font-size: Type.body;
                     font-weight: Type.weight-semibold;
                     color: Theme.text-primary;
                 }
                 Text {
-                    text: "Defina uma nova senha forte. A senha atual é obrigatória para confirmar a alteração.";
+                    text: @tr("Set a new strong password. The current password is required to confirm the change.");
                     font-size: Type.caption;
                     color: Theme.text-muted;
                     wrap: word-wrap;
@@ -205,9 +205,9 @@ export component SettingsPage inherits VerticalLayout {
 
                     Text {
                         vertical-alignment: center;
-                        text: "Conexões: " + ConnectionStore.total
-                            + " · Keychain: " + KeychainStore.rows.length
-                            + " · Known hosts: " + KnownHostsStore.rows.length;
+                        text: @tr("Connections: {} · Keychain: {} · Known hosts: {}",
+                            ConnectionStore.total, KeychainStore.rows.length,
+                            KnownHostsStore.rows.length);
                         font-size: Type.caption;
                         color: Theme.text-muted;
                     }
@@ -215,7 +215,7 @@ export component SettingsPage inherits VerticalLayout {
                     Rectangle { horizontal-stretch: 1; }
 
                     UiButton {
-                        label: "Bloquear agora";
+                        label: @tr("Lock now");
                         tone: ButtonTone.danger;
                         icon: Icons.lock;
                         clicked => { SettingsStore.lock-requested(); }
@@ -237,7 +237,7 @@ export component SettingsPage inherits VerticalLayout {
             color: Theme.text-muted;
         }
         UiButton {
-            label: "Salvar";
+            label: @tr("Save");
             tone: ButtonTone.primary;
             icon: Icons.save;
         }

@@ -1,23 +1,23 @@
 import { HostChallenge, SessionRow, ConnectProgress } from "../models/session.slint";
 import { TermLine } from "../models/terminal.slint";
 
-/// Sessões abertas, confirmação de host e grade do terminal.
+/// Open sessions, host confirmation and the terminal grid.
 ///
-/// Escrito por `src/ui/session_flow.rs` e, as etapas da conexão, por
+/// Written by `src/ui/session_flow.rs` and, the connection steps, by
 /// `src/ui/connect_flow.rs`.
 ///
-/// A conexão bloqueia host desconhecido até o usuário confirmar a impressão
-/// digital: `connect-requested` nunca deve aceitar um host em silêncio.
+/// The connection blocks an unknown host until the user confirms the
+/// fingerprint: `connect-requested` must never accept a host silently.
 export global SessionStore {
     in property <HostChallenge> challenge;
     in property <[SessionRow]> rows;
     in property <string> active;
     in property <[TermLine]> terminal-lines;
-    /// Posicao do cursor na grade, em celulas.
+    /// Cursor position in the grid, in cells.
     in property <int> terminal-cursor-col;
     in property <int> terminal-cursor-row;
     in property <string> status-message;
-    /// As que estão abrindo ou pararam no caminho.
+    /// The ones that are opening or stopped along the way.
     in property <[ConnectProgress]> connecting;
 
     callback retry-requested(string);
@@ -25,18 +25,18 @@ export global SessionStore {
     callback log-copied(string);
 
     callback connect-requested(string);
-    /// Abre a conexao so para navegar em arquivos, sem shell.
+    /// Opens the connection only to browse files, with no shell.
     ///
-    /// Separado de `connect-requested` porque o MESMO perfil costuma suportar
-    /// os dois: so o clique diz o que o usuario quer. Chamar um callback so
-    /// jogava fora a escolha e sempre abria terminal.
+    /// Separate from `connect-requested` because the SAME profile usually supports
+    /// both: only the click says what the user wants. Calling a single callback just
+    /// threw the choice away and always opened a terminal.
     callback browse-requested(string);
     callback challenge-accepted();
     callback challenge-rejected();
     callback selected(string);
     callback closed(string);
-    /// Texto, Ctrl, Alt, Shift. Shift entra porque os atalhos de copiar e
-    /// colar sao Ctrl+Shift: Ctrl+C sozinho tem de seguir interrompendo.
+    /// Text, Ctrl, Alt, Shift. Shift is included because the copy and
+    /// paste shortcuts are Ctrl+Shift: Ctrl+C alone must keep interrupting.
     callback terminal-input-sent(string, bool, bool, bool);
     callback terminal-resized(string, length, length, length, length);
 }

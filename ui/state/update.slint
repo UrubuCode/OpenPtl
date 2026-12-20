@@ -1,8 +1,8 @@
-/// Estado da verificação e instalação de atualizações.
+/// State of the update check and installation.
 ///
-/// Escrito por `src/ui/update_flow.rs`. A instalação é sempre um clique
-/// explícito: `ready` só fica verdadeiro depois de a assinatura minisign
-/// conferir, e nenhum callback daqui baixa nada sozinho.
+/// Written by `src/ui/update_flow.rs`. Installing is always an explicit
+/// click: `ready` only becomes true after the minisign signature
+/// checks out, and no callback here downloads anything by itself.
 export global UpdateStore {
     in-out property <bool> canary;
     in property <string> status;

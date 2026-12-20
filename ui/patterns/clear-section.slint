@@ -7,13 +7,13 @@ import { UiButton, ButtonTone } from "../components/button.slint";
 import { Icons } from "../components/icon.slint";
 import { Modal } from "modal.slint";
 
-/// Começar a lista de conexões do zero.
+/// Starting the connection list from scratch.
 export component ClearSection inherits HorizontalLayout {
     spacing: Theme.space-lg;
 
     Text {
         horizontal-stretch: 1;
-        text: "Exclui todas as conexões e grupos deste cofre, para cadastrar ou importar de novo.";
+        text: @tr("Deletes all connections and groups in this vault, so you can register or import them again.");
         vertical-alignment: center;
         font-size: Type.body;
         color: Theme.text-secondary;
@@ -22,7 +22,7 @@ export component ClearSection inherits HorizontalLayout {
     VerticalLayout {
         alignment: center;
         UiButton {
-            label: "Excluir todas";
+            label: @tr("Delete all");
             tone: ButtonTone.danger;
             icon: Icons.trash;
             enabled: ConnectionStore.total > 0;
@@ -33,25 +33,24 @@ export component ClearSection inherits HorizontalLayout {
 
 export component ClearConnectionsDialog inherits Modal {
     open: ConnectionStore.clear-open && !VaultStore.state.locked;
-    title: "Excluir todas as conexões?";
+    title: @tr("Delete all connections?");
     dismissed => { ConnectionStore.clear-open = false; }
 
     Text {
-        text: ConnectionStore.total == 1 ? "1 conexão será excluída"
-            : ConnectionStore.total + " conexões serão excluídas";
+        text: @tr("{n} connection will be deleted" | "{n} connections will be deleted" % ConnectionStore.total);
         font-size: Type.title;
         font-weight: Type.weight-semibold;
         color: Theme.text-primary;
         wrap: word-wrap;
     }
     Text {
-        text: "Os grupos e as senhas guardadas nas conexões vão junto, também nos aparelhos que sincronizam este cofre. Não dá para desfazer.";
+        text: @tr("The groups and the passwords stored in the connections go with them, on the devices that sync this vault too. This cannot be undone.");
         font-size: Type.body;
         color: Theme.text-secondary;
         wrap: word-wrap;
     }
     Text {
-        text: "Keychain, Known Hosts, logins e notas ficam como estão.";
+        text: @tr("Keychain, Known Hosts, logins and notes stay as they are.");
         font-size: Type.body;
         color: Theme.text-secondary;
         wrap: word-wrap;
@@ -66,29 +65,29 @@ export component ClearConnectionsDialog inherits Modal {
         spacing: Theme.space-sm;
         alignment: end;
         UiButton {
-            label: "Cancelar";
+            label: @tr("Cancel");
             tone: ButtonTone.ghost;
             clicked => { ConnectionStore.clear-open = false; }
         }
         UiButton {
-            label: "Excluir todas";
+            label: @tr("Delete all");
             tone: ButtonTone.danger;
             clicked => { ConnectionStore.clear-confirmed(); }
         }
     }
 }
 
-/// Começar a lista de logins do zero.
+/// Starting the login list from scratch.
 ///
-/// Separado do de conexões de propósito: são dois cofres de coisas
-/// diferentes, e um botão que apagasse os dois juntos pegaria de surpresa
-/// quem só queria recomeçar um.
+/// Kept apart from the connections one on purpose: they are two vaults of
+/// different things, and a button that wiped both together would catch by
+/// surprise someone who only wanted to start over with one.
 export component ClearLoginsSection inherits HorizontalLayout {
     spacing: Theme.space-lg;
 
     Text {
         horizontal-stretch: 1;
-        text: "Exclui todos os logins de site deste cofre, para importar de novo.";
+        text: @tr("Deletes all site logins in this vault, so you can import them again.");
         vertical-alignment: center;
         font-size: Type.body;
         color: Theme.text-secondary;
@@ -97,7 +96,7 @@ export component ClearLoginsSection inherits HorizontalLayout {
     VerticalLayout {
         alignment: center;
         UiButton {
-            label: "Excluir todos";
+            label: @tr("Delete all");
             tone: ButtonTone.danger;
             icon: Icons.trash;
             enabled: SiteLoginStore.total > 0;
@@ -108,25 +107,24 @@ export component ClearLoginsSection inherits HorizontalLayout {
 
 export component ClearLoginsDialog inherits Modal {
     open: SiteLoginStore.clear-open && !VaultStore.state.locked;
-    title: "Excluir todos os logins?";
+    title: @tr("Delete all logins?");
     dismissed => { SiteLoginStore.clear-open = false; }
 
     Text {
-        text: SiteLoginStore.total == 1 ? "1 login será excluído"
-            : SiteLoginStore.total + " logins serão excluídos";
+        text: @tr("{n} login will be deleted" | "{n} logins will be deleted" % SiteLoginStore.total);
         font-size: Type.title;
         font-weight: Type.weight-semibold;
         color: Theme.text-primary;
         wrap: word-wrap;
     }
     Text {
-        text: "As senhas vão junto, também nos aparelhos que sincronizam este cofre. Não passam pela lixeira e não dá para desfazer.";
+        text: @tr("The passwords go with them, on the devices that sync this vault too. They skip the trash and this cannot be undone.");
         font-size: Type.body;
         color: Theme.text-secondary;
         wrap: word-wrap;
     }
     Text {
-        text: "Conexões, Keychain, Known Hosts, chaves de acesso e notas ficam como estão.";
+        text: @tr("Connections, Keychain, Known Hosts, passkeys and notes stay as they are.");
         font-size: Type.body;
         color: Theme.text-secondary;
         wrap: word-wrap;
@@ -141,12 +139,12 @@ export component ClearLoginsDialog inherits Modal {
         spacing: Theme.space-sm;
         alignment: end;
         UiButton {
-            label: "Cancelar";
+            label: @tr("Cancel");
             tone: ButtonTone.ghost;
             clicked => { SiteLoginStore.clear-open = false; }
         }
         UiButton {
-            label: "Excluir todos";
+            label: @tr("Delete all");
             tone: ButtonTone.danger;
             clicked => { SiteLoginStore.clear-confirmed(); }
         }

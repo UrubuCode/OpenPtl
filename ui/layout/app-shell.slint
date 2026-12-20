@@ -13,26 +13,26 @@ import { LogsPage } from "../pages/logs.slint";
 import { AboutPage } from "../pages/about.slint";
 import { AgentPage } from "../pages/agent.slint";
 
-/// Área de conteúdo: escolhe a página pela seção ativa.
+/// Content area: it picks the page by the active section.
 ///
-/// Não declara nenhuma property nem callback. Cada página lê o seu próprio
-/// global em `ui/state/`, então não há nada para repassar por aqui — era esse
-/// repasse que fazia todo campo novo ser declarado três vezes.
+/// It declares no property or callback. Each page reads its own
+/// global in `ui/state/`, so there is nothing to pass down through here — it was that
+/// passing down that made every new field be declared three times.
 export component AppShell inherits Rectangle {
-    // O canto arredondado à esquerda faz o conteúdo flutuar sobre o fundo
-    // comum da sidebar e da barra de título.
+    // The rounded corner on the left makes the content float over the
+    // background shared by the sidebar and the title bar.
     background: Theme.canvas;
     border-top-left-radius: Theme.radius-lg;
-    // O canto inferior direito é o da janela: sem isto o conteúdo pintava por
-    // cima do arredondamento e deixava o canto quadrado.
+    // The bottom-right corner is the window's: without this the content painted over
+    // the rounding and left the corner square.
     border-bottom-right-radius: Theme.window-radius;
     clip: true;
 
     Rectangle {
         background: transparent;
 
-        // Trocar de seção troca o modelo deste for: o elemento é recriado e a
-        // transição de entrada toca de novo.
+        // Switching section switches this for's model: the element is recreated and the
+        // entrance transition plays again.
         for key in [ShellStore.section]: PageTransition {
             if ShellStore.section == Section.workspace: WorkspacePage { }
             if ShellStore.section == Section.home: ConnectionsPage { }

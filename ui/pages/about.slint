@@ -32,8 +32,8 @@ export component AboutPage inherits VerticalLayout {
     alignment: start;
 
     PageHeader {
-        title: "Sobre";
-        subtitle: "Gerenciador nativo de conexões SSH e SFTP.";
+        title: @tr("About");
+        subtitle: @tr("Native manager for SSH and SFTP connections.");
     }
 
     UiCard {
@@ -43,10 +43,10 @@ export component AboutPage inherits VerticalLayout {
             padding: Theme.space-lg;
             spacing: Theme.space-md;
 
-            AboutRow { label: "Versão"; value: root.version; }
-            AboutRow { label: "Interface"; value: "Slint"; }
-            AboutRow { label: "Protocolos"; value: "SSH · SFTP"; }
-            AboutRow { label: "Armazenamento"; value: root.storage-path; }
+            AboutRow { label: @tr("Version"); value: root.version; }
+            AboutRow { label: @tr("Interface"); value: "Slint"; }
+            AboutRow { label: @tr("Protocols"); value: "SSH · SFTP"; }
+            AboutRow { label: @tr("Storage"); value: root.storage-path; }
         }
     }
 }

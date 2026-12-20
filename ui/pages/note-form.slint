@@ -26,9 +26,9 @@ component ColorSwatch inherits Rectangle {
     }
 }
 
-/// Editor de nota em painel grande, como era antes do porte: o título na
-/// própria barra do topo junto das cores e do salvar, o corpo ocupando quase
-/// tudo, e o rodapé lembrando os atalhos.
+/// Note editor in a large panel, as it was before the port: the title in the
+/// top bar itself next to the colours and the save button, the body taking up
+/// almost everything, and the footer reminding of the shortcuts.
 export component NoteForm inherits Rectangle {
     in property <bool> open: false;
     in property <NoteDraft> draft;
@@ -80,7 +80,7 @@ export component NoteForm inherits Rectangle {
 
                     UiTextInput {
                         horizontal-stretch: 1;
-                        placeholder: "Título da nota…";
+                        placeholder: @tr("Note title…");
                         font-size: Type.title;
                         font-weight: Type.weight-semibold;
                         text <=> root.edited.title;
@@ -97,7 +97,7 @@ export component NoteForm inherits Rectangle {
 
                     UiButton {
                         compact: true;
-                        label: "Salvar";
+                        label: @tr("Save");
                         tone: ButtonTone.primary;
                         enabled: root.edited.title != "";
                         clicked => { root.saved(root.edited); }
@@ -136,7 +136,7 @@ export component NoteForm inherits Rectangle {
                     y: Theme.space-md;
                     width: parent.width - 2 * Theme.space-lg;
                     height: parent.height - 2 * Theme.space-md;
-                    placeholder: "Escreva a nota…";
+                    placeholder: @tr("Write the note…");
                     text <=> root.edited.content;
                 }
             }
@@ -154,14 +154,14 @@ export component NoteForm inherits Rectangle {
 
                     Text {
                         horizontal-stretch: 1;
-                        text: root.error != "" ? root.error : "Fixe a nota pela lista para mantê-la no topo.";
+                        text: root.error != "" ? root.error : @tr("Pin the note from the list to keep it on top.");
                         vertical-alignment: center;
                         font-size: Type.caption;
                         color: root.error != "" ? Theme.danger : Theme.text-muted;
                     }
 
                     Text {
-                        text: "Esc cancelar";
+                        text: @tr("Esc to cancel");
                         vertical-alignment: center;
                         font-size: Type.caption;
                         color: Theme.text-muted;

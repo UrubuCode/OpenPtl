@@ -5,17 +5,17 @@ import { UiButton, ButtonTone } from "../components/button.slint";
 import { Icons } from "../components/icon.slint";
 import { LedgerStore } from "../state/ledger.slint";
 
-/// Ativar e desativar o desbloqueio por Ledger.
+/// Turning Ledger unlocking on and off.
 ///
-/// A senha fica local a este componente, pelo mesmo motivo do formulário de
-/// troca de senha: não entra em global e é zerada assim que o pedido sai.
+/// The password stays local to this component, for the same reason as the
+/// password-change form: it does not enter a global and is cleared as soon as the request leaves.
 export component LedgerSection inherits VerticalLayout {
     property <string> password;
 
     spacing: Theme.space-md;
 
     Text {
-        text: "Abrir com Ledger";
+        text: @tr("Open with Ledger");
         font-size: Type.body;
         font-weight: Type.weight-semibold;
         color: Theme.text-primary;
@@ -23,10 +23,10 @@ export component LedgerSection inherits VerticalLayout {
 
     Text {
         text: !LedgerStore.supported
-                ? "Ledger indisponível nesta plataforma."
+                ? @tr("Ledger is unavailable on this platform.")
             : LedgerStore.enabled
-                ? "Ativo para a carteira " + LedgerStore.address + ". A senha mestre continua abrindo o cofre."
-                : "O app Ethereum do Ledger assina uma mensagem que não move fundos, e a assinatura abre o cofre. A senha mestre continua valendo.";
+                ? @tr("Active for wallet {}. The master password still opens the vault.", LedgerStore.address)
+                : @tr("The Ledger Ethereum app signs a message that moves no funds, and the signature opens the vault. The master password still works.");
         font-size: Type.caption;
         color: Theme.text-muted;
         wrap: word-wrap;
@@ -37,14 +37,14 @@ export component LedgerSection inherits VerticalLayout {
 
         UiField {
             horizontal-stretch: 1;
-            placeholder: "Senha mestre, para confirmar";
+            placeholder: @tr("Master password, to confirm");
             secret: true;
             enabled: !LedgerStore.waiting;
             value <=> root.password;
         }
 
         UiButton {
-            label: "Ativar Ledger";
+            label: @tr("Turn on Ledger");
             icon: Icons.key;
             enabled: !LedgerStore.waiting && root.password != "";
             clicked => {
@@ -58,7 +58,7 @@ export component LedgerSection inherits VerticalLayout {
         alignment: start;
 
         UiButton {
-            label: "Desativar Ledger";
+            label: @tr("Turn off Ledger");
             tone: ButtonTone.danger;
             enabled: !LedgerStore.waiting;
             clicked => { LedgerStore.disable-requested(); }

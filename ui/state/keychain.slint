@@ -1,13 +1,13 @@
 import { KeychainRow, KeychainDraft, KeychainGridRow } from "../models/keychain.slint";
 import { SelectOption } from "../components/select.slint";
 
-/// Chaves e credenciais guardadas no cofre.
+/// Keys and credentials stored in the vault.
 ///
-/// Escrito por `src/ui/keychain_flow.rs`. Vale a mesma regra das notas: a
-/// lista traz resumo, e o segredo só preenche `draft` ao abrir o formulário.
+/// Written by `src/ui/keychain_flow.rs`. The same rule as the notes applies: the
+/// list carries a summary, and the secret only fills `draft` when the form opens.
 export global KeychainStore {
     in property <[KeychainRow]> rows;
-    /// A mesma lista em linhas de tres, montada no Rust.
+    /// The same list in rows of three, built in Rust.
     in property <[KeychainGridRow]> grid;
     in property <[SelectOption]> options;
     in property <bool> form-open;
@@ -19,31 +19,31 @@ export global KeychainStore {
     callback delete-requested(string);
     callback saved(KeychainDraft);
     callback form-dismissed();
-    /// Gera um par de chaves e preenche o rascunho aberto.
+    /// Generates a key pair and fills the open draft.
     ///
-    /// A chave nasce no backend e vai direto para o formulario: nao passa por
-    /// arquivo temporario nem pela area de transferencia.
+    /// The key is born in the backend and goes straight to the form: it does not pass through
+    /// a temporary file or the clipboard.
     callback key-generate-requested(string, string, string);
 
-    /// Gera uma senha, ou um segredo, no rascunho aberto.
+    /// Generates a password, or a secret, in the open draft.
     ///
-    /// Mesma razao do par de chaves: nasce no backend com a fonte de
-    /// aleatoriedade do sistema e vai direto para o campo. Gerar no Slint
-    /// exigiria um gerador na interface, que e o lugar errado para isso.
+    /// Same reason as the key pair: it is born in the backend with the system's source of
+    /// randomness and goes straight to the field. Generating in Slint
+    /// would require a generator in the interface, which is the wrong place for it.
     callback password-generate-requested();
     callback secret-generate-requested();
 
-    /// O gerador esta trabalhando. A chave RSA leva segundos.
+    /// The generator is working. The RSA key takes seconds.
     in property <bool> generating;
-    /// Sobe a cada valor gerado.
+    /// Goes up with every generated value.
     ///
-    /// O formulario copia o rascunho uma vez, ao abrir, porque editar um
-    /// campo ligado a origem desfaz a ligacao. Entao o valor gerado nao
-    /// chegava sozinho na tela: esta marca avisa que ha algo novo para
-    /// buscar, sem jogar fora o que a pessoa ja tinha digitado.
+    /// The form copies the draft once, when it opens, because editing a
+    /// field bound to its source breaks the binding. So the generated value did not
+    /// arrive on screen by itself: this mark signals that there is something new to
+    /// fetch, without throwing away what the person had already typed.
     in property <int> generated;
 
-    /// O id esperando confirmacao de exclusao, e se o dialogo esta aberto.
+    /// The id awaiting delete confirmation, and whether the dialog is open.
     in-out property <string> deleting;
     in-out property <string> deleting-name;
     in-out property <bool> delete-open;

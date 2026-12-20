@@ -4,7 +4,7 @@ import { UiButton, ButtonTone } from "../components/button.slint";
 import { UiToggle } from "../components/toggle.slint";
 import { Modal } from "modal.slint";
 
-/// Uma coluna de quem: dono, grupo ou todos, com as três chaves.
+/// A who column: owner, group or everyone, with the three switches.
 component WhoColumn inherits VerticalLayout {
     in property <string> label;
     in property <string> hint;
@@ -30,38 +30,38 @@ component WhoColumn inherits VerticalLayout {
     }
 
     UiToggle {
-        label: "Ler";
+        label: @tr("Read");
         checked <=> root.read;
         toggled => { root.changed(); }
     }
     UiToggle {
-        label: "Escrever";
+        label: @tr("Write");
         checked <=> root.write;
         toggled => { root.changed(); }
     }
     UiToggle {
-        // Numa pasta o bit de execucao nao executa nada: ele permite entrar.
-        // Chamar os dois de "executar" e o que faz ninguem entender chmod.
-        label: root.is-dir ? "Entrar" : "Executar";
+        // On a folder the execute bit executes nothing: it allows entering.
+        // Calling both "execute" is what makes nobody understand chmod.
+        label: root.is-dir ? @tr("Enter") : @tr("Execute");
         checked <=> root.execute;
         toggled => { root.changed(); }
     }
 }
 
-/// Permissões de um arquivo ou pasta, em nove chaves.
+/// Permissions of a file or folder, in nine switches.
 ///
-/// Nove chaves e não um campo octal: `755` só diz alguma coisa a quem já sabe
-/// o que significa, e quem já sabe também lê as chaves. O octal aparece no
-/// rodapé, como conferência para quem o conhece — não como a forma de editar.
+/// Nine switches and not an octal field: `755` only says something to whoever
+/// already knows what it means, and whoever knows also reads the switches. The
+/// octal shows in the footer, as a check for whoever knows it — not as the way to edit.
 export component PermissionsDialog inherits Modal {
     in property <string> target;
     in property <bool> is-dir: false;
-    /// Os bits que vieram do servidor. Mudar isto recarrega as chaves.
+    /// The bits that came from the server. Changing this reloads the switches.
     in property <int> bits: 0;
 
     callback applied(int);
 
-    title: "Permissoes de " + root.target;
+    title: @tr("Permissions of {}", root.target);
     panel-width: 520px;
 
     property <bool> owner-read;
@@ -74,28 +74,28 @@ export component PermissionsDialog inherits Modal {
     property <bool> other-write;
     property <bool> other-execute;
 
-    /// Os bits montados de volta a partir das chaves, para mandar ao servidor.
+    /// The bits put back together from the switches, to send to the server.
     property <int> composed:
         (root.owner-read ? 256 : 0) + (root.owner-write ? 128 : 0) + (root.owner-execute ? 64 : 0)
         + (root.group-read ? 32 : 0) + (root.group-write ? 16 : 0) + (root.group-execute ? 8 : 0)
         + (root.other-read ? 4 : 0) + (root.other-write ? 2 : 0) + (root.other-execute ? 1 : 0);
 
-    /// Os mesmos bits escritos como os tres digitos que todo mundo conhece.
+    /// The same bits written as the three digits everyone knows.
     ///
-    /// Montado digito a digito porque o Slint nao formata numero em base 8, e
-    /// imprimir `composed` mostraria 493 onde se espera 755.
+    /// Built digit by digit because Slint does not format a number in base 8, and
+    /// printing `composed` would show 493 where 755 is expected.
     property <int> octal:
         ((root.owner-read ? 4 : 0) + (root.owner-write ? 2 : 0) + (root.owner-execute ? 1 : 0)) * 100
         + ((root.group-read ? 4 : 0) + (root.group-write ? 2 : 0) + (root.group-execute ? 1 : 0)) * 10
         + (root.other-read ? 4 : 0) + (root.other-write ? 2 : 0) + (root.other-execute ? 1 : 0);
 
-    // Um digito octal por coluna, que e como o proprio numero e escrito.
+    // One octal digit per column, which is how the number itself is written.
     property <int> owner-digit: Math.mod(Math.floor(root.bits / 64), 8);
     property <int> group-digit: Math.mod(Math.floor(root.bits / 8), 8);
     property <int> other-digit: Math.mod(root.bits, 8);
 
-    // As chaves nascem do que o servidor respondeu. Sem este espelho, abrir o
-    // dialogo numa segunda pasta mostraria as permissoes da primeira.
+    // The switches are born from what the server answered. Without this mirror, opening the
+    // dialog on a second folder would show the first one's permissions.
     changed bits => {
         self.owner-read = root.owner-digit >= 4;
         self.owner-write = Math.mod(Math.floor(root.owner-digit / 2), 2) == 1;
@@ -116,8 +116,8 @@ export component PermissionsDialog inherits Modal {
 
             WhoColumn {
                 horizontal-stretch: 1;
-                label: "Dono";
-                hint: "Quem criou, ou a quem o arquivo foi dado";
+                label: @tr("Owner");
+                hint: @tr("Who created it, or who the file was given to");
                 is-dir: root.is-dir;
                 read <=> root.owner-read;
                 write <=> root.owner-write;
@@ -126,8 +126,8 @@ export component PermissionsDialog inherits Modal {
             Rectangle { width: 1px; background: Theme.border; }
             WhoColumn {
                 horizontal-stretch: 1;
-                label: "Grupo";
-                hint: "Quem pertence ao grupo do arquivo";
+                label: @tr("Group");
+                hint: @tr("Who belongs to the file's group");
                 is-dir: root.is-dir;
                 read <=> root.group-read;
                 write <=> root.group-write;
@@ -136,8 +136,8 @@ export component PermissionsDialog inherits Modal {
             Rectangle { width: 1px; background: Theme.border; }
             WhoColumn {
                 horizontal-stretch: 1;
-                label: "Todos";
-                hint: "Qualquer outra conta no servidor";
+                label: @tr("Everyone");
+                hint: @tr("Any other account on the server");
                 is-dir: root.is-dir;
                 read <=> root.other-read;
                 write <=> root.other-write;
@@ -145,9 +145,9 @@ export component PermissionsDialog inherits Modal {
             }
         }
 
-        // Aviso, e nao bloqueio: e o servidor que manda, e ha casos legitimos.
+        // A warning, not a block: the server is in charge, and there are legitimate cases.
         if root.other-write: Text {
-            text: "Qualquer conta no servidor vai poder alterar este conteudo.";
+            text: @tr("Any account on the server will be able to change this content.");
             font-size: Type.caption;
             color: Theme.warning;
             wrap: word-wrap;
@@ -158,19 +158,19 @@ export component PermissionsDialog inherits Modal {
 
             Text {
                 horizontal-stretch: 1;
-                text: "Em octal: " + root.octal;
+                text: @tr("In octal: {}", root.octal);
                 vertical-alignment: center;
                 font-size: Type.caption;
                 font-family: Type.mono-family;
                 color: Theme.text-muted;
             }
             UiButton {
-                label: "Cancelar";
+                label: @tr("Cancel");
                 tone: ButtonTone.ghost;
                 clicked => { root.dismissed(); }
             }
             UiButton {
-                label: "Aplicar";
+                label: @tr("Apply");
                 tone: ButtonTone.primary;
                 clicked => { root.applied(root.composed); }
             }

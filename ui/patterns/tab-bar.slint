@@ -2,23 +2,23 @@ import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
 import { UiIcon } from "../components/icon.slint";
 
-/// Barra de abas de conteúdo, para dividir uma página longa em seções.
+/// Bar of content tabs, to split a long page into sections.
 ///
-/// O desenho é pílula sobre trilho, não sublinhado solto: o trilho delimita o
-/// grupo, e a pílula diz qual item está ativo. A versão anterior punha um
-/// sublinhado de 2px sob um fundo quase igual ao da página, e as abas pareciam
-/// três palavras avulsas em vez de um controle.
+/// The design is a pill on a track, not a loose underline: the track delimits
+/// the group, and the pill says which item is active. The previous version put
+/// a 2px underline under a background almost equal to the page's, and the tabs
+/// looked like three stray words instead of a control.
 ///
-/// A pílula desliza entre as posições em vez de aparecer de uma vez. Isso não é
-/// enfeite: o movimento liga visualmente a aba que saiu à que entrou, e evita o
-/// pisca que um controle sem transição produz.
+/// The pill slides between positions instead of appearing at once. That is not
+/// decoration: the movement visually links the tab that left to the one that
+/// came in, and avoids the flicker a control without a transition produces.
 export component TabBar inherits Rectangle {
     in property <[string]> tabs;
     in property <[image]> icons;
     in-out property <int> current: 0;
 
-    /// Largura de cada aba. Todas iguais, para que a pílula deslize sem mudar
-    /// de tamanho e o grupo não dance quando os rótulos têm tamanhos diferentes.
+    /// Width of each tab. All equal, so the pill slides without changing
+    /// size and the group does not dance when the labels have different sizes.
     property <length> tab-width: (root.width - 2 * Theme.space-xxs) / max(root.tabs.length, 1);
 
     height: 40px;
@@ -28,7 +28,7 @@ export component TabBar inherits Rectangle {
     border-width: 1px;
     border-color: Theme.border;
 
-    // A pílula do item ativo. Uma só, que se move — não uma por aba.
+    // The active item's pill. A single one, that moves — not one per tab.
     Rectangle {
         x: Theme.space-xxs + root.current * root.tab-width;
         y: Theme.space-xxs;
@@ -45,8 +45,8 @@ export component TabBar inherits Rectangle {
         }
     }
 
-    // `x`, `y` e tamanho explicitos: sem isso o trilho se dimensiona pelos
-    // filhos, que dependem da largura dele, e o Slint recusa o laco.
+    // Explicit `x`, `y` and size: without them the track is sized by its
+    // children, which depend on its width, and Slint refuses the loop.
     HorizontalLayout {
         x: Theme.space-xxs;
         y: Theme.space-xxs;
@@ -93,20 +93,20 @@ export component TabBar inherits Rectangle {
     }
 }
 
-/// O conteúdo que uma aba revela.
+/// The content a tab reveals.
 ///
-/// Existe para que toda aba do produto tenha o mesmo respiro e a mesma
-/// separação do controle acima. Antes cada página escolhia o próprio
-/// espaçamento, e duas telas com abas não pareciam a mesma coisa.
+/// It exists so every tab in the product has the same breathing room and the
+/// same separation from the control above. Before, each page chose its own
+/// spacing, and two screens with tabs did not look like the same thing.
 export component TabContent inherits VerticalLayout {
-    /// A aba à mostra; trocar faz o conteúdo entrar de novo.
+    /// The tab on show; switching makes the content enter again.
     in property <int> current;
     property <bool> revealed: false;
 
     spacing: Theme.space-md;
     padding-top: Theme.space-lg;
     opacity: root.revealed ? 1.0 : 0.0;
-    // Some de uma vez e aparece devagar: a aba anterior já não está ali.
+    // Disappears at once and appears slowly: the previous tab is no longer there.
     animate opacity {
         duration: root.revealed ? Theme.motion-base : 0ms;
         easing: Theme.ease-out-soft;

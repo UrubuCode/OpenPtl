@@ -1,9 +1,9 @@
 import { BlockRow, WorkspaceTab } from "../models/workspace.slint";
 
-/// Áreas de trabalho e os blocos flutuantes dentro delas.
+/// Workspaces and the floating blocks inside them.
 ///
-/// Escrito por `src/ui/workspace_flow.rs`. Os blocos só voltam a nascer
-/// quando o transporte for reescrito: hoje a área existe e fica vazia.
+/// Written by `src/ui/workspace_flow.rs`. The blocks are only born again
+/// when the transport is rewritten: today the workspace exists and stays empty.
 export global WorkspaceStore {
     in property <[BlockRow]> blocks;
     in property <[WorkspaceTab]> tabs;
@@ -20,9 +20,9 @@ export global WorkspaceStore {
     callback block-minimize-toggled(string);
     callback block-maximize-toggled(string);
     callback block-closed(string);
-    /// Tira o bloco do canvas e abre numa janela propria.
+    /// Takes the block off the canvas and opens it in its own window.
     callback block-detached(string);
-    /// Arruma os blocos em mosaico, em vez da cascata com que nascem.
+    /// Arranges the blocks in a mosaic, instead of the cascade they are born with.
     callback blocks-tidied();
     callback block-open-connection();
     callback canvas-resized(length, length);

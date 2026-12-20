@@ -1,12 +1,12 @@
 import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
 
-/// Interruptor. Substituiu a caixa de seleção: para uma preferência que liga e
-/// desliga na hora, o estado fica mais evidente com o botão deslizando.
+/// Switch. It replaced the checkbox: for a preference that turns on and
+/// off at once, the state is more evident with the sliding button.
 ///
-/// A raiz é um `Rectangle`, não um layout. Como filha de `HorizontalLayout`, a
-/// `TouchArea` virava mais um item da linha e ocupava um pedaço dela, em vez de
-/// cobrir o componente — daí o clique cair torto.
+/// The root is a `Rectangle`, not a layout. As a child of `HorizontalLayout`, the
+/// `TouchArea` became one more item of the row and took a piece of it, instead of
+/// covering the component — hence the click landing crooked.
 export component UiToggle inherits Rectangle {
     in property <string> label;
     in property <bool> enabled: true;
@@ -57,7 +57,7 @@ export component UiToggle inherits Rectangle {
         }
     }
 
-    // Fora do layout: cobre o componente inteiro, trilho e rótulo.
+    // Outside the layout: covers the whole component, track and label.
     TouchArea {
         enabled: root.enabled;
         mouse-cursor: MouseCursor.pointer;

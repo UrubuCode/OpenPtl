@@ -2,21 +2,21 @@ import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
 
-/// Grade de cartões em três colunas, com a mesma geometria das conexões.
+/// Grid of cards in three columns, with the same geometry as the connections.
 ///
-/// Existe para as outras listas não reinventarem a largura de coluna, que
-/// tem duas sutilezas: as colunas são fixas mesmo com a linha incompleta
-/// (com estiramento, o último cartão mudava de largura conforme quantos
-/// havia na linha), e `content-width` precisa seguir a largura visível,
-/// senão a grade adota a largura mínima dos cartões e três colunas viram
-/// duas largas.
+/// It exists so the other lists do not reinvent the column width, which has
+/// two subtleties: the columns are fixed even when the row is incomplete
+/// (with stretching, the last card changed width depending on how many
+/// there were in the row), and `content-width` has to follow the visible
+/// width, otherwise the grid adopts the cards' minimum width and three
+/// columns become two wide ones.
 ///
-/// O recorte em três acontece no Rust: o `for` do Slint percorre um modelo
-/// linear e não monta colunas sozinho.
+/// The split into three happens in Rust: Slint's `for` walks a linear
+/// model and does not build columns on its own.
 export component CardGrid inherits Rectangle {
     in property <bool> empty: false;
-    in property <string> empty-message: "Nada por aqui ainda.";
-    /// Altura de cada cartão. Igual à das conexões, salvo motivo.
+    in property <string> empty-message: @tr("Nothing here yet.");
+    /// Height of each card. Same as the connections, unless there is a reason.
     in property <length> row-height: 60px;
 
     out property <length> column: (scroll.visible-width - 2 * Theme.space-md) / 3;
@@ -44,7 +44,7 @@ export component CardGrid inherits Rectangle {
     }
 }
 
-/// Uma linha da grade: até três cartões, alinhados à esquerda.
+/// One row of the grid: up to three cards, aligned to the left.
 export component CardRow inherits HorizontalLayout {
     in property <length> row-height: 60px;
 

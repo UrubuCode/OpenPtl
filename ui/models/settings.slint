@@ -1,9 +1,9 @@
-// Só os campos cujo comportamento já existe no binário nativo. Sync, editor
-// externo e SFTP entram junto com as suas fases.
+// Only the fields whose behaviour already exists in the native binary. Sync, external
+// editor and SFTP come in with their phases.
 export struct SettingsDraft {
     inactivity-lock-minutes: string,
-    /// Teto de tempo destrancado. Vem de `preferences.json`, deste
-    /// aparelho, e nao do cofre.
+    /// Ceiling on unlocked time. It comes from `preferences.json`, from this
+    /// device, and not from the vault.
     standby-lock-minutes: string,
     auto-reconnect-enabled: bool,
     reconnect-delay-seconds: string,

@@ -44,20 +44,20 @@ component OptionRow inherits Rectangle {
     }
 }
 
-/// Lista suspensa. Escolher uma chave do chaveiro por digitação era pedir para
-/// o usuário decorar identificadores; aqui ele escolhe pelo nome.
+/// Dropdown list. Choosing a keychain key by typing was asking
+/// the user to memorize identifiers; here they choose by name.
 ///
-/// A lista abre num `PopupWindow`: como elemento normal ela entrava no fluxo do
-/// layout e empurrava o resto do formulário para baixo ao abrir.
+/// The list opens in a `PopupWindow`: as a normal element it entered the layout
+/// flow and pushed the rest of the form down when opening.
 export component UiSelect inherits VerticalLayout {
-    /// Com muitas opções a lista rola, em vez de sair da janela.
+    /// With many options the list scrolls, instead of leaving the window.
     in property <length> max-list-height: 280px;
     in property <string> label;
     in property <[SelectOption]> options;
-    in property <string> placeholder: "Nenhum";
+    in property <string> placeholder: @tr("None");
     in-out property <string> current;
-    /// Rótulo exibido. O Slint não tem laço dentro de função, então quem
-    /// escolhe também informa o rótulo, e o pai passa o inicial.
+    /// Displayed label. Slint has no loop inside a function, so whoever
+    /// chooses also reports the label, and the parent passes the initial one.
     in-out property <string> current-label;
     callback selected(string);
 

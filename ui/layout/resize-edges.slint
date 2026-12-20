@@ -1,13 +1,13 @@
 import { Theme } from "../theme/tokens.slint";
 
-/// Uma janela sem moldura perde as alças de redimensionamento do sistema. Estas
-/// faixas invisíveis nas bordas as devolvem: cada uma informa o deslocamento e
-/// qual canto está ancorado, e o Rust recalcula posição e tamanho.
+/// A frameless window loses the system's resize handles. These
+/// invisible strips on the edges give them back: each one reports the offset and
+/// which corner is anchored, and Rust recalculates position and size.
 export component ResizeEdges inherits Rectangle {
     in property <bool> enabled: true;
 
-    /// `dx`, `dy`, e as âncoras: mover a borda esquerda ou o topo também move a
-    /// janela, mover a direita ou a base só muda o tamanho.
+    /// `dx`, `dy`, and the anchors: moving the left edge or the top also moves the
+    /// window, moving the right or the bottom only changes the size.
     callback resized(length, length, bool, bool);
     callback resize-started();
 

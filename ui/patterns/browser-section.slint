@@ -3,19 +3,19 @@ import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
 import { UiButton, ButtonTone } from "../components/button.slint";
 
-/// Extensões pareadas, com a opção de remover.
+/// Paired extensions, with the option to remove them.
 export component BrowserSection inherits VerticalLayout {
     spacing: Theme.space-md;
 
     Text {
-        text: "Extensão do navegador";
+        text: @tr("Browser extension");
         font-size: Type.body;
         font-weight: Type.weight-semibold;
         color: Theme.text-primary;
     }
 
     if BrowserStore.rows.length == 0: Text {
-        text: "Nenhuma conectada. Para conectar, abra a extensão no navegador e clique em Conectar ao OpenPtl.";
+        text: @tr("None connected. To connect, open the extension in the browser and click Connect to OpenPtl.");
         font-size: Type.caption;
         color: Theme.text-muted;
         wrap: word-wrap;
@@ -27,13 +27,13 @@ export component BrowserSection inherits VerticalLayout {
         Text {
             horizontal-stretch: 1;
             vertical-alignment: center;
-            text: row.browser + " · desde " + row.since;
+            text: @tr("{} · since {}", row.browser, row.since);
             font-size: Type.label;
             color: Theme.text-secondary;
             overflow: elide;
         }
         UiButton {
-            label: "Desconectar";
+            label: @tr("Disconnect");
             tone: ButtonTone.danger;
             clicked => { BrowserStore.revoked(index); }
         }

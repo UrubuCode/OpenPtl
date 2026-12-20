@@ -1,11 +1,11 @@
 import { Theme } from "../theme/tokens.slint";
 
-/// Ícones da interface, do conjunto Lucide via Iconify, em `assets/icons`.
+/// The interface's icons, from the Lucide set via Iconify, in `assets/icons`.
 ///
-/// Glifos de texto não servem: dependem de a fonte instalada ter aquele ponto
-/// de código, e quando não tem o sistema desenha um retângulo vazio. Os SVGs
-/// foram normalizados para 24 por 24 com traço branco, para que `colorize`
-/// possa tingi-los com a cor do tema.
+/// Text glyphs will not do: they depend on the installed font having that code
+/// point, and when it does not the system draws an empty rectangle. The SVGs
+/// were normalized to 24 by 24 with a white stroke, so that `colorize`
+/// can tint them with the theme colour.
 export global Icons {
     out property <image> workspace: @image-url("../../assets/icons/workspace.svg");
     out property <image> connections: @image-url("../../assets/icons/connections.svg");
@@ -60,11 +60,11 @@ export global Icons {
     out property <image> user: @image-url("../../assets/icons/user.svg");
     out property <image> key: @image-url("../../assets/icons/key.svg");
     out property <image> bot: @image-url("../../assets/icons/bot.svg");
-    /// Pasta de conexões. `folder` é a seta do explorador de arquivos.
+    /// Connection folder. `folder` is the file explorer's arrow.
     out property <image> group: @image-url("../../assets/icons/group.svg");
 
-    // Familias de arquivo no explorador remoto. Ver `FileTint`, que da a cor
-    // da mesma familia: o icone diz o que e, a cor diz qual.
+    // File families in the remote explorer. See `FileTint`, which gives the colour
+    // of the same family: the icon says what it is, the colour says which.
     out property <image> file-text: @image-url("../../assets/icons/file-text.svg");
     out property <image> file-code: @image-url("../../assets/icons/file-code.svg");
     out property <image> braces: @image-url("../../assets/icons/braces.svg");
@@ -75,12 +75,12 @@ export global Icons {
     out property <image> chip: @image-url("../../assets/icons/chip.svg");
     out property <image> lines: @image-url("../../assets/icons/lines.svg");
 
-    /// O ícone da família de um arquivo, como `libs/file_kind.rs` a classifica.
+    /// The icon of a file's family, as `libs/file_kind.rs` classifies it.
     ///
-    /// Famílias de código compartilham o mesmo ícone de propósito: a 11px não
-    /// cabe a diferença entre um `js` e um `ts` desenhada, e quem separa as
-    /// duas é a cor. O ícone responde "que tipo de coisa é isto", a cor
-    /// responde "qual".
+    /// Code families share the same icon on purpose: at 11px the difference between
+    /// a `js` and a `ts` does not fit when drawn, and what separates the
+    /// two is the colour. The icon answers "what kind of thing is this", the colour
+    /// answers "which".
     pure public function for-file(kind: string) -> image {
         return kind == "folder" ? self.folder
             : kind == "secret" ? self.key

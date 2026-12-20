@@ -1,18 +1,18 @@
-/// Um navegador achado neste computador.
+/// A browser found on this computer.
 export struct ImportBrowserRow {
     id: string,
     label: string,
 }
 
-/// Uma senha da prévia. Nunca traz a senha em si: só o que identifica.
+/// A password from the preview. It never carries the password itself: only what identifies it.
 export struct ImportedLoginRow {
     title: string,
     site: string,
     username: string,
-    /// Já existe no cofre e fica de fora.
+    /// It already exists in the vault and is left out.
     repeated: bool,
 }
 
-/// `browser` escolhe o navegador, `steps` ensina a exportar, `preview` mostra
-/// o que veio e `done` conta o resultado.
+/// `browser` chooses the browser, `steps` teaches how to export, `preview` shows
+/// what came in and `done` reports the result.
 export enum ImportStep { browser, steps, preview, done }

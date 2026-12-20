@@ -9,15 +9,15 @@ export struct ConnectionRow {
     has-ssh: bool,
     has-sftp: bool,
     group-id: string,
-    /// `Clientes / Marke`; vazio na raiz.
+    /// `Clientes / Marke`; empty at the root.
     group: string,
-    /// Id da plataforma descoberta (`ubuntu`, `windows-11`), ou vazio.
+    /// Id of the discovered platform (`ubuntu`, `windows-11`), or empty.
     ///
-    /// Texto e nao enum: quem o escolhe e uma tabela em Rust que cresce com
-    /// cada sistema novo, e repetir essa tabela aqui faria as duas
-    /// divergirem no primeiro acrescimo.
+    /// Text and not an enum: what chooses it is a table in Rust that grows with
+    /// each new system, and repeating that table here would make the two
+    /// diverge at the first addition.
     platform: string,
-    /// Nome legivel da plataforma (`Ubuntu`), vazio se nao se sabe.
+    /// Readable name of the platform (`Ubuntu`), empty if unknown.
     platform-label: string,
 }
 

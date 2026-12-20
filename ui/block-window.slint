@@ -14,15 +14,15 @@ import { ConnectProgress, HostChallenge } from "models/session.slint";
 import { SelectOption } from "models/select-option.slint";
 import { ConnectView } from "components/connect-view.slint";
 
-/// Um bloco destacado, em janela própria.
+/// A detached block, in its own window.
 ///
-/// Não reaproveita o `WorkspaceBlock`: aquele lê os globais do `AppWindow`, e
-/// **globais não são compartilhados entre janelas no Slint** — cada janela tem
-/// a própria instância. Por isso esta recebe tudo por propriedade, e quem as
-/// preenche é o Rust, que é a fonte única da sessão.
+/// It does not reuse `WorkspaceBlock`: that one reads the `AppWindow` globals, and
+/// **globals are not shared between windows in Slint** — each window has
+/// its own instance. That is why this one receives everything by property, and whoever
+/// fills them is Rust, which is the single source for the session.
 ///
-/// É também por isso que a grade vive na sessão e não no bloco: assim qualquer
-/// janela desenha a mesma sessão sem duplicar estado.
+/// It is also why the grid lives in the session and not in the block: that way any
+/// window draws the same session without duplicating state.
 export component BlockWindow inherits Window {
     in property <string> session;
     in property <string> label;
@@ -31,23 +31,23 @@ export component BlockWindow inherits Window {
     in property <int> cursor-col;
     in property <int> cursor-row;
     in property <string> status;
-    /// As etapas, enquanto a sessão não abre.
+    /// The steps, while the session has not opened.
     in property <bool> connecting;
     in property <ConnectProgress> progress;
     callback retry-requested();
     callback log-copied();
     in property <[FileRow]> rows;
     in property <string> path;
-    /// Ja tentou listar esta sessao.
+    /// Already tried to list this session.
     ///
-    /// Marca propria, e nao "o caminho esta vazio": uma pasta sem permissao
-    /// tambem deixa o caminho vazio, e aí a janela pediria de novo a cada
-    /// quadro, inundando o servidor com o pedido que ele acabou de negar.
+    /// Its own flag, and not "the path is empty": a folder without permission
+    /// also leaves the path empty, and then the window would ask again on every
+    /// frame, flooding the server with the request it just denied.
     in property <bool> listed: false;
     in property <string> message;
     in property <[TransferRow]> transfers;
-    /// Nao se chama `maximized` porque o `Window` ja tem uma assim embutida:
-    /// sombrear deixaria qual delas vale dependendo do contexto.
+    /// It is not called `maximized` because `Window` already has one built in:
+    /// shadowing it would make which of them applies depend on the context.
     in property <bool> chrome-maximized: false;
 
     callback input-sent(string, bool, bool, bool);
@@ -85,8 +85,8 @@ export component BlockWindow inherits Window {
 
     title: root.label == "" ? "OpenPtl" : root.label;
     background: transparent;
-    // Sem moldura do sistema: a barra abaixo e os botões fazem o trabalho,
-    // como já acontece na janela principal.
+    // No system frame: the bar below and the buttons do the job,
+    // as already happens in the main window.
     no-frame: true;
     preferred-width: 860px;
     preferred-height: 520px;
@@ -116,8 +116,8 @@ export component BlockWindow inherits Window {
                 vertical-stretch: 1;
                 data: root.progress;
                 can-edit: false;
-                // A janela destacada tambem precisa poder responder: destacar
-                // enquanto conecta deixaria a pergunta sem onde aparecer.
+                // The detached window also needs to be able to answer: detaching
+                // while connecting would leave the question with nowhere to appear.
                 challenge: root.challenge;
                 accepted => { root.challenge-accepted(); }
                 rejected => { root.challenge-rejected(); }
@@ -151,8 +151,8 @@ export component BlockWindow inherits Window {
                 surface-resized(w, h, cw, ch) => { root.surface-resized(w, h, cw, ch); }
             }
 
-            // Explorador remoto. A janela so desenhava terminal, entao
-            // destacar um bloco de arquivos abria uma janela vazia.
+            // Remote explorer. The window only drew a terminal, so
+            // detaching a files block opened an empty window.
             if !root.connecting && root.kind == BlockKind.files: FileBrowser {
                 vertical-stretch: 1;
                 rows: root.rows;
@@ -176,8 +176,8 @@ export component BlockWindow inherits Window {
             }
         }
 
-        // A janela tem o proprio dialogo: o do painel vive na outra janela, e
-        // janela do Slint nao empresta sobreposicao para outra.
+        // The window has its own dialog: the panel's lives in the other window, and a
+        // Slint window does not lend an overlay to another.
         PermissionsDialog {
             open: root.permissions-open;
             target: root.permissions-target;

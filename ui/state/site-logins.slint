@@ -3,39 +3,39 @@ import {
     LoginGroupRow, LoginAccountRow,
 } from "../models/site-login.slint";
 
-/// Logins de site guardados no cofre.
+/// Site logins stored in the vault.
 ///
-/// Escrito por `src/ui/site_logins_flow.rs`. A lista não traz senha: ela só
-/// preenche `draft` ao abrir o formulário.
+/// Written by `src/ui/site_logins_flow.rs`. The list carries no password: it only
+/// fills `draft` when the form opens.
 export global SiteLoginStore {
     in property <[SiteLoginRow]> rows;
-    /// A mesma lista em linhas de tres, montada no Rust.
+    /// The same list in rows of three, built in Rust.
     in property <[SiteLoginGridRow]> grid;
 
-    /// A lista agrupada por dominio, ja filtrada pela busca.
+    /// The list grouped by domain, already filtered by the search.
     in property <[LoginGroupRow]> groups;
-    /// As contas do grupo aberto. Vazia com nenhum aberto.
+    /// The accounts of the open group. Empty with none open.
     in property <[LoginAccountRow]> accounts;
     in-out property <string> query;
 
     callback query-changed(string);
-    /// Abre ou fecha um dominio.
+    /// Opens or closes a domain.
     callback group-toggled(string);
-    /// Mostra ou esconde a senha de uma conta.
+    /// Shows or hides an account's password.
     ///
-    /// A senha so sai do cofre quando o olho abre, e some do modelo quando
-    /// ele fecha: e a regra do CLAUDE.md, a lista carrega resumo.
+    /// The password only leaves the vault when the eye opens, and disappears from the model when
+    /// it closes: it is the CLAUDE.md rule, the list carries a summary.
     callback reveal-toggled(string);
-    /// Excluídos há menos de 30 dias; em `sites` vai a data da exclusão.
+    /// Deleted less than 30 days ago; in `sites` goes the deletion date.
     in property <[SiteLoginRow]> trash;
-    /// Chaves de acesso; em `sites` vai o domínio e a data.
+    /// Passkeys; in `sites` goes the domain and the date.
     in property <[SiteLoginRow]> passkeys;
-    /// Senhas anteriores do login aberto no formulário.
+    /// Previous passwords of the login open in the form.
     in property <[OldPasswordRow]> history;
     in property <bool> form-open;
     in property <SiteLoginDraft> draft;
     in property <string> error;
-    /// Quantos logins existem, para a tela de apagar tudo saber o que dizer.
+    /// How many logins exist, so the delete-everything screen knows what to say.
     in property <int> total;
     in-out property <bool> clear-open;
     in property <string> clear-error;
@@ -48,7 +48,7 @@ export global SiteLoginStore {
     callback form-dismissed();
     callback generate-password() -> string;
     callback restore-requested(string);
-    /// Apaga de vez; id vazio esvazia a lixeira.
+    /// Deletes for good; an empty id empties the trash.
     callback erase-requested(string);
     callback passkey-delete-requested(string);
 }

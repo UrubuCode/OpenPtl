@@ -1,13 +1,13 @@
-/// Recebe o foco quando o usuário clica fora dos campos.
+/// Takes focus when the user clicks outside the fields.
 ///
-/// Sem isto, um `TextInput` continua com o anel de foco depois que o clique vai
-/// para o vazio: o Slint só tira o foco de um elemento quando outro o toma.
-/// Este componente é esse outro elemento, e não desenha nada.
+/// Without this, a `TextInput` keeps its focus ring after the click goes to
+/// the empty space: Slint only takes focus away from an element when another
+/// one takes it. This component is that other element, and draws nothing.
 export component FocusSink inherits Rectangle {
     background: transparent;
 
     sink := FocusScope {
-        // Não trata teclas: só serve de destino para o foco.
+        // Handles no keys: it only serves as a destination for focus.
     }
 
     TouchArea {

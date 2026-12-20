@@ -4,13 +4,13 @@ import { Type } from "../theme/typography.slint";
 import { UiButton, ButtonTone } from "../components/button.slint";
 import { Icons } from "../components/icon.slint";
 
-/// Trazer dados de outro programa. A escolha de qual fica na tela que abre.
+/// Bringing in data from another program. Which one is chosen on the screen it opens.
 export component ImportSection inherits HorizontalLayout {
     spacing: Theme.space-lg;
 
     Text {
         horizontal-stretch: 1;
-        text: "Traga servidores, senhas e chaves de outro programa para este cofre.";
+        text: @tr("Bring servers, passwords and keys from another program into this vault.");
         vertical-alignment: center;
         font-size: Type.body;
         color: Theme.text-secondary;
@@ -19,7 +19,7 @@ export component ImportSection inherits HorizontalLayout {
     VerticalLayout {
         alignment: center;
         UiButton {
-            label: "Importar";
+            label: @tr("Import");
             icon: Icons.download;
             clicked => { TermiusStore.open-requested(); }
         }

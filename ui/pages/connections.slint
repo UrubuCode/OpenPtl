@@ -11,11 +11,11 @@ import { UiSearchField } from "../components/search-field.slint";
 import { UiSelect } from "../components/select.slint";
 import { PageHeader } from "../patterns/page-header.slint";
 
-/// Rótulo de seção na grade. Maiúsculas pequenas e apagadas: separa sem
-/// competir com os nomes das conexões, que é o que a pessoa está procurando.
+/// Section label in the grid. Small, muted capitals: it separates without
+/// competing with the connection names, which is what the person is looking for.
 component SectionLabel inherits VerticalLayout {
     in property <string> caption;
-    /// Espaço extra acima, para a segunda seção respirar depois da primeira.
+    /// Extra space above, so the second section can breathe after the first.
     in property <length> gap;
 
     vertical-stretch: 0;
@@ -43,17 +43,17 @@ export component ConnectionsPage inherits VerticalLayout {
 
         PageHeader {
             horizontal-stretch: 1;
-            title: "Conexões";
-            subtitle: "Gerencie conexões SSH e SFTP em um único painel.";
+            title: @tr("Connections");
+            subtitle: @tr("Manage SSH and SFTP connections in a single panel.");
         }
         UiButton {
-            label: "Novo grupo";
+            label: @tr("New group");
             tone: ButtonTone.ghost;
             icon: Icons.group;
             clicked => { GroupStore.create-requested(); }
         }
         UiButton {
-            label: "Nova conexão";
+            label: @tr("New connection");
             tone: ButtonTone.primary;
             icon: Icons.plus;
             clicked => { ConnectionStore.create-requested(); }
@@ -66,16 +66,16 @@ export component ConnectionsPage inherits VerticalLayout {
 
         UiSearchField {
             horizontal-stretch: 1;
-            placeholder: "Buscar conexões…";
+            placeholder: @tr("Search connections…");
             value <=> ConnectionStore.query;
             changed(text) => { ConnectionStore.query-changed(text); }
         }
 
-        // Lista suspensa e não abas: o produto vai ganhar mais protocolos e uma
-        // faixa de abas deixaria de caber.
+        // A dropdown and not tabs: the product will gain more protocols and a
+        // strip of tabs would stop fitting.
         UiSelect {
             width: 230px;
-            placeholder: "Todos os protocolos";
+            placeholder: @tr("All protocols");
             options: [
                 { id: "ssh", label: "SSH" },
                 { id: "sftp", label: "SFTP" },
@@ -86,7 +86,7 @@ export component ConnectionsPage inherits VerticalLayout {
         }
     }
 
-    // O caminho até o grupo aberto, e o que dá para fazer com ele.
+    // The path to the open group, and what can be done with it.
     if root.inside: HorizontalLayout {
         height: Theme.control-height;
         vertical-stretch: 0;
@@ -95,7 +95,7 @@ export component ConnectionsPage inherits VerticalLayout {
         VerticalLayout {
             alignment: center;
             PathStep {
-                label: "Todas";
+                label: @tr("All");
                 clicked => { GroupStore.opened(""); }
             }
         }
@@ -118,13 +118,13 @@ export component ConnectionsPage inherits VerticalLayout {
         }
         Rectangle { horizontal-stretch: 1; }
         UiButton {
-            label: "Editar grupo";
+            label: @tr("Edit group");
             tone: ButtonTone.ghost;
             icon: Icons.pencil;
             clicked => { GroupStore.edit-requested(GroupStore.current); }
         }
         UiButton {
-            label: "Excluir";
+            label: @tr("Delete");
             tone: ButtonTone.ghost;
             icon: Icons.trash;
             clicked => { GroupStore.delete-open = true; }
@@ -134,32 +134,32 @@ export component ConnectionsPage inherits VerticalLayout {
     if ConnectionStore.empty && !root.has-groups: Rectangle {
         vertical-stretch: 1;
         Text {
-            text: root.searching ? "Nenhuma conexão encontrada para esta busca."
-                : ConnectionStore.filter != "" ? "Nenhuma conexão deste protocolo aqui."
-                : root.inside ? "Este grupo está vazio."
-                : "Nenhuma conexão cadastrada. Crie a primeira.";
+            text: root.searching ? @tr("No connection found for this search.")
+                : ConnectionStore.filter != "" ? @tr("No connection of this protocol here.")
+                : root.inside ? @tr("This group is empty.")
+                : @tr("No connection registered. Create the first one.");
             font-size: Type.body;
             color: Theme.text-muted;
         }
     }
 
     if !ConnectionStore.empty || root.has-groups: scroll := ScrollView {
-        // Três colunas iguais, cheias ou não: com o estiramento, o último
-        // cartão mudava de largura conforme quantos havia na linha.
+        // Three equal columns, full or not: with stretching, the last
+        // card changed width depending on how many were in the row.
         property <length> column: (self.visible-width - 2 * Theme.space-md) / 3;
 
         vertical-stretch: 1;
-        // A grade acompanha a largura visivel; sem isto ela adota a largura
-        // minima dos cartoes e as tres colunas viram duas largas.
+        // The grid follows the visible width; without this it adopts the
+        // minimum width of the cards and the three columns become two wide ones.
         content-width: self.visible-width;
 
         VerticalLayout {
             spacing: Theme.space-md;
             alignment: start;
 
-            // Os rótulos só aparecem quando há as duas coisas: um "CONEXÕES"
-            // sozinho em cima da única lista da tela não separa nada.
-            if root.has-groups: SectionLabel { caption: "GRUPOS"; }
+            // The labels only appear when both things exist: a lone "CONNECTIONS"
+            // on top of the screen's only list separates nothing.
+            if root.has-groups: SectionLabel { caption: @tr("GROUPS"); }
 
             for line in root.searching ? [] : GroupStore.grid: HorizontalLayout {
                 spacing: Theme.space-md;
@@ -175,7 +175,7 @@ export component ConnectionsPage inherits VerticalLayout {
             }
 
             if root.has-groups && !ConnectionStore.empty: SectionLabel {
-                caption: "CONEXÕES";
+                caption: @tr("CONNECTIONS");
                 gap: Theme.space-sm;
             }
 

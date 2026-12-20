@@ -1,21 +1,21 @@
 import { KnownHostRow, KnownHostGridRow } from "../models/session.slint";
 
-/// Hosts confiáveis materializados a partir do cofre.
+/// Trusted hosts materialized from the vault.
 ///
-/// Escrito por `src/ui/known_hosts_flow.rs`. A revogação precisa sobreviver ao
-/// próximo desbloqueio, então o flow recaptura o arquivo para o cofre depois
-/// de remover uma linha.
+/// Written by `src/ui/known_hosts_flow.rs`. Revocation has to survive the
+/// next unlock, so the flow recaptures the file into the vault after
+/// removing a line.
 export global KnownHostsStore {
     in property <[KnownHostRow]> rows;
-    /// A mesma lista em linhas de tres, montada no Rust.
+    /// The same list in rows of three, built in Rust.
     in property <[KnownHostGridRow]> grid;
     in property <string> path;
     in property <string> message;
 
-    /// O host esperando confirmação, e se o diálogo está aberto.
+    /// The host awaiting confirmation, and whether the dialog is open.
     ///
-    /// Escritos pela própria interface, não pelo Rust: é estado de tela, e
-    /// o backend não precisa saber que alguém está em dúvida.
+    /// Written by the interface itself, not by Rust: it is screen state, and
+    /// the backend does not need to know that someone is in doubt.
     in-out property <KnownHostRow> revoking;
     in-out property <bool> revoke-open;
 

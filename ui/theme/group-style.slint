@@ -1,19 +1,19 @@
 import { Theme } from "tokens.slint";
 import { Icons } from "../components/icon.slint";
 
-// Cor e ícone de um grupo, pelos ids que o Rust grava.
+// Colour and icon of a group, by the ids Rust records.
 //
-// Espelha `src/libs/group_style.rs`, que é a tabela de verdade: lá se decide
-// O QUE existe, aqui só como aparece. Um teste em Rust falha se as duas
-// saírem de sincronia — divergir em silêncio daria célula vazia no seletor,
-// e vazio é indistinguível de "ainda não carregou".
+// Mirrors `src/libs/group_style.rs`, which is the table of truth: there it is decided
+// WHAT exists, here only how it looks. A Rust test fails if the two
+// fall out of sync — diverging silently would give an empty cell in the picker,
+// and empty is indistinguishable from "not loaded yet".
 //
-// Vazio devolve o padrão, e não nada: um grupo criado antes desta versão tem
-// de continuar aparecendo igual ao que aparecia.
+// Empty returns the default, and not nothing: a group created before this version has
+// to keep looking the way it did.
 export global GroupStyle {
     pure public function colour(id: string) -> color {
-        // O âmbar é o padrão porque era a cor única dos grupos até aqui:
-        // quem já tinha grupos não vê nada mudar de lugar.
+        // Amber is the default because it was the only group colour until now:
+        // whoever already had groups sees nothing move.
         return id == "azul" ? #3b82f6
             : id == "verde" ? #22c55e
             : id == "roxo" ? #a855f7
@@ -25,8 +25,8 @@ export global GroupStyle {
             : Theme.warning;
     }
 
-    /// Já ajustada ao tema, como as marcas de sistema: tom pensado para
-    /// brilhar sobre fundo escuro vira pastel sobre branco.
+    /// Already adjusted to the theme, like the system marks: a tone designed to
+    /// shine on a dark background becomes pastel on white.
     pure public function tint(id: string) -> color {
         return Theme.dark ? self.colour(id) : self.colour(id).darker(0.3);
     }

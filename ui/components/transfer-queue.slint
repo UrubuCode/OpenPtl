@@ -4,11 +4,11 @@ import { Type } from "../theme/typography.slint";
 import { TransferRow } from "../models/transfer.slint";
 import { UiIcon, Icons } from "./icon.slint";
 
-/// A fila de transferências do explorador.
+/// The explorer's transfer queue.
 ///
-/// Em arquivo próprio porque o explorador já estava perto do limite de linhas,
-/// e porque a fila é a próxima a crescer: progresso real e cancelar por linha
-/// ainda não existem.
+/// In its own file because the explorer was already near the line limit,
+/// and because the queue is the next to grow: real progress and cancelling per row
+/// do not exist yet.
 export component TransferQueue inherits Rectangle {
     in property <[TransferRow]> transfers;
     callback cleared();
@@ -24,7 +24,7 @@ export component TransferQueue inherits Rectangle {
 
             Text {
                 horizontal-stretch: 1;
-                text: "Transferencias";
+                text: @tr("Transfers");
                 vertical-alignment: center;
                 font-size: Type.caption;
                 color: Theme.text-muted;

@@ -8,8 +8,8 @@ import { UiIcon, Icons } from "../components/icon.slint";
 import { PageHeader } from "../patterns/page-header.slint";
 
 
-/// Registro do que o aplicativo fez nesta execução. Serve para entender uma
-/// falha de conexão sem precisar reproduzir o problema com o log ligado.
+/// Record of what the application did in this run. It is for understanding a
+/// connection failure without having to reproduce the problem with logging on.
 export component LogsPage inherits VerticalLayout {
 
     padding: Theme.space-lg;
@@ -18,11 +18,11 @@ export component LogsPage inherits VerticalLayout {
     HorizontalLayout {
         PageHeader {
             horizontal-stretch: 1;
-            title: "Logs";
-            subtitle: "Eventos desta execução, do mais recente para o mais antigo.";
+            title: @tr("Logs");
+            subtitle: @tr("Events from this run, newest to oldest.");
         }
         UiButton {
-            label: "Limpar";
+            label: @tr("Clear");
             tone: ButtonTone.ghost;
             icon: Icons.trash;
             clicked => { LogStore.cleared(); }
@@ -32,7 +32,7 @@ export component LogsPage inherits VerticalLayout {
     if LogStore.rows.length == 0: Rectangle {
         vertical-stretch: 1;
         Text {
-            text: "Nada registrado ainda.";
+            text: @tr("Nothing recorded yet.");
             font-size: Type.body;
             color: Theme.text-muted;
         }
@@ -71,12 +71,18 @@ export component LogsPage inherits VerticalLayout {
 
                         Text {
                             width: 62px;
-                            text: row.level;
+                            // The level arrives as the identifier the journal writes, which is
+                            // English always: a log has to be readable by whoever
+                            // receives it. Only what is DRAWN is translated, and the
+                            // colour keeps matching on the identifier.
+                            text: row.level == "error" ? @tr("error")
+                                : row.level == "warning" ? @tr("warning")
+                                : @tr("info");
                             vertical-alignment: center;
                             font-size: Type.caption;
                             font-weight: Type.weight-medium;
-                            color: row.level == "erro" ? Theme.danger
-                                : row.level == "aviso" ? Theme.warning
+                            color: row.level == "error" ? Theme.danger
+                                : row.level == "warning" ? Theme.warning
                                 : Theme.positive;
                         }
 

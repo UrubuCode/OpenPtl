@@ -11,15 +11,15 @@ import { TileCard } from "../components/tile-card.slint";
 import { Icons } from "../components/icon.slint";
 import { TabContent } from "../patterns/tab-bar.slint";
 
-/// Moldura de um gerador: explica o que vai acontecer e traz o botão.
+/// Frame of a generator: explains what is about to happen and carries the button.
 ///
-/// A mesma caixa para os três tipos. Gerar dentro do formulário é o que evita
-/// o valor passar por arquivo temporário ou pela área de transferência a
-/// caminho do cofre — que é por onde um segredo costuma vazar.
+/// The same box for the three kinds. Generating inside the form keeps the
+/// value from passing through a temporary file or the clipboard on its way
+/// to the vault — which is where a secret usually leaks.
 component GeneratorBox inherits Rectangle {
     in property <string> title;
     in property <string> explanation;
-    /// Trabalhando: o botao vira "Gerando..." e para de aceitar clique.
+    /// Working: the button turns into "Generating..." and stops accepting clicks.
     in property <bool> busy;
     callback generate();
 
@@ -49,10 +49,10 @@ component GeneratorBox inherits Rectangle {
             alignment: start;
             @children
             UiButton {
-                // Sem isto a janela congelava por segundos no RSA 4096 e
-                // parecia travada. Agora o trabalho sai da thread da
-                // interface, e o botao diz que ele esta acontecendo.
-                label: root.busy ? "Gerando..." : "Gerar";
+                // Without this the window froze for seconds on RSA 4096 and
+                // looked stuck. Now the work leaves the interface thread,
+                // and the button says it is happening.
+                label: root.busy ? @tr("Generating...") : @tr("Generate");
                 tone: ButtonTone.neutral;
                 enabled: !root.busy;
                 clicked => { root.generate(); }
@@ -61,27 +61,27 @@ component GeneratorBox inherits Rectangle {
     }
 }
 
-/// Formulário do chaveiro em gaveta. O tipo da entrada vira aba em vez de
-/// interruptor: senha e par de chaves pedem campos diferentes, e a aba deixa
-/// claro que a escolha troca o formulário inteiro.
+/// Keychain form in a drawer. The entry kind becomes a tab instead of a
+/// switch: a password and a key pair ask for different fields, and the tab
+/// makes it clear that the choice swaps the whole form.
 export component KeychainForm inherits Drawer {
     in property <KeychainDraft> draft;
     in property <string> error;
     callback saved(KeychainDraft);
     callback cancelled();
 
-    title: root.draft.id == "" ? "Nova entrada" : "Editar entrada";
-    description: "Senhas, chaves e segredos guardados no cofre.";
+    title: root.draft.id == "" ? @tr("New entry") : @tr("Edit entry");
+    description: @tr("Passwords, keys and secrets kept in the vault.");
     dismissed => { root.cancelled(); }
 
     property <KeychainDraft> edited: root.draft;
     property <string> algorithm: "ed25519";
 
-    // A aba segue o que a entrada JÁ é, e uma entrada nova começa em
-    // "Chave SSH" — que é o que se guarda num chaveiro de SSH na maioria das
-    // vezes. Recalculado a cada abertura: `current <=> kind-tab` solta a
-    // ligação no primeiro clique, então sem isto a gaveta reabria na aba da
-    // vez anterior, mostrando campos de outro tipo.
+    // The tab follows what the entry ALREADY is, and a new entry starts on
+    // "SSH key" — which is what an SSH keychain holds most of the time.
+    // Recomputed on every open: `current <=> kind-tab` drops the binding on
+    // the first click, so without this the drawer reopened on the tab of
+    // the previous time, showing fields of another kind.
     property <int> kind-tab: 1;
     property <bool> shown: root.open;
     changed shown => {
@@ -91,10 +91,10 @@ export component KeychainForm inherits Drawer {
             : 1;
     }
 
-    // O valor gerado chega no rascunho, e o rascunho ja nao alimenta os
-    // campos: a ligacao se desfez no primeiro caractere digitado. Entao ele
-    // e buscado quando a marca sobe — so os campos de segredo, para o nome
-    // que a pessoa acabou de escrever nao ser jogado fora junto.
+    // The generated value arrives in the draft, and the draft no longer feeds
+    // the fields: the binding broke at the first typed character. So it is
+    // fetched when the mark goes up — only the secret fields, so the name
+    // the person just wrote is not thrown away with it.
     property <int> revision: KeychainStore.generated;
     changed revision => {
         root.edited.password = KeychainStore.draft.password;
@@ -110,7 +110,7 @@ export component KeychainForm inherits Drawer {
             width: 128px;
             height: 104px;
             icon: Icons.lock;
-            label: "Senha";
+            label: @tr("Password");
             selected: root.kind-tab == 0;
             chosen => { root.kind-tab = 0; }
         }
@@ -118,7 +118,7 @@ export component KeychainForm inherits Drawer {
             width: 128px;
             height: 104px;
             icon: Icons.key;
-            label: "Chave SSH";
+            label: @tr("SSH key");
             selected: root.kind-tab == 1;
             chosen => { root.kind-tab = 1; }
         }
@@ -126,7 +126,7 @@ export component KeychainForm inherits Drawer {
             width: 128px;
             height: 104px;
             icon: Icons.notes;
-            label: "Segredo";
+            label: @tr("Secret");
             selected: root.kind-tab == 2;
             chosen => { root.kind-tab = 2; }
         }
@@ -135,14 +135,14 @@ export component KeychainForm inherits Drawer {
     TabContent {
         current: root.kind-tab;
         UiField {
-            label: "Nome";
-            placeholder: "Ex.: Chave de produção";
+            label: @tr("Name");
+            placeholder: @tr("E.g. Production key");
             value <=> root.edited.name;
         }
 
         if root.kind-tab == 0: UiField {
-            label: "Senha";
-            placeholder: "Valor protegido";
+            label: @tr("Password");
+            placeholder: @tr("Protected value");
             secret: true;
             revealable: true;
             value <=> root.edited.password;
@@ -150,29 +150,29 @@ export component KeychainForm inherits Drawer {
 
         if root.kind-tab == 0: GeneratorBox {
             busy: KeychainStore.generating;
-            title: "Gerar uma senha";
-            explanation: "Vinte caracteres, com maiúscula, minúscula, número e símbolo. Substitui o que estiver no campo acima.";
+            title: @tr("Generate a password");
+            explanation: @tr("Twenty characters, with uppercase, lowercase, a number and a symbol. Replaces what is in the field above.");
             generate => { KeychainStore.password-generate-requested(); }
         }
 
-        // Chave privada, pública e segredo são texto longo: numa linha só, o
-        // usuário cola um PEM sem poder conferir se veio inteiro.
+        // Private key, public key and secret are long text: on a single line, the
+        // user pastes a PEM without being able to check it arrived whole.
         if root.kind-tab == 1: UiFieldArea {
-            label: "Chave privada";
+            label: @tr("Private key");
             placeholder: "-----BEGIN OPENSSH PRIVATE KEY-----";
             value <=> root.edited.private-key;
         }
 
         if root.kind-tab == 1: UiFieldArea {
-            label: "Chave pública ou certificado";
-            placeholder: "ssh-ed25519 AAAA...  ou  ssh-ed25519-cert-v01@openssh.com AAAA...";
+            label: @tr("Public key or certificate");
+            placeholder: @tr("ssh-ed25519 AAAA...  or  ssh-ed25519-cert-v01@openssh.com AAAA...");
             box-height: 76px;
             value <=> root.edited.public-key;
         }
 
         if root.kind-tab == 1: UiField {
-            label: "Frase secreta";
-            placeholder: "Opcional, protege a chave privada";
+            label: @tr("Passphrase");
+            placeholder: @tr("Optional, protects the private key");
             secret: true;
             revealable: true;
             value <=> root.edited.passphrase;
@@ -180,8 +180,8 @@ export component KeychainForm inherits Drawer {
 
         if root.kind-tab == 1: GeneratorBox {
             busy: KeychainStore.generating;
-            title: "Gerar um par novo";
-            explanation: "A chave nasce aqui e vai direto para o cofre. Substitui o que estiver nos campos acima.";
+            title: @tr("Generate a new pair");
+            explanation: @tr("The key is born here and goes straight to the vault. Replaces what is in the fields above.");
             generate => {
                 KeychainStore.key-generate-requested(
                     root.algorithm,
@@ -193,7 +193,7 @@ export component KeychainForm inherits Drawer {
             UiSelect {
                 width: 220px;
                 options: [
-                    { id: "ed25519", label: "Ed25519 (recomendado)" },
+                    { id: "ed25519", label: @tr("Ed25519 (recommended)") },
                     { id: "ecdsa521", label: "ECDSA P-521" },
                     { id: "rsa4096", label: "RSA 4096" },
                     { id: "rsa2048", label: "RSA 2048" },
@@ -203,15 +203,15 @@ export component KeychainForm inherits Drawer {
         }
 
         if root.kind-tab == 2: UiFieldArea {
-            label: "Segredo";
-            placeholder: "Valor protegido";
+            label: @tr("Secret");
+            placeholder: @tr("Protected value");
             value <=> root.edited.password;
         }
 
         if root.kind-tab == 2: GeneratorBox {
             busy: KeychainStore.generating;
-            title: "Gerar um segredo";
-            explanation: "64 caracteres, sem símbolo e sem l, 1, O ou 0. Um segredo é copiado por uma máquina e costuma ir parar numa URL ou num cabeçalho, onde símbolo precisa de escape.";
+            title: @tr("Generate a secret");
+            explanation: @tr("64 characters, with no symbols and no l, 1, O or 0. A secret is copied by a machine and tends to end up in a URL or a header, where symbols need escaping.");
             generate => { KeychainStore.secret-generate-requested(); }
         }
 
@@ -227,16 +227,16 @@ export component KeychainForm inherits Drawer {
             alignment: end;
 
             UiButton {
-                label: "Cancelar";
+                label: @tr("Cancel");
                 tone: ButtonTone.ghost;
                 clicked => { root.cancelled(); }
             }
             UiButton {
-                label: "Salvar";
+                label: @tr("Save");
                 tone: ButtonTone.primary;
                 enabled: root.edited.name != "";
                 clicked => {
-                    // A aba escolhida é o tipo da entrada.
+                    // The chosen tab is the entry kind.
                     root.edited.kind = root.kind-tab == 1 ? "ssh_key"
                         : root.kind-tab == 2 ? "secret"
                         : "password";

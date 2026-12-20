@@ -5,7 +5,7 @@ import { UiButton, ButtonTone } from "../components/button.slint";
 import { UiField } from "../components/field.slint";
 import { Modal } from "../patterns/modal.slint";
 
-/// Um site exige confirmar quem está usando a chave de acesso.
+/// A site requires confirming who is using the passkey.
 export component BrowserPresenceDialog inherits Modal {
     property <string> password;
 
@@ -15,7 +15,7 @@ export component BrowserPresenceDialog inherits Modal {
     }
 
     open: BrowserStore.presence != "";
-    title: "Confirme que é você";
+    title: @tr("Confirm it is you");
     dismissed => {
         root.password = "";
         BrowserStore.presence-refused();
@@ -30,14 +30,14 @@ export component BrowserPresenceDialog inherits Modal {
     }
 
     Text {
-        text: "Este site exige verificação para usar a chave de acesso. Se não foi você quem pediu agora, recuse.";
+        text: @tr("This site requires verification to use the passkey. If you were not the one who asked just now, refuse.");
         font-size: Type.body;
         color: Theme.text-secondary;
         wrap: word-wrap;
     }
 
     UiField {
-        label: "Senha mestre";
+        label: @tr("Master password");
         secret: true;
         value <=> root.password;
         accepted => { root.confirm(); }
@@ -54,12 +54,12 @@ export component BrowserPresenceDialog inherits Modal {
         spacing: Theme.space-sm;
         alignment: end;
         UiButton {
-            label: "Recusar";
+            label: @tr("Refuse");
             tone: ButtonTone.ghost;
             clicked => { root.dismissed(); }
         }
         UiButton {
-            label: BrowserStore.presence-busy ? "Conferindo…" : "Confirmar";
+            label: BrowserStore.presence-busy ? @tr("Checking…") : @tr("Confirm");
             tone: ButtonTone.primary;
             enabled: root.password != "" && !BrowserStore.presence-busy;
             clicked => { root.confirm(); }

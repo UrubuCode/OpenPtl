@@ -10,7 +10,7 @@ component VaultCard inherits Rectangle {
     in property <VaultRow> vault;
     in property <bool> add: false;
     in property <bool> enabled: true;
-    /// Lugar na fila de entrada.
+    /// Place in the entry queue.
     in property <int> order;
     out property <length> lift: touch.has-hover ? 4px : 0px;
     property <bool> revealed: false;
@@ -87,7 +87,7 @@ component VaultCard inherits Rectangle {
     }
 }
 
-/// Os cofres em cartões, mais o de criar. Três por linha.
+/// The vaults as cards, plus the one to create. Three per row.
 export component VaultCards inherits Flickable {
     in property <[VaultRow]> vaults;
     in property <bool> enabled: true;
@@ -111,7 +111,7 @@ export component VaultCards inherits Flickable {
         order: index;
         vault: item;
         label: item.label;
-        detail: item.initialized ? "" : "Ainda sem senha";
+        detail: item.initialized ? "" : @tr("No password yet");
         enabled: root.enabled;
         chosen => { root.chosen(item.id); }
     }
@@ -121,7 +121,7 @@ export component VaultCards inherits Flickable {
         y: floor(root.vaults.length / root.columns) * root.step-y + 4px - self.lift;
         order: root.vaults.length;
         add: true;
-        label: "Novo cofre";
+        label: @tr("New vault");
         enabled: root.enabled;
         chosen => { root.add(); }
     }

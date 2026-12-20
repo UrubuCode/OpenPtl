@@ -45,8 +45,8 @@ component SwitcherRow inherits Rectangle {
     }
 }
 
-/// Cofre em uso, no topo da barra lateral. Escolher outro tranca o atual e
-/// pede a senha mestre do escolhido.
+/// The vault in use, at the top of the sidebar. Choosing another locks the current one and
+/// asks for the chosen one's master password.
 export component VaultSwitcher inherits Rectangle {
     in property <bool> collapsed: false;
 
@@ -117,7 +117,7 @@ export component VaultSwitcher inherits Rectangle {
                     marked: vault.id == VaultStore.selected;
                     chosen => {
                         menu.close();
-                        // Escolher o atual não pode trancar o cofre.
+                        // Choosing the current one must not lock the vault.
                         if (vault.id != VaultStore.selected) {
                             VaultStore.unlocking = true;
                             VaultStore.selected-requested(vault.id);
@@ -128,7 +128,7 @@ export component VaultSwitcher inherits Rectangle {
                 Rectangle { height: 1px; background: Theme.border; }
 
                 SwitcherRow {
-                    label: "Personalizar cofre";
+                    label: @tr("Customize vault");
                     icon: Icons.pencil;
                     marked: true;
                     chosen => {
@@ -138,7 +138,7 @@ export component VaultSwitcher inherits Rectangle {
                 }
 
                 SwitcherRow {
-                    label: "Novo cofre";
+                    label: @tr("New vault");
                     icon: Icons.plus;
                     marked: true;
                     chosen => {

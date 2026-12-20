@@ -15,7 +15,7 @@ component Body inherits Text {
     wrap: word-wrap;
 }
 
-/// Um passo do caminho, numerado.
+/// One numbered step of the path.
 component StepLine inherits HorizontalLayout {
     in property <int> number;
     in property <string> text;
@@ -63,34 +63,34 @@ component LoginLine inherits HorizontalLayout {
         }
     }
     Text {
-        text: root.data.repeated ? "já existe" : "novo";
+        text: root.data.repeated ? @tr("already exists") : @tr("new");
         vertical-alignment: center;
         font-size: Type.caption;
         color: Theme.text-muted;
     }
 }
 
-/// Os passos do navegador, dentro do modal "Importar".
+/// The browser steps, inside the "Import" modal.
 export component BrowserImportBody inherits VerticalLayout {
     spacing: Theme.space-md;
-    /// Voltar à escolha entre os programas.
+    /// Go back to the choice between programs.
     callback back();
 
-    // ESCOLHER O NAVEGADOR
+    // CHOOSE THE BROWSER
     if BrowserImportStore.step == ImportStep.browser: Body {
-        text: "O OpenPtl não lê o cofre de senhas do navegador: ele abre a página de senhas, você exporta o arquivo e escolhe entregá-lo aqui.";
+        text: @tr("OpenPtl does not read the browser's password vault: it opens the passwords page, you export the file and choose to hand it over here.");
     }
     if BrowserImportStore.step == ImportStep.browser && BrowserImportStore.browsers.length == 0: UiAlert {
         tone: AlertTone.warning;
-        message: "Nenhum navegador conhecido foi encontrado neste computador.";
+        message: @tr("No known browser was found on this computer.");
     }
-    // Três por linha, centrados no painel.
+    // Three per row, centred in the panel.
     if BrowserImportStore.step == ImportStep.browser: Rectangle {
         property <int> total: BrowserImportStore.browsers.length;
         height: Math.ceil(BrowserImportStore.browsers.length / 3) * 152px - 12px;
 
         for row[index] in BrowserImportStore.browsers: TileCard {
-            // Cada linha se centra pelo que tem: a última pode vir incompleta.
+            // Each row centres on what it has: the last one may come up short.
             property <int> in-line: min(3, parent.total - floor(index / 3) * 3);
             x: (parent.width - self.in-line * 184px + 12px) / 2 + mod(index, 3) * 184px;
             y: floor(index / 3) * 152px;
@@ -101,7 +101,7 @@ export component BrowserImportBody inherits VerticalLayout {
         }
     }
 
-    // O PASSO A PASSO
+    // THE STEP BY STEP
     if BrowserImportStore.step == ImportStep.steps: VerticalLayout {
         spacing: Theme.space-md;
         for step[index] in BrowserImportStore.steps: StepLine {
@@ -111,10 +111,10 @@ export component BrowserImportBody inherits VerticalLayout {
     }
     if BrowserImportStore.step == ImportStep.steps: UiAlert {
         tone: AlertTone.warning;
-        message: "O arquivo exportado fica em texto puro, sem proteção nenhuma. Depois de importar, o OpenPtl oferece apagá-lo.";
+        message: @tr("The exported file is plain text, with no protection at all. After importing, OpenPtl offers to delete it.");
     }
 
-    // A PRÉVIA
+    // THE PREVIEW
     if BrowserImportStore.step == ImportStep.preview: Body {
         text: BrowserImportStore.summary;
     }
@@ -123,21 +123,21 @@ export component BrowserImportBody inherits VerticalLayout {
         for row in BrowserImportStore.rows: LoginLine { data: row; }
     }
 
-    // O FIM
+    // THE END
     if BrowserImportStore.step == ImportStep.done: Body {
         text: BrowserImportStore.summary;
     }
     if BrowserImportStore.step == ImportStep.done && !BrowserImportStore.file-removed: UiAlert {
         tone: AlertTone.warning;
-        message: "O arquivo exportado continua no disco, com as senhas legíveis: " + BrowserImportStore.file-path;
+        message: @tr("The exported file is still on disk, with readable passwords: {}", BrowserImportStore.file-path);
     }
     if BrowserImportStore.step == ImportStep.done && BrowserImportStore.file-removed: UiAlert {
         tone: AlertTone.info;
-        message: "O arquivo exportado foi apagado.";
+        message: @tr("The exported file was deleted.");
     }
 
-    // Enquanto grava, a barra ocupa o lugar da lista: a prévia já foi
-    // conferida, e o que importa agora é quanto falta.
+    // While saving, the bar takes the list's place: the preview has already
+    // been checked, and what matters now is how much is left.
     if BrowserImportStore.busy && BrowserImportStore.progress-total > 0: UiProgress {
         done: BrowserImportStore.progress-done;
         total: BrowserImportStore.progress-total;
@@ -156,29 +156,29 @@ export component BrowserImportBody inherits VerticalLayout {
         alignment: center;
 
         if BrowserImportStore.step == ImportStep.browser: UiButton {
-            label: "Voltar";
+            label: @tr("Back");
             tone: ButtonTone.ghost;
             clicked => { root.back(); }
         }
         UiButton {
-            label: BrowserImportStore.step == ImportStep.done ? "Fechar" : "Cancelar";
+            label: BrowserImportStore.step == ImportStep.done ? @tr("Close") : @tr("Cancel");
             tone: ButtonTone.ghost;
             clicked => { BrowserImportStore.dismissed(); }
         }
         if BrowserImportStore.step == ImportStep.steps: UiButton {
-            label: BrowserImportStore.busy ? "Lendo..." : "Escolher o arquivo .csv";
+            label: BrowserImportStore.busy ? @tr("Reading...") : @tr("Choose the .csv file");
             tone: ButtonTone.primary;
             enabled: !BrowserImportStore.busy;
             clicked => { BrowserImportStore.file-requested(); }
         }
         if BrowserImportStore.step == ImportStep.preview: UiButton {
-            label: BrowserImportStore.busy ? "Guardando..." : "Guardar no cofre";
+            label: BrowserImportStore.busy ? @tr("Saving...") : @tr("Save to the vault");
             tone: ButtonTone.primary;
             enabled: !BrowserImportStore.busy && BrowserImportStore.rows.length > 0;
             clicked => { BrowserImportStore.import-requested(); }
         }
         if BrowserImportStore.step == ImportStep.done && !BrowserImportStore.file-removed: UiButton {
-            label: "Apagar o arquivo";
+            label: @tr("Delete the file");
             tone: ButtonTone.danger;
             clicked => { BrowserImportStore.file-remove-requested(); }
         }

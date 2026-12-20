@@ -12,9 +12,9 @@ import { UiSelect, SelectOption } from "../components/select.slint";
 import { Modal } from "../patterns/modal.slint";
 import { Stepper } from "../patterns/stepper.slint";
 
-/// Formulário de conexão em três passos, no formato que tinha antes do porte:
-/// protocolo, dados do servidor e autenticação, cada passo com seu título e
-/// explicação, e o rodapé com voltar, cancelar e a ação principal.
+/// Connection form in three steps, in the shape it had before the port:
+/// protocol, server details and authentication, each step with its title and
+/// explanation, and the footer with back, cancel and the main action.
 export component ConnectionForm inherits Modal {
     in property <ConnectionDraft> draft;
     in property <string> error;
@@ -24,24 +24,24 @@ export component ConnectionForm inherits Modal {
     callback cancelled();
 
     panel-width: 620px;
-    stepper-steps: ["Protocolo", "Conexão", "Autenticação"];
+    stepper-steps: [@tr("Protocol"), @tr("Connection"), @tr("Authentication")];
     stepper-current: root.step;
     dismissed => { root.cancelled(); }
 
     property <ConnectionDraft> edited: root.draft;
-    // Editar um campo solta a ligação com a origem: cada abertura copia de novo,
-    // senão apareceria o que ficou da vez anterior.
+    // Editing a field breaks the binding to its source: every opening copies again,
+    // otherwise what was left over from the previous time would show up.
     property <bool> shown: root.open;
     changed shown => { root.edited = root.draft; }
     property <int> step: 0;
 
-    // Abrir de novo recomeca do primeiro passo. Sem isto o formulario
-    // reaparecia onde o usuario tinha parado da vez anterior.
+    // Opening again restarts from the first step. Without this the form
+    // reappeared where the user had stopped the previous time.
     changed draft => {
         root.step = 0;
         root.auth = root.draft.private-key != "" ? 1 : 0;
     }
-    /// 0 senha, 1 chave privada, 2 agente do sistema.
+    /// 0 password, 1 private key, 2 system agent.
     property <int> auth: root.draft.private-key != "" ? 1 : 0;
     property <bool> has-protocol: root.edited.use-ssh || root.edited.use-sftp;
     property <bool> has-connection: root.edited.name != ""
@@ -52,31 +52,31 @@ export component ConnectionForm inherits Modal {
         spacing: Theme.space-xs;
 
         Text {
-            text: root.step == 0 ? "Protocolo"
-                : root.step == 1 ? "Detalhes da conexão"
-                : "Autenticação";
+            text: root.step == 0 ? @tr("Protocol")
+                : root.step == 1 ? @tr("Connection details")
+                : @tr("Authentication");
             font-size: Type.title;
             font-weight: Type.weight-semibold;
             color: Theme.text-primary;
         }
         Text {
-            text: root.step == 0 ? "Escolha o que esta conexão vai abrir."
-                : root.step == 1 ? "Configure host, porta e dados básicos."
-                : "Configure como a conexão será autenticada.";
+            text: root.step == 0 ? @tr("Choose what this connection will open.")
+                : root.step == 1 ? @tr("Configure host, port and basic details.")
+                : @tr("Configure how the connection will be authenticated.");
             font-size: Type.body;
             color: Theme.text-muted;
         }
     }
 
-    // Cartoes de escolha, nao interruptores: o protocolo e reconhecido de
-    // relance pelo icone e pela porta padrao.
+    // Choice cards, not switches: the protocol is recognised at a
+    // glance by the icon and the default port.
     if root.step == 0: HorizontalLayout {
         spacing: Theme.space-md;
         alignment: center;
 
         TileCard {
             label: "SSH";
-            detail: "Porta 22";
+            detail: @tr("Port 22");
             icon: Icons.terminal;
             selected: root.edited.use-ssh;
             chosen => {
@@ -86,7 +86,7 @@ export component ConnectionForm inherits Modal {
         }
         TileCard {
             label: "SFTP";
-            detail: "Porta 22";
+            detail: @tr("Port 22");
             icon: Icons.files;
             selected: root.edited.use-sftp && !root.edited.use-ssh;
             chosen => {
@@ -98,28 +98,28 @@ export component ConnectionForm inherits Modal {
 
     if root.step == 0: Text {
         text: root.edited.use-ssh
-            ? "SSH: abre blocos de terminal remoto no workspace."
-            : "SFTP: abre blocos de navegacao de arquivos no workspace.";
+            ? @tr("SSH: opens remote terminal blocks in the workspace.")
+            : @tr("SFTP: opens file browsing blocks in the workspace.");
         font-size: Type.caption;
         color: Theme.text-muted;
         wrap: word-wrap;
     }
 
     if root.step == 0 && root.edited.use-ssh: UiSettingRow {
-        title: "Usar SSH também como SFTP";
-        description: "Ative para abrir terminal SSH e bloco de arquivos SFTP no mesmo perfil.";
+        title: @tr("Use SSH as SFTP too");
+        description: @tr("Turn on to open an SSH terminal and an SFTP files block from the same profile.");
         checked <=> root.edited.use-sftp;
     }
 
     if root.step == 0: UiField {
-        label: "Caminho remoto inicial";
+        label: @tr("Initial remote path");
         placeholder: "/";
         value <=> root.edited.remote-path;
     }
 
     if root.step == 1: UiField {
-        label: "Nome";
-        placeholder: "Ex: Produção - API";
+        label: @tr("Name");
+        placeholder: @tr("E.g. Production - API");
         value <=> root.edited.name;
     }
 
@@ -128,71 +128,71 @@ export component ConnectionForm inherits Modal {
         UiField {
             horizontal-stretch: 3;
             label: "Host/IP";
-            placeholder: "Ex: 123.123.123.123";
+            placeholder: @tr("E.g. 123.123.123.123");
             value <=> root.edited.host;
         }
         UiField {
             horizontal-stretch: 1;
-            label: "Porta";
+            label: @tr("Port");
             placeholder: "22";
             value <=> root.edited.port;
         }
     }
 
     if root.step == 1: UiField {
-        label: "Usuário";
+        label: @tr("User");
         placeholder: "root";
         value <=> root.edited.username;
     }
 
     if root.step == 1: UiSelect {
-        label: "Grupo";
-        placeholder: "Nenhuma (tela inicial)";
+        label: @tr("Group");
+        placeholder: @tr("None (home screen)");
         options: root.groups;
         current <=> root.edited.group-id;
         current-label <=> root.edited.group-label;
     }
 
     if root.step == 2: UiSegmented {
-        // "Agente" saiu: `Credential` so conhece senha e chave
-        // (libs/ssh/session.rs), entao salvar com ele gravava um perfil sem
-        // credencial nenhuma, que so falhava na hora de conectar. Opcao que
-        // promete o que nao existe e pior que opcao que falta.
-        options: ["Senha", "Chave SSH"];
+        // "Agent" is gone: `Credential` only knows password and key
+        // (libs/ssh/session.rs), so saving with it wrote a profile with no
+        // credential at all, which only failed at connect time. An option that
+        // promises what does not exist is worse than a missing option.
+        options: [@tr("Password"), @tr("SSH key")];
         current <=> root.auth;
     }
 
     if root.step == 2: UiSelect {
-        label: "Chaveiro";
-        placeholder: "Sem chaveiro";
+        label: @tr("Keychain");
+        placeholder: @tr("No keychain");
         options: root.keychain;
         current <=> root.edited.keychain-id;
     }
 
     if root.step == 2 && root.auth == 0: UiField {
-        label: "Senha";
-        placeholder: "Senha (opcional)";
+        label: @tr("Password");
+        placeholder: @tr("Password (optional)");
         secret: true;
         revealable: true;
         value <=> root.edited.password;
     }
 
-    // Numa linha só o Slint troca cada quebra por espaço ao colar, e o PEM
-    // chega corrompido ao servidor — erro que só aparece na hora de conectar,
-    // longe de onde foi causado. O chaveiro já usava a área de texto.
+    // On a single line Slint turns every line break into a space when pasting, and the PEM
+    // reaches the server corrupted — an error that only shows up at connect time,
+    // far from where it was caused. The keychain already used the text area.
     if root.step == 2 && root.auth == 1: UiFieldArea {
-        label: "Chave privada";
+        label: @tr("Private key");
         placeholder: "-----BEGIN OPENSSH PRIVATE KEY-----";
         value <=> root.edited.private-key;
     }
 
-    // O transporte já aceita: a frase viaja no mesmo campo da senha
-    // (`credential_of`, em libs/ssh/session.rs). Sem este campo, a única
-    // forma de informá-la era digitá-la na aba "Senha", o que ninguém
-    // adivinha e que fazia a conexão falhar sem dizer por quê.
+    // The transport already accepts it: the phrase travels in the same field as the
+    // password (`credential_of`, in libs/ssh/session.rs). Without this field, the only
+    // way to supply it was typing it in the "Password" tab, which nobody
+    // guesses and which made the connection fail without saying why.
     if root.step == 2 && root.auth == 1: UiField {
-        label: "Frase secreta da chave";
-        placeholder: "Só se a chave for protegida";
+        label: @tr("Key passphrase");
+        placeholder: @tr("Only if the key is protected");
         secret: true;
         revealable: true;
         value <=> root.edited.password;
@@ -216,25 +216,25 @@ export component ConnectionForm inherits Modal {
         alignment: end;
 
         if root.step > 0: UiButton {
-            label: "Voltar";
+            label: @tr("Back");
             tone: ButtonTone.ghost;
             clicked => { root.step -= 1; }
         }
 
         UiButton {
-            label: "Cancelar";
+            label: @tr("Cancel");
             clicked => { root.cancelled(); }
         }
 
         if root.step < 2: UiButton {
-            label: "Próximo";
+            label: @tr("Next");
             tone: ButtonTone.primary;
             enabled: root.step == 0 ? root.has-protocol : root.has-connection;
             clicked => { root.step += 1; }
         }
 
         if root.step == 2: UiButton {
-            label: "Salvar conexão";
+            label: @tr("Save connection");
             tone: ButtonTone.primary;
             enabled: root.has-protocol && root.has-connection;
             clicked => { root.saved(root.edited); }

@@ -3,10 +3,10 @@ import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
 import { UiIcon, Icons } from "./icon.slint";
 
-/// Campo de busca com a lupa à esquerda. Separado do `UiField` porque não tem
-/// rótulo acima e o ícone faz parte da moldura.
+/// Search field with the magnifier on the left. Separate from `UiField` because it has no
+/// label above and the icon is part of the frame.
 export component UiSearchField inherits Rectangle {
-    in property <string> placeholder: "Buscar…";
+    in property <string> placeholder: @tr("Search…");
     in-out property <string> value;
     callback changed(string);
 

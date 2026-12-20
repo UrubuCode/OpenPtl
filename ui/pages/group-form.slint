@@ -9,28 +9,28 @@ import { UiSelect } from "../components/select.slint";
 import { Modal } from "../patterns/modal.slint";
 import { GroupStylePicker } from "../components/style-picker.slint";
 
-/// Criar um grupo, mudar o nome dele ou o lugar.
+/// Create a group, or change its name or place.
 export component GroupForm inherits Modal {
     property <GroupDraft> draft: GroupStore.draft;
     property <GroupDraft> edited: root.draft;
-    // Editar um campo solta a ligação com a origem: cada abertura copia de novo,
-    // senão apareceria o que ficou da vez anterior.
+    // Editing a field breaks the binding to its source: every opening copies again,
+    // otherwise what was left over from the previous time would show up.
     property <bool> shown: root.open;
     changed shown => { root.edited = root.draft; }
 
     open: GroupStore.form-open && !VaultStore.state.locked;
-    title: root.draft.id == "" ? "Novo grupo" : "Editar grupo";
+    title: root.draft.id == "" ? @tr("New group") : @tr("Edit group");
     dismissed => { GroupStore.form-dismissed(); }
 
     UiField {
-        label: "Nome";
-        placeholder: "Ex: Clientes";
+        label: @tr("Name");
+        placeholder: @tr("E.g. Clients");
         value <=> root.edited.name;
         accepted => { GroupStore.saved(root.edited); }
     }
     UiSelect {
-        label: "Dentro de";
-        placeholder: "Nenhum (fica na raiz)";
+        label: @tr("Inside");
+        placeholder: @tr("None (stays at the root)");
         options: GroupStore.form-options;
         current <=> root.edited.parent-id;
         current-label <=> root.edited.parent-label;
@@ -49,12 +49,12 @@ export component GroupForm inherits Modal {
         spacing: Theme.space-sm;
         alignment: end;
         UiButton {
-            label: "Cancelar";
+            label: @tr("Cancel");
             tone: ButtonTone.ghost;
             clicked => { GroupStore.form-dismissed(); }
         }
         UiButton {
-            label: "Salvar";
+            label: @tr("Save");
             tone: ButtonTone.primary;
             enabled: root.edited.name != "";
             clicked => { GroupStore.saved(root.edited); }
@@ -62,14 +62,14 @@ export component GroupForm inherits Modal {
     }
 }
 
-/// Excluir o grupo aberto. O texto diz o que acontece com o que está nele: é a
-/// dúvida de quem clica.
+/// Delete the open group. The text says what happens to what is inside it: it is the
+/// doubt of whoever clicks.
 export component GroupDeleteDialog inherits Modal {
     property <int> depth: GroupStore.path.length;
     property <GroupRow> target: GroupStore.path[root.depth - 1];
 
     open: GroupStore.delete-open && root.depth > 0 && !VaultStore.state.locked;
-    title: "Excluir o grupo?";
+    title: @tr("Delete the group?");
     dismissed => { GroupStore.delete-open = false; }
 
     Text {
@@ -80,8 +80,8 @@ export component GroupDeleteDialog inherits Modal {
         wrap: word-wrap;
     }
     Text {
-        text: "Nenhuma conexão é excluída. O que está neste grupo passa para "
-            + (root.depth > 1 ? "“" + GroupStore.path[root.depth - 2].name + "”." : "a tela inicial.");
+        text: root.depth > 1 ? @tr("No connection is deleted. What is in this group moves to “{}”.", GroupStore.path[root.depth - 2].name)
+            : @tr("No connection is deleted. What is in this group moves to the home screen.");
         font-size: Type.body;
         color: Theme.text-secondary;
         wrap: word-wrap;
@@ -90,12 +90,12 @@ export component GroupDeleteDialog inherits Modal {
         spacing: Theme.space-sm;
         alignment: end;
         UiButton {
-            label: "Cancelar";
+            label: @tr("Cancel");
             tone: ButtonTone.ghost;
             clicked => { GroupStore.delete-open = false; }
         }
         UiButton {
-            label: "Excluir grupo";
+            label: @tr("Delete group");
             tone: ButtonTone.danger;
             clicked => { GroupStore.delete-confirmed(root.target.id); }
         }

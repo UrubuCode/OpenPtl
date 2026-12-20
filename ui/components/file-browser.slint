@@ -11,7 +11,7 @@ import { UiContextMenu } from "./context-menu.slint";
 import { MenuEntry } from "../models/menu.slint";
 import { SelectOption } from "../models/select-option.slint";
 
-/// O explorador remoto inteiro: barra de caminho, tabela e fila.
+/// The whole remote explorer: path bar, table and queue.
 export component FileBrowser inherits VerticalLayout {
     in property <[FileRow]> rows;
     in property <string> path;
@@ -33,50 +33,50 @@ export component FileBrowser inherits VerticalLayout {
     callback upload-requested();
     callback transfers-cleared();
 
-    /// O caminho selecionado. Um clique seleciona, dois entram: sem isto não
-    /// havia como apontar para uma pasta sem abri-la, que é o que renomear,
-    /// mover e permissões precisam.
+    /// The selected path. One click selects, two enter: without this there
+    /// was no way to point at a folder without opening it, which is what rename,
+    /// move and permissions need.
     property <string> selected;
-    /// Vazio quando ninguém está sendo renomeado; senão, o caminho do alvo.
+    /// Empty when nobody is being renamed; otherwise, the path of the target.
     property <string> renaming;
     property <bool> naming: false;
-    /// O caminho esperando confirmacao de apagar, ou vazio.
+    /// The path waiting for delete confirmation, or empty.
     property <string> deleting;
     property <string> deleting-name;
     property <bool> deleting-is-dir;
-    /// A linha em que o menu foi aberto, e onde ele abriu.
+    /// The row the menu was opened on, and where it opened.
     property <FileRow> acting;
     property <length> menu-x;
     property <length> menu-y;
 
-    /// As entradas mudam com o alvo: numa pasta a primeira abre, num arquivo
-    /// baixa, e `..` nao se renomeia nem se apaga.
-    /// Em `..` o menu oferece so o que faz sentido.
+    /// The entries change with the target: on a folder the first opens, on a file
+    /// it downloads, and `..` can be neither renamed nor deleted.
+    /// On `..` the menu offers only what makes sense.
     ///
-    /// O caminho dela e o literal "..", que o servidor resolve contra o
-    /// diretorio inicial e NAO contra a pasta mostrada. "Permissoes" abria
-    /// com bits zero e aplicar dava `chmod 000` no pai da home — em `/`,
-    /// para quem entra como root.
+    /// Its path is the literal "..", which the server resolves against the
+    /// home directory and NOT against the folder shown. "Permissions" opened
+    /// with zero bits and applying gave `chmod 000` on the parent of home — on `/`,
+    /// for whoever logs in as root.
     property <bool> on-parent: root.acting.path == "..";
 
     property <[MenuEntry]> menu-entries: root.on-parent ? [
-        { id: "open", label: "Abrir" },
+        { id: "open", label: @tr("Open") },
         { id: "sep-2", label: "", separator: true },
-        { id: "mkdir", label: "Nova pasta" },
-        { id: "upload", label: "Enviar arquivo" },
-        { id: "reload", label: "Recarregar" },
+        { id: "mkdir", label: @tr("New folder") },
+        { id: "upload", label: @tr("Upload file") },
+        { id: "reload", label: @tr("Reload") },
     ] : [
-        { id: "open", label: root.acting.is-dir ? "Abrir" : "Abrir no editor" },
-        { id: "download", label: "Baixar" },
-        { id: "rename", label: "Renomear ou mover" },
-        { id: "perms", label: "Permissoes" },
-        { id: "copy-path", label: "Copiar caminho" },
+        { id: "open", label: root.acting.is-dir ? @tr("Open") : @tr("Open in editor") },
+        { id: "download", label: @tr("Download") },
+        { id: "rename", label: @tr("Rename or move") },
+        { id: "perms", label: @tr("Permissions") },
+        { id: "copy-path", label: @tr("Copy path") },
         { id: "sep-1", label: "", separator: true },
-        { id: "delete", label: "Apagar", danger: true },
+        { id: "delete", label: @tr("Delete"), danger: true },
         { id: "sep-2", label: "", separator: true },
-        { id: "mkdir", label: "Nova pasta" },
-        { id: "upload", label: "Enviar arquivo" },
-        { id: "reload", label: "Recarregar" },
+        { id: "mkdir", label: @tr("New folder") },
+        { id: "upload", label: @tr("Upload file") },
+        { id: "reload", label: @tr("Reload") },
     ];
 
     FileToolbar {
@@ -106,9 +106,9 @@ export component FileBrowser inherits VerticalLayout {
     }
 
 
-    // Confirmacao de apagar, na barra. Ela EXISTIA na linha e se perdeu
-    // quando a linha virou tabela e as acoes foram para o menu: apagar
-    // remoto nao tem lixeira nem desfazer, e um item de menu nao e aviso.
+    // Delete confirmation, in the bar. It EXISTED on the row and was lost
+    // when the row became a table and the actions went to the menu: a remote
+    // delete has no trash and no undo, and a menu item is not a warning.
     if root.deleting != "": Rectangle {
         min-height: 30px;
         vertical-stretch: 0;
@@ -121,7 +121,7 @@ export component FileBrowser inherits VerticalLayout {
 
             Text {
                 horizontal-stretch: 1;
-                text: "Apagar " + root.deleting-name + "? Nao tem como desfazer.";
+                text: @tr("Delete {}? This cannot be undone.", root.deleting-name);
                 vertical-alignment: center;
                 font-size: Type.caption;
                 color: Theme.text-primary;
@@ -130,7 +130,7 @@ export component FileBrowser inherits VerticalLayout {
             VerticalLayout {
                 alignment: center;
                 UiButton {
-                    label: "Apagar";
+                    label: @tr("Delete");
                     tone: ButtonTone.danger;
                     compact: true;
                     clicked => {
@@ -142,7 +142,7 @@ export component FileBrowser inherits VerticalLayout {
             VerticalLayout {
                 alignment: center;
                 UiButton {
-                    label: "Cancelar";
+                    label: @tr("Cancel");
                     tone: ButtonTone.ghost;
                     compact: true;
                     clicked => { root.deleting = ""; }
@@ -157,7 +157,7 @@ export component FileBrowser inherits VerticalLayout {
         y: root.menu-y;
         entries: root.menu-entries;
         editors: root.editors;
-        // So em arquivo: "abrir com" numa pasta nao quer dizer nada.
+        // Files only: "open with" on a folder means nothing.
         show-editors: !root.acting.is-dir && root.acting.path != "..";
         open-with(id) => { root.open-with-requested(root.acting.path, id); }
         chosen(id) => {
@@ -203,8 +203,8 @@ export component FileBrowser inherits VerticalLayout {
                 picked(row) => { root.selected = row.path; }
                 menu-requested(row, mx, my) => {
                     root.acting = row;
-                    // A posicao chega relativa a linha; o menu abre relativo
-                    // ao explorador, entao soma-se onde a linha esta.
+                    // The position arrives relative to the row; the menu opens relative
+                    // to the explorer, so we add where the row is.
                     root.menu-x = mx + self.absolute-position.x - root.absolute-position.x;
                     root.menu-y = my + self.absolute-position.y - root.absolute-position.y;
                     menu.show();
@@ -215,9 +215,9 @@ export component FileBrowser inherits VerticalLayout {
                     } else if (row.is-dir) {
                         root.path-requested(row.path);
                     } else {
-                        // Dois cliques num arquivo ABREM, nao baixam: abrir e
-                        // o que dois cliques fazem em todo lugar, e baixar
-                        // ficou no menu, onde se escolhe o destino.
+                        // Two clicks on a file OPEN it, not download it: opening is
+                        // what two clicks do everywhere, and downloading
+                        // stayed in the menu, where the destination is chosen.
                         root.edit-requested(row.path);
                     }
                 }
@@ -225,8 +225,8 @@ export component FileBrowser inherits VerticalLayout {
         }
     }
 
-    // Fila de transferencias. So aparece quando ha alguma: uma faixa vazia
-    // permanente roubaria altura da tabela, que e o que importa.
+    // Transfer queue. Only shows when there is one: a permanent empty strip
+    // would steal height from the table, which is what matters.
     if root.transfers.length > 0: TransferQueue {
         vertical-stretch: 0;
         transfers: root.transfers;

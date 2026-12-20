@@ -1,4 +1,4 @@
-/// `agent` é o terminal de uma conexão da IA: só de leitura.
+/// `agent` is the terminal of an AI connection: read-only.
 export enum BlockKind { terminal, files, editor, agent }
 
 export struct WorkspaceTab {
@@ -6,9 +6,9 @@ export struct WorkspaceTab {
     name: string,
 }
 
-/// Um bloco flutuante dentro do canvas de um workspace. A geometria vive no
-/// Rust: arrastar e redimensionar mandam deslocamentos, não posições absolutas,
-/// para que a UI não precise conhecer os limites do canvas.
+/// A floating block inside the canvas of a workspace. The geometry lives in
+/// Rust: dragging and resizing send offsets, not absolute positions,
+/// so that the UI does not need to know the canvas limits.
 export struct BlockRow {
     id: string,
     kind: BlockKind,

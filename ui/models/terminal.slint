@@ -1,14 +1,14 @@
 export struct TermSpan {
     text: string,
-    // Índice na paleta ANSI de 16 cores, -1 para a cor padrão do tema ou -2
-    // para usar o RGB que vem ao lado. O cubo de 256 cores e o truecolor não
-    // cabem numa paleta de 16 e chegam já resolvidos.
+    // Index into the 16-colour ANSI palette, -1 for the theme's default colour or -2
+    // to use the RGB that comes alongside. The 256-colour cube and truecolor do not
+    // fit in a 16-colour palette and arrive already resolved.
     foreground: int,
     background: int,
     foreground-rgb: color,
     background-rgb: color,
     bold: bool,
-    // Quantas celulas o trecho ocupa; a largura vem daqui, nao do texto.
+    // How many cells the run takes up; the width comes from here, not from the text.
     cells: int,
     inverse: bool,
 }

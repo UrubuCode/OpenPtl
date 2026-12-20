@@ -1,31 +1,31 @@
 import { ImportBrowserRow, ImportedLoginRow, ImportStep } from "../models/browser-import.slint";
 
-/// Importação de senhas de navegador, pelo CSV que ele exporta.
+/// Importing passwords from a browser, through the CSV it exports.
 ///
-/// Escrito por `src/ui/browser_import_flow.rs`.
+/// Written by `src/ui/browser_import_flow.rs`.
 ///
-/// O OpenPtl não abre o banco de senhas de navegador nenhum: o que esta tela
-/// faz é abrir a página de senhas do navegador escolhido, explicar o caminho
-/// até o botão de exportar, e esperar o arquivo que a pessoa entregar.
+/// OpenPtl does not open any browser's password database: what this screen
+/// does is open the chosen browser's passwords page, explain the path
+/// to the export button, and wait for the file the person hands over.
 export global BrowserImportStore {
     in property <bool> open;
     in property <ImportStep> step;
     in property <[ImportBrowserRow]> browsers;
-    /// O navegador escolhido, e o passo a passo dele.
+    /// The chosen browser, and its step by step.
     in property <string> chosen-label;
     in property <[string]> steps;
     in property <[ImportedLoginRow]> rows;
     in property <string> summary;
     in property <string> error;
     in property <bool> busy;
-    /// Andamento da gravacao: quantos ja foram, de quantos, e em que fase.
+    /// Progress of the write: how many are done, out of how many, and in which phase.
     ///
-    /// Numeros, nunca conteudo. A barra nao precisa saber de que login se
-    /// trata, e dar-lhe isso seria por segredo numa propriedade de tela.
+    /// Numbers, never content. The bar does not need to know which login it
+    /// is about, and giving it that would put a secret in a screen property.
     in property <int> progress-done;
     in property <int> progress-total;
     in property <string> progress-label;
-    /// O arquivo lido, para a tela poder oferecer apagá-lo.
+    /// The file that was read, so the screen can offer to delete it.
     in property <string> file-path;
     in property <bool> file-removed;
 

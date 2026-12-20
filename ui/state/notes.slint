@@ -1,10 +1,10 @@
 import { NoteRow, NoteDraft } from "../models/note.slint";
 
-/// Notas guardadas no cofre.
+/// Notes stored in the vault.
 ///
-/// Escrito por `src/ui/notes_flow.rs`. A lista carrega apenas resumo: o
-/// conteúdo completo só sai do cofre para preencher `draft`, e o draft é
-/// zerado ao fechar o formulário.
+/// Written by `src/ui/notes_flow.rs`. The list carries only a summary: the
+/// full content only leaves the vault to fill `draft`, and the draft is
+/// zeroed when the form closes.
 export global NoteStore {
     in property <[NoteRow]> rows;
     in property <bool> form-open;

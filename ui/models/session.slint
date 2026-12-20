@@ -22,7 +22,7 @@ export struct HostChallenge {
     port: string,
     key-type: string,
     fingerprint: string,
-    /// O servidor tinha outra identidade. Nunca pode parecer um servidor novo.
+    /// The server had another identity. It must never look like a new server.
     changed: bool,
     known-fingerprint: string,
 }
@@ -32,21 +32,21 @@ export struct ConnectLine {
     text: string,
 }
 
-/// Uma conexão que ainda não abriu. Cada bloco acha a sua pela sessão.
+/// A connection that has not opened yet. Each block finds its own by the session.
 export struct ConnectProgress {
     session: string,
     label: string,
-    /// Credencial, servidor, identidade, acesso, sessão.
+    /// Credential, server, identity, access, session.
     stage: int,
-    /// Por que parou; vazio enquanto segue.
+    /// Why it stopped; empty while it continues.
     failure: string,
     hint: string,
     waiting: bool,
     lines: [ConnectLine],
 }
 
-/// Uma linha da grade de hosts conhecidos. Montada no Rust, como a das
-/// conexões.
+/// One row of the known hosts grid. Built in Rust, like the
+/// connections one.
 export struct KnownHostGridRow {
     cells: [KnownHostRow],
 }

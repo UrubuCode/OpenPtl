@@ -55,12 +55,12 @@ component NoteCard inherits UiCard {
             spacing: Theme.space-sm;
             alignment: center;
             UiButton {
-                label: root.data.pinned ? "Desafixar" : "Fixar";
+                label: root.data.pinned ? @tr("Unpin") : @tr("Pin");
                 tone: ButtonTone.ghost;
                 clicked => { root.pin-toggled(root.data.id); }
             }
-            UiButton { label: "Editar"; tone: ButtonTone.ghost; clicked => { root.edit-requested(root.data.id); } }
-            UiButton { label: "Excluir"; tone: ButtonTone.danger; clicked => { root.delete-requested(root.data.id); } }
+            UiButton { label: @tr("Edit"); tone: ButtonTone.ghost; clicked => { root.edit-requested(root.data.id); } }
+            UiButton { label: @tr("Delete"); tone: ButtonTone.danger; clicked => { root.delete-requested(root.data.id); } }
         }
     }
 }
@@ -73,11 +73,11 @@ export component NotesPage inherits VerticalLayout {
     HorizontalLayout {
         PageHeader {
             horizontal-stretch: 1;
-            title: "Notas";
-            subtitle: "Anotações guardadas criptografadas no cofre, junto com os perfis.";
+            title: @tr("Notes");
+            subtitle: @tr("Notes stored encrypted in the vault, together with the profiles.");
         }
         UiButton {
-            label: "Nova nota";
+            label: @tr("New note");
             tone: ButtonTone.primary;
             clicked => { NoteStore.create-requested(); }
         }
@@ -85,7 +85,7 @@ export component NotesPage inherits VerticalLayout {
 
     ListPanel {
         empty: NoteStore.rows.length == 0;
-        empty-message: "Nenhuma nota ainda.";
+        empty-message: @tr("No notes yet.");
 
         for row in NoteStore.rows: NoteCard {
             data: row;

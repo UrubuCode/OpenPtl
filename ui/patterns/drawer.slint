@@ -4,9 +4,9 @@ import { Type } from "../theme/typography.slint";
 import { UiIcon, Icons } from "../components/icon.slint";
 import { FocusSink } from "focus-sink.slint";
 
-/// Gaveta lateral, o formato que os formulários tinham antes do porte: entra
-/// deslizando pela direita, ocupa a altura toda e mantém o conteúdo da tela
-/// visível ao lado, em vez de cobri-la com um painel centralizado.
+/// Side drawer, the shape the forms had before the port: it slides in from
+/// the right, takes the full height and keeps the screen's content visible
+/// beside it, instead of covering it with a centred panel.
 export component Drawer inherits Rectangle {
     in property <bool> open: false;
     in property <string> title;
@@ -14,7 +14,7 @@ export component Drawer inherits Rectangle {
     in property <length> panel-width: 480px;
     callback dismissed();
 
-    // Continua na árvore durante a saída para a transição ter de onde partir.
+    // Stays in the tree during the exit so the transition has somewhere to start from.
     visible: root.open || root.veil > 0.01;
     background: Theme.overlay.with-alpha(0.45 * root.veil);
 
@@ -30,15 +30,16 @@ export component Drawer inherits Rectangle {
 
     panel := Rectangle {
         width: root.panel-width;
-        // Desliza de fora da borda direita até encostar nela.
+        // Slides in from outside the right edge until it touches it.
         x: parent.width - self.width * root.veil;
         background: Theme.surface;
-        // Recorta como o `Modal` faz. Sem isto, geometria quebrada no pai faz o
-        // conteudo transbordar e aparecer sem painel atras, em vez de sumir --
-        // foi assim que o defeito do `Overlays` 0x0 se manifestou aqui.
+        // Clips like `Modal` does. Without this, broken geometry in the parent
+        // makes the content overflow and show up with no panel behind it,
+        // instead of disappearing -- that is how the `Overlays` 0x0 defect
+        // showed up here.
         clip: true;
-        // Filete na borda esquerda, para separar do conteudo sem contornar o
-        // painel inteiro.
+        // Thin rule on the left edge, to separate from the content without
+        // outlining the whole panel.
         Rectangle {
             x: 0;
             width: 1px;

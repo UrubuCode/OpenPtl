@@ -40,14 +40,14 @@ import { TransferRow } from "models/transfer.slint";
 import { BlockRow, WorkspaceTab } from "models/workspace.slint";
 import { ImportBrowserRow, ImportedLoginRow, ImportStep } from "models/browser-import.slint";
 
-// A janela de bloco destacado. Exportada daqui porque o `build.rs` compila
-// so a partir de `main.slint`: o que nao for alcancavel por ele nao existe
-// para o Rust.
+// The detached block window. Exported from here because `build.rs` compiles
+// only from `main.slint`: whatever it cannot reach does not exist
+// for Rust.
 export { BlockWindow } from "block-window.slint";
 
 
-// O tema e global do Slint, mas o Rust precisa escreve-lo: a preferencia
-// vive fora do cofre, em disco, e cada janela tem a propria instancia dele.
+// The theme is a Slint global, but Rust needs to write it: the preference
+// lives outside the vault, on disk, and each window has its own instance of it.
 export { Theme } from "theme/tokens.slint";
 export { VaultStore } from "state/vault.slint";
 export { ConnectionStore } from "state/connections.slint";
@@ -98,13 +98,13 @@ export component AppWindow inherits Window {
     preferred-height: 760px;
     min-width: 880px;
     min-height: 560px;
-    // Transparente para o arredondamento aparecer: sem moldura do sistema, o
-    // canto redondo precisa ser desenhado pela propria janela.
+    // Transparent so the rounding shows: without a system frame, the
+    // rounded corner has to be drawn by the window itself.
     background: transparent;
 
-    // Sensor de atividade para o trancamento por inatividade. Envolve tudo
-    // porque o TouchArea vê o movimento antes dos filhos e o FocusScope captura
-    // a tecla antes do campo focado; nenhum dos dois consome o evento.
+    // Activity sensor for the inactivity lock. It wraps everything
+    // because the TouchArea sees the movement before the children and the FocusScope captures
+    // the key before the focused field; neither of them consumes the event.
     activity := TouchArea {
     changed mouse-x => { ShellStore.activity(); }
     changed mouse-y => { ShellStore.activity(); }
@@ -114,10 +114,10 @@ export component AppWindow inherits Window {
         ShellStore.activity();
         reject
     }
-    // Atalhos do painel. `key-pressed` e nao `capture-key-pressed`: a tecla
-    // so chega aqui depois de o item focado recusa-la, e e isso que impede um
-    // Ctrl+W do painel de fechar o bloco enquanto o terminal esperava
-    // exatamente essa tecla.
+    // Panel shortcuts. `key-pressed` and not `capture-key-pressed`: the key
+    // only gets here after the focused item has refused it, and that is what prevents a
+    // panel Ctrl+W from closing the block while the terminal was waiting for
+    // exactly that key.
     key-pressed(event) => {
         ShellStore.shortcut-pressed(
             event.text,
@@ -127,8 +127,8 @@ export component AppWindow inherits Window {
         ) ? accept : reject
     }
 
-    // Sidebar e barra de titulo dividem o mesmo fundo, sem costura entre elas:
-    // a sidebar vai do topo a base e a barra ocupa so a faixa do conteudo.
+    // Sidebar and title bar share the same background, with no seam between them:
+    // the sidebar runs from top to bottom and the bar takes only the content strip.
     shell := Rectangle {
         background: Theme.sidebar;
         border-radius: WindowStore.maximized ? 0px : Theme.window-radius;
@@ -154,8 +154,8 @@ export component AppWindow inherits Window {
                 show-sidebar-toggle: VaultStore.state.initialized && !VaultStore.state.locked;
                 tabs: WorkspaceStore.tabs;
                 active-tab: WorkspaceStore.active-tab;
-                // Sempre visiveis: sem o item na sidebar, as abas sao o unico
-                // caminho de volta para a area de trabalho.
+                // Always visible: without the item in the sidebar, the tabs are the only
+                // way back to the workspace.
                 show-tabs: VaultStore.state.initialized && !VaultStore.state.locked;
                 account-toggled => { ShellStore.account-open = !ShellStore.account-open; }
                 tab-selected(id) => {
@@ -194,9 +194,9 @@ export component AppWindow inherits Window {
         }
     }
     }
-    // As sobreposições vêm antes das alças: o comentário original já dizia que
-    // as alças ficam por cima de tudo, senão o conteúdo colado na borda rouba
-    // o ponteiro delas.
+    // The overlays come before the handles: the original comment already said that
+    // the handles stay on top of everything, otherwise content flush against the edge steals
+    // their pointer.
     Overlays { }
 
     ResizeEdges {

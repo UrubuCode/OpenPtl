@@ -1,14 +1,14 @@
 export struct FileRow {
-    // Familia do arquivo (secret, config, js, ts...). A cor sai dela na
-    // paleta: classificar e Rust, escolher o tom e do tema.
+    // Family of the file (secret, config, js, ts...). The colour comes from it in
+    // the palette: classifying is Rust's job, choosing the tone is the theme's.
     kind: string,
     name: string,
     path: string,
     is-dir: bool,
     size: string,
     modified-at: string,
-    // `rwxr-xr-x`, pronto para ler; os bits crus vao ao lado porque o
-    // dialogo de permissoes precisa deles para marcar as chaves.
+    // `rwxr-xr-x`, ready to read; the raw bits go alongside because the
+    // permissions dialog needs them to mark the switches.
     mode: string,
     mode-bits: int,
 }

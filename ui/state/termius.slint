@@ -2,26 +2,26 @@ export struct TermiusRow {
     name: string,
     address: string,
     credential: string,
-    /// Já existe no cofre e fica de fora.
+    /// It already exists in the vault and is left out.
     repeated: bool,
 }
 
-/// `source` é a escolha do programa; os outros são do Termius.
+/// `source` is the choice of program; the others belong to Termius.
 export enum TermiusStep { source, intro, preview, done }
 
-/// Importação de outro programa. Por enquanto, só do Termius instalado neste
-/// computador.
+/// Importing from another program. For now, only from the Termius installed on this
+/// computer.
 ///
-/// Escrito por `src/ui/termius_flow.rs`.
+/// Written by `src/ui/termius_flow.rs`.
 export global TermiusStore {
-    /// Há dados do Termius aqui?
+    /// Is there Termius data here?
     in property <bool> available;
     in property <bool> open;
     in property <bool> busy;
     in property <TermiusStep> step;
     in property <[TermiusRow]> rows;
     in property <string> summary;
-    /// O que fica de fora ou merece atenção; vazio sem nada a dizer.
+    /// What is left out or deserves attention; empty with nothing to say.
     in property <string> notes;
     in property <bool> nothing-new;
     in property <string> error;

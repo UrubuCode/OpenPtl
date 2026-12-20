@@ -4,11 +4,11 @@ import { LoginGroupRow, LoginAccountRow } from "../models/site-login.slint";
 import { UiCard } from "./card.slint";
 import { UiIcon, Icons } from "./icon.slint";
 
-/// Um domínio na lista: o nome, e quanto há dentro.
+/// A domain in the list: the name, and how much is inside.
 ///
-/// Sem usuário e sem endereço completo aqui de propósito. Com muitas senhas,
-/// o que se procura é o site; o resto é ruído repetido linha após linha, e
-/// era ele que fazia a página levar segundos para aparecer.
+/// No user and no full address here on purpose. With many passwords,
+/// what you look for is the site; the rest is noise repeated row after row, and
+/// it was what made the page take seconds to appear.
 export component LoginGroupCard inherits UiCard {
     in property <LoginGroupRow> data;
     callback toggled();
@@ -57,9 +57,9 @@ export component LoginGroupCard inherits UiCard {
                 overflow: elide;
             }
             Text {
-                text: (root.data.domains == 1 ? "1 domínio" : root.data.domains + " domínios")
+                text: @tr("{n} domain" | "{n} domains" % root.data.domains)
                     + "   "
-                    + (root.data.accounts == 1 ? "1 conta" : root.data.accounts + " contas");
+                    + @tr("{n} account" | "{n} accounts" % root.data.accounts);
                 font-size: Type.caption;
                 color: Theme.text-muted;
                 overflow: elide;
@@ -82,11 +82,11 @@ export component LoginGroupCard inherits UiCard {
     }
 }
 
-/// Uma conta dentro do domínio aberto.
+/// An account inside the open domain.
 ///
-/// A senha só existe aqui enquanto o olho está aberto: fechado, o campo chega
-/// vazio do Rust, e não escondido na tela. Esconder com asterisco deixaria o
-/// segredo na memória da interface sem necessidade.
+/// The password only exists here while the eye is open: closed, the field arrives
+/// empty from Rust, and not hidden on screen. Hiding it with asterisks would leave the
+/// secret in the interface's memory for no reason.
 export component LoginAccountLine inherits Rectangle {
     in property <LoginAccountRow> data;
     callback reveal-toggled();
@@ -113,7 +113,7 @@ export component LoginAccountLine inherits Rectangle {
             spacing: 1px;
 
             Text {
-                text: root.data.username == "" ? "sem usuário" : root.data.username;
+                text: root.data.username == "" ? @tr("no user") : root.data.username;
                 font-size: Type.body;
                 color: root.data.username == "" ? Theme.text-muted : Theme.text-primary;
                 overflow: elide;

@@ -6,22 +6,22 @@ import { Icons } from "../components/icon.slint";
 import { Modal } from "../patterns/modal.slint";
 import { UiAlert, AlertTone } from "../patterns/section-card.slint";
 
-// O aceite é sempre explícito: sem confirmação da impressão digital a conexão
-// não avança, para que um servidor trocado não passe despercebido.
+// Acceptance is always explicit: without confirming the fingerprint the
+// connection does not proceed, so a swapped server cannot go unnoticed.
 export component HostChallengeDialog inherits Modal {
     in property <HostChallenge> challenge;
     callback accepted();
     callback rejected();
 
     open: root.challenge.active;
-    title: root.challenge.changed ? "A identidade do servidor MUDOU" : "Servidor novo";
+    title: root.challenge.changed ? @tr("The server's identity CHANGED") : @tr("New server");
     panel-width: 520px;
     dismissed => { root.rejected(); }
 
     Text {
-        text: "O servidor " + root.challenge.host + ":" + root.challenge.port
-            + (root.challenge.changed ? " apresentou uma identidade diferente da que está no seu cofre."
-                : " ainda não está na sua lista de servidores conhecidos.");
+        text: root.challenge.changed
+            ? @tr("The server {}:{} presented an identity different from the one in your vault.", root.challenge.host, root.challenge.port)
+            : @tr("The server {}:{} is not in your list of known servers yet.", root.challenge.host, root.challenge.port);
         font-size: Type.body;
         color: Theme.text-secondary;
         wrap: word-wrap;
@@ -30,8 +30,8 @@ export component HostChallengeDialog inherits Modal {
     if root.challenge.changed: UiAlert {
         tone: AlertTone.danger;
         icon: Icons.warning;
-        title: "Pode ser alguém no meio do caminho";
-        message: "Só aceite se você souber que o servidor foi reinstalado ou trocou de chave. A identidade que estava no cofre era " + root.challenge.known-fingerprint;
+        title: @tr("Someone may be intercepting the connection");
+        message: @tr("Only accept if you know the server was reinstalled or changed its key. The identity that was in the vault was {}", root.challenge.known-fingerprint);
     }
 
     Rectangle {
@@ -61,7 +61,7 @@ export component HostChallengeDialog inherits Modal {
     }
 
     Text {
-        text: "Confirme esta impressão digital pelo mesmo canal em que você confia no servidor. Aceitar guarda o servidor em Known Hosts.";
+        text: @tr("Confirm this fingerprint through the same channel you trust the server through. Accepting saves the server in Known Hosts.");
         font-size: Type.caption;
         color: Theme.text-muted;
         wrap: word-wrap;
@@ -70,7 +70,7 @@ export component HostChallengeDialog inherits Modal {
     HorizontalLayout {
         spacing: Theme.space-sm;
         alignment: end;
-        UiButton { label: "Cancelar"; tone: ButtonTone.ghost; clicked => { root.rejected(); } }
-        UiButton { label: "Aceitar e conectar"; tone: root.challenge.changed ? ButtonTone.danger : ButtonTone.primary; clicked => { root.accepted(); } }
+        UiButton { label: @tr("Cancel"); tone: ButtonTone.ghost; clicked => { root.rejected(); } }
+        UiButton { label: @tr("Accept and connect"); tone: root.challenge.changed ? ButtonTone.danger : ButtonTone.primary; clicked => { root.accepted(); } }
     }
 }

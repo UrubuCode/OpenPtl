@@ -5,29 +5,29 @@ import { UiButton, ButtonTone } from "../components/button.slint";
 import { UiField } from "../components/field.slint";
 import { Modal } from "../patterns/modal.slint";
 
-/// Pede o código que a extensão mostra.
+/// Asks for the code the extension shows.
 ///
-/// Digitar, em vez de só comparar e aceitar, garante que o usuário olhou: um
-/// programa que se passasse pela extensão mostraria outro código.
+/// Typing, instead of just comparing and accepting, guarantees the user looked: a
+/// program posing as the extension would show a different code.
 export component BrowserPairingDialog inherits Modal {
     property <string> code;
 
     open: BrowserStore.pending != "";
-    title: "Conectar extensão do navegador";
+    title: @tr("Connect the browser extension");
     dismissed => {
         root.code = "";
         BrowserStore.pairing-refused();
     }
 
     Text {
-        text: "A extensão do " + BrowserStore.pending + " quer usar os logins deste cofre. Digite o código de 6 números que ela mostra.";
+        text: @tr("The {} extension wants to use this vault's logins. Type the 6-digit code it shows.", BrowserStore.pending);
         font-size: Type.body;
         color: Theme.text-secondary;
         wrap: word-wrap;
     }
 
     UiField {
-        label: "Código";
+        label: @tr("Code");
         placeholder: "000 000";
         value <=> root.code;
         accepted => {
@@ -44,7 +44,7 @@ export component BrowserPairingDialog inherits Modal {
     }
 
     Text {
-        text: "Se você não abriu a extensão agora, recuse.";
+        text: @tr("If you did not open the extension just now, refuse.");
         font-size: Type.caption;
         color: Theme.text-muted;
         wrap: word-wrap;
@@ -54,12 +54,12 @@ export component BrowserPairingDialog inherits Modal {
         spacing: Theme.space-sm;
         alignment: end;
         UiButton {
-            label: "Recusar";
+            label: @tr("Refuse");
             tone: ButtonTone.ghost;
             clicked => { root.dismissed(); }
         }
         UiButton {
-            label: "Conectar";
+            label: @tr("Connect");
             tone: ButtonTone.primary;
             enabled: root.code != "";
             clicked => {

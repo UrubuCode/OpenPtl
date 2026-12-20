@@ -2,14 +2,14 @@ import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
 import { UiIcon, Icons } from "icon.slint";
 
-/// Como a conexão está: decide cor, ícone e se algo se move.
+/// How the connection is: decides colour, icon and whether anything moves.
 export enum ConnectMood { running, waiting, failed }
 
-/// O selo ao lado do título. Enquanto a conexão segue, solta um pulso, como
-/// um sinal indo até o servidor.
+/// The seal beside the title. While the connection is going, it gives off a pulse, like
+/// a signal travelling to the server.
 ///
-/// O pulso só existe em `running`: sem o elemento, ninguém lê o relógio de
-/// animação e a tela para de redesenhar.
+/// The pulse only exists in `running`: without the element, nobody reads the
+/// animation clock and the screen stops redrawing.
 export component ConnectEmblem inherits Rectangle {
     in property <ConnectMood> mood;
     in property <length> size: 40px;
@@ -54,7 +54,7 @@ export component ConnectEmblem inherits Rectangle {
     }
 }
 
-/// O brilho que atravessa o trecho em andamento.
+/// The glow that crosses the stretch in progress.
 component Sweep inherits Rectangle {
     property <float> phase: Math.mod(animation-tick() / 1ms, 1300) / 1300;
 
@@ -66,7 +66,7 @@ component Sweep inherits Rectangle {
     }
 }
 
-/// Um trecho da trilha: feito, em andamento, parado aqui ou por vir.
+/// One stretch of the trail: done, in progress, stopped here or yet to come.
 component RailStep inherits VerticalLayout {
     in property <string> label;
     in property <int> index;
@@ -103,7 +103,7 @@ component RailStep inherits VerticalLayout {
         spacing: Theme.space-xs;
         alignment: start;
 
-        // Num bloco pequeno o nome precisa de toda a largura do trecho.
+        // In a small block the name needs the full width of the stretch.
         if !root.compact && (root.done || (root.here && root.mood == ConnectMood.failed)): VerticalLayout {
             alignment: center;
             UiIcon {
@@ -125,7 +125,7 @@ component RailStep inherits VerticalLayout {
     }
 }
 
-/// As etapas da conexão, lado a lado.
+/// The connection stages, side by side.
 export component ConnectRail inherits HorizontalLayout {
     in property <[string]> stages;
     in property <int> current;

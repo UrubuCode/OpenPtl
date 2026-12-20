@@ -3,7 +3,7 @@ import { Theme } from "../theme/tokens.slint";
 import { GroupStyle } from "../theme/group-style.slint";
 import { UiIcon, Icons } from "icon.slint";
 
-/// O selo de um cofre: a imagem escolhida, ou o ícone na cor escolhida.
+/// A vault's seal: the chosen image, or the icon in the chosen colour.
 export component VaultBadge inherits Rectangle {
     in property <string> colour;
     in property <string> icon;
@@ -24,7 +24,7 @@ export component VaultBadge inherits Rectangle {
         tint: root.tone;
     }
 
-    // A imagem já chega recortada em círculo.
+    // The image already arrives clipped into a circle.
     if root.has-picture: Image {
         width: 100%;
         height: 100%;

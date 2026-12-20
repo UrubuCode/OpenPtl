@@ -13,8 +13,8 @@ export component WorkspacePage inherits Rectangle {
     changed height => { WorkspaceStore.canvas-resized(self.width, self.height); }
     init => { WorkspaceStore.canvas-resized(self.width, self.height); }
 
-    // Malha de pontos: dá noção de superfície e de deslocamento ao arrastar,
-    // sem competir com o conteúdo dos blocos.
+    // Dot grid: gives a sense of surface and of displacement when dragging,
+    // without competing with the content of the blocks.
     for column in 40: Rectangle {
         width: 1px;
         x: column * 32px;
@@ -22,8 +22,8 @@ export component WorkspacePage inherits Rectangle {
         opacity: 0.35;
     }
 
-    // Cartao central de convite. No workspace nao existe terminal solto: o
-    // que se abre e um bloco, e ele nasce de uma conexao salva.
+    // Central invitation card. In the workspace there is no loose terminal: what
+    // opens is a block, and it is born from a saved connection.
     if WorkspaceStore.blocks.length == 0: Rectangle {
         width: 450px;
         height: 200px;
@@ -53,14 +53,14 @@ export component WorkspacePage inherits Rectangle {
             }
 
             Text {
-                text: "Novo Bloco";
+                text: @tr("New Block");
                 horizontal-alignment: center;
                 font-size: Type.title;
                 font-weight: Type.weight-semibold;
                 color: Theme.text-primary;
             }
             Text {
-                text: "Escolha qual bloco deseja abrir neste workspace.";
+                text: @tr("Choose which block you want to open in this workspace.");
                 horizontal-alignment: center;
                 font-size: Type.caption;
                 color: Theme.text-muted;
@@ -69,7 +69,7 @@ export component WorkspacePage inherits Rectangle {
             HorizontalLayout {
                 alignment: center;
                 UiButton {
-                    label: "Acessar Conexão";
+                    label: @tr("Access Connection");
                     icon: Icons.connections;
                     clicked => { WorkspaceStore.block-open-connection(); }
                 }
@@ -77,20 +77,20 @@ export component WorkspacePage inherits Rectangle {
         }
     }
 
-    // Menu do canvas, no botao direito. O botao flutuante cobre o caso comum
-    // de abrir bloco; o menu junta o resto sem gastar barra de ferramentas.
+    // Canvas menu, on right click. The floating button covers the common case
+    // of opening a block; the menu gathers the rest without spending a toolbar.
     ContextMenuArea {
         Menu {
             MenuItem {
-                title: "Nova conexao";
+                title: @tr("New connection");
                 activated => { WorkspaceStore.block-open-connection(); }
             }
             MenuItem {
-                title: "Organizar blocos";
+                title: @tr("Tidy blocks");
                 activated => { WorkspaceStore.blocks-tidied(); }
             }
             MenuItem {
-                title: "Nova aba";
+                title: @tr("New tab");
                 activated => { WorkspaceStore.tab-created(); }
             }
         }
@@ -107,8 +107,8 @@ export component WorkspacePage inherits Rectangle {
         maximize-toggled => { WorkspaceStore.block-maximize-toggled(block.id); }
         closed => { WorkspaceStore.block-closed(block.id); }
     }
-    // Botao permanente de novo bloco. O cartao "Acessar Conexao" so aparece
-    // com zero blocos: depois do primeiro nao havia mais como abrir outro.
+    // Permanent new-block button. The "Access Connection" card only shows
+    // with zero blocks: after the first one there was no way left to open another.
     Rectangle {
         width: 44px;
         height: 44px;

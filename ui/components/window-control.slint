@@ -1,10 +1,10 @@
 import { Theme } from "../theme/tokens.slint";
 import { UiIcon } from "./icon.slint";
 
-/// Botao de moldura de janela: minimizar, maximizar, fechar.
+/// Window frame button: minimize, maximize, close.
 ///
-/// Em arquivo proprio porque a janela principal e a janela de bloco
-/// destacado precisam do mesmo botao, e cada uma monta a propria barra.
+/// In its own file because the main window and the detached block window
+/// need the same button, and each one builds its own bar.
 export component WindowControl inherits Rectangle {
     in property <image> icon;
     in property <bool> destructive: false;

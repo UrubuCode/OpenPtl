@@ -7,14 +7,14 @@ import { GroupStylePicker } from "../components/style-picker.slint";
 import { VaultBadge } from "../components/vault-badge.slint";
 import { Modal } from "../patterns/modal.slint";
 
-/// Nome, imagem, cor e ícone do cofre em uso.
+/// Name, image, colour and icon of the vault in use.
 export component VaultLookDialog inherits Modal {
     open: VaultStore.look-open && !VaultStore.state.locked;
-    title: "Personalizar cofre";
+    title: @tr("Customize vault");
     dismissed => { VaultStore.look-open = false; }
 
     UiField {
-        label: "Nome do cofre";
+        label: @tr("Vault name");
         value <=> VaultStore.edit-name;
     }
 
@@ -32,14 +32,14 @@ export component VaultLookDialog inherits Modal {
         VerticalLayout {
             alignment: center;
             UiButton {
-                label: "Escolher imagem";
+                label: @tr("Choose image");
                 clicked => { VaultStore.picture-requested(); }
             }
         }
         if VaultStore.edit-has-picture: VerticalLayout {
             alignment: center;
             UiButton {
-                label: "Remover";
+                label: @tr("Remove");
                 tone: ButtonTone.ghost;
                 clicked => { VaultStore.picture-removed(); }
             }
@@ -52,7 +52,7 @@ export component VaultLookDialog inherits Modal {
     }
 
     Text {
-        text: "A imagem, a cor e o ícone aparecem antes da senha: ficam neste computador, fora da criptografia do cofre.";
+        text: @tr("The image, colour and icon show before the password: they stay on this computer, outside the vault's encryption.");
         font-size: Type.caption;
         color: Theme.text-muted;
         wrap: word-wrap;
@@ -67,12 +67,12 @@ export component VaultLookDialog inherits Modal {
         spacing: Theme.space-sm;
         alignment: end;
         UiButton {
-            label: "Cancelar";
+            label: @tr("Cancel");
             tone: ButtonTone.ghost;
             clicked => { VaultStore.look-open = false; }
         }
         UiButton {
-            label: "Salvar";
+            label: @tr("Save");
             tone: ButtonTone.primary;
             enabled: VaultStore.edit-name != "";
             clicked => { VaultStore.look-saved(); }

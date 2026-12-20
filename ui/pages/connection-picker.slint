@@ -73,31 +73,31 @@ component PickerRow inherits Rectangle {
     }
 }
 
-/// Escolha da conexão que vai virar bloco. É o caminho de entrada do workspace:
-/// um bloco sempre nasce de um perfil salvo, nunca do nada.
+/// Choice of the connection that will become a block. It is the workspace's way in:
+/// a block is always born from a saved profile, never from nothing.
 export component ConnectionPicker inherits Modal {
     in property <[ConnectionRow]> rows;
     in-out property <string> query;
     callback picked(string);
     callback query-changed(string);
 
-    title: "Abrir Conexão";
+    title: @tr("Open Connection");
     panel-width: 560px;
 
     Text {
-        text: "Selecione uma conexão salva para abrir neste workspace.";
+        text: @tr("Select a saved connection to open in this workspace.");
         font-size: Type.body;
         color: Theme.text-muted;
     }
 
     UiSearchField {
-        placeholder: "Buscar conexão…";
+        placeholder: @tr("Search connection…");
         value <=> root.query;
         changed(text) => { root.query-changed(text); }
     }
 
     if root.rows.length == 0: Text {
-        text: "Nenhuma conexão salva ainda.";
+        text: @tr("No saved connection yet.");
         font-size: Type.caption;
         color: Theme.text-muted;
     }

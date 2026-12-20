@@ -1,23 +1,23 @@
 import { Palette as SystemPalette } from "std-widgets.slint";
 
-// Paleta herdada do design anterior, convertida dos tokens HSL que viviam em
-// src/index.css. O escuro são os valores originais: o produto continua com a
-// mesma cara, só mudou quem desenha.
+// Palette inherited from the previous design, converted from the HSL tokens that lived in
+// src/index.css. The dark one is the original values: the product keeps the
+// same look, only who draws it changed.
 //
-// O claro não é o escuro invertido. Inverter dá cinza sujo e contraste errado:
-// no escuro a luz vem das superfícies, no claro vem do papel, e o que no
-// escuro é mais claro que o fundo no claro precisa ser mais escuro. Os níveis
-// de superfície, por isso, andam para o lado oposto.
+// The light one is not the dark one inverted. Inverting gives dirty grey and wrong contrast:
+// in the dark the light comes from the surfaces, in the light it comes from the paper, and what in the
+// dark is lighter than the background must be darker in the light. The surface levels,
+// for that reason, go the opposite way.
 export global Theme {
-    /// O que o usuário escolheu: `system`, `dark` ou `light`.
+    /// What the user chose: `system`, `dark` or `light`.
     ///
-    /// Escrito pelo Rust, a partir das configurações do cofre, e não pela
-    /// interface: a escolha é persistida, e quem persiste é quem escreve.
+    /// Written by Rust, from the vault settings, and not by the
+    /// interface: the choice is persisted, and whoever persists is whoever writes.
     in-out property <string> preference: "system";
 
-    /// `unknown` conta como escuro: é como o produto sempre foi, e um tema
-    /// claro por acidente num sistema que não soube responder seria pior que
-    /// não seguir o sistema.
+    /// `unknown` counts as dark: it is how the product has always been, and a light
+    /// theme by accident on a system that could not answer would be worse than
+    /// not following the system.
     out property <bool> dark:
         root.preference == "light" ? false
         : root.preference == "dark" ? true
@@ -28,20 +28,20 @@ export global Theme {
     out property <color> surface-raised: root.dark ? #1d1f25 : #ffffff;
     out property <color> surface-inset: root.dark ? #22232b : #eceef3;
     out property <color> surface-hover: root.dark ? #282b33 : #e2e5ec;
-    // Veu que escurece a tela atras de um modal: escuro nos DOIS temas, porque
-    // o trabalho dele e apagar o que esta atras, e um veu claro sobre fundo
-    // claro nao apaga nada.
+    // Veil that darkens the screen behind a modal: dark in BOTH themes, because
+    // its job is to blot out what is behind, and a light veil over a light
+    // background blots out nothing.
     out property <color> overlay: root.dark ? #0d0e11 : #1b1d23;
 
-    // Fundo e texto do terminal. Token proprio, e nao `overlay`: eram o mesmo
-    // valor e por isso o mesmo nome, e foi o que deixou todo bloco preto no
-    // tema claro. O veu precisa ser escuro sempre; o terminal, nao.
+    // Terminal background and text. A token of its own, and not `overlay`: they were the same
+    // value and so the same name, and that is what left every block black in the
+    // light theme. The veil must always be dark; the terminal, not.
     out property <color> terminal-bg: root.dark ? #0d0e11 : #fbfbfd;
     out property <color> terminal-fg: root.dark ? #e7e9ef : #171920;
 
-    // Sombra. No escuro ela e preta porque ha para onde escurecer; no claro,
-    // preto puro vira uma mancha cinza — o tom frio do texto, bem diluido,
-    // le-se como profundidade em vez de sujeira.
+    // Shadow. In the dark it is black because there is room to darken; in the light,
+    // pure black becomes a grey stain — the cold tone of the text, well diluted,
+    // reads as depth instead of dirt.
     out property <color> shadow: root.dark ? #00000066 : #1b1d2322;
     out property <color> shadow-strong: root.dark ? #00000080 : #1b1d2333;
 
@@ -52,11 +52,11 @@ export global Theme {
     out property <color> text-secondary: root.dark ? #c2c9d6 : #3b4150;
     out property <color> text-muted: root.dark ? #737b8c : #6b7382;
     out property <color> text-on-accent: #ffffff;
-    // Texto sobre `danger-surface`: o branco so se le no escuro.
+    // Text over `danger-surface`: white is only readable in the dark.
     out property <color> text-on-danger-surface: root.dark ? #ffffff : #a82020;
 
-    // O destaque escurece um pouco no claro: o mesmo azul que brilha sobre
-    // fundo escuro nao alcanca contraste suficiente sobre branco.
+    // The accent darkens a little in the light: the same blue that shines on a
+    // dark background does not reach enough contrast on white.
     out property <color> accent: root.dark ? #4589f7 : #1f6fe0;
     out property <color> accent-bright: root.dark ? #7aaefa : #4589f7;
     out property <color> accent-pressed: root.dark ? #2f6fd6 : #1757b4;
@@ -66,15 +66,15 @@ export global Theme {
     out property <color> danger: root.dark ? #df3a3a : #c62a2a;
     out property <color> danger-surface: root.dark ? #3a1d21 : #fde8e8;
 
-    // A barra lateral e o degrau mais escuro no escuro e o mais claro no
-    // claro: e a mesma intencao de separar da area de trabalho, invertida.
+    // The sidebar is the darkest step in the dark and the lightest in the
+    // light: it is the same intent of separating from the work area, inverted.
     out property <color> sidebar: root.dark ? #0d0e11 : #ffffff;
     out property <color> sidebar-border: root.dark ? #202227 : #e3e6ec;
     out property <color> sidebar-text: root.dark ? #818898 : #5c6373;
     out property <color> sidebar-active: root.dark ? #1b1c22 : #e8ebf2;
 
-    // Respiro interno de trilho e pilula: menor que `space-xs`, para a borda
-    // da pilula nao encostar na do trilho.
+    // Inner padding of track and pill: smaller than `space-xs`, so the pill's
+    // border does not touch the track's.
     out property <length> space-xxs: 3px;
     out property <length> space-xs: 4px;
     out property <length> space-sm: 8px;
@@ -82,7 +82,7 @@ export global Theme {
     out property <length> space-lg: 20px;
     out property <length> space-xl: 32px;
 
-    // --radius: 0.5rem no design anterior.
+    // --radius: 0.5rem in the previous design.
     out property <length> radius-sm: 6px;
     out property <length> radius-md: 8px;
     out property <length> radius-lg: 12px;
@@ -91,8 +91,8 @@ export global Theme {
     out property <length> sidebar-width: 232px;
     out property <length> titlebar-height: 40px;
 
-    // Vocabulário de movimento herdado do design anterior: a curva é a mesma
-    // --transition-smooth, e a entrada sobe 8px enquanto aparece.
+    // Motion vocabulary inherited from the previous design: the curve is the same
+    // --transition-smooth, and the entrance rises 8px while appearing.
     out property <duration> motion-fast: 120ms;
     out property <duration> motion-base: 200ms;
     out property <duration> motion-slow: 400ms;

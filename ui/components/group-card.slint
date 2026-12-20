@@ -5,9 +5,9 @@ import { UiCard } from "./card.slint";
 import { UiIcon } from "./icon.slint";
 import { GroupStyle } from "../theme/group-style.slint";
 
-/// Um grupo na grade. Mesma altura e mesmo lugar de ícone que o cartão de
-/// conexão, para as duas fileiras lerem como uma lista só: o que distingue um
-/// grupo de um servidor é a cor e o ícone, não o tamanho.
+/// A group in the grid. Same height and same icon place as the connection
+/// card, so the two rows read as a single list: what distinguishes a
+/// group from a server is the colour and the icon, not the size.
 export component GroupCard inherits UiCard {
     in property <GroupRow> data;
     callback opened();
@@ -56,9 +56,8 @@ export component GroupCard inherits UiCard {
                 overflow: elide;
             }
             Text {
-                text: root.data.count == 0 ? "Vazio"
-                    : root.data.count == 1 ? "1 conexão"
-                    : root.data.count + " conexões";
+                text: root.data.count == 0 ? @tr("Empty")
+                    : @tr("{n} connection" | "{n} connections" % root.data.count);
                 font-size: Type.caption;
                 color: Theme.text-muted;
             }
@@ -67,7 +66,7 @@ export component GroupCard inherits UiCard {
 }
 
 
-/// Um passo do caminho. O último é onde se está, e não leva a lugar nenhum.
+/// One step of the path. The last is where you are, and leads nowhere.
 export component PathStep inherits Rectangle {
     in property <string> label;
     in property <bool> last;

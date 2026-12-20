@@ -5,18 +5,18 @@ import { UiCard } from "./card.slint";
 import { UiIcon, Icons } from "./icon.slint";
 import { OsIcons } from "../theme/platform.slint";
 
-/// Cartão de um perfil: uma linha só, alta o bastante para o dedo e baixa o
-/// bastante para caber muita conexão na tela.
+/// Card of a profile: a single row, tall enough for a finger and short enough
+/// to fit many connections on screen.
 ///
-/// Duas linhas de texto e nada mais. O que o cartão anterior mostrava numa
-/// terceira linha — o sistema do servidor — virou o próprio ícone, que já
-/// estava ali dizendo a mesma coisa duas vezes. Quem precisa do resto abre a
-/// conexão.
+/// Two lines of text and nothing more. What the previous card showed on a
+/// third line — the server's system — became the icon itself, which was
+/// already there saying the same thing twice. Whoever needs the rest opens the
+/// connection.
 export component ConnectionCard inherits UiCard {
     in property <ConnectionRow> data;
-    /// Na busca, que junta todos os grupos.
+    /// In search, which gathers all the groups.
     in property <bool> show-group;
-    /// Lugar na fila de entrada.
+    /// Place in the entry queue.
     in property <int> order;
     in property <bool> staggered: true;
     property <bool> revealed: false;
@@ -30,7 +30,7 @@ export component ConnectionCard inherits UiCard {
         triggered => { root.revealed = true; }
     }
 
-    /// Ja sabemos que sistema o servidor roda.
+    /// We already know which system the server runs.
     property <bool> known: root.data.platform != "";
 
     interactive: true;
@@ -53,10 +53,10 @@ export component ConnectionCard inherits UiCard {
                 width: 34px;
                 height: 34px;
                 border-radius: Theme.radius-md;
-                // O fundo acompanha a marca do sistema quando ele e
-                // conhecido, e fica no azul do produto quando nao e: um
-                // quadrado neutro ao lado de outros coloridos leria como
-                // "falhou", e nao como "ainda nao conectei".
+                // The background follows the system's brand when it is
+                // known, and stays in the product blue when it is not: a
+                // neutral square next to coloured ones would read as
+                // "failed", not as "not connected yet".
                 background: root.known
                     ? OsIcons.tint(root.data.platform).with-alpha(0.16)
                     : Theme.accent.with-alpha(0.14);
@@ -83,12 +83,12 @@ export component ConnectionCard inherits UiCard {
                 overflow: elide;
             }
             Text {
-                // Protocolo e usuario, e nao o endereco.
+                // Protocol and user, and not the address.
                 //
-                // O endereco e o que menos distingue um cartao do outro numa
-                // lista: quem tem dez servidores tem dez IPs parecidos, e a
-                // porta so interessa na hora de editar. O nome em cima ja
-                // identifica; aqui vai o que muda o que acontece ao clicar.
+                // The address is what least distinguishes one card from another in a
+                // list: whoever has ten servers has ten similar IPs, and the
+                // port only matters when editing. The name above already
+                // identifies; here goes what changes what happens on click.
                 text: (root.data.has-ssh ? "ssh" : "")
                     + (root.data.has-ssh && root.data.has-sftp ? "/" : "")
                     + (root.data.has-sftp ? "sftp" : "")
@@ -105,9 +105,9 @@ export component ConnectionCard inherits UiCard {
             horizontal-stretch: 0;
 
             HorizontalLayout {
-                // Glifos apagados, e nao coloridos: o quadrado do sistema ja
-                // e a mancha de cor da linha. Dois marcadores brigando por
-                // atencao fariam o olho parar duas vezes em cada cartao.
+                // Muted glyphs, not coloured: the system square is already
+                // the row's splash of colour. Two markers fighting for
+                // attention would make the eye stop twice on each card.
                 spacing: Theme.space-sm;
 
                 if root.data.has-ssh: UiIcon {

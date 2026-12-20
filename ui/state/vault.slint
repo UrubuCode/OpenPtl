@@ -1,21 +1,21 @@
 import { VaultState, VaultRow } from "../models/vault.slint";
 
-/// Cofres do usuário e ciclo de vida do que está aberto.
+/// The user's vaults and the lifecycle of the one that is open.
 ///
-/// Escrito por `src/ui/bridge.rs`. O nome é `VaultStore`, e não `VaultState`,
-/// porque `VaultState` já é a struct que descreve o cofre — um global com o
-/// mesmo nome não compila.
+/// Written by `src/ui/bridge.rs`. It is called `VaultStore`, and not `VaultState`,
+/// because `VaultState` is already the struct that describes the vault — a global with the
+/// same name does not compile.
 export global VaultStore {
     in property <VaultState> state;
     in property <[VaultRow]> rows;
     in property <string> selected;
     in property <string> selected-label;
-    /// A tela de abertura está pedindo o nome de um cofre novo. Mora aqui
-    /// porque a barra lateral também chega a esse modo.
+    /// The opening screen is asking for the name of a new vault. It lives here
+    /// because the sidebar also reaches this mode.
     in-out property <bool> naming;
-    /// A tela de abertura já tem um cofre escolhido e pede a senha dele.
+    /// The opening screen already has a vault chosen and asks for its password.
     in-out property <bool> unlocking;
-    // O diálogo "Personalizar cofre".
+    // The "Customize vault" dialog.
     in-out property <bool> look-open;
     in-out property <string> look-error;
     in-out property <string> edit-name;
@@ -29,8 +29,8 @@ export global VaultStore {
     in property <image> selected-picture;
     in property <bool> busy;
     in property <string> error;
-    /// Tentativas recusadas. Conta porque a mensagem repetida não muda, e a
-    /// tela precisa reagir a cada erro.
+    /// Refused attempts. It counts because the repeated message does not change, and the
+    /// screen has to react to every error.
     in property <int> failures;
 
     callback submitted(string, string);

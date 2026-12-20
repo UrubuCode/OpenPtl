@@ -39,7 +39,7 @@ export component TransferPanel inherits Rectangle {
         HorizontalLayout {
             Text {
                 horizontal-stretch: 1;
-                text: "Transferências";
+                text: @tr("Transfers");
                 vertical-alignment: center;
                 font-size: Type.label;
                 font-weight: Type.weight-medium;
@@ -47,7 +47,7 @@ export component TransferPanel inherits Rectangle {
             }
             UiButton {
                 compact: true;
-                label: "Limpar";
+                label: @tr("Clear");
                 tone: ButtonTone.ghost;
                 clicked => { root.cleared(); }
             }

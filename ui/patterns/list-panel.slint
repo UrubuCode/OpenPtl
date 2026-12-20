@@ -2,8 +2,8 @@ import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
 
-/// Rodapé de uma lista com carregamento progressivo. Mostra quanto já apareceu
-/// do total e oferece o avanço manual, para quem não quer depender da rolagem.
+/// Footer of a list with progressive loading. It shows how much has appeared
+/// of the total and offers manual advance, for whoever does not want to depend on scrolling.
 export component ListFooter inherits HorizontalLayout {
     in property <int> visible-count;
     in property <int> total;
@@ -17,8 +17,8 @@ export component ListFooter inherits HorizontalLayout {
 
     Text {
         text: root.has-more
-            ? "Mostrando " + root.visible-count + " de " + root.total
-            : "— fim da lista · " + root.total + (root.total == 1 ? " item —" : " itens —");
+            ? @tr("Showing {} of {}", root.visible-count, root.total)
+            : @tr("— end of list · {n} item —" | "— end of list · {n} items —" % root.total);
         vertical-alignment: center;
         font-size: Type.caption;
         color: Theme.text-muted;
@@ -36,7 +36,7 @@ export component ListFooter inherits HorizontalLayout {
         animate background { duration: Theme.motion-fast; }
 
         more := Text {
-            text: "Mostrar mais";
+            text: @tr("Show more");
             font-size: Type.caption;
             color: Theme.text-secondary;
         }
@@ -49,7 +49,7 @@ export component ListFooter inherits HorizontalLayout {
 }
 
 export component ListPanel inherits Rectangle {
-    in property <string> empty-message: "Nada por aqui ainda.";
+    in property <string> empty-message: @tr("Nothing here yet.");
     in property <bool> empty: false;
 
     if root.empty: Text {

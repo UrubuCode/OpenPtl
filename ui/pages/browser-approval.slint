@@ -4,10 +4,10 @@ import { Type } from "../theme/typography.slint";
 import { UiButton, ButtonTone } from "../components/button.slint";
 import { Modal } from "../patterns/modal.slint";
 
-/// A extensão pediu a senha de um login de outro site.
+/// The extension asked for the password of a login from another site.
 export component BrowserApprovalDialog inherits Modal {
     open: BrowserStore.asked != "";
-    title: "Entregar esta senha ao navegador?";
+    title: @tr("Hand this password to the browser?");
     dismissed => { BrowserStore.asked-answered(false); }
 
     Text {
@@ -19,7 +19,7 @@ export component BrowserApprovalDialog inherits Modal {
     }
 
     Text {
-        text: "A extensão pediu a senha deste login, que não é do site aberto no navegador. Permita só se foi você quem pediu agora. A permissão vale por 1 minuto.";
+        text: @tr("The extension asked for this login's password, which does not belong to the site open in the browser. Allow it only if you were the one who asked just now. The permission lasts 1 minute.");
         font-size: Type.body;
         color: Theme.text-secondary;
         wrap: word-wrap;
@@ -29,12 +29,12 @@ export component BrowserApprovalDialog inherits Modal {
         spacing: Theme.space-sm;
         alignment: end;
         UiButton {
-            label: "Recusar";
+            label: @tr("Refuse");
             tone: ButtonTone.ghost;
             clicked => { BrowserStore.asked-answered(false); }
         }
         UiButton {
-            label: "Permitir";
+            label: @tr("Allow");
             tone: ButtonTone.primary;
             clicked => { BrowserStore.asked-answered(true); }
         }

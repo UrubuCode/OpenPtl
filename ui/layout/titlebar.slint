@@ -9,8 +9,8 @@ import { WindowControl } from "../components/window-control.slint";
 import { ServerRow } from "../models/server.slint";
 
 
-// Barra de título própria: a janela roda sem moldura do sistema, então o
-// arrasto e os botões precisam existir aqui.
+// Own title bar: the window runs without the system frame, so the
+// drag and the buttons have to exist here.
 export component TitleBar inherits Rectangle {
     in property <string> title;
     in property <bool> maximized: false;
@@ -30,18 +30,18 @@ export component TitleBar inherits Rectangle {
     callback account-toggled();
 
     height: Theme.titlebar-height;
-    // Sem fundo proprio: divide o da janela com a sidebar.
+    // No background of its own: it shares the window's with the sidebar.
     background: transparent;
 
 
     HorizontalLayout {
-        // Em modo janela os cantos são arredondados; sem esta folga o primeiro
-        // e o último controle caem sob o arredondamento e somem.
+        // In window mode the corners are rounded; without this margin the first
+        // and the last control fall under the rounding and vanish.
         padding-left: root.maximized ? 0px : Theme.space-sm;
         padding-right: root.maximized ? 0px : Theme.space-xs;
         animate padding-left, padding-right { duration: Theme.motion-fast; }
 
-        // Nao ha sidebar para recolher enquanto o cofre esta trancado.
+        // There is no sidebar to collapse while the vault is locked.
         if root.show-sidebar-toggle: WindowControl {
             width: 40px;
             icon: Icons.panel-left;
@@ -51,11 +51,11 @@ export component TitleBar inherits Rectangle {
         Rectangle {
             horizontal-stretch: 1;
 
-            // Antes das abas na arvore: depois delas, esta area ficaria por cima
-            // e engoliria o clique nas abas e no mais.
+            // Before the tabs in the tree: after them, this area would sit on top
+            // and swallow the click on the tabs and the rest.
             drag := TouchArea {
-                // O deslocamento vai para o Rust, que reposiciona a janela: o
-                // Slint não move uma janela sem moldura por conta própria.
+                // The offset goes to Rust, which repositions the window: Slint
+                // does not move a frameless window on its own.
                 moved => {
                     root.dragged(
                         self.mouse-x - self.pressed-x,
@@ -75,11 +75,11 @@ export component TitleBar inherits Rectangle {
                 spacing: Theme.space-md;
                 alignment: start;
 
-                // As abas só aparecem na área de trabalho. Mantê-las visíveis
-                // nas outras seções fazia parecer que cada página era uma área.
+                // The tabs only show in the workspace. Keeping them visible
+                // in the other sections made it look like each page was a workspace.
                 if root.show-tabs: WorkspaceTabs {
-                    // O alinhamento vertical fica com cada aba: a faixa em si
-                    // acompanha a altura da barra.
+                    // Vertical alignment stays with each tab: the strip itself
+                    // follows the bar's height.
                     height: root.height;
                     tabs: root.tabs;
                     active: root.active-tab;

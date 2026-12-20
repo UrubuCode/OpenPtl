@@ -1,14 +1,14 @@
 export global Type {
-    // Inter era a fonte do design anterior; a fallback do sistema entra quando
-    // ela não estiver instalada.
+    // Inter was the previous design's font; the system fallback comes in when
+    // it is not installed.
     out property <string> family: "Inter";
-    // Consolas existe em toda instalacao do Windows; uma fonte ausente cai
-    // numa proporcional e desalinha a grade do terminal.
+    // Consolas exists on every Windows installation; a missing font falls
+    // to a proportional one and misaligns the terminal grid.
     out property <string> mono-family: "Consolas";
     out property <length> mono-size: 13px;
-    // A celula do terminal nao e mais um token: a largura vinha de um chute de
-    // 7px que nao batia com o avanco real do Consolas, e o erro se acumulava
-    // ao longo da linha. `TerminalView` mede a fonte e deriva dela.
+    // The terminal cell is no longer a token: the width came from a guess of
+    // 7px that did not match Consolas's real advance, and the error accumulated
+    // along the line. `TerminalView` measures the font and derives it from there.
 
     out property <length> display: 20px;
     out property <length> title: 15px;

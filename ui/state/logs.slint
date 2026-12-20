@@ -1,9 +1,9 @@
 import { LogRow } from "../models/log.slint";
 
-/// Diário do que o aplicativo fez nesta execução.
+/// Journal of what the application did in this run.
 ///
-/// Escrito por `src/ui/logs_flow.rs`. Vive em memória: nada vai para disco,
-/// porque as mensagens podem citar host e usuário.
+/// Written by `src/ui/logs_flow.rs`. It lives in memory: nothing goes to disk,
+/// because the messages may mention host and user.
 export global LogStore {
     in property <[LogRow]> rows;
 

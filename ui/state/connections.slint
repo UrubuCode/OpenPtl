@@ -1,11 +1,11 @@
 import { ConnectionRow, ConnectionDraft } from "../models/connection.slint";
 import { ConnectionGridRow } from "../models/connection-grid.slint";
 
-/// Perfis de conexão guardados no cofre.
+/// Connection profiles stored in the vault.
 ///
-/// Escrito por `src/ui/connections_flow.rs`. Os perfis são registros do cofre, não do
-/// transporte: o cadastro funciona por inteiro mesmo sem SSH, e sincroniza
-/// entre aparelhos pelo log de mutações.
+/// Written by `src/ui/connections_flow.rs`. The profiles are vault records, not the
+/// transport's: registering works entirely even without SSH, and it syncs
+/// between devices through the mutation log.
 export global ConnectionStore {
     in property <[ConnectionGridRow]> grid;
     in property <bool> empty: true;

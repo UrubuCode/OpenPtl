@@ -6,14 +6,14 @@ import { Icons } from "../components/icon.slint";
 import { Modal } from "../patterns/modal.slint";
 import { UiAlert, AlertTone } from "../patterns/section-card.slint";
 
-/// A IA pediu algo e espera resposta.
+/// The AI asked for something and is waiting for an answer.
 ///
-/// Os botões vêm depois do comando inteiro: num texto longo, é preciso passar
-/// por ele para chegar neles.
+/// The buttons come after the whole command: in a long text, you have to scroll
+/// past it to reach them.
 export component AgentApprovalDialog inherits Modal {
     property <AgentAsk> kind: AgentStore.question.kind;
     property <int> asked: AgentStore.question.id;
-    /// A pergunta aparece sob o ponteiro de quem clicava em outra coisa.
+    /// The question appears under the pointer of someone who was clicking on something else.
     property <bool> ready;
 
     changed asked => { root.ready = false; }
@@ -27,11 +27,11 @@ export component AgentApprovalDialog inherits Modal {
     open: root.kind != AgentAsk.none;
     content-id: root.asked;
     panel-width: 600px;
-    title: root.kind == AgentAsk.connect ? "Deixar a IA conectar?"
-        : root.kind == AgentAsk.command ? "Deixar a IA executar?"
-        : root.kind == AgentAsk.change ? "Deixar a IA alterar o cofre?"
-        : root.kind == AgentAsk.delete ? "Deixar a IA excluir?"
-        : "Confiar neste servidor?";
+    title: root.kind == AgentAsk.connect ? @tr("Let the AI connect?")
+        : root.kind == AgentAsk.command ? @tr("Let the AI run this?")
+        : root.kind == AgentAsk.change ? @tr("Let the AI change the vault?")
+        : root.kind == AgentAsk.delete ? @tr("Let the AI delete?")
+        : @tr("Trust this server?");
     dismissed => { AgentStore.refused(root.asked); }
 
     Text {
@@ -43,14 +43,14 @@ export component AgentApprovalDialog inherits Modal {
     }
 
     Text {
-        text: "Quem pede diz ser “" + AgentStore.question.agent + "”. Se você não pediu nada a uma IA agora, recuse.";
+        text: @tr("The requester says it is “{}”. If you did not ask an AI for anything just now, refuse.", AgentStore.question.agent);
         font-size: Type.label;
         color: Theme.text-secondary;
         wrap: word-wrap;
     }
 
     if root.kind == AgentAsk.host: Text {
-        text: "É a primeira conexão com este servidor. Confira se a impressão digital é a dele:";
+        text: @tr("This is the first connection to this server. Check that the fingerprint is its own:");
         font-size: Type.body;
         color: Theme.text-secondary;
         wrap: word-wrap;
@@ -77,19 +77,19 @@ export component AgentApprovalDialog inherits Modal {
     if root.kind == AgentAsk.connect && AgentStore.question.free: UiAlert {
         tone: AlertTone.danger;
         icon: Icons.warning;
-        title: "Os comandos não serão perguntados";
-        message: "Este servidor está livre para IA. Depois de conectar, ela executa o que quiser até desconectar. Você acompanha ao vivo na área de trabalho; fechar o bloco corta.";
+        title: @tr("Commands will not be asked");
+        message: @tr("This server is released to the AI. Once connected, it runs whatever it wants until it disconnects. You follow along live in the workspace; closing the block cuts it off.");
     }
 
     if root.kind == AgentAsk.connect && !AgentStore.question.free: Text {
-        text: "Cada comando ainda será perguntado. A saída deles vai para o provedor da IA.";
+        text: @tr("Every command will still be asked. Their output goes to the AI provider.");
         font-size: Type.caption;
         color: Theme.text-muted;
         wrap: word-wrap;
     }
 
     if root.kind == AgentAsk.delete: Text {
-        text: "Não dá para desfazer, e vale também nos aparelhos que sincronizam este cofre.";
+        text: @tr("This cannot be undone, and it also applies on the devices that sync this vault.");
         font-size: Type.label;
         color: Theme.danger;
         wrap: word-wrap;
@@ -99,19 +99,19 @@ export component AgentApprovalDialog inherits Modal {
         spacing: Theme.space-sm;
         alignment: end;
         UiButton {
-            label: "Recusar";
+            label: @tr("Refuse");
             tone: ButtonTone.ghost;
             clicked => { AgentStore.refused(root.asked); }
         }
         if root.kind == AgentAsk.command: UiButton {
-            label: "Permitir tudo nesta conexão";
+            label: @tr("Allow everything on this connection");
             tone: ButtonTone.neutral;
             enabled: root.ready;
             clicked => { AgentStore.all-allowed(root.asked); }
         }
         UiButton {
-            label: root.kind == AgentAsk.host ? "Confiar e conectar"
-                : root.kind == AgentAsk.delete ? "Excluir" : "Permitir";
+            label: root.kind == AgentAsk.host ? @tr("Trust and connect")
+                : root.kind == AgentAsk.delete ? @tr("Delete") : @tr("Allow");
             tone: root.kind == AgentAsk.delete ? ButtonTone.danger : ButtonTone.primary;
             enabled: root.ready;
             clicked => { AgentStore.allowed(root.asked); }

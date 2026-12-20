@@ -2,30 +2,30 @@ import { UiTextArea } from "text-area.slint";
 import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
 
-/// Campo de texto LONGO, irmão do `UiField`.
+/// LONG text field, sibling of `UiField`.
 ///
-/// Mesma moldura, mesmo rótulo, mesma borda de foco — só a caixa é alta e
-/// quebra linha. Separado em vez de virar uma propriedade do `UiField` porque
-/// os dois têm alturas e comportamentos de rolagem diferentes, e um componente
-/// que faz as duas coisas acaba com metade das propriedades inativas em cada
-/// uso.
+/// Same frame, same label, same focus border — only the box is tall and
+/// wraps lines. Kept separate instead of becoming a property of `UiField` because
+/// the two have different heights and scrolling behaviours, and a component
+/// that does both ends up with half its properties inactive in each
+/// use.
 ///
-/// Serve para o que não cabe numa linha: chave privada, chave pública,
-/// segredo multilinha. Colar uma chave PEM num campo de uma linha obrigava o
-/// usuário a confiar que o conteúdo estava inteiro, sem poder conferir.
+/// It serves what does not fit on one line: private key, public key,
+/// multiline secret. Pasting a PEM key into a one-line field forced the
+/// user to trust that the content was whole, with no way to check.
 export component UiFieldArea inherits VerticalLayout {
     in property <string> label;
     in property <string> placeholder;
     in property <bool> enabled: true;
-    /// Altura MINIMA da caixa. O padrão mostra umas seis linhas, o bastante
-    /// para reconhecer uma chave sem ocupar o formulário inteiro.
+    /// MINIMUM height of the box. The default shows about six lines, enough
+    /// to recognize a key without taking up the whole form.
     in property <length> box-height: 132px;
-    /// E o teto. Passando daqui a caixa para de crescer e rola por dentro.
+    /// It is the ceiling. Past this the box stops growing and scrolls inside.
     ///
-    /// A caixa cresce com o texto porque todo uso dela vive dentro de uma
-    /// gaveta ou de um painel que ja rola: deixar a altura fixa punha uma
-    /// area de rolagem dentro da outra, e a roda do mouse ia para a de fora.
-    /// Crescendo, uma chave inteira aparece sem rolagem nenhuma.
+    /// The box grows with the text because every use of it lives inside a
+    /// drawer or a panel that already scrolls: a fixed height put one scroll
+    /// area inside the other, and the mouse wheel went to the outer one.
+    /// Growing, a whole key shows with no scrolling at all.
     in property <length> max-box-height: 340px;
     in-out property <string> value;
 
@@ -59,8 +59,8 @@ export component UiFieldArea inherits VerticalLayout {
             height: parent.height - 2 * Theme.space-sm;
             placeholder: root.placeholder;
             enabled: root.enabled;
-            // Monoespaçada: chave e segredo são conferidos caractere a
-            // caractere, e fonte proporcional esconde diferença entre l, 1 e I.
+            // Monospaced: keys and secrets are checked character by
+            // character, and a proportional font hides the difference between l, 1 and I.
             font-family: Type.mono-family;
             font-size: Type.mono-size;
             text <=> root.value;

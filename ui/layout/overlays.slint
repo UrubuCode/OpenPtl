@@ -25,20 +25,20 @@ import { SessionStore } from "../state/session.slint";
 import { ShellStore } from "../state/shell.slint";
 import { SiteLoginStore } from "../state/site-logins.slint";
 
-/// Tudo que é desenhado por cima das páginas: formulários, diálogos e o menu
-/// de conta.
+/// Everything drawn on top of the pages: forms, dialogs and the account
+/// menu.
 ///
-/// Fica num arquivo só para que `main.slint` seja apenas composição. A ordem
-/// aqui é a ordem de desenho, e o último ganha o ponteiro.
+/// It sits in a single file so that `main.slint` is only composition. The order
+/// here is the drawing order, and the last one gets the pointer.
 ///
-/// `inherits Rectangle` NAO e decoracao: sem base declarada a raiz vira o
-/// builtin `Empty`, que fora de um layout assume o tamanho implicito -- zero --
-/// e e centralizado na janela. Todas as sobreposicoes herdavam esse retangulo
-/// de 0x0: a modal de conexoes nao aparecia, a gaveta do keychain desenhava uma
-/// faixa de 480x0 sem fundo, e a confirmacao de host nunca chegava a tela.
+/// `inherits Rectangle` is NOT decoration: without a declared base the root becomes the
+/// builtin `Empty`, which outside a layout takes the implicit size -- zero --
+/// and is centred in the window. Every overlay inherited that 0x0
+/// rectangle: the connections modal did not show up, the keychain drawer drew a
+/// 480x0 strip with no background, and the host confirmation never reached the screen.
 ///
-/// `Rectangle` sem `background` nao pinta nem captura ponteiro, entao o
-/// empilhamento e os cliques continuam como estavam.
+/// A `Rectangle` without `background` neither paints nor captures the pointer, so
+/// stacking and clicks stay as they were.
 export component Overlays inherits Rectangle {
     ConnectionForm {
         open: ConnectionStore.form-open;
@@ -50,9 +50,9 @@ export component Overlays inherits Rectangle {
         cancelled => { ConnectionStore.form-dismissed(); }
     }
 
-    // A pergunta sobre a chave do host saiu daqui para DENTRO do bloco, em
-    // `BlockStatus`: ela e sobre aquele servidor, e um modal por cima de tudo
-    // bloqueava as sessoes que ja estavam abertas.
+    // The question about the host key moved from here to INSIDE the block, in
+    // `BlockStatus`: it is about that server, and a modal over everything
+    // blocked the sessions that were already open.
 
     GroupForm { }
 
@@ -137,13 +137,13 @@ export component Overlays inherits Rectangle {
         }
     }
 
-    // O menu de conta é desenhado por cima das páginas, senão some atrás delas.
+    // The account menu is drawn on top of the pages, otherwise it disappears behind them.
     AccountPanel {
         open: ShellStore.account-open;
         dismissed => { ShellStore.account-open = false; }
     }
 
-    // Permissões do arquivo remoto, aberto pelo menu do explorador.
+    // Permissions of the remote file, opened from the explorer menu.
     PermissionsDialog {
         open: FileStore.permissions-open;
         target: FileStore.permissions-target;

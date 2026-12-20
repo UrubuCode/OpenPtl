@@ -4,25 +4,25 @@ import { UiIcon } from "./icon.slint";
 
 export enum ButtonTone { neutral, primary, danger, ghost }
 
-/// Botão do produto, no formato do botão do cofre: alto, cantos generosos e
-/// borda de mesma família da cor de fundo.
+/// Product button, in the shape of the vault button: tall, generous corners and
+/// a border of the same family as the background colour.
 ///
-/// A largura acompanha o texto. Antes era fixa e o rótulo transbordava a
-/// moldura em vez de o botão crescer.
+/// The width follows the text. It used to be fixed and the label overflowed the
+/// frame instead of the button growing.
 export component UiButton inherits Rectangle {
     in property <string> label;
     in property <ButtonTone> tone: ButtonTone.neutral;
     in property <bool> enabled: true;
     in property <bool> wide: false;
-    /// Versao baixa, para caber em linhas de lista.
+    /// Short version, to fit in list rows.
     in property <bool> compact: false;
-    /// So o icone, para a barra lateral recolhida. O rotulo perde a largura
-    /// em vez de apenas ficar invisivel: escondido mas ocupando espaco, ele
-    /// empurrava o icone para fora do centro.
+    /// Icon only, for the collapsed sidebar. The label loses its width
+    /// instead of just being invisible: hidden but taking space, it
+    /// pushed the icon off centre.
     in property <bool> icon-only: false;
-    /// Icone opcional a esquerda do rotulo.
+    /// Optional icon to the left of the label.
     in property <image> icon;
-    /// Gira o ícone: há trabalho em andamento.
+    /// Spins the icon: work is in progress.
     in property <bool> spinning: false;
     callback clicked();
 
@@ -72,8 +72,8 @@ export component UiButton inherits Rectangle {
 
     property <length> side-padding: root.compact ? Theme.space-md : Theme.space-lg;
 
-    // O branco vale so sobre fundo preenchido. Desativado, o fundo e `surface`,
-    // e o `danger` em repouso usa uma superficie clara no tema claro.
+    // White only applies over a filled background. Disabled, the background is `surface`,
+    // and `danger` at rest uses a light surface in the light theme.
     property <color> content-color:
         !root.enabled ? Theme.text-secondary
         : root.tone == ButtonTone.primary ? Theme.text-on-accent
@@ -97,9 +97,9 @@ export component UiButton inherits Rectangle {
             tint: root.content-color;
         }
 
-        // O rotulo mora numa caixa de largura controlada. Recolhido, a caixa
-        // vai a zero e recorta o texto, em vez de o layout continuar
-        // reservando espaco para ele.
+        // The label lives in a box of controlled width. Collapsed, the box
+        // goes to zero and clips the text, instead of the layout still
+        // reserving space for it.
         Rectangle {
             horizontal-stretch: 0;
             clip: true;
@@ -116,7 +116,7 @@ export component UiButton inherits Rectangle {
         }
     }
 
-    // Afunda ao ser pressionado: resposta física sem depender de sombra.
+    // Sinks when pressed: physical feedback without relying on a shadow.
     Rectangle {
         width: parent.width;
         height: parent.height;

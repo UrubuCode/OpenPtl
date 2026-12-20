@@ -64,8 +64,8 @@ component IconAction inherits Rectangle {
     }
 }
 
-/// Detalhes de um perfil. Clicar no cartão abre este painel em vez de expandir
-/// o cartão na grade: a grade continua estável e as ações ficam num lugar só.
+/// Details of a profile. Clicking the card opens this panel instead of expanding
+/// the card in the grid: the grid stays stable and the actions live in one place.
 export component ConnectionDetail inherits Modal {
     in property <ConnectionRow> data;
     callback connect-requested(string);
@@ -76,8 +76,8 @@ export component ConnectionDetail inherits Modal {
     panel-width: 460px;
     title: " ";
 
-    // Editar um campo solta a ligação com a origem: cada abertura copia de novo,
-    // senão apareceria o que ficou da vez anterior.
+    // Editing a field breaks the binding to its source: every opening copies again,
+    // otherwise what was left over from the previous time would show up.
     property <string> group-id;
     property <string> group-label;
     property <bool> shown: root.open;
@@ -129,7 +129,7 @@ export component ConnectionDetail inherits Modal {
     }
 
     DetailRow {
-        label: "Protocolos";
+        label: @tr("Protocols");
         value: root.data.protocols;
     }
     DetailRow {
@@ -137,22 +137,22 @@ export component ConnectionDetail inherits Modal {
         value: root.data.host;
     }
     DetailRow {
-        label: "Porta";
+        label: @tr("Port");
         value: root.data.port;
     }
     DetailRow {
-        label: "Usuário";
+        label: @tr("User");
         value: root.data.username;
     }
     DetailRow {
-        label: "Diretório remoto inicial";
+        label: @tr("Initial remote directory");
         value: root.data.remote-path;
     }
 
-    // Mudar de pasta sem passar pelo formulário.
+    // Change folder without going through the form.
     UiSelect {
-        label: "Grupo";
-        placeholder: "Nenhuma (tela inicial)";
+        label: @tr("Group");
+        placeholder: @tr("None (home screen)");
         options: GroupStore.options;
         current <=> root.group-id;
         current-label <=> root.group-label;
@@ -163,13 +163,13 @@ export component ConnectionDetail inherits Modal {
         spacing: Theme.space-sm;
 
         if root.data.has-ssh: UiButton {
-            label: "Abrir SSH";
+            label: @tr("Open SSH");
             icon: Icons.terminal;
             wide: true;
             clicked => { root.connect-requested(root.data.id); }
         }
         if root.data.has-sftp: UiButton {
-            label: "Abrir arquivos";
+            label: @tr("Open files");
             icon: Icons.files;
             wide: true;
             clicked => { root.open-files-requested(root.data.id); }
@@ -192,7 +192,7 @@ export component ConnectionDetail inherits Modal {
             clicked => { root.edit-requested(root.data.id); }
         }
         UiButton {
-            label: "Acessar";
+            label: @tr("Connect");
             tone: ButtonTone.primary;
             clicked => { root.connect-requested(root.data.id); }
         }

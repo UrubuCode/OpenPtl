@@ -4,36 +4,36 @@ import { FileRow } from "../models/file.slint";
 import { UiIcon, Icons } from "./icon.slint";
 import { FileTint } from "../theme/palette.slint";
 
-/// Uma linha da tabela do explorador remoto.
+/// One row of the remote explorer table.
 ///
-/// Em arquivo proprio porque o bloco do workspace e a janela destacada
-/// mostram a MESMA lista: duplicar a linha faria as duas divergirem.
+/// In its own file because the workspace block and the detached window
+/// show the SAME list: duplicating the row would make the two diverge.
 ///
-/// Um clique seleciona, dois entram. Era um clique que entrava, e isso tirava
-/// do usuario a unica forma de apontar para uma pasta sem abri-la — que e o
-/// que renomear, mover e permissoes precisam.
+/// One click selects, two enter. It used to be one click that entered, and that took
+/// from the user the only way to point at a folder without opening it — which is
+/// what rename, move and permissions need.
 export component FileLine inherits Rectangle {
     in property <FileRow> data;
     in property <bool> selected: false;
     callback opened(FileRow);
     callback picked(FileRow);
-    /// Clique da direita, com a posicao dentro da linha: o menu precisa saber
-    /// onde abrir, e quem conhece a posicao e a area que recebeu o evento.
+    /// Right click, with the position inside the row: the menu needs to know
+    /// where to open, and the one that knows the position is the area that received the event.
     callback menu-requested(FileRow, length, length);
 
-    /// Segurando de verdade, e nao so clicando: o atraso abaixo separa as
-    /// duas coisas, senao todo clique daria um tranco na linha.
+    /// Really holding, and not just clicking: the delay below separates the
+    /// two things, otherwise every click would give the row a jolt.
     property <bool> held: false;
 
-    // `min-height` e nao so `height`: dentro de um layout quem manda e a
-    // altura preferida, e um `Rectangle` cujo unico filho esta posicionado a
-    // mao nao tem nenhuma. Foi o que esmagou a tabela quando o corpo da linha
-    // passou a viver dentro de `surface`, que nao e filho de layout.
+    // `min-height` and not just `height`: inside a layout the preferred height
+    // rules, and a `Rectangle` whose only child is positioned by
+    // hand has none. That is what crushed the table when the row body
+    // started to live inside `surface`, which is not a layout child.
     min-height: 30px;
     background: transparent;
 
-    // O atraso e a propria definicao de "segurar". Sem ele, selecionar (um
-    // clique curto) acenderia a animacao de pegar no caminho.
+    // The delay is the very definition of "holding". Without it, selecting (a short
+    // click) would trigger the pick-up animation.
     hold := Timer {
         interval: 180ms;
         running: touch.pressed;
@@ -43,9 +43,9 @@ export component FileLine inherits Rectangle {
         }
     }
 
-    // A superficie e separada da raiz porque o deslocamento e a sombra
-    // precisam de um retangulo proprio: a raiz e a celula do layout, e layout
-    // manda no `x` dela.
+    // The surface is separate from the root because the offset and the shadow
+    // need a rectangle of their own: the root is the layout cell, and the layout
+    // controls its `x`.
     surface := Rectangle {
         width: parent.width;
         height: parent.height;
@@ -65,9 +65,9 @@ export component FileLine inherits Rectangle {
             easing: ease-out-quad;
         }
 
-        // Marca de selecao na borda: o fundo sozinho some contra o hover, e
-        // saber o que esta selecionado e o que faz o menu do botao direito
-        // deixar de ser adivinhacao.
+        // Selection mark on the edge: the background alone disappears against the hover, and
+        // knowing what is selected is what makes the right-click menu
+        // stop being guesswork.
         if root.selected: Rectangle {
             x: 0;
             width: 2px;
@@ -83,8 +83,8 @@ export component FileLine inherits Rectangle {
                 }
                 if (event.button == PointerEventButton.right
                     && event.kind == PointerEventKind.down) {
-                    // Selecionar antes de abrir: o menu age em quem foi
-                    // clicado, e o usuario tem de ver quem e esse.
+                    // Select before opening: the menu acts on whoever was
+                    // clicked, and the user has to see who that is.
                     root.picked(root.data);
                     root.menu-requested(root.data, self.mouse-x, self.mouse-y);
                 }
@@ -112,8 +112,8 @@ export component FileLine inherits Rectangle {
                     alignment: center;
                     UiIcon {
                         source: root.held ? Icons.grip : Icons.for-file(root.data.kind);
-                        // A familia decide icone e cor: numa pasta cheia, achar
-                        // o `.env` ou o `nginx.conf` vira olhar, nao ler.
+                        // The family decides icon and colour: in a full folder, finding
+                        // the `.env` or the `nginx.conf` becomes looking, not reading.
                         tint: root.held ? Theme.accent : FileTint.of(root.data.kind);
                     }
                 }
@@ -156,12 +156,12 @@ export component FileLine inherits Rectangle {
     }
 }
 
-/// O cabeçalho da tabela, com as mesmas larguras da linha.
+/// The table header, with the same widths as the row.
 ///
-/// As larguras estão escritas duas vezes, aqui e acima, e é feio. A
-/// alternativa — um `GridLayout` por cima de um `for` — custaria a coluna
-/// seguir a linha quando ela se mexe, e a linha se mexe: ela desliza quando
-/// alguém a segura.
+/// The widths are written twice, here and above, and it is ugly. The
+/// alternative — a `GridLayout` over a `for` — would cost the column
+/// following the row when it moves, and the row moves: it slides when
+/// someone holds it.
 export component FileHeader inherits Rectangle {
     min-height: 24px;
     background: Theme.surface;
@@ -173,28 +173,28 @@ export component FileHeader inherits Rectangle {
 
         Text {
             horizontal-stretch: 1;
-            text: "Nome";
+            text: @tr("Name");
             vertical-alignment: center;
             font-size: Type.caption;
             color: Theme.text-muted;
         }
         Text {
             width: 88px;
-            text: "Permissoes";
+            text: @tr("Permissions");
             vertical-alignment: center;
             font-size: Type.caption;
             color: Theme.text-muted;
         }
         Text {
             width: 116px;
-            text: "Modificado";
+            text: @tr("Modified");
             vertical-alignment: center;
             font-size: Type.caption;
             color: Theme.text-muted;
         }
         Text {
             width: 72px;
-            text: "Tamanho";
+            text: @tr("Size");
             horizontal-alignment: right;
             vertical-alignment: center;
             font-size: Type.caption;
