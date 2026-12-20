@@ -74,6 +74,23 @@ export component AppearanceSection inherits VerticalLayout {
         selected(id) => { SessionStore.terminal-font-chosen(id); }
     }
 
+    UiSelect {
+        label: @tr("Terminal renderer");
+        options: [
+            { id: "classic", label: @tr("Classic") },
+            { id: "surface", label: @tr("New (experimental)") },
+        ];
+        current: SessionStore.terminal-surface ? "surface" : "classic";
+        current-label: SessionStore.terminal-surface ? @tr("New (experimental)") : @tr("Classic");
+        selected(id) => { SessionStore.terminal-renderer-chosen(id); }
+    }
+    Text {
+        text: @tr("The new renderer draws the terminal as one picture. It is still being built and may be missing things.");
+        font-size: Type.caption;
+        color: Theme.text-muted;
+        wrap: word-wrap;
+    }
+
     HorizontalLayout {
         spacing: Theme.space-sm;
         alignment: start;

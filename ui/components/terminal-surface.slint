@@ -1,0 +1,170 @@
+import { Theme } from "../theme/tokens.slint";
+import { TerminalOverlay } from "../models/session.slint";
+import { TerminalSearchBar } from "./terminal-search-bar.slint";
+
+/// The terminal, drawn by Rust: one `Image` and one `TouchArea`.
+///
+/// Everything the classic `TerminalView` builds out of spans, a cursor
+/// rectangle, box-drawing shapes and an invisible link overlay is, here, a
+/// picture that `src/libs/terminal_render` rasterised. This component only
+///
+/// - shows that picture at its own pixel size,
+/// - reports the PHYSICAL pixel size it was given, and
+/// - forwards pointer and key events with PHYSICAL pixel positions.
+///
+/// It never computes a cell. The cell under a position is `Surface::hit` in
+/// Rust, the same table the picture was drawn with, so what is clicked is
+/// what was painted. Physical pixels, because the picture is made in them: the
+/// grid is `size / cell` in pixels the screen really has, and the logical size
+/// is only what follows (`1phx` below), never rounded on its own.
+export component TerminalSurface inherits Rectangle {
+    in property <image> frame;
+    in property <bool> over-link: false;
+    callback key-pressed(string, bool, bool, bool);
+    /// The user clicked on the surface.
+    callback pressed();
+    /// Width and height in physical pixels, the scale factor, and whether
+    /// the theme is dark (the rasteriser needs the colours the window uses).
+    callback resized(int, int, float, bool);
+    /// `press`, `drag`, `release`, `paste`, `hover`, `hover-clear`, `link`,
+    /// `scroll` (the delta is in `y`), `zoom-in`, `zoom-out`: with a position
+    /// in physical pixels.
+    callback pointer(string, float, float);
+
+    public function focus-input() { input.focus(); }
+
+    background: Theme.terminal-bg;
+    clip: true;
+    forward-focus: input;
+
+    // Ctrl hover was reported, so leaving has to be reported once as well.
+    property <bool> hover-sent: false;
+    // Moving to a screen with another scale changes the pixels, not the logical size.
+    property <float> scale: 1px / 1phx;
+
+    function report() {
+        root.resized(
+            Math.floor(self.width / 1phx),
+            Math.floor(self.height / 1phx),
+            1px / 1phx,
+            Theme.dark
+        );
+    }
+    changed width => { root.report(); }
+    changed height => { root.report(); }
+    changed dark => { root.report(); }
+    changed scale => { root.report(); }
+    property <bool> dark: Theme.dark;
+    init => { root.report(); }
+
+    // One image pixel is one physical pixel: the logical size follows.
+    Image {
+        x: 0px;
+        y: 0px;
+        source: root.frame;
+        width: root.frame.width * 1phx;
+        height: root.frame.height * 1phx;
+        image-rendering: ImageRendering.pixelated;
+    }
+
+    input := FocusScope {
+        key-pressed(event) => {
+            root.key-pressed(event.text, event.modifiers.control, event.modifiers.alt, event.modifiers.shift);
+            return accept;
+        }
+    }
+
+    TouchArea {
+        mouse-cursor: root.over-link ? MouseCursor.pointer : MouseCursor.text;
+
+        clicked => {
+            input.focus();
+            root.pressed();
+        }
+
+        changed has-hover => {
+            if !self.has-hover && root.hover-sent {
+                root.hover-sent = false;
+                root.pointer("hover-clear", 0, 0);
+            }
+        }
+
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.move {
+                if event.modifiers.control {
+                    root.hover-sent = true;
+                    root.pointer("hover", self.mouse-x / 1phx, self.mouse-y / 1phx);
+                } else if root.hover-sent {
+                    root.hover-sent = false;
+                    root.pointer("hover-clear", 0, 0);
+                }
+            } else if event.kind == PointerEventKind.down && event.button == PointerEventButton.left && event.modifiers.control {
+                root.pointer("link", self.mouse-x / 1phx, self.mouse-y / 1phx);
+            } else if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                root.pointer("press", self.mouse-x / 1phx, self.mouse-y / 1phx);
+            } else if event.kind == PointerEventKind.up && event.button == PointerEventButton.left {
+                root.pointer("release", 0, 0);
+            } else if event.kind == PointerEventKind.down && event.button == PointerEventButton.right {
+                root.pointer("paste", 0, 0);
+            }
+        }
+
+        moved => {
+            root.pointer("drag", self.mouse-x / 1phx, self.mouse-y / 1phx);
+        }
+
+        scroll-event(event) => {
+            if event.modifiers.control {
+                root.pointer(event.delta-y > 0 ? "zoom-in" : "zoom-out", 0, 0);
+                return accept;
+            }
+            // The raw delta, in physical pixels: how many lines it is depends
+            // on the cell, which only Rust knows.
+            root.pointer("scroll", 0, event.delta-y / 1phx);
+            return accept;
+        }
+    }
+}
+
+/// The surface plus the search bar that floats over it.
+///
+/// Kept apart from `TerminalSurface` so that one stays an image and a touch
+/// area; both the workspace block and the detached window use this one.
+export component TerminalSurfaceHost inherits Rectangle {
+    in property <image> frame;
+    in property <string> session;
+    in property <TerminalOverlay> overlay;
+    callback key-pressed(string, bool, bool, bool);
+    callback pressed();
+    callback resized(int, int, float, bool);
+    callback pointer(string, float, float);
+
+    /// The overlay is for every surface at once; each draws what is its own.
+    pure function mine(owner: string) -> bool { return root.session != "" && owner == root.session; }
+
+    surface := TerminalSurface {
+        width: 100%;
+        height: 100%;
+        frame: root.frame;
+        over-link: root.mine(root.overlay.link-session) && root.overlay.link-segments.length > 0;
+        key-pressed(text, ctrl, alt, shift) => { root.key-pressed(text, ctrl, alt, shift); }
+        pressed => { root.pressed(); }
+        resized(w, h, scale, dark) => { root.resized(w, h, scale, dark); }
+        pointer(action, x, y) => { root.pointer(action, x, y); }
+    }
+
+    // Last, so it sits over the picture and takes its own clicks.
+    if root.mine(root.overlay.search-session) && root.overlay.search-open: TerminalSearchBar {
+        x: parent.width - self.width - Theme.space-md;
+        y: Theme.space-sm;
+        current: root.overlay.search-current;
+        total: root.overlay.search-total;
+        serial: root.overlay.search-serial;
+        query-changed(query) => { root.pointer("search:" + query, 0, 0); }
+        step(forward) => { root.pointer(forward ? "search-next" : "search-prev", 0, 0); }
+        closed => {
+            root.pointer("search-close", 0, 0);
+            surface.focus-input();
+        }
+    }
+}

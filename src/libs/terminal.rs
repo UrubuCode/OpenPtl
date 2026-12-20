@@ -68,6 +68,8 @@ pub struct Emulator {
     pub(super) search: SearchState,
     pub(super) term: Term<Silent>,
     parser: Processor,
+    /// What `screen_cached` last built; see `terminal_screen`.
+    pub(super) shown: Option<super::terminal_screen::Shown>,
 }
 
 impl Emulator {
@@ -81,6 +83,7 @@ impl Emulator {
             search: SearchState::default(),
             term: Term::new(Config::default(), &size, Silent),
             parser: Processor::new(),
+            shown: None,
         }
     }
 

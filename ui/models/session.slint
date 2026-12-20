@@ -92,3 +92,11 @@ export struct TerminalOverlay {
     link-session: string,
     link-segments: [LinkSegment],
 }
+
+/// The picture the Rust rasteriser made of one session's terminal. Each block
+/// finds its own by session id, and Rust replaces `image` in place, so the
+/// block that shows it is never rebuilt (and never loses focus).
+export struct TerminalFrame {
+    session: string,
+    image: image,
+}

@@ -101,6 +101,21 @@ pub struct Preferences {
     /// Empty means the default, `medium`, for the reason the size is zero.
     #[serde(default)]
     pub terminal_thickness: String,
+    /// Which renderer draws the terminal: `surface` is our own rasteriser,
+    /// anything else (empty included) is the classic one built from Slint
+    /// elements. Empty so the default can change without freezing a choice.
+    #[serde(default)]
+    pub terminal_renderer: String,
+}
+
+/// The renderer id that selects the new rasteriser.
+pub const TERMINAL_RENDERER_SURFACE: &str = "surface";
+
+impl Preferences {
+    /// Is the terminal drawn by the new rasteriser?
+    pub fn terminal_uses_surface(&self) -> bool {
+        self.terminal_renderer == TERMINAL_RENDERER_SURFACE
+    }
 }
 
 /// The smallest and largest terminal font size, in pixels.
@@ -236,6 +251,13 @@ pub fn set_terminal_font(family: String) -> anyhow::Result<()> {
 pub fn set_terminal_thickness(id: String) -> anyhow::Result<()> {
     let mut preferences = load();
     preferences.terminal_thickness = id;
+    save(&preferences)
+}
+
+/// Writes only the terminal renderer, preserving the rest. Empty is classic.
+pub fn set_terminal_renderer(id: String) -> anyhow::Result<()> {
+    let mut preferences = load();
+    preferences.terminal_renderer = id;
     save(&preferences)
 }
 

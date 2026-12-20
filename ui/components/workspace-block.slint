@@ -4,6 +4,7 @@ import { Type } from "../theme/typography.slint";
 import { UiIcon, Icons } from "./icon.slint";
 import { BlockFrame } from "./block-frame.slint";
 import { TerminalView } from "./terminal-view.slint";
+import { TerminalSurfaceHost } from "./terminal-surface.slint";
 import { BlockKind } from "../models/workspace.slint";
 import { FileRow } from "../models/file.slint";
 import { SessionStore } from "../state/session.slint";
@@ -29,7 +30,7 @@ import { EditorView } from "./editor-view.slint";
 /// moving the window in the system.
 export component WorkspaceBlock inherits BlockFrame {
     Rectangle {
-        if root.data.kind == BlockKind.terminal: TerminalView {
+        if root.data.kind == BlockKind.terminal && !SessionStore.terminal-surface: TerminalView {
             // No frame of its own: the block does the framing.
             framed: false;
             // The terminal consumes the click to take focus, so the raise
@@ -49,6 +50,29 @@ export component WorkspaceBlock inherits BlockFrame {
                 SessionStore.terminal-resized(root.data.session, w, h, cw, ch);
             }
             pointer(action, a, b) => { SessionStore.terminal-pointer(root.data.session, action, a, b); }
+        }
+
+        // The new rasteriser: Rust draws, this only shows the picture of its
+        // own session. `terminal-frames` rows are replaced in place, so the
+        // surface keeps its focus while it updates.
+        if root.data.kind == BlockKind.terminal && SessionStore.terminal-surface: Rectangle {
+            for shot in SessionStore.terminal-frames: Rectangle {
+                width: 100%;
+                height: 100%;
+                visible: shot.session == root.data.session;
+
+                if shot.session == root.data.session: TerminalSurfaceHost {
+                    width: 100%;
+                    height: 100%;
+                    frame: shot.image;
+                    session: root.data.session;
+                    overlay: SessionStore.terminal-overlay;
+                    pressed => { root.raised(); root.settled(); }
+                    key-pressed(text, ctrl, alt, shift) => { SessionStore.terminal-input-sent(text, ctrl, alt, shift); }
+                    resized(w, h, scale, dark) => { SessionStore.surface-resized(root.data.session, w, h, scale, dark); }
+                    pointer(action, x, y) => { SessionStore.surface-pointer(root.data.session, action, x, y); }
+                }
+            }
         }
 
         // Each AI connection has its own screen: the user can watch two and

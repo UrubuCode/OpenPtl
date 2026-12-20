@@ -107,3 +107,31 @@ impl Backend {
         self.session_send(id, payload);
     }
 }
+
+impl Backend {
+    /// The visible screen of a session, marks and cursor included, for the
+    /// rasteriser. `None` when the session does not exist (a closed one is
+    /// not an error: the interface asks on every frame).
+    pub fn terminal_screen(
+        &self,
+        session_id: &str,
+        focused: bool,
+    ) -> Option<crate::libs::terminal_render::Screen> {
+        let emulator = self.sessions.lock().ok().and_then(|sessions| {
+            sessions
+                .get(session_id)
+                .map(|open| Arc::clone(&open.emulator))
+        })?;
+        // `screen_cached` and not `screen_focused`: the cached one re-reads
+        // only the columns alacritty reports as damaged, and recomputes the
+        // selection and search marks only for those rows. The full read was
+        // what made this cost the whole grid on every byte that arrived.
+        //
+        // It needs `&mut`, which the lock gives. The clone that follows is a
+        // memcpy of the cells, not a re-read of the grid — the expensive half
+        // is what the cache removes. Handing the screen out by reference
+        // would mean holding the session lock while painting.
+        let mut term = emulator.lock().ok()?;
+        Some(term.screen_cached(focused).clone())
+    }
+}

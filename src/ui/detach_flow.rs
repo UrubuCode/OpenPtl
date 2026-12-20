@@ -93,6 +93,18 @@ pub fn detach(
         facade.agent_screen_resize(&id, cols.max(1) as u16, rows.max(1) as u16);
     });
 
+    // The new renderer: physical pixels in, the cell is found in Rust.
+    let id = session_id.to_string();
+    window.on_surface_resized_px(move |width, height, scale, dark| {
+        super::terminal_surface_flow::resized(&id, width, height, scale, dark);
+    });
+    let facade = Arc::clone(&backend);
+    let id = session_id.to_string();
+    window.on_surface_pointer(move |action, x, y| {
+        super::terminal_surface_input::pointer(&facade, &id, &action, x, y);
+    });
+    super::terminal_surface_flow::seed(&window, session_id);
+
     let main_handle = main.as_weak();
     let facade_for_reattach = Arc::clone(&backend);
     let id = session_id.to_string();
@@ -232,6 +244,13 @@ pub fn refresh(main: &AppWindow, backend: &Backend) {
 
             let status = backend.session_status(session_id);
             window.set_status(status.clone().unwrap_or_default().into());
+
+            // The new renderer paints this window itself, on its own frame.
+            if matches!(window.get_kind(), BlockKind::Terminal)
+                && super::terminal_surface_flow::enabled()
+            {
+                continue;
+            }
 
             let lines: Vec<TermLine> = match &status {
                 // While there is no grid, the state is the content.

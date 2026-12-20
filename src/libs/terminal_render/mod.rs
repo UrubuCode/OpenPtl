@@ -38,6 +38,7 @@ mod coverage;
 mod decor;
 mod fonts;
 mod palette;
+mod surface;
 mod types;
 
 #[cfg(test)]
@@ -52,6 +53,8 @@ pub use coverage::{CoverageCurve, CoverageParams};
 #[allow(unused_imports)]
 pub use fonts::{Fonts, Mask};
 use palette::Resolved;
+#[allow(unused_imports)]
+pub use surface::{Frame, Surface};
 #[allow(unused_imports)]
 pub use types::{
     Attrs, Cell, Color, Cursor, CursorShape, Marks, Metrics, Rgb, Screen, Theme, Underline,

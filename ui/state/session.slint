@@ -1,4 +1,4 @@
-import { HostChallenge, SessionRow, ConnectProgress, GaugeRow, TerminalOverlay } from "../models/session.slint";
+import { HostChallenge, SessionRow, ConnectProgress, GaugeRow, TerminalOverlay, TerminalFrame } from "../models/session.slint";
 import { SelectOption } from "../models/select-option.slint";
 import { TermLine } from "../models/terminal.slint";
 
@@ -37,6 +37,11 @@ export global SessionStore {
     in property <length> terminal-boost: 0.3px;
     /// The search bar and the hovered address.
     in property <TerminalOverlay> terminal-overlay;
+    /// Which renderer draws the terminal: our own rasteriser (`true`) or the
+    /// classic one. A preference, so a block can pick its component on it.
+    in property <bool> terminal-surface: false;
+    /// One picture per session, written by `terminal_surface_flow.rs`.
+    in property <[TerminalFrame]> terminal-frames;
 
     callback retry-requested(string);
     callback edit-requested(string);
@@ -68,4 +73,11 @@ export global SessionStore {
     callback terminal-zoom-reset();
     callback terminal-font-chosen(string);
     callback terminal-thickness-chosen(string);
+    callback terminal-renderer-chosen(string);
+    /// New rasteriser: session, width and height in PHYSICAL pixels, the scale
+    /// factor, and whether the theme is dark. Rust divides by the cell.
+    callback surface-resized(string, int, int, float, bool);
+    /// New rasteriser: session, gesture, and a position in physical pixels.
+    /// Rust turns the position into a cell with the same table it painted.
+    callback surface-pointer(string, string, float, float);
 }

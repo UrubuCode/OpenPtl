@@ -39,6 +39,7 @@ pub mod terminal_pointer;
 // The pixel rasteriser is not wired to the interface yet.
 #[allow(dead_code)]
 pub mod terminal_render;
+pub mod terminal_screen;
 pub mod terminal_search;
 pub mod termius;
 pub mod totp;

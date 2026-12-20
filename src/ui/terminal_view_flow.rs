@@ -81,6 +81,24 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
         }
     });
 
+    // Which renderer draws the terminal. The classic path stops publishing
+    // its grid while the new one is in force, so switching back publishes
+    // once; the new path is brought up to date by `configure` in `apply`.
+    let handle = window.as_weak();
+    let facade = Arc::clone(&backend);
+    store.on_terminal_renderer_chosen(move |id| {
+        let stored = if id == preferences::TERMINAL_RENDERER_SURFACE {
+            preferences::TERMINAL_RENDERER_SURFACE
+        } else {
+            ""
+        };
+        let _ = preferences::set_terminal_renderer(stored.to_owned());
+        if let Some(window) = handle.upgrade() {
+            apply(&window);
+            super::session_flow::republish(&window, &facade);
+        }
+    });
+
     // The search shortcut acts on the session the user is working in.
     let handle = window.as_weak();
     let facade = Arc::clone(&backend);
@@ -124,6 +142,13 @@ fn apply(window: &AppWindow) {
     store.set_terminal_font_size(preferences.terminal_size_px() as f32);
     store.set_terminal_thickness(preferences.terminal_thickness_id().into());
     store.set_terminal_boost(preferences.terminal_boost_px());
+    let surface = preferences.terminal_uses_surface();
+    store.set_terminal_surface(surface);
+    super::terminal_surface_flow::configure(
+        surface,
+        &family,
+        preferences.terminal_size_px() as f32,
+    );
     publish(window);
 }
 
@@ -164,6 +189,7 @@ pub fn apply_to_block(window: &BlockWindow) {
     window.set_terminal_font(store.get_terminal_font());
     window.set_terminal_font_size(store.get_terminal_font_size());
     window.set_terminal_boost(store.get_terminal_boost());
+    window.set_terminal_surface(store.get_terminal_surface());
     window.set_overlay(store.get_terminal_overlay());
 }
 
@@ -172,6 +198,8 @@ fn publish(window: &AppWindow) {
     let overlay = OVERLAY.with(|state| to_overlay(&state.borrow()));
     let store = window.global::<SessionStore>();
     store.set_terminal_overlay(overlay);
+    // The new path paints the address underline into its picture.
+    super::terminal_surface_flow::mark_dirty();
 
     super::detach_flow::for_each(|_, detached| apply_to_block(detached));
 }
@@ -322,4 +350,17 @@ fn open_url(url: &str) -> bool {
         return false;
     };
     open::that_detached(url).is_ok()
+}
+
+/// The address under the pointer on this session, as (row, start, end) in
+/// cells, for the new path to underline in its picture.
+pub(super) fn link_segments(session: &str) -> Vec<(i32, i32, i32)> {
+    OVERLAY.with(|state| {
+        let state = state.borrow();
+        if state.link_session == session {
+            state.link.clone()
+        } else {
+            Vec::new()
+        }
+    })
 }

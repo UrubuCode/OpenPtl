@@ -2,6 +2,7 @@ import { ScrollView } from "std-widgets.slint";
 import { Theme } from "theme/tokens.slint";
 import { Type } from "theme/typography.slint";
 import { TerminalView } from "components/terminal-view.slint";
+import { TerminalSurfaceHost } from "components/terminal-surface.slint";
 import { FileBrowser } from "components/file-browser.slint";
 import { TransferRow } from "models/transfer.slint";
 import { BlockTitleBar } from "components/block-titlebar.slint";
@@ -36,6 +37,10 @@ export component BlockWindow inherits Window {
     in property <length> terminal-font-size: 13px;
     in property <length> terminal-boost: 0.3px;
     in property <TerminalOverlay> overlay;
+    /// The new rasteriser draws the terminal: Rust pushes the choice and the
+    /// picture, because a global does not cross windows.
+    in property <bool> terminal-surface: false;
+    in property <image> surface-frame;
     in property <string> status;
     /// The steps, while the session has not opened.
     in property <bool> connecting;
@@ -61,6 +66,8 @@ export component BlockWindow inherits Window {
     callback input-sent(string, bool, bool, bool);
     callback surface-resized(length, length, length, length);
     callback pointer(string, int, int);
+    callback surface-resized-px(int, int, float, bool);
+    callback surface-pointer(string, float, float);
     callback reattach-requested();
     in property <HostChallenge> challenge;
     callback challenge-accepted();
@@ -151,7 +158,7 @@ export component BlockWindow inherits Window {
                 }
             }
 
-            if !root.connecting && (root.kind == BlockKind.terminal || root.kind == BlockKind.agent): TerminalView {
+            if !root.connecting && ((root.kind == BlockKind.terminal && !root.terminal-surface) || root.kind == BlockKind.agent): TerminalView {
                 vertical-stretch: 1;
                 framed: false;
                 focused: true;
@@ -168,6 +175,16 @@ export component BlockWindow inherits Window {
                 }
                 surface-resized(w, h, cw, ch) => { root.surface-resized(w, h, cw, ch); }
                 pointer(action, a, b) => { root.pointer(action, a, b); }
+            }
+
+            if !root.connecting && root.kind == BlockKind.terminal && root.terminal-surface: TerminalSurfaceHost {
+                vertical-stretch: 1;
+                frame: root.surface-frame;
+                session: root.session;
+                overlay: root.overlay;
+                key-pressed(text, ctrl, alt, shift) => { root.input-sent(text, ctrl, alt, shift); }
+                resized(w, h, scale, dark) => { root.surface-resized-px(w, h, scale, dark); }
+                pointer(action, x, y) => { root.surface-pointer(action, x, y); }
             }
 
             // Remote explorer. The window only drew a terminal, so

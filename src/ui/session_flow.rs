@@ -5,6 +5,7 @@
 //! waits for confirmation, and only then does the key go to the vault and the
 //! connection is tried again.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
@@ -16,6 +17,11 @@ use super::{
 use crate::backend::Backend;
 use crate::lang;
 use crate::libs::known_hosts::TrustedHost;
+
+/// A redraw notice is already on its way to the interface thread. Output
+/// notices arrive per chunk of bytes; the interface only needs to know that
+/// there is something new, not how many times it was told.
+static NOTICE_QUEUED: AtomicBool = AtomicBool::new(false);
 
 /// The host waiting for confirmation, and which session asked for it.
 ///
@@ -37,19 +43,29 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
     let facade = Arc::clone(&backend);
     let slot_for_redraw = Arc::clone(&pending);
     backend.on_terminal_output(move || {
+        // Notices that arrive before the interface thread gets to this one are the
+        // same news: one run reads the state as it is by then.
+        if NOTICE_QUEUED.swap(true, Ordering::AcqRel) {
+            return;
+        }
         let facade = Arc::clone(&facade);
         let slot_for_redraw = Arc::clone(&slot_for_redraw);
         let _ = handle.upgrade_in_event_loop(move |window| {
+            NOTICE_QUEUED.store(false, Ordering::Release);
             refresh_terminal(&window, &facade, &slot_for_redraw);
             // Detached windows show the SAME session: the notice is a single one
             // and has to reach all of them, otherwise the detached one opens and
             // freezes.
             super::detach_flow::refresh(&window, &facade);
             super::files_flow::refresh(&window, &facade);
+            // The new renderer paints on its own frame; this only marks it, and
+            // paints at once when a key is waiting for its echo.
+            super::terminal_surface_flow::on_output();
         });
     });
 
     bind_gauges(window, &backend);
+    super::terminal_surface_flow::bind(window, Arc::clone(&backend));
     super::terminal_view_flow::bind(window, Arc::clone(&backend));
 
     let handle = window.as_weak();
@@ -249,8 +265,29 @@ fn refresh_terminal(window: &AppWindow, backend: &Backend, pending: &Mutex<Pendi
         return;
     }
 
+    // The new renderer reads the screen itself, on its own frame: nothing of
+    // the grid is republished here, which is the whole point of it.
+    if super::terminal_surface_flow::enabled() {
+        return;
+    }
+
+    publish_grid(window, backend, &session);
+}
+
+/// Switching back to the classic renderer: brings the grid it stopped
+/// publishing up to date, in the main window and the detached ones.
+pub(super) fn republish(window: &AppWindow, backend: &Backend) {
+    let session = window.global::<SessionStore>().get_active().to_string();
+    if !session.is_empty() && backend.session_status(&session).is_none() {
+        publish_grid(window, backend, &session);
+    }
+    super::detach_flow::refresh(window, backend);
+}
+
+/// The active session's grid and cursor, as Slint elements (classic path).
+fn publish_grid(window: &AppWindow, backend: &Backend, session: &str) {
     let lines: Vec<TermLine> = backend
-        .terminal_rows(&session)
+        .terminal_rows(session)
         .into_iter()
         .map(to_term_line)
         .collect();
@@ -258,7 +295,7 @@ fn refresh_terminal(window: &AppWindow, backend: &Backend, pending: &Mutex<Pendi
     let store = window.global::<SessionStore>();
     store.set_terminal_lines(ModelRc::new(VecModel::from(lines)));
 
-    let (col, row) = backend.terminal_cursor(&session);
+    let (col, row) = backend.terminal_cursor(session);
     store.set_terminal_cursor_col(col);
     store.set_terminal_cursor_row(row);
 }
@@ -360,6 +397,8 @@ pub(super) fn send_key(
     if !bytes.is_empty() {
         // Typing returns to the live screen, as every terminal does.
         backend.terminal_pointer(session, Pointer::Bottom);
+        // The echo of this key is painted the moment it arrives.
+        super::terminal_surface_flow::typed(session);
         backend.session_send(session, bytes);
     }
 }

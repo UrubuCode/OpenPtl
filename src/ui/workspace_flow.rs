@@ -22,10 +22,10 @@ pub(super) const MIN_HEIGHT: f32 = 160.0;
 #[derive(Default)]
 pub(super) struct Workspaces {
     pub(super) tabs: Vec<Tab>,
-    active: String,
+    pub(super) active: String,
     /// Block in focus. Kept apart from the drawing order so that focusing does
     /// not need to reorder the list during a gesture.
-    focused: Option<String>,
+    pub(super) focused: Option<String>,
     /// Usable size of the canvas, reported by the interface.
     pub(super) canvas: (f32, f32),
     next_id: u32,
@@ -39,7 +39,7 @@ pub(super) struct Tab {
 
 pub(super) struct Block {
     pub(super) id: String,
-    kind: BlockKind,
+    pub(super) kind: BlockKind,
     title: String,
     subtitle: String,
     pub(super) session: String,
@@ -278,6 +278,12 @@ fn with_block(handle: &slint::Weak<AppWindow>, id: &str, apply: impl FnOnce(&mut
         .global::<WorkspaceStore>()
         .get_blocks()
         .set_row_data(index, row);
+}
+
+/// Reads the workspace, for a sibling flow that needs to know what is on
+/// screen without owning the thread-local.
+pub(super) fn with_workspaces<R>(read: impl FnOnce(&Workspaces) -> R) -> R {
+    STATE.with(|state| read(&state.borrow()))
 }
 
 pub(super) fn active_tab_mut(state: &mut Workspaces) -> Option<&mut Tab> {
