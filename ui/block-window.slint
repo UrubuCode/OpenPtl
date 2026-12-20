@@ -34,6 +34,7 @@ export component BlockWindow inherits Window {
     /// window, because a global does not cross windows.
     in property <string> terminal-font: "Consolas";
     in property <length> terminal-font-size: 13px;
+    in property <length> terminal-boost: 0.3px;
     in property <TerminalOverlay> overlay;
     in property <string> status;
     /// The steps, while the session has not opened.
@@ -158,6 +159,7 @@ export component BlockWindow inherits Window {
                 session: root.session;
                 font-family: root.terminal-font;
                 font-size: root.terminal-font-size;
+                text-boost: root.terminal-boost;
                 overlay: root.overlay;
                 cursor-col: root.cursor-col;
                 cursor-row: root.cursor-row;

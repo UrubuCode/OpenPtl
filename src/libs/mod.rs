@@ -31,6 +31,7 @@ pub mod site_match;
 pub mod ssh;
 pub mod sync;
 pub mod terminal;
+pub mod terminal_art;
 pub mod terminal_fonts;
 pub mod terminal_keys;
 pub mod terminal_links;

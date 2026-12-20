@@ -11,11 +11,18 @@ use alacritty_terminal::term::cell::Flags;
 use alacritty_terminal::term::{Config, Term};
 use alacritty_terminal::vte::ansi::{Color, NamedColor, Processor};
 
+use super::terminal_art;
 use super::terminal_pointer::PointerState;
 use super::terminal_search::SearchState;
 
 /// Background of the search match the walk stands on.
 const CURRENT_MATCH: (u8, u8, u8) = (255, 193, 7);
+
+/// How many cells of one frame may be drawn as shapes. A shape is up to eight
+/// rectangles, and a full-screen `btop` is mostly shapes: 2400 cells bounds the
+/// worst case near twenty thousand elements, and past it the font draws the rest
+/// as glyphs, which is merely softer.
+const ART_CELLS_PER_FRAME: usize = 2400;
 
 /// A run of text with the same colour and the same weight.
 #[derive(Debug, Clone, PartialEq)]
@@ -32,6 +39,9 @@ pub struct Span {
     /// How many cells the run occupies. The width comes from here and not from the text:
     /// a wide character takes two.
     pub cells: i32,
+    /// The run is one character painted as a shape (box drawing, blocks, Braille)
+    /// and not as text. Such a span never merges with its neighbours.
+    pub art: bool,
 }
 
 /// A line of the grid.
@@ -100,6 +110,8 @@ impl Emulator {
         let found =
             self.search_visible(Line(-offset), Line(grid.screen_lines() as i32 - 1 - offset));
         let mut out = Vec::with_capacity(grid.screen_lines());
+        // Shapes cost several elements a cell; past this the font draws the rest.
+        let mut art_left = ART_CELLS_PER_FRAME;
 
         for line in 0..grid.screen_lines() {
             let mut spans: Vec<Span> = Vec::new();
@@ -136,12 +148,15 @@ impl Emulator {
                     1
                 };
 
+                let art = art_left > 0 && width == 1 && terminal_art::is_art(cell.c);
+                art_left -= usize::from(art);
+
                 match spans.last_mut() {
-                    Some(last) if style.matches(last) => {
+                    Some(last) if !art && !last.art && style.matches(last) => {
                         last.text.push(cell.c);
                         last.cells += width;
                     }
-                    _ => spans.push(style.into_span(cell.c, width)),
+                    _ => spans.push(style.into_span(cell.c, width, art)),
                 }
             }
 
@@ -243,7 +258,7 @@ impl CellStyle {
             && span.inverse == self.inverse
     }
 
-    fn into_span(self, first: char, cells: i32) -> Span {
+    fn into_span(self, first: char, cells: i32, art: bool) -> Span {
         Span {
             text: first.to_string(),
             foreground: self.foreground,
@@ -253,6 +268,7 @@ impl CellStyle {
             bold: self.bold,
             inverse: self.inverse,
             cells,
+            art,
         }
     }
 }

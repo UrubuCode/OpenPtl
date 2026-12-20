@@ -7,6 +7,8 @@ import { TerminalOverlay } from "../models/session.slint";
 import { TerminalSearchBar } from "./terminal-search-bar.slint";
 import { TerminalLinks } from "./terminal-links.slint";
 import { TerminalMouse } from "./terminal-mouse.slint";
+import { TerminalArt } from "./terminal-art.slint";
+import { TerminalText } from "./terminal-text.slint";
 
 /// Terminal output surface.
 ///
@@ -25,6 +27,9 @@ export component TerminalView inherits Rectangle {
     in property <string> font-family: Type.mono-family;
     in property <length> font-size: Type.mono-size;
     in property <TerminalOverlay> overlay;
+    /// How far the second stamp of each text run sits to the right. Zero turns it
+    /// off. The host gives it, like the font, so every surface agrees.
+    in property <length> text-boost: 0.3px;
     callback key-pressed(string, bool, bool, bool);
     /// The user clicked on the terminal surface.
     callback pressed();
@@ -157,18 +162,33 @@ export component TerminalView inherits Rectangle {
                         ? Palette.foreground(span.foreground, span.foreground-rgb)
                         : Palette.background(span.background, span.background-rgb);
 
-                    Text {
+                    // Box drawing, blocks and Braille are shapes, not glyphs: lines join
+                    // across cells. The character stays in the grid, so copying is intact.
+                    if span.rects.length > 0 || span.round > 0: TerminalArt {
+                        width: 100%;
+                        height: 100%;
+                        rects: span.rects;
+                        round: span.round;
+                        cell-width: root.cell-width;
+                        cell-height: root.cell-height;
+                        ink: span.inverse
+                            ? Theme.terminal-bg
+                            : Palette.foreground(span.foreground, span.foreground-rgb);
+                    }
+
+                    if span.rects.length == 0 && span.round == 0: TerminalText {
+                        width: 100%;
+                        height: 100%;
                         text: span.text;
-                        vertical-alignment: center;
-                        horizontal-alignment: left;
                         font-family: root.font-family;
+                        font-size: root.font-size;
+                        font-weight: span.bold ? Type.weight-bold : Type.weight-regular;
                         // The run sits on whole-pixel cells while the font advances by its
                         // fractional width; the difference per glyph keeps every character
                         // on its column instead of drifting along the run.
                         letter-spacing: root.cell-width - root.natural-width;
-                        font-size: root.font-size;
-                        font-weight: span.bold ? Type.weight-bold : Type.weight-regular;
-                        color: span.inverse
+                        boost: root.text-boost;
+                        ink: span.inverse
                             ? Theme.terminal-bg
                             : Palette.foreground(span.foreground, span.foreground-rgb);
                     }

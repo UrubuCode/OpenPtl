@@ -97,6 +97,10 @@ pub struct Preferences {
     /// freeze a choice nobody made.
     #[serde(default)]
     pub terminal_size: u32,
+    /// How heavy the terminal text is drawn: `off`, `soft`, `medium` or `strong`.
+    /// Empty means the default, `medium`, for the reason the size is zero.
+    #[serde(default)]
+    pub terminal_thickness: String,
 }
 
 /// The smallest and largest terminal font size, in pixels.
@@ -104,7 +108,34 @@ pub const TERMINAL_SIZE_MIN: u32 = 8;
 pub const TERMINAL_SIZE_MAX: u32 = 40;
 pub const TERMINAL_SIZE_DEFAULT: u32 = 13;
 
+/// The thickness steps and the shift of the second stamp, in logical pixels.
+pub const TERMINAL_THICKNESS: [(&str, f32); 4] = [
+    ("off", 0.0),
+    ("soft", 0.2),
+    ("medium", 0.3),
+    ("strong", 0.45),
+];
+pub const TERMINAL_THICKNESS_DEFAULT: &str = "medium";
+
 impl Preferences {
+    /// The step in force: a known id, else the default.
+    pub fn terminal_thickness_id(&self) -> &'static str {
+        TERMINAL_THICKNESS
+            .iter()
+            .map(|(id, _)| *id)
+            .find(|id| *id == self.terminal_thickness)
+            .unwrap_or(TERMINAL_THICKNESS_DEFAULT)
+    }
+
+    /// The shift of the second stamp for that step.
+    pub fn terminal_boost_px(&self) -> f32 {
+        let id = self.terminal_thickness_id();
+        TERMINAL_THICKNESS
+            .iter()
+            .find(|(step, _)| *step == id)
+            .map_or(0.3, |(_, shift)| *shift)
+    }
+
     /// The size in force, always inside the range.
     pub fn terminal_size_px(&self) -> u32 {
         match self.terminal_size {
@@ -198,6 +229,13 @@ pub fn set_language(language: String) -> anyhow::Result<()> {
 pub fn set_terminal_font(family: String) -> anyhow::Result<()> {
     let mut preferences = load();
     preferences.terminal_font = family;
+    save(&preferences)
+}
+
+/// Writes only the terminal text thickness, preserving the rest.
+pub fn set_terminal_thickness(id: String) -> anyhow::Result<()> {
+    let mut preferences = load();
+    preferences.terminal_thickness = id;
     save(&preferences)
 }
 

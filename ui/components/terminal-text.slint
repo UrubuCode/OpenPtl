@@ -1,0 +1,46 @@
+/// A run of terminal text, optionally stamped twice.
+///
+/// Slint blends raw glyph coverage with no gamma or contrast correction, so
+/// light text on a dark background loses ink and looks thin: solid-ink share
+/// measured 0.553 here against 0.715 for ClearType. Drawing the run a second
+/// time, shifted right by a fraction of a pixel, thickens every stem and lifts
+/// the peak coverage. `boost` is that shift; zero draws the run once.
+///
+/// Only the terminal uses it, so the effect can be compared against the rest of
+/// the application, which is drawn the usual way.
+export component TerminalText inherits Rectangle {
+    in property <string> text;
+    in property <string> font-family;
+    in property <length> font-size;
+    in property <int> font-weight;
+    in property <length> letter-spacing;
+    in property <color> ink;
+    in property <length> boost: 0px;
+
+    clip: true;
+
+    Text {
+        text: root.text;
+        vertical-alignment: center;
+        horizontal-alignment: left;
+        font-family: root.font-family;
+        font-size: root.font-size;
+        font-weight: root.font-weight;
+        letter-spacing: root.letter-spacing;
+        color: root.ink;
+    }
+
+    // The same run, a hair to the right. It takes the same layout as the first
+    // so both land on one baseline.
+    if root.boost > 0px: Text {
+        x: root.boost;
+        text: root.text;
+        vertical-alignment: center;
+        horizontal-alignment: left;
+        font-family: root.font-family;
+        font-size: root.font-size;
+        font-weight: root.font-weight;
+        letter-spacing: root.letter-spacing;
+        color: root.ink;
+    }
+}

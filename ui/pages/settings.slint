@@ -240,6 +240,7 @@ export component SettingsPage inherits VerticalLayout {
             label: @tr("Save");
             tone: ButtonTone.primary;
             icon: Icons.save;
+            clicked => { SettingsStore.saved(root.edited); }
         }
     }
 }

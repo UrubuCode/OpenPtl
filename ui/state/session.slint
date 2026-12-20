@@ -32,6 +32,9 @@ export global SessionStore {
     /// Monospaced families installed on this machine, for the picker.
     in property <[SelectOption]> terminal-fonts;
     in property <string> terminal-font-label;
+    /// Text thickness: the chosen step, and the shift of the second stamp it means.
+    in property <string> terminal-thickness: "medium";
+    in property <length> terminal-boost: 0.3px;
     /// The search bar and the hovered address.
     in property <TerminalOverlay> terminal-overlay;
 
@@ -64,4 +67,5 @@ export global SessionStore {
     callback terminal-zoom-out();
     callback terminal-zoom-reset();
     callback terminal-font-chosen(string);
+    callback terminal-thickness-chosen(string);
 }

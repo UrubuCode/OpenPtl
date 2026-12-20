@@ -279,6 +279,8 @@ pub(super) fn plain_line(text: &str) -> TermLine {
             bold: false,
             inverse: false,
             cells: text.chars().count() as i32,
+            rects: ModelRc::default(),
+            round: 0,
         }])),
     }
 }
@@ -289,15 +291,24 @@ pub(super) fn to_term_line(row: crate::libs::terminal::Row) -> TermLine {
         spans: ModelRc::new(VecModel::from(
             row.spans
                 .into_iter()
-                .map(|span| TermSpan {
-                    text: span.text.into(),
-                    foreground: span.foreground,
-                    background: span.background,
-                    foreground_rgb: rgb(span.foreground_rgb),
-                    background_rgb: rgb(span.background_rgb),
-                    bold: span.bold,
-                    inverse: span.inverse,
-                    cells: span.cells,
+                .map(|span| {
+                    let (rects, round) = match span.art.then(|| span.text.chars().next()).flatten()
+                    {
+                        Some(c) => super::art_cache::shape_of(c),
+                        None => (ModelRc::default(), 0),
+                    };
+                    TermSpan {
+                        text: span.text.into(),
+                        foreground: span.foreground,
+                        background: span.background,
+                        foreground_rgb: rgb(span.foreground_rgb),
+                        background_rgb: rgb(span.background_rgb),
+                        bold: span.bold,
+                        inverse: span.inverse,
+                        cells: span.cells,
+                        rects,
+                        round,
+                    }
                 })
                 .collect::<Vec<_>>(),
         )),

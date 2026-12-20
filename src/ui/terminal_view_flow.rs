@@ -62,6 +62,25 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
         }
     });
 
+    // Stored only when it is not the default, so a later change of the default
+    // reaches whoever never chose one.
+    let handle = window.as_weak();
+    store.on_terminal_thickness_chosen(move |id| {
+        let stored = if id == preferences::TERMINAL_THICKNESS_DEFAULT
+            || !preferences::TERMINAL_THICKNESS
+                .iter()
+                .any(|(step, _)| *step == id.as_str())
+        {
+            String::new()
+        } else {
+            id.to_string()
+        };
+        let _ = preferences::set_terminal_thickness(stored);
+        if let Some(window) = handle.upgrade() {
+            apply(&window);
+        }
+    });
+
     // The search shortcut acts on the session the user is working in.
     let handle = window.as_weak();
     let facade = Arc::clone(&backend);
@@ -103,6 +122,8 @@ fn apply(window: &AppWindow) {
     store.set_terminal_font(family.as_str().into());
     store.set_terminal_font_label(family.as_str().into());
     store.set_terminal_font_size(preferences.terminal_size_px() as f32);
+    store.set_terminal_thickness(preferences.terminal_thickness_id().into());
+    store.set_terminal_boost(preferences.terminal_boost_px());
     publish(window);
 }
 
@@ -142,6 +163,7 @@ pub fn apply_to_block(window: &BlockWindow) {
     let store = main.global::<SessionStore>();
     window.set_terminal_font(store.get_terminal_font());
     window.set_terminal_font_size(store.get_terminal_font_size());
+    window.set_terminal_boost(store.get_terminal_boost());
     window.set_overlay(store.get_terminal_overlay());
 }
 
