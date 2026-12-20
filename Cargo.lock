@@ -4801,6 +4801,7 @@ dependencies = [
  "snap",
  "ssh-key",
  "syntect",
+ "sys-locale",
  "tempfile",
  "tokio",
  "unicode-normalization",

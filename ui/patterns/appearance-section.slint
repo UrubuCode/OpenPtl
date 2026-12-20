@@ -5,14 +5,15 @@ import { Icons } from "../components/icon.slint";
 import { UiSelect } from "../components/select.slint";
 import { SettingsStore } from "../state/settings.slint";
 
-/// Escolha do tema de cores.
+/// The colour theme.
 ///
-/// Em arquivo próprio como as outras seções da página, que já não cabia.
+/// In a file of its own like the other sections of the page, which had
+/// already outgrown itself.
 export component AppearanceSection inherits VerticalLayout {
     spacing: Theme.space-sm;
 
     Text {
-        text: "Tema";
+        text: @tr("Theme");
         horizontal-alignment: center;
         font-size: Type.caption;
         color: Theme.text-muted;
@@ -25,7 +26,7 @@ export component AppearanceSection inherits VerticalLayout {
             width: 128px;
             height: 112px;
             icon: Icons.monitor;
-            label: "Sistema";
+            label: @tr("System");
             selected: SettingsStore.theme == "system";
             chosen => { SettingsStore.theme-chosen("system"); }
         }
@@ -33,7 +34,7 @@ export component AppearanceSection inherits VerticalLayout {
             width: 128px;
             height: 112px;
             icon: Icons.moon;
-            label: "Escuro";
+            label: @tr("Dark");
             selected: SettingsStore.theme == "dark";
             chosen => { SettingsStore.theme-chosen("dark"); }
         }
@@ -41,16 +42,17 @@ export component AppearanceSection inherits VerticalLayout {
             width: 128px;
             height: 112px;
             icon: Icons.sun;
-            label: "Claro";
+            label: @tr("Light");
             selected: SettingsStore.theme == "light";
             chosen => { SettingsStore.theme-chosen("light"); }
         }
     }
 
     Text {
-        // Dizer onde a escolha mora responde a pergunta antes de ela existir:
-        // o tema e deste aparelho, e nao acompanha o cofre para outro.
-        text: "A escolha fica neste aparelho e vale tambem na tela de destravar.";
+        // Saying where the choice lives answers the question before it is
+        // asked: the theme belongs to this device and does not travel with
+        // the vault to another.
+        text: @tr("The choice stays on this device and applies on the unlock screen too.");
         horizontal-alignment: center;
         font-size: Type.caption;
         color: Theme.text-muted;
@@ -58,30 +60,50 @@ export component AppearanceSection inherits VerticalLayout {
     }
 }
 
-/// Com que editor o duplo clique abre um arquivo remoto.
+/// Which language the interface speaks.
 ///
-/// Junto da aparência porque é a mesma natureza: preferência deste aparelho,
-/// fora do cofre, que não acompanha o cofre para outra máquina.
-export component EditorSection inherits VerticalLayout {
-    // A linha separa do bloco de cima: as duas secoes dividem o mesmo cartao
-    // porque sao a mesma natureza, mas nao sao o mesmo assunto.
+/// Beside the appearance because it is the same nature: a preference of this
+/// device, outside the vault, that does not travel with it to another.
+export component LanguageSection inherits VerticalLayout {
     Rectangle { height: 1px; background: Theme.border; }
 
     spacing: Theme.space-sm;
 
     UiSelect {
-        label: "Abrir arquivos com";
+        label: @tr("Language");
+        options: SettingsStore.languages;
+        current: SettingsStore.language;
+        // Each language names itself, so someone who opened the application
+        // in one they cannot read still recognises their own in the list.
+        current-label: SettingsStore.language-label;
+        selected(id) => { SettingsStore.language-chosen(id); }
+    }
+}
+
+/// Which editor a double click opens a remote file with.
+///
+/// Beside the appearance because it is the same nature: a preference of this
+/// device, outside the vault, that does not travel with it to another.
+export component EditorSection inherits VerticalLayout {
+    // The rule separates it from the block above: the two sections share one
+    // card because they are the same nature, not the same subject.
+    Rectangle { height: 1px; background: Theme.border; }
+
+    spacing: Theme.space-sm;
+
+    UiSelect {
+        label: @tr("Open files with");
         options: SettingsStore.editors;
         current: SettingsStore.editor;
-        // O rótulo vem pronto do Rust: ele depende de QUAIS editores a
-        // máquina tem, e o Slint não procura numa lista dentro de uma
-        // expressão.
+        // The label arrives ready from Rust: it depends on WHICH editors the
+        // machine has, and Slint cannot look one up in a list inside an
+        // expression.
         current-label: SettingsStore.editor-label;
         selected(id) => { SettingsStore.editor-chosen(id); }
     }
 
     Text {
-        text: "Vale para o duplo clique no explorador. O menu do botao direito continua oferecendo todos.";
+        text: @tr("Applies to a double click in the browser. The right-click menu still offers them all.");
         font-size: Type.caption;
         color: Theme.text-muted;
         wrap: word-wrap;

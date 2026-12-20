@@ -78,6 +78,12 @@ pub struct Preferences {
     /// Zero means no ceiling, for whoever wants the old behaviour back.
     #[serde(default = "default_standby_lock_minutes")]
     pub standby_lock_minutes: u32,
+    /// Which language the interface speaks. Empty means follow the machine.
+    ///
+    /// Outside the vault for the reason the theme is: the unlock screen has
+    /// to be in the right language, and there is no key yet when it is drawn.
+    #[serde(default)]
+    pub language: String,
 }
 
 /// Two hours. Long enough to not interrupt a work session, short enough
@@ -150,6 +156,13 @@ pub fn set_editor(editor: String) -> anyhow::Result<()> {
 pub fn set_standby_lock_minutes(minutes: u32) -> anyhow::Result<()> {
     let mut preferences = load();
     preferences.standby_lock_minutes = minutes;
+    save(&preferences)
+}
+
+/// Writes only the chosen language, preserving the rest.
+pub fn set_language(language: String) -> anyhow::Result<()> {
+    let mut preferences = load();
+    preferences.language = language;
     save(&preferences)
 }
 

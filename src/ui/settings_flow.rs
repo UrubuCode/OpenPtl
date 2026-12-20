@@ -14,6 +14,7 @@ use crate::libs::models::AppSettings;
 
 pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
     bind_theme(window);
+    super::lang_flow::bind(window);
     bind_editor(window, &backend);
     bind_master_password(window, Arc::clone(&backend));
     let handle = window.as_weak();

@@ -3,6 +3,7 @@
 mod backend;
 mod constants;
 pub mod http;
+mod lang;
 mod libs;
 mod mcp;
 pub mod permissions;

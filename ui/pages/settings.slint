@@ -20,7 +20,7 @@ import { UiIcon, Icons } from "../components/icon.slint";
 import { PageHeader } from "../patterns/page-header.slint";
 import { TabBar, TabContent } from "../patterns/tab-bar.slint";
 import { SectionCard, UiAlert, AlertTone } from "../patterns/section-card.slint";
-import { AppearanceSection, EditorSection } from "../patterns/appearance-section.slint";
+import { AppearanceSection, LanguageSection, EditorSection } from "../patterns/appearance-section.slint";
 import { ControlsTab } from "../patterns/controls-section.slint";
 import { ShortcutStore } from "../state/shortcuts.slint";
 
@@ -79,6 +79,8 @@ export component SettingsPage inherits VerticalLayout {
                 icon: Icons.app;
 
                 AppearanceSection { }
+
+                LanguageSection { }
                 EditorSection { }
             }
 

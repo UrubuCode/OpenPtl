@@ -19,6 +19,7 @@ mod groups_flow;
 mod inactivity_flow;
 mod keychain_flow;
 mod known_hosts_flow;
+mod lang_flow;
 mod ledger_flow;
 mod login_groups;
 mod logs_flow;

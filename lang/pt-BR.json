@@ -1,0 +1,15 @@
+{
+  "@plural": "nplurals=2; plural=(n > 1);",
+
+  "Applies to a double click in the browser. The right-click menu still offers them all.": "Vale para o duplo clique no explorador. O menu do botão direito continua oferecendo todos.",
+  "Dark": "Escuro",
+  "Follow the system": "Seguir o sistema",
+  "Language": "Idioma",
+  "Light": "Claro",
+  "Open files with": "Abrir arquivos com",
+  "System": "Sistema",
+  "The choice stays on this device and applies on the unlock screen too.": "A escolha fica neste aparelho e vale também na tela de destravar.",
+  "Theme": "Tema",
+
+  "{n} file | {n} files": ["{n} arquivo", "{n} arquivos"]
+}

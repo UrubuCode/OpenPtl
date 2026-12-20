@@ -20,6 +20,16 @@ export global SettingsStore {
     in property <string> theme: "system";
     callback theme-chosen(string);
 
+    // The language of the interface. Lives outside the vault for the same
+    // reason the theme does: the unlock screen has to be in the right
+    // language, and there is no key yet when it is drawn.
+    in property <string> language;
+    // The label comes ready from Rust for the same reason the editor one
+    // does: Slint cannot look an id up in a list inside an expression.
+    in property <string> language-label;
+    in property <[SelectOption]> languages;
+    callback language-chosen(string);
+
     // Editor que o duplo clique usa. Vazio e o embutido.
     in property <string> editor;
     in property <string> editor-label;

@@ -6,6 +6,7 @@ description = "Gerenciador nativo de conexões SSH e SFTP"
 edition = "2021"
 
 [build-dependencies]
+serde_json = "1"
 slint-build = "1.17"
 
 [dependencies]
@@ -14,6 +15,9 @@ slint-build = "1.17"
 arboard = { version = "3.7", default-features = false }
 # O `winit` e so para pedir atencao na barra de tarefas; ja e o backend do Slint.
 slint = { version = "1.17", features = ["unstable-winit-030"] }
+# Which language the machine is set to, when the person chose none. Pure Rust,
+# and already in the tree through the Slint backend.
+sys-locale = "0.3"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Só PNG e JPEG: é o que se aceita como imagem de um cofre.
