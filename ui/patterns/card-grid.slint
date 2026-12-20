@@ -19,7 +19,9 @@ export component CardGrid inherits Rectangle {
     /// Height of each card. Same as the connections, unless there is a reason.
     in property <length> row-height: 60px;
 
-    out property <length> column: (scroll.visible-width - 2 * Theme.space-md) / 3;
+    // Floored to a whole pixel: a card on a fraction has its 1px border
+    // spread over two pixels at under half strength.
+    out property <length> column: Math.floor((scroll.visible-width - 2 * Theme.space-md) / 3px) * 1px;
 
     if root.empty: Text {
         text: root.empty-message;

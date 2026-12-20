@@ -1,6 +1,14 @@
+import { Theme } from "tokens.slint";
+
+// Inter travels with the application.
+//
+// It used to be named and not shipped, and Inter is on no Windows machine by
+// default, so the stack `[Inter, SystemUi, SansSerif]` resolved to plain
+// Segoe UI on every install. `slint-build` embeds an imported font and
+// registers it at start-up, so this one line is the whole mechanism.
+import "../../assets/fonts/Inter-Variable.ttf";
+
 export global Type {
-    // Inter was the previous design's font; the system fallback comes in when
-    // it is not installed.
     out property <string> family: "Inter";
     // Consolas exists on every Windows installation; a missing font falls
     // to a proportional one and misaligns the terminal grid.
@@ -10,14 +18,22 @@ export global Type {
     // 7px that did not match Consolas's real advance, and the error accumulated
     // along the line. `TerminalView` measures the font and derives it from there.
 
-    out property <length> display: 20px;
-    out property <length> title: 15px;
-    out property <length> body: 13px;
-    out property <length> label: 12px;
-    out property <length> caption: 11px;
+    out property <length> display: 22px;
+    out property <length> title: 16px;
+    out property <length> body: 14px;
+    out property <length> label: 13px;
+    // Twelve and not eleven. Eleven is a size for a tag, not for a sentence,
+    // and every setting on the connection screen explains itself in one.
+    out property <length> caption: 12px;
 
-    out property <int> weight-regular: 400;
-    out property <int> weight-medium: 500;
+    // Dark text on a light background looks heavier than light text on a dark
+    // one at the same weight — the renderer blends raw glyph coverage with no
+    // contrast correction, so a pale stem on a dark field loses ink. Asking
+    // for a little more weight in the dark theme is the correction, and it is
+    // only possible because Inter is a variable font: Segoe UI, which this
+    // product was really using, has no weight between 400 and 600 at all.
+    out property <int> weight-regular: Theme.dark ? 450 : 400;
+    out property <int> weight-medium: Theme.dark ? 550 : 500;
     out property <int> weight-semibold: 600;
     out property <int> weight-bold: 700;
 }

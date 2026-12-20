@@ -153,7 +153,11 @@ export component ConnectionsPage inherits VerticalLayout {
     if !ConnectionStore.empty || root.has-groups: scroll := ScrollView {
         // Three equal columns, full or not: with stretching, the last
         // card changed width depending on how many were in the row.
-        property <length> column: (self.visible-width - 2 * Theme.space-md) / 3;
+        // Floored to a whole pixel. A third of the width is a fraction two
+        // window sizes out of three, and a card on a fraction has its 1px
+        // border spread over two pixels at under half strength: at the
+        // default window, four of the six vertical edges on this screen.
+        property <length> column: Math.floor((self.visible-width - 2 * Theme.space-md) / 3px) * 1px;
 
         vertical-stretch: 1;
         // The grid follows the visible width; without this it adopts the

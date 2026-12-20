@@ -12,6 +12,12 @@ import { SessionGauge } from "./session-gauge.slint";
 /// three buttons must exist here, and they are enough of a piece to weigh on the
 /// window's line limit.
 export component BlockTitleBar inherits Rectangle {
+    /// Show the gauge as graphics only, with no figures.
+    ///
+    /// Decided by whoever owns the window rather than here: reading this
+    /// bar's own width to size something inside it is a loop, and Slint
+    /// warns that one may panic at runtime.
+    in property <bool> compact;
     in property <string> label;
     in property <BlockKind> kind;
     in property <bool> chrome-maximized: false;
@@ -70,7 +76,7 @@ export component BlockTitleBar inherits Rectangle {
         // Narrow window: graphics only, so the buttons stay where they are.
         SessionGauge {
             data: root.gauge;
-            compact: root.width < 720px;
+            compact: root.compact;
         }
 
         // Return the block to the panel. It sits far from close on

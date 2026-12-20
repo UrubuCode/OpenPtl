@@ -104,6 +104,9 @@ export component BlockWindow inherits Window {
         VerticalLayout {
             BlockTitleBar {
                 vertical-stretch: 0;
+                // The window's own width, which nothing inside the title bar
+                // contributes to.
+                compact: root.width < 720px;
                 label: root.label;
                 kind: root.kind;
                 chrome-maximized: root.chrome-maximized;

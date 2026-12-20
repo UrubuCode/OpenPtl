@@ -19,7 +19,10 @@ export component TabBar inherits Rectangle {
 
     /// Width of each tab. All equal, so the pill slides without changing
     /// size and the group does not dance when the labels have different sizes.
-    property <length> tab-width: (root.width - 2 * Theme.space-xxs) / max(root.tabs.length, 1);
+    ///
+    /// Floored to a whole pixel: the pill has a 1px border, and on a fraction
+    /// of a pixel that border is drawn across two at under half strength.
+    property <length> tab-width: Math.floor((root.width - 2 * Theme.space-xxs) / max(root.tabs.length, 1) / 1px) * 1px;
 
     height: 40px;
     horizontal-stretch: 1;

@@ -98,11 +98,27 @@ export component SettingRow inherits Rectangle {
                 }
             }
 
-            HorizontalLayout {
+            // The control fills the column when it can stretch (a field, a
+            // select) and sits at its right edge when it cannot (a switch).
+            //
+            // This used to be `alignment: end`. Any alignment other than
+            // stretch hands each child its PREFERRED width, and a `UiField`
+            // has none of its own: its text input is sized by its parent and
+            // reports zero, so all that was left was the 12px of padding on
+            // each side - a 24px pill at the right edge. The spacer below has
+            // stretch 0, so it takes the leftover only when nothing else in
+            // the row wants it.
+            VerticalLayout {
                 width: SettingMetrics.control-width;
                 horizontal-stretch: 0;
-                alignment: end;
-                @children
+                // Centred against the title and its sentence, which are
+                // usually taller than the control.
+                alignment: center;
+
+                HorizontalLayout {
+                    Rectangle { horizontal-stretch: 0; }
+                    @children
+                }
             }
         }
 

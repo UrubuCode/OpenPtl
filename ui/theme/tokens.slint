@@ -50,7 +50,11 @@ export global Theme {
 
     out property <color> text-primary: root.dark ? #e7e9ef : #171920;
     out property <color> text-secondary: root.dark ? #c2c9d6 : #3b4150;
-    out property <color> text-muted: root.dark ? #737b8c : #6b7382;
+    // Lighter in the dark theme than it was. The old #737b8c measured 4.4:1
+    // against the canvas and 3.7:1 against an inset panel, and that colour
+    // carries the sentence under every setting -- the one line a person
+    // reads to find out what the setting even is.
+    out property <color> text-muted: root.dark ? #8b93a3 : #6b7382;
     out property <color> text-on-accent: #ffffff;
     // Text over `danger-surface`: white is only readable in the dark.
     out property <color> text-on-danger-surface: root.dark ? #ffffff : #a82020;

@@ -48,7 +48,11 @@ export component UiToggle inherits Rectangle {
             }
         }
 
-        Text {
+        // Only when there is a label. An empty `Text` with stretch is still
+        // an item of the row: it made a bare switch as wide as whatever held
+        // it, with the track at the LEFT of that space, so a switch meant to
+        // sit at the right edge of a row ended up in the middle of it.
+        if root.label != "": Text {
             horizontal-stretch: 1;
             text: root.label;
             vertical-alignment: center;
