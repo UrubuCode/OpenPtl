@@ -1,7 +1,0 @@
-{
-  "No SSH agent is running": "Nenhum agente SSH está em execução",
-  "The SSH agent holds no keys": "O agente SSH não tem chaves",
-  "Signing in as {} with the SSH agent": "Entrando como {} com o agente SSH",
-  "The server accepted none of the agent's keys": "O servidor não aceitou nenhuma chave do agente",
-  "Signing in as {} by answering the server's questions": "Entrando como {} respondendo às perguntas do servidor"
-}

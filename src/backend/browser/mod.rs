@@ -8,6 +8,8 @@
 mod approval;
 mod burst;
 #[cfg(test)]
+mod channel_tests;
+#[cfg(test)]
 mod first_unlock_tests;
 mod items;
 mod known;

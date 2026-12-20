@@ -79,7 +79,7 @@ fn problem_with(forward: &Forward) -> SharedString {
     if forward.kind != ForwardKind::Dynamic
         && (forward.target_host.is_empty() || forward.target_port == 0)
     {
-        return lang::tr("Choose where it comes out").into();
+        return lang::tr("Choose the destination").into();
     }
     SharedString::new()
 }

@@ -14,7 +14,7 @@ use tokio::sync::mpsc;
 use crate::libs::known_hosts::TrustedHost;
 use crate::libs::models::{ConnectionProfile, SecretString};
 use crate::libs::ssh::progress::Progress;
-use crate::libs::ssh::session::UntrustedHost;
+use crate::libs::ssh::UntrustedHost;
 use crate::libs::ssh::{Credential, SshSession};
 use crate::libs::vault::VaultManager;
 

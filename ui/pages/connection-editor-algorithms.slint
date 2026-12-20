@@ -46,7 +46,7 @@ export component EditorAlgorithms inherits VerticalLayout {
 
     // The empty selection is a trap if read wrong, so it is spelled out.
     EditorNote {
-        text: @tr("With nothing ticked in a list, the library's own order is used — it does not mean nothing is allowed. Tick only what you want to restrict the connection to. Algorithms marked weak are still offered by some old servers; turning them off hardens the connection and can stop it from working.");
+        text: @tr("With nothing ticked, the usual order is used — it does not mean nothing is allowed. Tick only what you want to restrict the connection to. Some old servers still require the ones marked weak, so turning those off hardens the connection and can also stop it from reaching such a server.");
     }
 
     AlgorithmList {

@@ -8,8 +8,9 @@ use super::sessions::{credential_of, open_shell_for, pending_challenges};
 use super::sessions::{OpenSession, SessionState};
 use super::Backend;
 use crate::libs::known_hosts::TrustedHost;
-use crate::libs::models::{ConnectionOptions, ConnectionProfile, ConnectionProtocol};
+use crate::libs::models::{ConnectionOptions, ConnectionProfile, ConnectionProtocol, ProxyKind};
 use crate::libs::ssh::progress::{Progress, Stage, Step};
+use crate::libs::ssh::proxy::{self, Hop};
 use crate::libs::ssh::{ConnectError, Credential, SessionSettings, SshSession, Target};
 
 /// A connection that has not opened yet, or that failed.
@@ -53,6 +54,19 @@ impl ConnectView {
         lines.extend(self.failure.clone());
         lines.join("\n")
     }
+}
+
+/// Everything one connection attempt needs.
+///
+/// A named struct and not a tuple of five: at the call site the fields are
+/// read by name, so adding a sixth does not silently shift the meaning of
+/// the ones already there.
+struct Access {
+    profile: ConnectionProfile,
+    credential: Credential,
+    hosts: Vec<TrustedHost>,
+    options: ConnectionOptions,
+    jumps: Vec<Hop>,
 }
 
 impl Backend {
@@ -146,16 +160,10 @@ impl Backend {
         views
     }
 
-    /// What to log in with, read now. The secret is consumed by the attempt.
-    fn session_access(
-        &self,
-        profile_id: &str,
-    ) -> Result<(
-        ConnectionProfile,
-        Credential,
-        Vec<TrustedHost>,
-        ConnectionOptions,
-    )> {
+    /// Everything one connection attempt needs, read from the vault in one
+    /// go so the lock is taken once and nothing can change under the attempt
+    /// halfway through.
+    fn session_access(&self, profile_id: &str) -> Result<Access> {
         let vault = self.vault()?;
         let profile = vault.profile_by_id(profile_id)?;
         if profile.username.is_empty() {
@@ -166,7 +174,14 @@ impl Backend {
         // become a connection with no settings, which would quietly drop a
         // jump host or a narrowed algorithm list the person asked for.
         let options = vault.connection_options(profile_id)?;
-        Ok((profile, credential, vault.trusted_hosts()?, options))
+        let jumps = jump_hops(&vault, profile_id)?;
+        Ok(Access {
+            profile,
+            credential,
+            hosts: vault.trusted_hosts()?,
+            options,
+            jumps,
+        })
     }
 
     fn session_start(&self, id: &str) {
@@ -206,7 +221,13 @@ impl Backend {
             finishing
         };
 
-        let (profile, credential, hosts, options) = match self.session_access(&profile_id) {
+        let Access {
+            profile,
+            credential,
+            hosts,
+            options,
+            jumps,
+        } = match self.session_access(&profile_id) {
             Ok(access) => access,
             Err(error) => {
                 finish(SessionState::Failed(error.to_string()));
@@ -232,8 +253,8 @@ impl Backend {
                 username: user,
             };
             let settings = session_settings(&options, &profile);
-            let connecting = SshSession::connect_configured(
-                target, credential, &hosts, &options, settings, &report,
+            let connecting = SshSession::connect_routed(
+                target, credential, &hosts, &options, settings, jumps, &report,
             );
             let mut challenge = None;
             let next = match connecting.await {
@@ -360,4 +381,47 @@ async fn sniff_platform(
 
     crate::libs::platform::store::remember(profile_id, &found);
     redraw.notify();
+}
+
+/// The jump connections `profile_id` goes through, each read with its OWN
+/// credential and settings — nothing of the connection being opened is lent
+/// to them. Empty when the connection does not jump.
+///
+/// The chain is walked with a limit and a memory of where it has been: the
+/// vault may hold a loop that arrived by sync, and following it blindly would
+/// never finish.
+fn jump_hops(vault: &crate::libs::vault::VaultManager, profile_id: &str) -> Result<Vec<Hop>> {
+    let ids = proxy::chain(profile_id, |id| {
+        let options = vault.connection_options(id)?;
+        if options.proxy.kind != ProxyKind::Jump {
+            return Ok(None);
+        }
+        match options.proxy.connection_id.trim() {
+            "" => Err(anyhow!(
+                "A jump host was chosen but no connection was picked for it"
+            )),
+            next => Ok(Some(next.to_string())),
+        }
+    })?;
+    ids.iter()
+        .map(|id| {
+            let profile = vault
+                .profile_by_id(id)
+                .map_err(|_| anyhow!("A jump host of this connection no longer exists"))?;
+            let label = format!("{}@{}", profile.username, profile.host);
+            if profile.username.is_empty() {
+                return Err(anyhow!("The jump host {label} has no user"));
+            }
+            let credential = credential_of(vault, &profile)
+                .map_err(|error| anyhow!("The jump host {label}: {error}"))?;
+            Ok(Hop {
+                label,
+                host: profile.host.clone(),
+                port: profile.port,
+                username: profile.username.clone(),
+                credential,
+                options: vault.connection_options(id)?,
+            })
+        })
+        .collect()
 }

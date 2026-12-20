@@ -200,6 +200,8 @@ impl VaultManager {
 #[cfg(test)]
 mod crypto_tests;
 #[cfg(test)]
+mod groups_tests;
+#[cfg(test)]
 mod isolation_tests;
 #[cfg(test)]
 mod ledger_tests;

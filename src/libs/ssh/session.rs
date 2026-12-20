@@ -22,65 +22,13 @@ use russh::keys::PublicKey;
 use russh::Disconnect;
 use tokio::net::TcpStream;
 
+pub(super) use super::attempt::{
+    ConnectError, Credential, SessionSettings, Target, UntrustedHost, DEFAULT_TERM,
+};
 use super::progress::{silent, Report, Stage};
 use super::verify::{preferred_key_types, verify_host_key, HostVerdict};
 use crate::libs::known_hosts::TrustedHost;
-use crate::libs::models::{ConnectionOptions, SecretString};
-
-/// A host that needs the user's confirmation.
-///
-/// `changed` separates "never seen this server" from "this server had another
-/// key", which the interface is obliged to show in different ways.
-#[derive(Debug)]
-pub struct UntrustedHost {
-    pub host: String,
-    pub port: u16,
-    pub key_type: String,
-    pub fingerprint: String,
-    pub known_fingerprint: Option<String>,
-    pub changed: bool,
-    /// The presented key, ready to become a record if the user accepts.
-    pub presented: TrustedHost,
-}
-
-/// Why the connection did not go ahead.
-///
-/// The host variant goes in a `Box`: it is by far the largest, and the happy
-/// path should not pay for the size of the error case.
-#[derive(Debug)]
-pub enum ConnectError {
-    HostNotTrusted(Box<UntrustedHost>),
-    /// The key is marked as revoked. Nothing is asked.
-    HostRevoked {
-        host: String,
-    },
-    /// Network, authentication, or anything else.
-    Failed(anyhow::Error),
-}
-
-impl std::fmt::Display for ConnectError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            ConnectError::HostNotTrusted(detail) => {
-                if detail.changed {
-                    write!(f, "The key of {} has changed", detail.host)
-                } else {
-                    write!(f, "Host {} is not confirmed yet", detail.host)
-                }
-            }
-            ConnectError::HostRevoked { host, .. } => {
-                write!(f, "The key of {} is revoked in your vault", host)
-            }
-            ConnectError::Failed(error) => write!(f, "{}", error),
-        }
-    }
-}
-
-impl From<anyhow::Error> for ConnectError {
-    fn from(error: anyhow::Error) -> Self {
-        ConnectError::Failed(error)
-    }
-}
+use crate::libs::models::ConnectionOptions;
 
 /// What the handler decided about the server's key.
 ///
@@ -98,6 +46,11 @@ struct SessionHandler {
     host: String,
     port: u16,
     outcome: Arc<std::sync::Mutex<HostOutcome>>,
+    /// Remote tunnels this session asked the server for.
+    routes: Arc<super::forward::Routes>,
+    /// The jump session this one runs over: held here so it closes exactly
+    /// when this session's task ends.
+    _via: Option<Arc<SshSession>>,
 }
 
 impl client::Handler for SessionHandler {
@@ -131,53 +84,46 @@ impl client::Handler for SessionHandler {
 
         Ok(trusted)
     }
+
+    /// The server opens a channel for a connection to a remote tunnel. Only a
+    /// port WE asked for is served; anything else is refused by dropping the
+    /// reply, which russh turns into a rejection.
+    async fn server_channel_open_forwarded_tcpip(
+        &mut self,
+        channel: russh::Channel<client::Msg>,
+        _connected_address: &str,
+        connected_port: u32,
+        _originator_address: &str,
+        _originator_port: u32,
+        reply: client::ChannelOpenHandle,
+        _session: &mut client::Session,
+    ) -> Result<(), Self::Error> {
+        match self.routes.route_for(connected_port) {
+            Some(route) => {
+                reply.accept().await;
+                route.deliver(channel);
+            }
+            None => drop(reply),
+        }
+        Ok(())
+    }
 }
 
 /// A live session.
 pub struct SshSession {
-    handle: Handle<SessionHandler>,
+    handle: Arc<Handle<SessionHandler>>,
+    tunnels: super::forward::Tunnels,
     settings: SessionSettings,
-}
-
-/// What the session does once it is up, taken from the connection's settings.
-#[derive(Debug, Clone, Default)]
-pub struct SessionSettings {
-    /// Empty keeps the build's own `TERM`.
-    pub terminal_type: String,
-    /// Asked of the server before the shell. A server may refuse any of them.
-    pub environment: Vec<(String, String)>,
-    /// Typed into the shell once it is open.
-    pub command_on_connect: String,
-    /// Where the file browser starts. Empty means the server's own start.
-    pub start_directory: String,
-}
-
-/// The `TERM` this build has always asked for.
-const DEFAULT_TERM: &str = "xterm-256color";
-
-/// Where to connect and as whom.
-#[derive(Clone, Copy)]
-pub struct Target<'a> {
-    pub host: &'a str,
-    pub port: u16,
-    pub username: &'a str,
-}
-
-/// How to authenticate.
-pub enum Credential {
-    Password(SecretString),
-    /// Private key as text, as it comes from the vault, with the passphrase if any.
-    PrivateKey {
-        key: SecretString,
-        passphrase: Option<SecretString>,
-        /// The public key, which may be a certificate.
-        public: Option<String>,
-    },
 }
 
 const GREETING_LIMIT: Duration = Duration::from_secs(20);
 
-async fn reach(host: &str, port: u16, limit: Duration, report: Report<'_>) -> Result<TcpStream> {
+pub(super) async fn reach(
+    host: &str,
+    port: u16,
+    limit: Duration,
+    report: Report<'_>,
+) -> Result<TcpStream> {
     report(
         Stage::Reach,
         crate::lang::tr_args("Looking up {}", &[&host]),
@@ -257,6 +203,21 @@ impl SshSession {
         settings: SessionSettings,
         report: Report<'_>,
     ) -> std::result::Result<Self, ConnectError> {
+        let stream = super::proxy::open_stream(target.host, target.port, options, report).await?;
+        let link = super::proxy::Link { stream, via: None };
+        Self::connect_on(link, target, credential, hosts, options, settings, report).await
+    }
+
+    /// Everything after the stream exists: handshake, host check, sign-in.
+    pub(super) async fn connect_on(
+        link: super::proxy::Link,
+        target: Target<'_>,
+        credential: Credential,
+        hosts: &[TrustedHost],
+        options: &ConnectionOptions,
+        settings: SessionSettings,
+        report: Report<'_>,
+    ) -> std::result::Result<Self, ConnectError> {
         let Target {
             host,
             port,
@@ -265,18 +226,18 @@ impl SshSession {
         let known_types = preferred_key_types(hosts, host, port);
         let config = Arc::new(super::options::client_config(options, &known_types));
 
+        let tunnels = super::forward::Tunnels::new();
         let outcome = Arc::new(std::sync::Mutex::new(HostOutcome::default()));
         let handler = SessionHandler {
             hosts: hosts.to_vec(),
             host: host.to_string(),
             port,
             outcome: Arc::clone(&outcome),
+            routes: tunnels.routes(),
+            _via: link.via,
         };
 
-        let stream = reach(host, port, super::options::reach_limit(options), report).await?;
-        if config.nodelay {
-            let _ = stream.set_nodelay(true);
-        }
+        let stream = link.stream;
         report(
             Stage::Identity,
             crate::lang::tr("Negotiating the secure connection"),
@@ -338,7 +299,30 @@ impl SshSession {
             .map_err(|error| ConnectError::Failed(anyhow!("Failed to connect: {}", error)))?;
 
         super::auth::enter(&mut handle, username, credential, options, report).await?;
-        Ok(Self { handle, settings })
+        let handle = Arc::new(handle);
+        for forward in &options.forwards {
+            tunnels.start(Arc::clone(&handle), forward).await;
+        }
+        Ok(Self {
+            handle,
+            tunnels,
+            settings,
+        })
+    }
+
+    /// A `direct-tcpip` channel to `host:port`, as a stream another session
+    /// can run over. The destination is resolved by THIS session's server.
+    pub(super) async fn open_tunnel(
+        &self,
+        host: &str,
+        port: u16,
+    ) -> Result<super::proxy::BoxedWire> {
+        let channel = self
+            .handle
+            .channel_open_direct_tcpip(host, u32::from(port), "127.0.0.1", 0)
+            .await
+            .map_err(|_| anyhow!("The jump host refused to open a connection to {host}:{port}"))?;
+        Ok(Box::new(channel.into_stream()))
     }
 
     pub(super) async fn open_channel(&self) -> Result<russh::Channel<client::Msg>> {
@@ -406,6 +390,25 @@ impl SshSession {
     /// Where the file browser opens; empty leaves it to the server.
     pub fn start_directory(&self) -> &str {
         self.settings.start_directory.trim()
+    }
+
+    /// Opens or closes one tunnel to match `forward`, without touching the
+    /// rest of the session.
+    pub async fn set_forward(&self, forward: &crate::libs::models::Forward) {
+        self.tunnels.start(Arc::clone(&self.handle), forward).await;
+    }
+
+    pub async fn stop_forward(&self, id: &str) {
+        self.tunnels.stop(id).await;
+    }
+
+    /// Stops every tunnel at once, for the vault lock.
+    pub fn stop_forwards(&self) {
+        self.tunnels.stop_all();
+    }
+
+    pub fn forward_status(&self) -> Vec<super::forward::TunnelStatus> {
+        self.tunnels.status()
     }
 
     pub fn is_closed(&self) -> bool {

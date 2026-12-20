@@ -26,7 +26,7 @@ export component EditorSession inherits VerticalLayout {
         EditorHeading { text: @tr("Shell"); }
         UiSelect {
             label: @tr("Terminal type");
-            placeholder: @tr("Library default");
+            placeholder: @tr("xterm-256color");
             options: root.terminal-types;
             current <=> root.o.terminal-type;
         }

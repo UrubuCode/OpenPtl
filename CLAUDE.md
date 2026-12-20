@@ -330,6 +330,61 @@ Commands and output never go to the journal; they stay in memory for the AI page
 
 With `OPENPTL_E2E_DIR` set, a development build uses that directory instead of the real data; `agent_e2e_world` fills one for a rehearsal with the real window.
 
+## A connection's settings
+
+Creating and editing a connection is a **screen**, `Section::connection-editor`,
+not a dialog. Protocol tabs at the top — SSH, SFTP, room for more — and under
+SSH a second row: Basic first, then Authentication, Terminal, Network,
+Algorithms, Proxy and Forwarding. Basic is complete on its own: someone who
+opens no other tab can still save a connection that works.
+
+Everything that is not the address lives in `connection_options.bin`, keyed by
+connection id. It is a separate file because `ConnectionProfile` is positional
+bincode and a field added there invalidates every existing vault — and a
+settings file is the one file certain to keep growing. Like `groups.bin`, the
+file is a **cache of the mutation log**: a new field makes it unreadable, the
+reader notices and rebuilds from the log, which is JSON and keeps each field
+apart. `MUTATION_SCHEMA_VERSION` is 6 since settings, and only a batch that
+carries one asks for it; folders still ask for 5.
+
+**Zero and the empty list mean "whatever the library chooses"**, never a copy
+of today's default. A stored default freezes a choice the person never made,
+and improving the default later would not reach anyone who had opened the
+screen once. `connection_options_save` therefore drops settings equal to the
+defaults instead of storing them.
+
+**`decode_bin` refuses leftover bytes.** bincode is positional, so a file
+written by a build with one more field decodes perfectly on a build with one
+fewer: every known field lands, the new one stays in the buffer, and the byte
+count used to be discarded. The older build then read a valid-looking value
+with the tail missing — for a list, an empty list — and the next
+`capture_mutations` would tell every other device to delete the lot. The files
+with a log fallback never reached it, because nothing had failed.
+
+### The algorithm lists come from the library
+
+`libs/ssh/algorithms.rs` builds the key-exchange, cipher, MAC and host-key
+lists from russh's own tables, never from a table typed here: a name typed by
+hand is a name the server refuses for a reason nobody can see. A test asserts
+every offered id parses back into its russh type, and another reads
+`connection-editor-algorithms.slint` to prove the category ids the screen
+sends are ids Rust knows — a toggle whose id does not match does nothing, in
+silence.
+
+Nothing ticked means the library's order, which is the safe one. A list
+narrows that order rather than replacing the vault's host-key reordering, and
+narrowing the key-exchange list **re-appends the extension markers**, because
+without them a narrowed list silently loses strict KEX and with it the
+Terrapin protection.
+
+### What a server may refuse
+
+`env` goes out with no reply wanted, so `AcceptEnv` decides and a refusal is
+never a failure. An agent key refused means the next key, then the stored
+credential. A narrowed algorithm list can make a server unreachable, which is
+the point of the setting. Compression is a request. None of these is treated
+as an error on our side.
+
 ## Opening a connection
 
 `Backend::session_open` always returns a session, even without a credential: every failure must show in the block, never in a field no screen draws. `SshSession::connect_with` reports each step to `libs/ssh/progress.rs` (credential, server, identity, access, session), and `ui/components/connect-view.slint` covers the block until it opens. Retrying and accepting a host reuse the same session. The text of a step never carries a secret. A host whose key changed must never look like a new one.

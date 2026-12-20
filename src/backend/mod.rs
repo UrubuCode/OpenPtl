@@ -14,6 +14,7 @@ mod browser_import;
 pub use browser_import::{ImportOutcome, ImportPlan};
 mod connecting;
 mod external_edit;
+mod forwarding;
 mod groups;
 mod idle;
 mod ledger;
@@ -52,6 +53,8 @@ use crate::libs::ssh::keygen::{self, GeneratedKey, KeyAlgorithm};
 use crate::libs::sync::{Reporter as SyncReporter, SyncManager};
 use crate::libs::vault::{VaultManager, VaultRegistry};
 
+#[allow(unused_imports)]
+pub use crate::libs::ssh::forward::TunnelStatus;
 pub use agent::{
     visible_command, AgentAnswer, AgentEvent, AgentQuestion, AgentScreen, QuestionKind,
 };
@@ -143,6 +146,7 @@ impl Backend {
         // Always: the key that turns on AI use is in the vault, and a locked
         // vault cannot be read. When off, the channel only answers that.
         backend.serve_agent(&storage_root);
+        backend.watch_lock_for_tunnels();
         Ok(backend)
     }
 

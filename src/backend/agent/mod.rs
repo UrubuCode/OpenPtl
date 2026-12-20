@@ -10,6 +10,7 @@ mod connections;
 #[cfg(test)]
 mod e2e;
 mod manage;
+mod manage_input;
 mod questions;
 mod requests;
 mod screens;
