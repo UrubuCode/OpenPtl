@@ -40,10 +40,23 @@ export component TerminalView inherits Rectangle {
 
     // The font's own advance, fractional. Glyphs inside a run march at this rate.
     property <length> natural-width: metrics.preferred-width / 10;
-    // Whole pixels: a fractional origin puts glyphs on subpixel offsets, which the
-    // rasteriser blurs.
-    property <length> cell-width: Math.round(root.natural-width / 1px) * 1px;
-    property <length> cell-height: Math.round(metrics.preferred-height / 1px) * 1px;
+    // Whole pixels, and always rounded UP.
+    //
+    // Whole, because a fractional origin puts glyphs on subpixel offsets and
+    // the rasteriser blurs them.
+    //
+    // UP, because the difference between the cell and the font's own advance
+    // is corrected by the letter spacing on each run below, and rounding DOWN
+    // makes that correction NEGATIVE. Consolas at 13px advances about 7.15px,
+    // the cell became 7px, and the glyphs kept marching at their own rate: by
+    // the twenty-second column the text sat three pixels ahead of the cursor,
+    // which is drawn at `col * cell-width`. The cursor trailed behind the
+    // letters, and the further right it went the worse it got.
+    //
+    // Rounding up keeps the correction positive, so the advance and the cell
+    // agree exactly and a column is a column all the way across the line.
+    property <length> cell-width: Math.ceil(root.natural-width / 1px) * 1px;
+    property <length> cell-height: Math.ceil(metrics.preferred-height / 1px) * 1px;
     property <bool> blink-on: true;
     property <length> scroll-pending: 0px;
 
