@@ -36,14 +36,14 @@ fn list(backend: &Backend, call: &Call) -> Reply {
     };
     let items: Vec<_> = vaults
         .iter()
-        .map(|vault| json!({ "id": vault.id, "rotulo": vault.label }))
+        .map(|vault| json!({ "id": vault.id, "label": vault.label }))
         .collect();
-    Reply::ok(json!({ "cofres": items }))
+    Reply::ok(json!({ "vaults": items }))
 }
 
 fn lock(backend: &Backend) -> Reply {
     match backend.lock() {
-        Ok(_) => Reply::ok(json!({ "trancado": true })),
+        Ok(_) => Reply::ok(json!({ "locked": true })),
         Err(error) => Reply::bad_request(&format!("{error}")),
     }
 }

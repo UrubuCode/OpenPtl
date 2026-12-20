@@ -32,36 +32,36 @@ const MAX_DEPTH: usize = 8;
 
 /// Pastas vêm como caminho, da raiz para dentro. Vazio é a raiz.
 #[derive(Deserialize)]
-#[serde(tag = "acao", rename_all = "snake_case")]
+#[serde(tag = "action", rename_all = "snake_case")]
 pub(super) enum Change {
-    /// Sem `id`, cria. O que não vem fica como está.
-    SalvarConexao {
+    /// With no `id`, creates. Whatever is absent stays as it is.
+    SaveConnection {
         id: Option<String>,
-        nome: Option<String>,
-        endereco: Option<String>,
-        porta: Option<u16>,
-        usuario: Option<String>,
-        pasta: Option<Vec<String>>,
+        name: Option<String>,
+        address: Option<String>,
+        port: Option<u16>,
+        username: Option<String>,
+        group: Option<Vec<String>>,
     },
-    MoverConexoes {
-        conexoes: Vec<String>,
-        pasta: Vec<String>,
+    MoveConnections {
+        connections: Vec<String>,
+        group: Vec<String>,
     },
-    ExcluirConexoes {
-        conexoes: Vec<String>,
+    DeleteConnections {
+        connections: Vec<String>,
     },
-    CriarPasta {
-        pasta: Vec<String>,
+    CreateGroup {
+        group: Vec<String>,
     },
-    AlterarPasta {
-        pasta: Vec<String>,
-        nome: Option<String>,
-        dentro_de: Option<Vec<String>>,
+    EditGroup {
+        group: Vec<String>,
+        name: Option<String>,
+        inside: Option<Vec<String>>,
     },
-    ExcluirPasta {
-        pasta: Vec<String>,
+    DeleteGroup {
+        group: Vec<String>,
     },
-    LimparConexoes,
+    ClearConnections,
 }
 
 /// O que o usuário lê antes de permitir.
@@ -91,17 +91,17 @@ impl AgentLink {
             let item = vault.profile_by_id(&listed.id)?;
             connections.push(json!({
                 "id": item.id,
-                "nome": item.name,
-                "endereco": item.host,
-                "porta": item.port,
-                "usuario": item.username,
-                "pasta": tree.label(tree.group_of(&item.id)),
-                "credencial": has_credential(&item),
-                "liberado": access.mode_of(&item.id).is_some(),
+                "name": item.name,
+                "address": item.host,
+                "port": item.port,
+                "username": item.username,
+                "group": tree.label(tree.group_of(&item.id)),
+                "credential": has_credential(&item),
+                "released": access.mode_of(&item.id).is_some(),
             }));
         }
         let folders: Vec<String> = tree.all().iter().map(|g| tree.label(&g.id)).collect();
-        Ok(json!({ "conexoes": connections, "pastas": folders }))
+        Ok(json!({ "connections": connections, "groups": folders }))
     }
 
     pub(super) async fn change(
@@ -137,7 +137,7 @@ impl AgentLink {
             title: "Importar do Termius".into(),
             detail: format!(
                 "{} conexões, {} chaves e {} servidores confiáveis novos; {} conexões vão para a \
-                 pasta delas e {} recebem a credencial que falta.\n\n{}",
+                 group delas e {} recebem a credencial que falta.\n\n{}",
                 summary.new_hosts,
                 summary.new_keys,
                 summary.new_trusted,
@@ -153,11 +153,11 @@ impl AgentLink {
                 tokio::task::spawn_blocking(move || termius::import_as_shown(&vault, &summary));
             let done = importing.await.map_err(anyhow::Error::from)??;
             Ok(json!({
-                "conexoes": done.new_hosts,
-                "chaves": done.new_keys,
-                "confiaveis": done.new_trusted,
-                "organizadas": done.organized,
-                "completadas": done.completed,
+                "connections": done.new_hosts,
+                "keys": done.new_keys,
+                "trusted": done.new_trusted,
+                "organized": done.organized,
+                "completed": done.completed,
             }))
         };
         self.confirmed(client, &asked, signal, call, work).await
@@ -218,7 +218,7 @@ fn propose(vault: &VaultManager, change: &Change) -> Result<Proposal, Refusal> {
         items.iter().map(line).collect::<Vec<_>>().join("\n")
     };
     Ok(match change {
-        Change::SalvarConexao { id, pasta, .. } => {
+        Change::SaveConnection { id, group, .. } => {
             let before = match id {
                 Some(id) => Some(chosen(vault, std::slice::from_ref(id))?.remove(0)),
                 None => None,
@@ -227,7 +227,7 @@ fn propose(vault: &VaultManager, change: &Change) -> Result<Proposal, Refusal> {
             let old_folder = before
                 .as_ref()
                 .map(|item| tree.label(tree.group_of(&item.id)));
-            let new_folder = match pasta {
+            let new_folder = match group {
                 Some(path) => checked(path)?.join(" / "),
                 None => old_folder.clone().unwrap_or_default(),
             };
@@ -269,45 +269,45 @@ fn propose(vault: &VaultManager, change: &Change) -> Result<Proposal, Refusal> {
             let title = format!("Alterar {}", shown(&before.name));
             proposal(title, detail.join("\n"), false)
         }
-        Change::MoverConexoes { conexoes, pasta } => {
-            let items = chosen(vault, conexoes)?;
-            let folder = value(&checked(pasta)?.join(" / "));
+        Change::MoveConnections { connections, group } => {
+            let items = chosen(vault, connections)?;
+            let folder = value(&checked(group)?.join(" / "));
             let title = format!("Mover {} para {folder}", counted(items.len()));
             proposal(title, lines(&items), false)
         }
-        Change::ExcluirConexoes { conexoes } => {
-            let items = chosen(vault, conexoes)?;
+        Change::DeleteConnections { connections } => {
+            let items = chosen(vault, connections)?;
             let title = format!("Excluir {}", counted(items.len()));
             proposal(title, lines(&items), true)
         }
-        Change::CriarPasta { pasta } => {
-            let path = checked(pasta)?;
+        Change::CreateGroup { group } => {
+            let path = checked(group)?;
             if folder_at(&tree, &path).is_some() {
-                return Err("Esta pasta já existe.".into());
+                return Err("Este grupo já existe.".into());
             }
-            proposal("Criar pasta".into(), shown(&path.join(" / ")), false)
+            proposal("Criar grupo".into(), shown(&path.join(" / ")), false)
         }
-        Change::AlterarPasta { pasta, .. } => {
-            let (id, group) = altered(&tree, change)?;
-            let parent = tree.label(&group.parent_id);
-            let after = [parent.as_str(), &group.name];
+        Change::EditGroup { group: path, .. } => {
+            let (id, changed) = altered(&tree, change)?;
+            let parent = tree.label(&changed.parent_id);
+            let after = [parent.as_str(), &changed.name];
             let after = after.into_iter().filter(|part| !part.is_empty());
             let after = after.collect::<Vec<_>>().join(" / ");
             if after == tree.label(&id) {
-                return Err("Nada mudaria nesta pasta.".into());
+                return Err("Nada mudaria neste grupo.".into());
             }
-            let detail = format!("{} → {}", shown(&pasta.join(" / ")), shown(&after));
-            proposal("Alterar pasta".into(), detail, false)
+            let detail = format!("{} → {}", shown(&path.join(" / ")), shown(&after));
+            proposal("Alterar grupo".into(), detail, false)
         }
-        Change::ExcluirPasta { pasta } => {
-            let id = folder_at(&tree, &checked(pasta)?).ok_or(NO_FOLDER)?;
+        Change::DeleteGroup { group } => {
+            let id = folder_at(&tree, &checked(group)?).ok_or(NO_FOLDER)?;
             let detail = format!(
                 "{}\n\nNenhuma conexão é excluída: o que está nela sobe um nível.",
                 shown(&tree.label(&id))
             );
-            proposal("Excluir pasta".into(), detail, true)
+            proposal("Excluir grupo".into(), detail, true)
         }
-        Change::LimparConexoes => {
+        Change::ClearConnections => {
             let items = vault.connections_list()?;
             let folders = tree.all().len();
             if items.is_empty() && folders == 0 {
@@ -321,7 +321,7 @@ fn propose(vault: &VaultManager, change: &Change) -> Result<Proposal, Refusal> {
 
 fn apply(vault: &mut VaultManager, change: &Change) -> Answer {
     match change {
-        Change::SalvarConexao { id, pasta, .. } => {
+        Change::SaveConnection { id, group, .. } => {
             let after = edited(vault, change)?;
             if let Some(id) = id {
                 if moves_away(&vault.profile_by_id(id)?, &after) {
@@ -333,41 +333,41 @@ fn apply(vault: &mut VaultManager, change: &Change) -> Answer {
                 }
             }
             let saved = vault.connection_save(after)?;
-            if let Some(path) = pasta {
+            if let Some(path) = group {
                 let folder = vault.group_at(&checked(path)?)?;
                 vault.connections_place(std::slice::from_ref(&saved.id), &folder)?;
             }
             return Ok(json!({ "id": saved.id }));
         }
-        Change::MoverConexoes { conexoes, pasta } => {
-            let folder = vault.group_at(&checked(pasta)?)?;
-            vault.connections_place(conexoes, &folder)?;
+        Change::MoveConnections { connections, group } => {
+            let folder = vault.group_at(&checked(group)?)?;
+            vault.connections_place(connections, &folder)?;
         }
-        Change::ExcluirConexoes { conexoes } => vault.connections_delete(conexoes)?,
-        Change::CriarPasta { pasta } => {
-            vault.group_at(&checked(pasta)?)?;
+        Change::DeleteConnections { connections } => vault.connections_delete(connections)?,
+        Change::CreateGroup { group } => {
+            vault.group_at(&checked(group)?)?;
         }
-        Change::AlterarPasta { .. } => {
+        Change::EditGroup { .. } => {
             let (_, group) = altered(&vault.group_tree()?, change)?;
             vault.group_save(group)?;
         }
-        Change::ExcluirPasta { pasta } => {
-            let id = folder_at(&vault.group_tree()?, &checked(pasta)?);
+        Change::DeleteGroup { group } => {
+            let id = folder_at(&vault.group_tree()?, &checked(group)?);
             vault.group_delete(&id.ok_or(NO_FOLDER)?)?;
         }
-        Change::LimparConexoes => vault.connections_clear()?,
+        Change::ClearConnections => vault.connections_clear()?,
     }
     Ok(json!({}))
 }
 
 /// A conexão como ficaria, com a credencial que já tinha.
 fn edited(vault: &VaultManager, change: &Change) -> Result<ConnectionProfile, Refusal> {
-    let Change::SalvarConexao {
+    let Change::SaveConnection {
         id,
-        nome,
-        endereco,
-        porta,
-        usuario,
+        name,
+        address,
+        port,
+        username,
         ..
     } = change
     else {
@@ -381,21 +381,21 @@ fn edited(vault: &VaultManager, change: &Change) -> Result<ConnectionProfile, Re
             ..ConnectionProfile::default()
         },
     };
-    if let Some(host) = endereco {
+    if let Some(host) = address {
         profile.host = clean(host)?;
     }
     if profile.host.is_empty() {
         return Err("Falta o endereço do servidor.".into());
     }
-    if let Some(name) = nome {
+    if let Some(name) = name {
         profile.name = clean(name)?;
     } else if profile.name.is_empty() {
         profile.name = profile.host.clone();
     }
-    if let Some(user) = usuario {
+    if let Some(user) = username {
         profile.username = clean(user)?;
     }
-    match porta {
+    match port {
         Some(0) => return Err("Porta inválida.".into()),
         Some(port) => profile.port = *port,
         None => {}
@@ -403,22 +403,22 @@ fn edited(vault: &VaultManager, change: &Change) -> Result<ConnectionProfile, Re
     Ok(profile)
 }
 
-/// A pasta, como ficaria.
+/// A group, como ficaria.
 fn altered(tree: &GroupTree, change: &Change) -> Result<(String, Group), Refusal> {
-    let Change::AlterarPasta {
-        pasta,
-        nome,
-        dentro_de,
+    let Change::EditGroup {
+        group,
+        name,
+        inside,
     } = change
     else {
         return Err("Pedido inválido.".into());
     };
-    let id = folder_at(tree, &checked(pasta)?).ok_or(NO_FOLDER)?;
+    let id = folder_at(tree, &checked(group)?).ok_or(NO_FOLDER)?;
     let mut group = tree.get(&id).cloned().ok_or(NO_FOLDER)?;
-    if let Some(name) = nome {
+    if let Some(name) = name {
         group.name = clean(name)?;
     }
-    if let Some(parent) = dentro_de {
+    if let Some(parent) = inside {
         group.parent_id = match parent.as_slice() {
             [] => ROOT.into(),
             path => folder_at(tree, &checked(path)?).ok_or(NO_FOLDER)?,

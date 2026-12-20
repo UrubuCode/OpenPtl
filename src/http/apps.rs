@@ -30,12 +30,12 @@ fn me(backend: &Backend, call: &Call) -> Reply {
         return Reply::unknown_app();
     };
     Reply::ok(json!({
-        "rotulo": app.label,
-        "tipo": app.kind,
-        "escopos": app.scopes,
-        "servidores": app.servers.iter().map(|server| json!({
-            "conexao": server.connection_id,
-            "perguntar_cada_comando": server.ask_every_command,
+        "label": app.label,
+        "kind": app.kind,
+        "scopes": app.scopes,
+        "servers": app.servers.iter().map(|server| json!({
+            "connection": server.connection_id,
+            "ask_every_command": server.ask_every_command,
         })).collect::<Vec<_>>(),
     }))
 }

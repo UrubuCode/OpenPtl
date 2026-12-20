@@ -36,10 +36,10 @@ pub(super) async fn serve(path: PathBuf, link: Arc<AgentLink>) -> io::Result<()>
 }
 
 #[derive(Deserialize)]
-#[serde(tag = "tipo", rename_all = "snake_case")]
+#[serde(tag = "kind", rename_all = "snake_case")]
 enum Control {
-    Ola { versao: u32, agente: String },
-    Cancelar { alvo: u64 },
+    Hello { version: u32, agent: String },
+    Cancel { target: u64 },
 }
 
 pub(super) async fn converse<S>(stream: S, link: Arc<AgentLink>) -> io::Result<()>
@@ -64,20 +64,20 @@ where
     let Some(hello) = read_line(&mut input).await? else {
         return Ok(());
     };
-    let Ok(Control::Ola { versao, agente }) = serde_json::from_slice(&hello) else {
+    let Ok(Control::Hello { version, agent }) = serde_json::from_slice(&hello) else {
         return Ok(());
     };
-    if versao != AGENT_PROTOCOL_VERSION {
-        let _ = send.send(json!({ "tipo": "versao_incompativel" }));
+    if version != AGENT_PROTOCOL_VERSION {
+        let _ = send.send(json!({ "kind": "incompatible_version" }));
         return Ok(());
     }
-    let _ = send.send(json!({ "tipo": "ola" }));
+    let _ = send.send(json!({ "kind": "hello" }));
 
     // Sair daqui, por qualquer motivo, derruba o que é desta ponte.
     let gone = CancelOnDrop::new(CancelToken::new());
     let client = Arc::new(Client {
         id: CLIENTS.fetch_add(1, Ordering::Relaxed),
-        agent: harmless(&agente),
+        agent: harmless(&agent),
         gone: gone.token(),
     });
     let calls = Calls::default();
@@ -88,15 +88,15 @@ where
         let Ok(message) = serde_json::from_slice::<Value>(&line) else {
             break;
         };
-        if let Ok(Control::Cancelar { alvo }) = serde_json::from_value(message.clone()) {
-            calls.end(alvo);
+        if let Ok(Control::Cancel { target }) = serde_json::from_value(message.clone()) {
+            calls.end(target);
             continue;
         }
         let Some(id) = message["id"].as_u64() else {
             break;
         };
         let Ok(slot) = Arc::clone(&slots).try_acquire_owned() else {
-            let _ = send.send(json!({ "id": id, "erro": "Pedidos demais ao mesmo tempo." }));
+            let _ = send.send(json!({ "id": id, "error": "Pedidos demais ao mesmo tempo." }));
             continue;
         };
         let call = calls.begin(id);
@@ -109,8 +109,8 @@ where
                 Err(_) => Err(Refusal::from("Pedido inválido.")),
             };
             let _ = send.send(match answer {
-                Ok(dados) => json!({ "id": id, "dados": dados }),
-                Err(Refusal(text)) => json!({ "id": id, "erro": text }),
+                Ok(data) => json!({ "id": id, "data": data }),
+                Err(Refusal(text)) => json!({ "id": id, "error": text }),
             });
             calls.end(id);
         });

@@ -67,7 +67,7 @@ impl World {
             hello: Value::Null,
         };
         app.hello = within(app.read()).await.expect("cumprimento");
-        app.write(json!({ "tipo": "ola" })).await;
+        app.write(json!({ "kind": "hello" })).await;
         app
     }
 }
@@ -132,16 +132,19 @@ async fn the_greeting_the_tools_and_the_errors_follow_the_standard() {
         .iter()
         .filter_map(|tool| tool["name"].as_str())
         .collect();
-    let expected = ["listar_servidores", "conectar", "executar", "desconectar"];
+    let expected = ["list_servers", "connect", "execute", "disconnect"];
     assert_eq!(names[..4], expected);
     assert_eq!(names.len(), 13);
     for name in &names {
         assert!(protocol::to_app(name, &json!({})).is_some(), "{name}");
     }
-    let moved = protocol::to_app("mover_conexoes", &json!({ "conexoes": ["a"], "acao": "x" }));
+    let moved = protocol::to_app(
+        "move_connections",
+        &json!({ "connections": ["a"], "action": "x" }),
+    );
     let moved = moved.expect("pedido");
-    assert_eq!(moved["mudanca"]["acao"], "mover_conexoes");
-    assert_eq!(moved["mudanca"]["conexoes"][0], "a");
+    assert_eq!(moved["change"]["action"], "move_connections");
+    assert_eq!(moved["change"]["connections"][0], "a");
     assert!(tools
         .iter()
         .all(|tool| tool["inputSchema"]["type"] == "object"));
@@ -161,7 +164,7 @@ async fn the_greeting_the_tools_and_the_errors_follow_the_standard() {
 #[tokio::test]
 async fn without_the_app_the_answer_says_what_to_do() {
     let mut world = World::new(false);
-    world.call(1, "listar_servidores", json!({})).await;
+    world.call(1, "list_servers", json!({})).await;
     let answer = world.hear().await;
     assert_eq!(answer["result"]["isError"], true);
     assert!(text(&answer).contains("abrir o aplicativo"));
@@ -176,31 +179,31 @@ async fn calls_run_side_by_side_and_come_back_with_their_own_answer() {
     world
         .call(
             2,
-            "executar",
-            json!({ "conexao": "c", "comando": "df", "prazo_segundos": 5 }),
+            "execute",
+            json!({ "connection": "c", "command": "df", "timeout_seconds": 5 }),
         )
         .await;
     let mut app = world.app().await;
-    assert_eq!(app.hello["agente"], "claude-code");
-    world.call(3, "listar_servidores", json!({})).await;
+    assert_eq!(app.hello["agent"], "claude-code");
+    world.call(3, "list_servers", json!({})).await;
     let first = app.read().await.expect("pedido");
     let second = app.read().await.expect("pedido");
     assert_eq!(
-        (&first["comando"], &first["prazo"]),
+        (&first["command"], &first["timeout"]),
         (&json!("df"), &json!(5))
     );
-    assert_eq!(second["tipo"], "listar");
+    assert_eq!(second["kind"], "list");
 
-    let servers = json!({ "servidores": [{ "id": "a", "nome": "Loja" }] });
-    app.write(json!({ "id": second["id"], "dados": servers }))
+    let servers = json!({ "servers": [{ "id": "a", "name": "Loja" }] });
+    app.write(json!({ "id": second["id"], "data": servers }))
         .await;
     let answer = world.hear().await;
     assert_eq!((answer["id"].as_u64(), text(&answer)), (Some(3), "a  Loja"));
     let done = json!({
-        "resultado": "terminou com código 1",
-        "saida": { "texto": "um" }, "erros": { "texto": "dois" },
+        "result": "terminou com código 1",
+        "output": { "text": "um" }, "errors": { "text": "dois" },
     });
-    app.write(json!({ "id": first["id"], "dados": done })).await;
+    app.write(json!({ "id": first["id"], "data": done })).await;
     let answer = world.hear().await;
     assert_eq!(answer["id"], 2);
     let expected = "Resultado: terminou com código 1\n\n--- saída ---\num\n\n--- erros ---\ndois";
@@ -210,26 +213,26 @@ async fn calls_run_side_by_side_and_come_back_with_their_own_answer() {
 #[tokio::test]
 async fn a_refusal_is_an_answer_and_a_cancelled_call_has_none() {
     let mut world = World::new(true);
-    world.call(1, "conectar", json!({ "servidor": "a" })).await;
+    world.call(1, "connect", json!({ "server": "a" })).await;
     let mut app = world.app().await;
     let asked = app.read().await.expect("pedido");
-    app.write(json!({ "id": asked["id"], "erro": "O usuário recusou." }))
+    app.write(json!({ "id": asked["id"], "error": "O usuário recusou." }))
         .await;
     let answer = world.hear().await;
     assert_eq!(answer["result"]["isError"], true);
     assert_eq!(text(&answer), "O usuário recusou.");
 
     // Grande demais nem sai da ponte, e o canal segue de pé.
-    let huge = json!({ "conexao": "c", "comando": "x".repeat(70_000) });
-    world.call(9, "executar", huge).await;
+    let huge = json!({ "connection": "c", "command": "x".repeat(70_000) });
+    world.call(9, "execute", huge).await;
     assert!(text(&world.hear().await).contains("grande demais"));
 
-    world.call(2, "conectar", json!({ "servidor": "a" })).await;
+    world.call(2, "connect", json!({ "server": "a" })).await;
     let asked = app.read().await.expect("pedido");
     let cancel = json!({ "method": "notifications/cancelled", "params": { "requestId": 2 } });
     world.say(cancel).await;
     let told = app.read().await.expect("aviso");
-    assert_eq!(told, json!({ "tipo": "cancelar", "alvo": asked["id"] }));
+    assert_eq!(told, json!({ "kind": "cancel", "target": asked["id"] }));
     world.request(3, "ping", json!({})).await;
     assert_eq!(world.hear().await["id"], 3, "o cancelado não responde");
 }
@@ -237,14 +240,14 @@ async fn a_refusal_is_an_answer_and_a_cancelled_call_has_none() {
 #[tokio::test]
 async fn the_bridge_survives_the_app_and_leaves_with_the_ai() {
     let mut world = World::new(true);
-    world.call(1, "listar_servidores", json!({})).await;
+    world.call(1, "list_servers", json!({})).await;
     let mut app = world.app().await;
     app.read().await.expect("pedido");
     drop(app);
     assert!(text(&world.hear().await).contains("fechou antes de responder"));
 
     // O aplicativo reabriu.
-    world.call(2, "listar_servidores", json!({})).await;
+    world.call(2, "list_servers", json!({})).await;
     let mut app = world.app().await;
     app.read().await.expect("pedido");
     // A IA fechou: o aplicativo vê o canal cair.

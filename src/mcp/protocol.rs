@@ -58,25 +58,25 @@ fn server_tools() -> Vec<Value> {
     let connection = json!({ "type": "string", "description": "O id devolvido por conectar." });
     vec![
         json!({
-            "name": "listar_servidores",
+            "name": "list_servers",
             "description": "Lista os servidores que o usuário liberou, com id e nome.",
             "inputSchema": { "type": "object", "properties": {} },
             "annotations": { "readOnlyHint": true },
         }),
         json!({
-            "name": "conectar",
+            "name": "connect",
             "description": "Abre uma conexão SSH. Espera o usuário confirmar na janela do OpenPtl, \
                             por até 2 minutos. Devolve o id da conexão.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "servidor": { "type": "string", "description": "O id vindo de listar_servidores." },
+                    "server": { "type": "string", "description": "O id vindo de listar_servidores." },
                 },
-                "required": ["servidor"],
+                "required": ["server"],
             },
         }),
         json!({
-            "name": "executar",
+            "name": "execute",
             "description": "Executa um comando e devolve saída, erros e código de saída. Pode \
                             esperar a confirmação do usuário. Cada comando começa do zero, na pasta \
                             inicial: para usar outra, escreva `cd /pasta && comando`. Não há \
@@ -84,24 +84,24 @@ fn server_tools() -> Vec<Value> {
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "conexao": connection,
-                    "comando": { "type": "string", "description": "O usuário lê este texto antes de permitir." },
-                    "prazo_segundos": {
+                    "connection": connection,
+                    "command": { "type": "string", "description": "O usuário lê este texto antes de permitir." },
+                    "timeout_seconds": {
                         "type": "integer", "minimum": 1, "maximum": 600,
                         "description": "Padrão 60. Ao vencer, o comando é interrompido.",
                     },
                 },
-                "required": ["conexao", "comando"],
+                "required": ["connection", "command"],
             },
             "annotations": { "destructiveHint": true },
         }),
         json!({
-            "name": "desconectar",
+            "name": "disconnect",
             "description": "Fecha uma conexão. Use ao terminar.",
             "inputSchema": {
                 "type": "object",
-                "properties": { "conexao": connection },
-                "required": ["conexao"],
+                "properties": { "connection": connection },
+                "required": ["connection"],
             },
         }),
     ]
@@ -110,15 +110,15 @@ fn server_tools() -> Vec<Value> {
 /// A ferramenta no que o aplicativo entende. `None` se não existe.
 pub fn to_app(tool: &str, arguments: &Value) -> Option<Value> {
     Some(match tool {
-        "listar_servidores" => json!({ "tipo": "listar" }),
-        "conectar" => json!({ "tipo": "conectar", "servidor": arguments["servidor"] }),
-        "executar" => json!({
-            "tipo": "executar",
-            "conexao": arguments["conexao"],
-            "comando": arguments["comando"],
-            "prazo": arguments["prazo_segundos"],
+        "list_servers" => json!({ "kind": "list" }),
+        "connect" => json!({ "kind": "connect", "server": arguments["server"] }),
+        "execute" => json!({
+            "kind": "execute",
+            "connection": arguments["connection"],
+            "command": arguments["command"],
+            "timeout": arguments["timeout_seconds"],
         }),
-        "desconectar" => json!({ "tipo": "desconectar", "conexao": arguments["conexao"] }),
+        "disconnect" => json!({ "kind": "disconnect", "connection": arguments["connection"] }),
         _ => return super::organize::to_app(tool, arguments),
     })
 }
@@ -127,20 +127,20 @@ pub fn to_app(tool: &str, arguments: &Value) -> Option<Value> {
 pub fn to_text(tool: &str, data: &Value) -> String {
     let text = |value: &Value| value.as_str().unwrap_or_default().to_string();
     match tool {
-        "listar_servidores" => {
-            let servers = data["servidores"].as_array().cloned().unwrap_or_default();
+        "list_servers" => {
+            let servers = data["servers"].as_array().cloned().unwrap_or_default();
             if servers.is_empty() {
                 return "Nenhum servidor liberado. O usuário libera na página IA do OpenPtl."
                     .into();
             }
-            let line = |item: &Value| format!("{}  {}", text(&item["id"]), text(&item["nome"]));
+            let line = |item: &Value| format!("{}  {}", text(&item["id"]), text(&item["name"]));
             servers.iter().map(line).collect::<Vec<_>>().join("\n")
         }
-        "conectar" => format!("Conectado. Id da conexão: {}", text(&data["conexao"])),
-        "executar" => {
-            let mut out = format!("Resultado: {}", text(&data["resultado"]));
-            for (name, stream) in [("saída", &data["saida"]), ("erros", &data["erros"])] {
-                let body = text(&stream["texto"]);
+        "connect" => format!("Conectado. Id da conexão: {}", text(&data["connection"])),
+        "execute" => {
+            let mut out = format!("Resultado: {}", text(&data["result"]));
+            for (name, stream) in [("saída", &data["output"]), ("erros", &data["errors"])] {
+                let body = text(&stream["text"]);
                 if !body.is_empty() {
                     out += &format!("\n\n--- {name} ---\n{body}");
                 }

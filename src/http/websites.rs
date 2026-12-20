@@ -33,10 +33,10 @@ fn list(backend: &Backend, call: &Call) -> Reply {
         .map(|login| {
             json!({
                 "id": login.id,
-                "titulo": login.title,
-                "usuario": login.username,
+                "title": login.title,
+                "username": login.username,
                 "sites": login.uris.iter().map(|uri| &uri.uri).collect::<Vec<_>>(),
-                "tem_codigo": login.has_totp,
+                "has_code": login.has_totp,
             })
         })
         .collect();
@@ -58,8 +58,8 @@ fn secret(backend: &Backend, call: &Call) -> Reply {
     let id = &call.path[1];
     match backend.site_login(id) {
         Ok(login) => Reply::ok(json!({
-            "usuario": login.username,
-            "senha": login.password.expose(),
+            "username": login.username,
+            "password": login.password.expose(),
         })),
         Err(_) => Reply::not_found(),
     }

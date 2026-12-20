@@ -78,7 +78,7 @@ impl Reply {
             status: 401,
             // No detail on purpose: "this key is not registered" and "this
             // key was forgotten" are the same answer to someone probing.
-            body: json!({ "erro": "aplicativo não autorizado" }),
+            body: json!({ "error": "unauthorized_app" }),
         }
     }
 
@@ -90,7 +90,7 @@ impl Reply {
     pub fn missing_scope(scope: &str) -> Self {
         Self {
             status: 403,
-            body: json!({ "erro": "falta permissão", "escopo": scope }),
+            body: json!({ "error": "missing_scope", "scope": scope }),
         }
     }
 
@@ -98,21 +98,21 @@ impl Reply {
     pub fn locked() -> Self {
         Self {
             status: 423,
-            body: json!({ "erro": "cofre trancado" }),
+            body: json!({ "error": "vault_locked" }),
         }
     }
 
     pub fn not_found() -> Self {
         Self {
             status: 404,
-            body: json!({ "erro": "rota desconhecida" }),
+            body: json!({ "error": "unknown_route" }),
         }
     }
 
     pub fn bad_request(reason: &str) -> Self {
         Self {
             status: 400,
-            body: json!({ "erro": reason }),
+            body: json!({ "error": reason }),
         }
     }
 
@@ -120,7 +120,7 @@ impl Reply {
     pub fn needs_the_person() -> Self {
         Self {
             status: 428,
-            body: json!({ "erro": "esperando a sua confirmação na janela" }),
+            body: json!({ "error": "waiting_for_person" }),
         }
     }
 }
@@ -139,7 +139,7 @@ pub fn dispatch(backend: &Backend, call: &Call) -> Reply {
         Some(Area::Connections) => connections::handle(backend, call),
         Some(Area::SelfService) => Reply {
             status: 403,
-            body: json!({ "erro": "autorizar aplicativo só na janela do OpenPtl" }),
+            body: json!({ "error": "register_in_window_only" }),
         },
         None => Reply::not_found(),
     }

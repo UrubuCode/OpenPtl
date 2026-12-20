@@ -102,16 +102,16 @@ impl<D> App<D> {
         tokio::select! {
             biased;
             () = call.cancelled() => {
-                let _ = line.send.send(json!({ "tipo": "cancelar", "alvo": id }));
+                let _ = line.send.send(json!({ "kind": "cancel", "target": id }));
                 if let Some(waiting) = lock(&line.waiting).as_mut() {
                     waiting.remove(&id);
                 }
                 None
             }
             answer = answered => Some(match answer {
-                Ok(mut answer) => match answer["erro"].as_str() {
+                Ok(mut answer) => match answer["error"].as_str() {
                     Some(text) => Err(text.to_string()),
-                    None => Ok(answer["dados"].take()),
+                    None => Ok(answer["data"].take()),
                 },
                 Err(_) => Err(DROPPED.into()),
             }),
@@ -147,12 +147,12 @@ where
 {
     let (input, mut output) = tokio::io::split(stream);
     let mut input = BufReader::new(input).lines();
-    let hello = json!({ "tipo": "ola", "versao": AGENT_PROTOCOL_VERSION, "agente": agent });
+    let hello = json!({ "kind": "hello", "version": AGENT_PROTOCOL_VERSION, "agent": agent });
     let sent = output.write_all(format!("{hello}\n").as_bytes()).await;
     sent.map_err(|_| CLOSED)?;
     let answer = input.next_line().await.ok().flatten().ok_or(CLOSED)?;
     let answer: Value = serde_json::from_str(&answer).map_err(|_| OUTDATED)?;
-    if answer["tipo"] != "ola" {
+    if answer["kind"] != "hello" {
         return Err(OUTDATED);
     }
 

@@ -45,9 +45,9 @@ fn list(backend: &Backend, call: &Call) -> Reply {
     let items: Vec<_> = profiles
         .iter()
         .filter(|profile| app.server(&profile.id).is_some())
-        .map(|profile| json!({ "id": profile.id, "nome": profile.name }))
+        .map(|profile| json!({ "id": profile.id, "name": profile.name }))
         .collect();
-    Reply::ok(json!({ "conexoes": items }))
+    Reply::ok(json!({ "connections": items }))
 }
 
 /// Opening always goes through the window.

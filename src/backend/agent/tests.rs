@@ -102,14 +102,14 @@ impl World {
 
     async fn bridge(&self) -> Bridge {
         let mut bridge = Bridge::raw(&self.link);
-        let hello = json!({ "tipo": "ola", "versao": 1, "agente": "Claude\u{202e} Code<b>" });
+        let hello = json!({ "kind": "hello", "version": 1, "agent": "Claude\u{202e} Code<b>" });
         bridge.write(hello).await;
-        assert_eq!(bridge.read().await["tipo"], "ola");
+        assert_eq!(bridge.read().await["kind"], "hello");
         bridge
     }
 
     fn connect(&self) -> Value {
-        json!({ "tipo": "conectar", "servidor": self.id })
+        json!({ "kind": "connect", "server": self.id })
     }
 
     /// Ponte já conectada no servidor.
@@ -118,7 +118,7 @@ impl World {
         bridge.send(1, self.connect()).await;
         self.reply(AgentAnswer::Allow).await;
         let answer = bridge.read().await;
-        let id = answer["dados"]["conexao"].as_str();
+        let id = answer["data"]["connection"].as_str();
         let id = id.unwrap_or_else(|| panic!("{answer}")).to_string();
         (bridge, id)
     }
@@ -179,17 +179,17 @@ impl Bridge {
     }
 
     async fn cancel(&mut self, id: u64) {
-        self.write(json!({ "tipo": "cancelar", "alvo": id })).await;
+        self.write(json!({ "kind": "cancel", "target": id })).await;
     }
 }
 
 fn run(connection: &str, command: &str) -> Value {
-    json!({ "tipo": "executar", "conexao": connection, "comando": command })
+    json!({ "kind": "execute", "connection": connection, "command": command })
 }
 
 #[track_caller]
 fn refused(answer: &Value, reason: &str) {
-    let text = answer["erro"].as_str().unwrap_or_default();
+    let text = answer["error"].as_str().unwrap_or_default();
     assert!(text.contains(reason), "{answer}");
 }
 
@@ -197,10 +197,10 @@ fn refused(answer: &Value, reason: &str) {
 async fn off_or_locked_the_channel_says_only_that() {
     let world = World::new(AgentMode::Ask).await;
     let mut bridge = world.bridge().await;
-    let list = json!({ "tipo": "listar" });
+    let list = json!({ "kind": "list" });
     let found = bridge.ask(list.clone()).await;
-    let expected = json!({ "servidores": [{ "id": world.id, "nome": "Loja" }] });
-    assert_eq!(found["dados"], expected);
+    let expected = json!({ "servers": [{ "id": world.id, "name": "Loja" }] });
+    assert_eq!(found["data"], expected);
 
     let off = AgentAccess::default();
     world.link.save_access(&off).expect("desligar");
@@ -217,7 +217,7 @@ async fn a_server_that_was_not_released_does_not_exist() {
     let hidden = all.iter().find(|p| p.name == "Escondido").expect("perfil");
     let mut bridge = world.bridge().await;
     for id in [hidden.id.as_str(), "inventado"] {
-        let request = json!({ "tipo": "conectar", "servidor": id });
+        let request = json!({ "kind": "connect", "server": id });
         refused(&bridge.ask(request).await, "não liberado");
     }
     assert!(world.link.questions.current().is_none());
@@ -238,7 +238,7 @@ async fn each_command_is_confirmed_and_a_no_never_reaches_the_server() {
     assert_eq!(world.question().await.id, question.id);
     world.reply(AgentAnswer::Allow).await;
     let answer = bridge.read().await;
-    let id = answer["dados"]["conexao"].as_str().expect("id");
+    let id = answer["data"]["connection"].as_str().expect("id");
 
     let tricky = "echo a\nrm -rf \u{200b}/tmp/x";
     bridge.send(2, run(id, tricky)).await;
@@ -250,11 +250,11 @@ async fn each_command_is_confirmed_and_a_no_never_reaches_the_server() {
     bridge.send(3, run(id, "misto")).await;
     world.reply(AgentAnswer::AllowAll).await;
     let done = bridge.read().await;
-    assert_eq!(done["dados"]["codigo"], 3);
-    assert_eq!(done["dados"]["saida"]["texto"], "saida");
-    assert_eq!(done["dados"]["erros"]["texto"], "erro");
+    assert_eq!(done["data"]["exit_code"], 3);
+    assert_eq!(done["data"]["output"]["text"], "saida");
+    assert_eq!(done["data"]["errors"]["text"], "erro");
     // "Permitir tudo" vale aqui, sem nova pergunta, e só nesta conexão.
-    assert_eq!(bridge.ask(run(id, "uptime")).await["dados"]["codigo"], 0);
+    assert_eq!(bridge.ask(run(id, "uptime")).await["data"]["exit_code"], 0);
     let (mut other, second) = world.connected().await;
     other.send(4, run(&second, "df")).await;
     world.reply(AgentAnswer::Refuse).await;
@@ -294,7 +294,7 @@ async fn giving_up_takes_the_question_away_and_stops_the_command() {
     world.reply(AgentAnswer::Allow).await;
     world.server.received("parado").await;
     bridge.cancel(6).await;
-    let stopped = bridge.read().await["dados"]["resultado"].to_string();
+    let stopped = bridge.read().await["data"]["result"].to_string();
     assert!(stopped.contains("interrompido"), "{stopped}");
 
     // A ponte some com uma pergunta na tela.
@@ -338,10 +338,10 @@ async fn losing_access_closes_the_connection_at_once() {
         world.server.received("parado").await;
         cut(&world);
         let stopped = bridge.read().await;
-        assert!(stopped["dados"]["resultado"].is_string(), "{name}");
+        assert!(stopped["data"]["result"].is_string(), "{name}");
         world.idle().await;
         let after = bridge.ask(run(&id, "depois")).await;
-        assert!(after["erro"].is_string(), "{name}: {after}");
+        assert!(after["error"].is_string(), "{name}: {after}");
         assert_eq!(world.server.commands(), ["parado"], "{name}");
     }
 }
@@ -368,7 +368,7 @@ async fn the_user_watches_it_live_and_closing_the_screen_cuts() {
     assert_eq!(world.link.connections.names(), ["Loja"]);
 
     world.link.close_screen(&id);
-    assert!(bridge.read().await["dados"]["resultado"].is_string());
+    assert!(bridge.read().await["data"]["result"].is_string());
     world.idle().await;
     assert!(world.link.screens.all().is_empty());
 
@@ -376,7 +376,7 @@ async fn the_user_watches_it_live_and_closing_the_screen_cuts() {
     let (mut bridge, id) = world.connected().await;
     bridge.ask(run(&id, "misto")).await;
     bridge
-        .ask(json!({ "tipo": "desconectar", "conexao": id }))
+        .ask(json!({ "kind": "disconnect", "connection": id }))
         .await;
     let ended = || {
         let rows = format!("{:?}", world.link.screens.rows(&id));
@@ -428,7 +428,7 @@ async fn an_unknown_host_is_asked_and_a_changed_one_is_refused() {
         panic!("esperava a identidade do servidor");
     };
     assert!(fingerprint.contains("SHA256:"));
-    assert!(bridge.read().await["dados"]["conexao"].is_string());
+    assert!(bridge.read().await["data"]["connection"].is_string());
     let hosts = world.link.vault().expect("cofre").trusted_hosts();
     assert_eq!(hosts.expect("hosts").len(), 1);
 
@@ -465,10 +465,10 @@ async fn the_credential_never_shows_up() {
 async fn an_old_bridge_or_garbage_is_turned_away() {
     let world = World::new(AgentMode::Free).await;
     let mut old = Bridge::raw(&world.link);
-    let hello = json!({ "tipo": "ola", "versao": 99, "agente": "x" });
+    let hello = json!({ "kind": "hello", "version": 99, "agent": "x" });
     old.write(hello).await;
-    assert_eq!(old.read().await["tipo"], "versao_incompativel");
+    assert_eq!(old.read().await["kind"], "incompatible_version");
     let mut rude = Bridge::raw(&world.link);
-    rude.write(json!({ "tipo": "listar", "id": 1 })).await;
+    rude.write(json!({ "kind": "list", "id": 1 })).await;
     assert_eq!(rude.read().await, Value::Null, "nada antes do cumprimento");
 }

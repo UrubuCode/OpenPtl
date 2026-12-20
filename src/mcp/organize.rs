@@ -4,13 +4,13 @@ use serde_json::{json, Value};
 
 /// Ferramentas que viram uma alteração do mesmo nome no aplicativo.
 const CHANGES: [&str; 7] = [
-    "salvar_conexao",
-    "mover_conexoes",
-    "excluir_conexoes",
-    "criar_pasta",
-    "alterar_pasta",
-    "excluir_pasta",
-    "limpar_conexoes",
+    "save_connection",
+    "move_connections",
+    "delete_connections",
+    "create_group",
+    "edit_group",
+    "delete_group",
+    "clear_connections",
 ];
 
 pub(super) fn tools() -> Vec<Value> {
@@ -32,76 +32,76 @@ pub(super) fn tools() -> Vec<Value> {
             "description": description,
             "inputSchema": { "type": "object", "properties": properties, "required": required },
             "annotations": {
-                "readOnlyHint": name == "listar_conexoes",
+                "readOnlyHint": name == "list_connections",
                 "destructiveHint": destructive,
             },
         })
     };
     vec![
         tool(
-            "listar_conexoes",
-            "Lista todas as conexões e pastas do cofre, liberadas ou não para conectar. Não traz \
+            "list_connections",
+            "Lista todas as conexões e grupos do cofre, liberadas ou não para conectar. Não traz \
              senhas, só se há credencial.",
             json!({}),
             &[],
         ),
         tool(
-            "salvar_conexao",
+            "save_connection",
             "Cria uma conexão, ou altera a do id informado; o que não vier fica como está. Não \
              aceita senha nem chave: o usuário as põe na janela.",
             json!({
                 "id": text("Só para alterar."),
-                "nome": text("Como aparece na lista."),
-                "endereco": text("Host ou IP. Obrigatório ao criar."),
-                "porta": { "type": "integer", "minimum": 1, "maximum": 65535 },
-                "usuario": text("Usuário do SSH."),
-                "pasta": path("Onde guardar; é criada se não existir."),
+                "name": text("Como aparece na lista."),
+                "address": text("Host ou IP. Obrigatório ao criar."),
+                "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+                "username": text("Usuário do SSH."),
+                "group": path("Onde guardar; é criado se não existir."),
             }),
             &[],
         ),
         tool(
-            "mover_conexoes",
-            "Põe conexões numa pasta, criando a pasta se preciso.",
-            json!({ "conexoes": ids, "pasta": path("O destino.") }),
-            &["conexoes", "pasta"],
+            "move_connections",
+            "Põe conexões num grupo, criando o grupo se preciso.",
+            json!({ "connections": ids, "group": path("O destino.") }),
+            &["connections", "group"],
         ),
         tool(
-            "excluir_conexoes",
+            "delete_connections",
             "Exclui conexões, com a senha guardada nelas. Não há como desfazer.",
-            json!({ "conexoes": ids }),
-            &["conexoes"],
+            json!({ "connections": ids }),
+            &["connections"],
         ),
         tool(
-            "criar_pasta",
-            "Cria uma pasta e as que faltarem acima dela.",
-            json!({ "pasta": path("A pasta nova.") }),
-            &["pasta"],
+            "create_group",
+            "Cria um grupo e os que faltarem acima dele.",
+            json!({ "group": path("O grupo nova.") }),
+            &["group"],
         ),
         tool(
-            "alterar_pasta",
-            "Muda o nome de uma pasta ou a põe dentro de outra, com tudo o que há nela.",
+            "edit_group",
+            "Muda o nome de um grupo ou o põe dentro de outro, com tudo o que há nele.",
             json!({
-                "pasta": path("A pasta de hoje."),
-                "nome": text("O nome novo."),
-                "dentro_de": path("A pasta que passa a contê-la."),
+                "group": path("O grupo de agora."),
+                "name": text("O nome novo."),
+                "inside": path("O grupo que passa a contê-lo."),
             }),
-            &["pasta"],
+            &["group"],
         ),
         tool(
-            "excluir_pasta",
-            "Exclui só a pasta: o que está nela sobe um nível.",
-            json!({ "pasta": path("A pasta.") }),
-            &["pasta"],
+            "delete_group",
+            "Exclui só o grupo: o que está nele sobe um nível.",
+            json!({ "group": path("O grupo.") }),
+            &["group"],
         ),
         tool(
-            "limpar_conexoes",
-            "Exclui TODAS as conexões e pastas. Não há como desfazer: use só se o usuário pediu.",
+            "clear_connections",
+            "Exclui TODAS as conexões e grupos. Não há como desfazer: use só se o usuário pediu.",
             json!({}),
             &[],
         ),
         tool(
-            "importar_termius",
-            "Traz do Termius deste computador os servidores, chaves e pastas que faltam. Não \
+            "import_termius",
+            "Traz do Termius deste computador os servidores, chaves e grupos que faltam. Não \
              repete nem substitui. O Termius precisa estar fechado.",
             json!({}),
             &[],
@@ -111,12 +111,12 @@ pub(super) fn tools() -> Vec<Value> {
 
 pub(super) fn to_app(tool: &str, arguments: &Value) -> Option<Value> {
     match tool {
-        "listar_conexoes" => Some(json!({ "tipo": "organizacao" })),
-        "importar_termius" => Some(json!({ "tipo": "importar_termius" })),
+        "list_connections" => Some(json!({ "kind": "organization" })),
+        "import_termius" => Some(json!({ "kind": "import_termius" })),
         change if CHANGES.contains(&change) => {
             let mut fields = arguments.as_object().cloned().unwrap_or_default();
-            fields.insert("acao".into(), json!(change));
-            Some(json!({ "tipo": "alterar", "mudanca": fields }))
+            fields.insert("action".into(), json!(change));
+            Some(json!({ "kind": "change", "change": fields }))
         }
         _ => None,
     }
@@ -124,11 +124,11 @@ pub(super) fn to_app(tool: &str, arguments: &Value) -> Option<Value> {
 
 pub(super) fn to_text(tool: &str, data: &Value) -> String {
     match tool {
-        // Como JSON: nome e pasta são texto livre e não podem se confundir com
+        // Como JSON: nome e grupo são texto livre e não podem se confundir com
         // o resto da linha.
-        "listar_conexoes" => data.to_string(),
-        "salvar_conexao" => format!("Feito. Id: {}", data["id"].as_str().unwrap_or_default()),
-        "importar_termius" => format!("Importado: {data}"),
+        "list_connections" => data.to_string(),
+        "save_connection" => format!("Feito. Id: {}", data["id"].as_str().unwrap_or_default()),
+        "import_termius" => format!("Importado: {data}"),
         _ => "Feito.".into(),
     }
 }

@@ -31,26 +31,26 @@ const CHANGED_HOST: &str = "A identidade deste servidor mudou, o que pode ser um
                             O usuário precisa conectar pelo OpenPtl e conferir.";
 
 #[derive(Deserialize)]
-#[serde(tag = "tipo", rename_all = "snake_case")]
+#[serde(tag = "kind", rename_all = "snake_case")]
 pub(super) enum Request {
-    Listar,
-    Conectar {
-        servidor: String,
+    List,
+    Connect {
+        server: String,
     },
-    Executar {
-        conexao: String,
-        comando: String,
+    Execute {
+        connection: String,
+        command: String,
         #[serde(default)]
-        prazo: Option<u64>,
+        timeout: Option<u64>,
     },
-    Desconectar {
-        conexao: String,
+    Disconnect {
+        connection: String,
     },
-    Organizacao,
-    Alterar {
-        mudanca: Change,
+    Organization,
+    Change {
+        change: Change,
     },
-    ImportarTermius,
+    ImportTermius,
 }
 
 /// Uma ponte conectada.
@@ -92,25 +92,26 @@ impl AgentLink {
         call: CancelToken,
     ) -> Answer {
         match request {
-            Request::Listar => self.list(),
-            Request::Conectar { servidor } => self.connect(client, &servidor, call).await,
-            Request::Executar {
-                conexao,
-                comando,
-                prazo,
+            Request::List => self.list(),
+            Request::Connect { server } => self.connect(client, &server, call).await,
+            Request::Execute {
+                connection,
+                command,
+                timeout,
             } => {
-                let seconds = prazo.unwrap_or(DEFAULT_SECONDS).clamp(1, MAX_SECONDS);
+                let seconds = timeout.unwrap_or(DEFAULT_SECONDS).clamp(1, MAX_SECONDS);
                 let limit = Duration::from_secs(seconds);
-                self.execute(client, &conexao, &comando, limit, call).await
+                self.execute(client, &connection, &command, limit, call)
+                    .await
             }
-            Request::Desconectar { conexao } => {
-                let connection = self.connections.get(&conexao, client.id);
-                connection.ok_or(NO_CONNECTION)?.cut.cancel();
+            Request::Disconnect { connection } => {
+                let found = self.connections.get(&connection, client.id);
+                found.ok_or(NO_CONNECTION)?.cut.cancel();
                 Ok(json!({}))
             }
-            Request::Organizacao => self.overview(),
-            Request::Alterar { mudanca } => self.change(client, mudanca, call).await,
-            Request::ImportarTermius => self.import_termius(client, call).await,
+            Request::Organization => self.overview(),
+            Request::Change { change } => self.change(client, change, call).await,
+            Request::ImportTermius => self.import_termius(client, call).await,
         }
     }
 
@@ -135,9 +136,9 @@ impl AgentLink {
             .iter()
             .filter(|profile| profile.supports(ConnectionProtocol::Ssh))
             .filter(|profile| access.mode_of(&profile.id).is_some())
-            .map(|profile| json!({ "id": profile.id, "nome": profile.name }))
+            .map(|profile| json!({ "id": profile.id, "name": profile.name }))
             .collect();
-        Ok(json!({ "servidores": servers }))
+        Ok(json!({ "servers": servers }))
     }
 
     /// O perfil, se continua liberado. Sem credencial.
@@ -208,7 +209,7 @@ impl AgentLink {
         };
         self.connections.keep(id.clone(), connection, until, closed);
         self.activity.update(event, "conectada", "");
-        Ok(json!({ "conexao": id }))
+        Ok(json!({ "connection": id }))
     }
 
     async fn open(
@@ -399,11 +400,11 @@ fn summary(output: &ExecOutput) -> String {
 
 fn report(output: &ExecOutput) -> Value {
     let stream =
-        |captured: &Captured| json!({ "texto": captured.text(), "omitidos": captured.omitted() });
+        |captured: &Captured| json!({ "text": captured.text(), "skipped": captured.omitted() });
     json!({
-        "resultado": summary(output),
-        "codigo": output.exit_code,
-        "saida": stream(&output.stdout),
-        "erros": stream(&output.stderr),
+        "result": summary(output),
+        "exit_code": output.exit_code,
+        "output": stream(&output.stdout),
+        "errors": stream(&output.stderr),
     })
 }

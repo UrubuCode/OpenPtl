@@ -3,8 +3,8 @@
 use super::*;
 
 fn change(action: &str, mut fields: Value) -> Value {
-    fields["acao"] = json!(action);
-    json!({ "tipo": "alterar", "mudanca": fields })
+    fields["action"] = json!(action);
+    json!({ "kind": "change", "change": fields })
 }
 
 async fn manager() -> (World, Bridge) {
@@ -30,31 +30,31 @@ async fn managing_has_its_own_permission_and_never_shows_a_secret() {
     let world = World::new(AgentMode::Ask).await;
     let mut bridge = world.bridge().await;
     let refused = [
-        json!({ "tipo": "organizacao" }),
-        change("limpar_conexoes", json!({})),
-        json!({ "tipo": "importar_termius" }),
+        json!({ "kind": "organization" }),
+        change("clear_connections", json!({})),
+        json!({ "kind": "import_termius" }),
     ];
     for (id, request) in refused.into_iter().enumerate() {
         bridge.send(id as u64, request).await;
         let answer = bridge.read().await;
-        let text = answer["erro"].as_str().unwrap_or_default();
+        let text = answer["error"].as_str().unwrap_or_default();
         assert!(text.contains("página IA"), "{answer}");
     }
     assert!(world.link.questions.current().is_none());
 
     world.link.save_manage(true).expect("permitir");
-    bridge.send(9, json!({ "tipo": "organizacao" })).await;
+    bridge.send(9, json!({ "kind": "organization" })).await;
     let answer = bridge.read().await;
-    let items = answer["dados"]["conexoes"].as_array().expect("lista");
+    let items = answer["data"]["connections"].as_array().expect("lista");
     assert_eq!(items.len(), 2, "também as não liberadas");
-    assert!(items.iter().all(|item| item["credencial"] == true));
+    assert!(items.iter().all(|item| item["credential"] == true));
     assert!(!answer.to_string().contains(PASSWORD));
 
     // Desligar o uso por IA desliga isto junto.
     let off = AgentAccess::default();
     world.link.save_access(&off).expect("desligar");
-    bridge.send(10, json!({ "tipo": "organizacao" })).await;
-    assert!(bridge.read().await["erro"].is_string());
+    bridge.send(10, json!({ "kind": "organization" })).await;
+    assert!(bridge.read().await["error"].is_string());
 }
 
 #[tokio::test]
@@ -63,8 +63,8 @@ async fn moving_asks_first_and_makes_the_folders() {
     let request = || {
         let path = ["Clientes", "Marke"];
         change(
-            "mover_conexoes",
-            json!({ "conexoes": [world.id], "pasta": path }),
+            "move_connections",
+            json!({ "connections": [world.id], "group": path }),
         )
     };
     bridge.send(1, request()).await;
@@ -77,7 +77,7 @@ async fn moving_asks_first_and_makes_the_folders() {
         panic!("pergunta errada");
     };
     assert!(detail.contains("Loja") && !destructive);
-    assert!(bridge.read().await["erro"].is_string());
+    assert!(bridge.read().await["error"].is_string());
     assert_eq!(folder_of(&world, &world.id), "");
     assert!(world
         .link
@@ -90,16 +90,16 @@ async fn moving_asks_first_and_makes_the_folders() {
 
     bridge.send(2, request()).await;
     world.reply(AgentAnswer::Allow).await;
-    assert!(bridge.read().await["dados"].is_object());
+    assert!(bridge.read().await["data"].is_object());
     assert_eq!(folder_of(&world, &world.id), "Clientes / Marke");
 
-    let up = json!({ "pasta": ["Clientes", "Marke"], "nome": "Lojas", "dentro_de": [] });
-    bridge.send(3, change("alterar_pasta", up)).await;
+    let up = json!({ "group": ["Clientes", "Marke"], "name": "Lojas", "inside": [] });
+    bridge.send(3, change("edit_group", up)).await;
     world.reply(AgentAnswer::Allow).await;
     bridge.read().await;
     assert_eq!(folder_of(&world, &world.id), "Lojas");
     bridge
-        .send(4, change("excluir_pasta", json!({ "pasta": ["Lojas"] })))
+        .send(4, change("delete_group", json!({ "group": ["Lojas"] })))
         .await;
     world.reply(AgentAnswer::Allow).await;
     bridge.read().await;
@@ -113,8 +113,8 @@ async fn moving_asks_first_and_makes_the_folders() {
 #[tokio::test]
 async fn a_new_address_warns_and_takes_the_release_away() {
     let (world, mut bridge) = manager().await;
-    let rename = json!({ "id": world.id, "nome": "Loja 2" });
-    bridge.send(1, change("salvar_conexao", rename)).await;
+    let rename = json!({ "id": world.id, "name": "Loja 2" });
+    bridge.send(1, change("save_connection", rename)).await;
     world.reply(AgentAnswer::Allow).await;
     bridge.read().await;
     let released = || {
@@ -124,8 +124,8 @@ async fn a_new_address_warns_and_takes_the_release_away() {
     };
     assert!(released(), "só o nome mudou");
 
-    let away = json!({ "id": world.id, "endereco": "outro.exemplo" });
-    bridge.send(2, change("salvar_conexao", away)).await;
+    let away = json!({ "id": world.id, "address": "outro.exemplo" });
+    bridge.send(2, change("save_connection", away)).await;
     let QuestionKind::Change { detail, .. } = world.reply(AgentAnswer::Allow).await else {
         panic!("pergunta errada");
     };
@@ -135,20 +135,20 @@ async fn a_new_address_warns_and_takes_the_release_away() {
     let saved = world.link.vault().expect("cofre").profile_by_id(&world.id);
     assert!(saved.expect("perfil").password.is_some());
 
-    let new = json!({ "endereco": "novo.exemplo", "pasta": ["Novas"] });
-    bridge.send(3, change("salvar_conexao", new)).await;
+    let new = json!({ "address": "novo.exemplo", "group": ["Novas"] });
+    bridge.send(3, change("save_connection", new)).await;
     world.reply(AgentAnswer::Allow).await;
     let answer = bridge.read().await;
-    let id = answer["dados"]["id"].as_str().expect("id");
+    let id = answer["data"]["id"].as_str().expect("id");
     assert_eq!(folder_of(&world, id), "Novas");
-    bridge.send(4, change("salvar_conexao", json!({}))).await;
-    assert!(bridge.read().await["erro"].is_string(), "sem endereço");
+    bridge.send(4, change("save_connection", json!({}))).await;
+    assert!(bridge.read().await["error"].is_string(), "sem endereço");
 }
 
 #[tokio::test]
 async fn deleting_shows_what_goes_and_a_yes_covers_only_that() {
     let (world, mut bridge) = manager().await;
-    bridge.send(1, change("limpar_conexoes", json!({}))).await;
+    bridge.send(1, change("clear_connections", json!({}))).await;
     let question = world.question().await;
     let QuestionKind::Change {
         detail,
@@ -166,26 +166,26 @@ async fn deleting_shows_what_goes_and_a_yes_covers_only_that() {
     let saved = world.link.vault().expect("cofre").connection_save(late);
     saved.expect("gravar");
     world.link.questions.answer(question.id, AgentAnswer::Allow);
-    assert!(bridge.read().await["erro"].is_string());
+    assert!(bridge.read().await["error"].is_string());
     assert_eq!(total(&world), 3);
 
-    let one = json!({ "conexoes": [world.id] });
+    let one = json!({ "connections": [world.id] });
     bridge
-        .send(2, change("excluir_conexoes", one.clone()))
+        .send(2, change("delete_connections", one.clone()))
         .await;
     world.reply(AgentAnswer::Allow).await;
     bridge.read().await;
     assert_eq!(total(&world), 2);
-    bridge.send(3, change("excluir_conexoes", one)).await;
-    assert!(bridge.read().await["erro"].is_string(), "já não existe");
-    bridge.send(4, change("limpar_conexoes", json!({}))).await;
+    bridge.send(3, change("delete_connections", one)).await;
+    assert!(bridge.read().await["error"].is_string(), "já não existe");
+    bridge.send(4, change("clear_connections", json!({}))).await;
     // Tirar a permissão com a pergunta na tela vale mais que o sim.
     let question = world.question().await;
     world.link.save_manage(false).expect("tirar");
     world.link.questions.answer(question.id, AgentAnswer::Allow);
-    assert!(bridge.read().await["erro"].is_string());
+    assert!(bridge.read().await["error"].is_string());
     world.link.save_manage(true).expect("permitir");
-    bridge.send(5, change("limpar_conexoes", json!({}))).await;
+    bridge.send(5, change("clear_connections", json!({}))).await;
     world.reply(AgentAnswer::Allow).await;
     bridge.read().await;
     assert_eq!(total(&world), 0);

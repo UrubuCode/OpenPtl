@@ -9,7 +9,7 @@ async fn cancelling_a_sync_leaves_the_ai_alone() {
     let (mut bridge, id) = world.connected().await;
     world.link.vault().expect("cofre").cancel_sync();
     let done = bridge.ask(run(&id, "uptime")).await;
-    assert_eq!(done["dados"]["codigo"], 0, "{done}");
+    assert_eq!(done["data"]["exit_code"], 0, "{done}");
     assert_eq!(world.link.screens.all().len(), 1);
     assert!(!world.link.activity.events().is_empty());
 }
@@ -42,7 +42,7 @@ async fn a_dropped_connection_says_so_and_frees_its_place() {
     let world = World::new(AgentMode::Free).await;
     let (mut bridge, id) = world.connected().await;
     let lost = bridge.ask(run(&id, "derrubar")).await;
-    let result = lost["dados"]["resultado"].to_string();
+    let result = lost["data"]["result"].to_string();
     assert!(result.contains("conexão perdida"), "{lost}");
     world.idle().await;
     refused(&bridge.ask(run(&id, "df")).await, "inexistente");

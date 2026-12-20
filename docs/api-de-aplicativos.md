@@ -76,11 +76,11 @@ Todas sob `/v1`.
 
 | Método | Rota | Escopo | Resposta |
 | --- | --- | --- | --- |
-| GET | `/vaults` | `sites.list` | `{ "cofres": [{ "id", "rotulo" }] }` |
-| POST | `/vaults/lock` | nenhum | `{ "trancado": true }` |
+| GET | `/vaults` | `sites.list` | `{ "vaults": [{ "id", "label" }] }` |
+| POST | `/vaults/lock` | nenhum | `{ "locked": true }` |
 | GET | `/apps/me` | nenhum | o próprio aplicativo, e nenhum outro |
 | GET | `/websites` | `sites.list` | resumo, sem senha e sem semente |
-| GET | `/websites/{id}/secret` | `sites.fill` | `{ "usuario", "senha" }` |
+| GET | `/websites/{id}/secret` | `sites.fill` | `{ "username", "password" }` |
 | GET | `/connections` | `servers.use` | só os servidores liberados |
 | POST | `/connections/{id}/connect` | `servers.use` | **428**, sempre |
 
@@ -122,3 +122,19 @@ fica aberto enquanto ninguém está na frente da máquina.
 
 Quando o prazo vence, tranca tudo, inclusive as sessões SSH abertas por
 aplicativos.
+
+## O vocabulário é em inglês
+
+Nomes de campo, nomes de rota, verbos e **códigos de erro** são em inglês:
+`kind`, `data`, `state`, `origin`, `password`, `missing_scope`,
+`vault_locked`. Não é preferência de estilo — é que quem implementa um
+cliente lê isto, e um protocolo com dois idiomas é um protocolo que se
+documenta errado.
+
+O que **continua em português** é o texto que a *pessoa* lê: a janela do
+OpenPtl, os avisos e as frases que a IA mostra a ela. Esse é o idioma dela,
+e trocá-lo seria resolver um problema de contrato quebrando um de uso.
+
+Um erro, então, tem duas partes separadas de propósito: o código, estável e
+em inglês, para o cliente ramificar; e, quando há, uma frase em português,
+que o cliente só repassa.
