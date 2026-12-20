@@ -58,6 +58,7 @@ pub fn detach(
 
     // A new window is born with the default theme: Slint globals do not cross windows.
     super::theme_flow::apply_to_block(&window);
+    super::terminal_view_flow::apply_to_block(&window);
 
     window.set_session(session_id.into());
     window.set_label(label.into());
@@ -250,6 +251,16 @@ pub fn refresh(main: &AppWindow, backend: &Backend) {
             };
             window.set_cursor_col(col);
             window.set_cursor_row(row);
+        }
+    });
+}
+
+/// Runs something on every detached window, for state Rust pushes to all of
+/// them (the terminal font and overlay), since a global does not cross windows.
+pub fn for_each(mut action: impl FnMut(&str, &BlockWindow)) {
+    DETACHED.with(|open| {
+        for (session_id, window) in open.borrow().iter() {
+            action(session_id, window);
         }
     });
 }

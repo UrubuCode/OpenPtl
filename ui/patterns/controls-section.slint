@@ -91,17 +91,11 @@ component ShortcutLine inherits Rectangle {
     }
 }
 
-/// The list of shortcuts, grouped by where each one applies.
+/// The list of shortcuts: one list, one rule.
 export component ControlsSection inherits VerticalLayout {
-    in property <string> scope;
-
     spacing: 2px;
 
     for item in ShortcutStore.rows: ShortcutLine {
-        // One `for` per scope, filtering: Slint has no nested list, and two
-        // lists in Rust would make the screen know the order of the groups.
-        visible: item.scope == root.scope;
-        height: item.scope == root.scope ? 34px : 0px;
         data: item;
         capturing: ShortcutStore.capturing == item.id;
     }
@@ -109,33 +103,23 @@ export component ControlsSection inherits VerticalLayout {
 
 /// The whole Controls tab.
 ///
-/// The cards live here and not in the page because the page no longer fit
-/// within the line limit, and because the two groups and the notice are one
-/// thing: whoever touches one touches the others.
+/// One card, because there is one rule and not two sets of keys to learn.
 export component ControlsTab inherits VerticalLayout {
     spacing: Theme.space-md;
 
     SectionCard {
-        title: @tr("Panel shortcuts");
+        title: @tr("Keyboard shortcuts");
         icon: Icons.app;
 
-        ControlsSection { scope: "panel"; }
-    }
-
-    SectionCard {
-        title: @tr("Terminal shortcuts");
-        icon: Icons.terminal;
-
-        ControlsSection { scope: "terminal"; }
-
         Text {
-            // Explains the choice before it looks arbitrary: in the terminal
-            // almost every key belongs to the server.
-            text: @tr("In the terminal, Ctrl+C and Ctrl+V belong to the server — that is why copy and paste take Shift. Shift+Insert also pastes.");
+            // The one thing to remember, said before the list.
+            text: @tr("Inside a terminal, Ctrl+letter belongs to the shell, so add Shift: Ctrl+T opens a tab from the panel and Ctrl+Shift+T from a terminal. Alt+1 to Alt+9 go to that tab anywhere. Copy, paste, search and zoom only work in a terminal, and take their keys as shown.");
             font-size: Type.caption;
             color: Theme.text-muted;
             wrap: word-wrap;
         }
+
+        ControlsSection { }
     }
 
     if ShortcutStore.message != "": UiAlert {

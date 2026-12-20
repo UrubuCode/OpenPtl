@@ -67,3 +67,28 @@ export struct GaugeRow {
     cpu-history: [float],
     memory-history: [float],
 }
+
+/// Part of an address on one row of the grid, in cells; `end` is exclusive.
+export struct LinkSegment {
+    row: int,
+    start: int,
+    end: int,
+}
+
+/// What the terminal draws on top of the grid, besides the grid itself.
+///
+/// Each half carries the session it belongs to, and a terminal draws only
+/// its own: the search bar and the hovered address follow the last block the
+/// user touched, and the other blocks stay as they were.
+export struct TerminalOverlay {
+    search-session: string,
+    search-open: bool,
+    /// Grows each time the search is asked for, so asking again while it is
+    /// open puts the cursor back in the field.
+    search-serial: int,
+    /// 1-based; zero when nothing matched.
+    search-current: int,
+    search-total: int,
+    link-session: string,
+    link-segments: [LinkSegment],
+}

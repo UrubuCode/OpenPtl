@@ -50,6 +50,7 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
     });
 
     bind_gauges(window, &backend);
+    super::terminal_view_flow::bind(window, Arc::clone(&backend));
 
     let handle = window.as_weak();
     let facade = Arc::clone(&backend);
@@ -315,6 +316,12 @@ pub(super) fn send_key(
     use crate::libs::shortcuts::Shortcut;
     use crate::libs::terminal_keys::encode;
     use crate::libs::terminal_pointer::Pointer;
+
+    // Application shortcuts first: a terminal-form shortcut or Alt+digit
+    // must not reach the shell as well.
+    if super::shortcuts_flow::terminal_app_key(text, ctrl, shift, alt) {
+        return;
+    }
 
     // The configured shortcut comes first: if the user changed "paste" to
     // another key, theirs is the one that counts, not the factory combination

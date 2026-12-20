@@ -84,6 +84,34 @@ pub struct Preferences {
     /// to be in the right language, and there is no key yet when it is drawn.
     #[serde(default)]
     pub language: String,
+    /// The terminal's font family. Empty means the platform default.
+    ///
+    /// On this device, outside the vault, for the reason the theme is: it has to
+    /// be right on the first frame, and a font installed on one machine says
+    /// nothing about another.
+    #[serde(default)]
+    pub terminal_font: String,
+    /// The terminal's font size in pixels. Zero means the default.
+    ///
+    /// Zero and not 13, like the connection settings: a stored default would
+    /// freeze a choice nobody made.
+    #[serde(default)]
+    pub terminal_size: u32,
+}
+
+/// The smallest and largest terminal font size, in pixels.
+pub const TERMINAL_SIZE_MIN: u32 = 8;
+pub const TERMINAL_SIZE_MAX: u32 = 40;
+pub const TERMINAL_SIZE_DEFAULT: u32 = 13;
+
+impl Preferences {
+    /// The size in force, always inside the range.
+    pub fn terminal_size_px(&self) -> u32 {
+        match self.terminal_size {
+            0 => TERMINAL_SIZE_DEFAULT,
+            size => size.clamp(TERMINAL_SIZE_MIN, TERMINAL_SIZE_MAX),
+        }
+    }
 }
 
 /// Two hours. Long enough to not interrupt a work session, short enough
@@ -163,6 +191,20 @@ pub fn set_standby_lock_minutes(minutes: u32) -> anyhow::Result<()> {
 pub fn set_language(language: String) -> anyhow::Result<()> {
     let mut preferences = load();
     preferences.language = language;
+    save(&preferences)
+}
+
+/// Writes only the terminal font, preserving the rest. Empty means the default.
+pub fn set_terminal_font(family: String) -> anyhow::Result<()> {
+    let mut preferences = load();
+    preferences.terminal_font = family;
+    save(&preferences)
+}
+
+/// Writes only the terminal font size, preserving the rest.
+pub fn set_terminal_size(size: u32) -> anyhow::Result<()> {
+    let mut preferences = load();
+    preferences.terminal_size = size;
     save(&preferences)
 }
 

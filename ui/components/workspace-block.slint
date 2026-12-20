@@ -39,6 +39,10 @@ export component WorkspaceBlock inherits BlockFrame {
             cursor-col: SessionStore.terminal-cursor-col;
             cursor-row: SessionStore.terminal-cursor-row;
             focused: root.data.active;
+            session: root.data.session;
+            font-family: SessionStore.terminal-font;
+            font-size: SessionStore.terminal-font-size;
+            overlay: SessionStore.terminal-overlay;
             key-pressed(text, ctrl, alt, shift) => { SessionStore.terminal-input-sent(text, ctrl, alt, shift); }
             surface-resized(w, h, cw, ch) => {
                 SessionStore.terminal-resized(root.data.session, w, h, cw, ch);
@@ -59,6 +63,8 @@ export component WorkspaceBlock inherits BlockFrame {
                     height: 100%;
                     framed: false;
                     lines: screen.lines;
+                    font-family: SessionStore.terminal-font;
+                    font-size: SessionStore.terminal-font-size;
                     // Nobody types here: no cursor.
                     cursor-row: -1;
                     pressed => { root.raised(); root.settled(); }

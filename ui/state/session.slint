@@ -1,10 +1,13 @@
-import { HostChallenge, SessionRow, ConnectProgress, GaugeRow } from "../models/session.slint";
+import { HostChallenge, SessionRow, ConnectProgress, GaugeRow, TerminalOverlay } from "../models/session.slint";
+import { SelectOption } from "../models/select-option.slint";
 import { TermLine } from "../models/terminal.slint";
 
 /// Open sessions, host confirmation and the terminal grid.
 ///
 /// Written by `src/ui/session_flow.rs` and, the connection steps, by
-/// `src/ui/connect_flow.rs`.
+/// `src/ui/connect_flow.rs`. The font, the zoom and what is drawn over the
+/// grid (search bar, hovered address) are written by
+/// `src/ui/terminal_view_flow.rs`.
 ///
 /// The connection blocks an unknown host until the user confirms the
 /// fingerprint: `connect-requested` must never accept a host silently.
@@ -21,6 +24,16 @@ export global SessionStore {
     in property <[ConnectProgress]> connecting;
     /// The server strip of each monitored session, found by session id.
     in property <[GaugeRow]> gauges;
+
+    /// The terminal's font family and size, already resolved: Rust applies
+    /// the default and the zoom limits before they get here.
+    in property <string> terminal-font: "Consolas";
+    in property <length> terminal-font-size: 13px;
+    /// Monospaced families installed on this machine, for the picker.
+    in property <[SelectOption]> terminal-fonts;
+    in property <string> terminal-font-label;
+    /// The search bar and the hovered address.
+    in property <TerminalOverlay> terminal-overlay;
 
     callback retry-requested(string);
     callback edit-requested(string);
@@ -41,6 +54,14 @@ export global SessionStore {
     /// paste shortcuts are Ctrl+Shift: Ctrl+C alone must keep interrupting.
     callback terminal-input-sent(string, bool, bool, bool);
     callback terminal-resized(string, length, length, length, length);
-    /// Session, gesture (`press`, `drag`, `release`, `paste`, `scroll`), and a cell or line count.
+    /// Session, gesture (`press`, `drag`, `release`, `paste`, `scroll`, ...), and a cell or line count.
     callback terminal-pointer(string, string, int, int);
+
+    /// What the terminal shortcuts call. The names are the shortcut ids, so
+    /// a binding wires in with one `invoke_` and no translation.
+    callback terminal-search();
+    callback terminal-zoom-in();
+    callback terminal-zoom-out();
+    callback terminal-zoom-reset();
+    callback terminal-font-chosen(string);
 }

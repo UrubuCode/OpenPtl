@@ -12,6 +12,10 @@ use alacritty_terminal::term::{Config, Term};
 use alacritty_terminal::vte::ansi::{Color, NamedColor, Processor};
 
 use super::terminal_pointer::PointerState;
+use super::terminal_search::SearchState;
+
+/// Background of the search match the walk stands on.
+const CURRENT_MATCH: (u8, u8, u8) = (255, 193, 7);
 
 /// A run of text with the same colour and the same weight.
 #[derive(Debug, Clone, PartialEq)]
@@ -51,6 +55,7 @@ impl EventListener for Silent {
 /// The grid of a session.
 pub struct Emulator {
     pub(super) pointer: PointerState,
+    pub(super) search: SearchState,
     pub(super) term: Term<Silent>,
     parser: Processor,
 }
@@ -63,6 +68,7 @@ impl Emulator {
         };
         Self {
             pointer: PointerState::default(),
+            search: SearchState::default(),
             term: Term::new(Config::default(), &size, Silent),
             parser: Processor::new(),
         }
@@ -71,6 +77,7 @@ impl Emulator {
     /// Feeds the parser with what arrived from the channel.
     pub fn feed(&mut self, bytes: &[u8]) {
         self.parser.advance(&mut self.term, bytes);
+        self.search.invalidate();
     }
 
     pub fn resize(&mut self, cols: u16, rows: u16) {
@@ -78,6 +85,7 @@ impl Emulator {
             columns: cols.max(1) as usize,
             screen_lines: rows.max(1) as usize,
         });
+        self.search.invalidate();
     }
 
     /// The visible grid, grouped into runs of the same style.
@@ -89,6 +97,8 @@ impl Emulator {
         let columns = grid.columns();
         let offset = grid.display_offset() as i32;
         let selected = self.selected_range();
+        let found =
+            self.search_visible(Line(-offset), Line(grid.screen_lines() as i32 - 1 - offset));
         let mut out = Vec::with_capacity(grid.screen_lines());
 
         for line in 0..grid.screen_lines() {
@@ -103,11 +113,21 @@ impl Emulator {
                     continue;
                 }
 
+                let point = Point::new(Line(line as i32 - offset), Column(column));
                 let mut style = CellStyle::of(cell);
+                // A search hit is the same inversion as a selection, and the
+                // current one also borrows an amber for its background, since
+                // an inverted cell shows the foreground colour behind it.
+                if let Some((_, current)) = found.iter().find(|(hit, _)| hit.contains(&point)) {
+                    style.inverse = !style.inverse;
+                    if *current {
+                        style.inverse = true;
+                        style.foreground = -2;
+                        style.foreground_rgb = CURRENT_MATCH;
+                    }
+                }
                 // A selected cell is drawn inverted, which needs no extra field.
-                if selected.is_some_and(|range| {
-                    range.contains(Point::new(Line(line as i32 - offset), Column(column)))
-                }) {
+                if selected.is_some_and(|range| range.contains(point)) {
                     style.inverse = !style.inverse;
                 }
                 let width = if cell.flags.contains(Flags::WIDE_CHAR) {

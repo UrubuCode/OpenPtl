@@ -1,0 +1,99 @@
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+import { UiIcon, Icons } from "./icon.slint";
+import { UiTextInput } from "./text-input.slint";
+
+component BarButton inherits Rectangle {
+    in property <image> icon;
+    in property <angle> turn: 0deg;
+    callback clicked();
+
+    width: 26px;
+    height: 26px;
+    border-radius: Theme.radius-sm;
+    background: touch.has-hover ? Theme.surface-hover : transparent;
+
+    touch := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { root.clicked(); }
+    }
+    UiIcon {
+        width: 14px;
+        height: 14px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        source: root.icon;
+        tint: Theme.text-secondary;
+        transform-rotation: root.turn;
+    }
+}
+
+/// The search bar over a terminal block.
+///
+/// Enter walks forward, Shift+Enter back, Escape closes. The keys are taken
+/// on the way down (`capture-key-pressed`): the field would otherwise keep
+/// Enter for itself and Shift would never be seen.
+///
+/// It holds the query and nothing else. Counting, matching and drawing the
+/// matches belong to the grid, in Rust.
+export component TerminalSearchBar inherits Rectangle {
+    in property <int> current;
+    in property <int> total;
+    /// The query changed.
+    callback query-changed(string);
+    /// `true` for the next match, `false` for the previous.
+    callback step(bool);
+    callback closed();
+
+    /// Grows when the search is asked for again, to put the caret back.
+    in property <int> serial;
+    changed serial => { field.focus-input(); }
+
+    width: 320px;
+    height: 36px;
+    border-radius: Theme.radius-md;
+    background: Theme.surface;
+    border-width: 1px;
+    border-color: field.has-focus ? Theme.accent : Theme.border;
+    drop-shadow-blur: 12px;
+    drop-shadow-color: #00000055;
+    init => { field.focus-input(); }
+
+    FocusScope {
+        capture-key-pressed(event) => {
+            if event.text == Key.Escape {
+                root.closed();
+                return accept;
+            }
+            if event.text == Key.Return {
+                root.step(!event.modifiers.shift);
+                return accept;
+            }
+            return reject;
+        }
+
+        HorizontalLayout {
+            padding-left: Theme.space-md;
+            padding-right: Theme.space-xs;
+            spacing: Theme.space-xs;
+            alignment: stretch;
+
+            field := UiTextInput {
+                placeholder: @tr("Search");
+                font-size: Type.label;
+                edited(text) => { root.query-changed(text); }
+            }
+            Text {
+                vertical-alignment: center;
+                font-size: Type.caption;
+                color: Theme.text-muted;
+                text: field.text == "" ? ""
+                    : root.total == 0 ? @tr("No results")
+                    : @tr("{} of {}", root.current, root.total);
+            }
+            BarButton { icon: Icons.chevron-down; turn: 180deg; clicked => { root.step(false); } }
+            BarButton { icon: Icons.chevron-down; clicked => { root.step(true); } }
+            BarButton { icon: Icons.close; clicked => { root.closed(); } }
+        }
+    }
+}

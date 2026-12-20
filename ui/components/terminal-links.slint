@@ -1,0 +1,24 @@
+import { Theme } from "../theme/tokens.slint";
+import { LinkSegment } from "../models/session.slint";
+
+/// The underline of the address under the pointer while Ctrl is held.
+///
+/// Drawn over the grid and not inside it: the rows carry colour and weight
+/// and nothing else, and one more field there for a thing that exists in at
+/// most one place at a time would be paid on every cell.
+export component TerminalLinks inherits Rectangle {
+    in property <[LinkSegment]> segments;
+    in property <length> cell-width;
+    in property <length> cell-height;
+    in property <length> gutter;
+
+    background: transparent;
+
+    for segment in root.segments: Rectangle {
+        x: root.gutter + segment.start * root.cell-width;
+        y: root.gutter + (segment.row + 1) * root.cell-height - 2px;
+        width: (segment.end - segment.start) * root.cell-width;
+        height: 1px;
+        background: Theme.accent;
+    }
+}

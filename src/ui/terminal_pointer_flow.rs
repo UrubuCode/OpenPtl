@@ -27,6 +27,12 @@ thread_local! {
 
 /// Handles one gesture. Never blocks: every call is a short lock on the grid.
 pub fn handle(backend: &Backend, session: &str, action: &str, a: i32, b: i32) {
+    // Search, addresses and zoom: they publish to the interface, which a
+    // pointer event on the grid does not.
+    if super::terminal_view_flow::handle(backend, session, action, a, b) {
+        return;
+    }
+
     let event = match action {
         "press" => Pointer::Press {
             col: a,

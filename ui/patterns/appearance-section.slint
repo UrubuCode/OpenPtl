@@ -4,6 +4,8 @@ import { TileCard } from "../components/tile-card.slint";
 import { Icons } from "../components/icon.slint";
 import { UiSelect } from "../components/select.slint";
 import { SettingsStore } from "../state/settings.slint";
+import { SessionStore } from "../state/session.slint";
+import { UiButton } from "../components/button.slint";
 
 /// The colour theme.
 ///
@@ -57,6 +59,49 @@ export component AppearanceSection inherits VerticalLayout {
         font-size: Type.caption;
         color: Theme.text-muted;
         wrap: word-wrap;
+    }
+
+    Rectangle { height: 1px; background: Theme.border; }
+
+    UiSelect {
+        label: @tr("Terminal font");
+        // Only the monospaced families this machine has: a proportional face
+        // would put the columns out of line.
+        options: SessionStore.terminal-fonts;
+        current: SessionStore.terminal-font;
+        current-label: SessionStore.terminal-font-label;
+        selected(id) => { SessionStore.terminal-font-chosen(id); }
+    }
+
+    HorizontalLayout {
+        spacing: Theme.space-sm;
+        alignment: start;
+
+        Text {
+            text: @tr("Terminal font size");
+            vertical-alignment: center;
+            font-size: Type.label;
+            color: Theme.text-secondary;
+        }
+        UiButton { label: "-"; compact: true; clicked => { SessionStore.terminal-zoom-out(); } }
+        Text {
+            text: @tr("{} px", Math.round(SessionStore.terminal-font-size / 1px));
+            vertical-alignment: center;
+            horizontal-alignment: center;
+            min-width: 48px;
+            font-size: Type.label;
+            color: Theme.text-primary;
+        }
+        UiButton { label: "+"; compact: true; clicked => { SessionStore.terminal-zoom-in(); } }
+        UiButton { label: @tr("Reset"); compact: true; clicked => { SessionStore.terminal-zoom-reset(); } }
+    }
+
+    Text {
+        text: "The quick brown fox 0123456789 {}[]";
+        font-family: SessionStore.terminal-font;
+        font-size: SessionStore.terminal-font-size;
+        color: Theme.text-primary;
+        overflow: elide;
     }
 }
 

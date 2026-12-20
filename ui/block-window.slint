@@ -10,7 +10,7 @@ import { UiIcon, Icons } from "components/icon.slint";
 import { TermLine } from "models/terminal.slint";
 import { FileRow } from "models/file.slint";
 import { BlockKind } from "models/workspace.slint";
-import { ConnectProgress, GaugeRow, HostChallenge } from "models/session.slint";
+import { ConnectProgress, GaugeRow, HostChallenge, TerminalOverlay } from "models/session.slint";
 import { SelectOption } from "models/select-option.slint";
 import { ConnectView } from "components/connect-view.slint";
 
@@ -30,6 +30,11 @@ export component BlockWindow inherits Window {
     in property <[TermLine]> lines;
     in property <int> cursor-col;
     in property <int> cursor-row;
+    /// Font, zoom and what is drawn over the grid: pushed by Rust from the main
+    /// window, because a global does not cross windows.
+    in property <string> terminal-font: "Consolas";
+    in property <length> terminal-font-size: 13px;
+    in property <TerminalOverlay> overlay;
     in property <string> status;
     /// The steps, while the session has not opened.
     in property <bool> connecting;
@@ -150,6 +155,10 @@ export component BlockWindow inherits Window {
                 framed: false;
                 focused: true;
                 lines: root.lines;
+                session: root.session;
+                font-family: root.terminal-font;
+                font-size: root.terminal-font-size;
+                overlay: root.overlay;
                 cursor-col: root.cursor-col;
                 cursor-row: root.cursor-row;
                 key-pressed(text, ctrl, alt, shift) => {

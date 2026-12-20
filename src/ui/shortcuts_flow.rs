@@ -10,7 +10,9 @@ use std::collections::BTreeMap;
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
 use super::WorkspaceStore;
-use super::{AppWindow, ConnectionStore, SettingsStore, ShellStore, ShortcutRow, ShortcutStore};
+use super::{
+    AppWindow, ConnectionStore, SessionStore, SettingsStore, ShellStore, ShortcutRow, ShortcutStore,
+};
 use crate::lang;
 use crate::libs::preferences;
 use crate::libs::shortcuts::Shortcut;
@@ -22,9 +24,12 @@ thread_local! {
     static CUSTOM: RefCell<BTreeMap<String, Binding>> = const { RefCell::new(BTreeMap::new()) };
     /// The shortcut waiting for a key, if any.
     static CAPTURING: RefCell<Option<Shortcut>> = const { RefCell::new(None) };
+    /// The window a terminal key acts on: `send_key` has no window of its own.
+    static WINDOW: RefCell<Option<slint::Weak<AppWindow>>> = const { RefCell::new(None) };
 }
 
 pub fn bind(window: &AppWindow) {
+    WINDOW.with(|slot| *slot.borrow_mut() = Some(window.as_weak()));
     CUSTOM.with(|custom| *custom.borrow_mut() = preferences::load().shortcuts);
     publish(window);
 
@@ -102,17 +107,21 @@ fn capture(window: &AppWindow, text: &str, ctrl: bool, shift: bool, alt: bool) {
         return;
     };
 
-    // Two shortcuts in the same scope with the same key would leave one of
-    // them dead with nothing on screen saying why.
-    let taken = current().into_iter().find(|(other, existing)| {
-        *other != target && other.scope() == target.scope() && *existing == binding
+    // Two shortcuts that answer to the same key somewhere would leave one of
+    // them dead with nothing on screen saying why. The derived terminal form
+    // counts: Ctrl+Shift+T as written is "new tab" inside a terminal.
+    let taken = current().into_iter().find_map(|(other, existing)| {
+        if other == target {
+            return None;
+        }
+        shortcuts::clash((target, &binding), (other, &existing)).map(|terminal| (other, terminal))
     });
 
-    if let Some((other, _)) = taken {
+    if let Some((other, in_terminal)) = taken {
         window.global::<ShortcutStore>().set_message(
             lang::tr_args(
                 "{} already uses {} in {}.",
-                &[&other.label(), &binding.text(), &scope_label(other.scope())],
+                &[&other.label(), &binding.text(), &scope_label(in_terminal)],
             )
             .into(),
         );
@@ -162,7 +171,14 @@ fn publish(window: &AppWindow) {
             ShortcutRow {
                 id: shortcut.id().into(),
                 label: shortcut.label().into(),
-                scope: shortcut.scope().into(),
+                // One list now; the field only says what the row cannot do
+                // outside a terminal.
+                scope: if shortcut.terminal_only() {
+                    "terminal"
+                } else {
+                    "any"
+                }
+                .into(),
                 keys: binding.text().into(),
                 changed: binding != fallback,
                 default_keys: fallback.text().into(),
@@ -175,7 +191,7 @@ fn publish(window: &AppWindow) {
         .set_rows(ModelRc::new(VecModel::from(rows)));
 }
 
-/// A key nobody else wanted. Returns whether it became an action.
+/// A key nobody else wanted, on the panel. Returns whether it became an action.
 ///
 /// Only what the focused item refused gets here — see `ui/main.slint`. That is
 /// what stops a panel Ctrl+W from closing the block while the terminal is
@@ -187,11 +203,54 @@ pub fn panel_key(window: &AppWindow, text: &str, ctrl: bool, shift: bool, alt: b
         return true;
     }
 
-    let bindings = current();
-    let Some(action) = shortcuts::resolve(&bindings, "panel", text, ctrl, shift, alt) else {
+    if let Some(index) = shortcuts::tab_digit(text, ctrl, shift, alt) {
+        return select_tab(window, index);
+    }
+
+    match shortcuts::resolve(&current(), false, text, ctrl, shift, alt) {
+        Some(action) => run(window, action),
+        None => false,
+    }
+}
+
+/// A key pressed with a terminal in focus. Returns whether an application
+/// shortcut took it, so `send_key` keeps it from the shell. Copy and paste
+/// are left to `terminal_action`, which needs the session.
+pub fn terminal_app_key(text: &str, ctrl: bool, shift: bool, alt: bool) -> bool {
+    let Some(window) = WINDOW.with(|slot| slot.borrow().as_ref().and_then(|weak| weak.upgrade()))
+    else {
         return false;
     };
 
+    if let Some(index) = shortcuts::tab_digit(text, ctrl, shift, alt) {
+        return select_tab(&window, index);
+    }
+
+    match shortcuts::resolve(&current(), true, text, ctrl, shift, alt) {
+        Some(Shortcut::TerminalCopy | Shortcut::TerminalPaste) | None => false,
+        Some(action) => run(&window, action),
+    }
+}
+
+/// The terminal-only shortcut this key triggers, if any.
+pub fn terminal_action(text: &str, ctrl: bool, shift: bool, alt: bool) -> Option<Shortcut> {
+    shortcuts::resolve(&current(), true, text, ctrl, shift, alt)
+}
+
+/// Activates the nth tab through the same callback a click on it uses.
+/// A digit with no such tab does nothing, and the key is not given to the shell.
+fn select_tab(window: &AppWindow, index: usize) -> bool {
+    let tabs = window.global::<WorkspaceStore>().get_tabs();
+    if let Some(tab) = tabs.row_data(index) {
+        window
+            .global::<WorkspaceStore>()
+            .invoke_tab_selected(tab.id);
+    }
+    true
+}
+
+/// Does what the shortcut says. Returns whether the key was used.
+fn run(window: &AppWindow, action: Shortcut) -> bool {
     match action {
         Shortcut::NewConnection => window.global::<ConnectionStore>().invoke_create_requested(),
         Shortcut::NewTab => window.global::<WorkspaceStore>().invoke_tab_created(),
@@ -212,21 +271,26 @@ pub fn panel_key(window: &AppWindow, text: &str, ctrl: bool, shift: bool, alt: b
             .global::<ShellStore>()
             .set_section(super::Section::Settings),
         Shortcut::LockVault => window.global::<SettingsStore>().invoke_lock_requested(),
+        // Copy and paste need the session and run in `session_flow::send_key`.
         Shortcut::TerminalCopy | Shortcut::TerminalPaste => return false,
+        // The terminal owns these. They act on the session the main window
+        // has in front; a detached window reaches them through
+        // `terminal_view_flow` instead, because it has no `SessionStore` of
+        // this window's.
+        Shortcut::TerminalSearch => window.global::<SessionStore>().invoke_terminal_search(),
+        Shortcut::TerminalZoomIn => window.global::<SessionStore>().invoke_terminal_zoom_in(),
+        Shortcut::TerminalZoomOut => window.global::<SessionStore>().invoke_terminal_zoom_out(),
+        Shortcut::TerminalZoomReset => window.global::<SessionStore>().invoke_terminal_zoom_reset(),
     }
 
     true
 }
 
-/// The terminal combination this key triggers, if any.
-pub fn terminal_action(text: &str, ctrl: bool, shift: bool, alt: bool) -> Option<Shortcut> {
-    shortcuts::resolve(&current(), "Terminal", text, ctrl, shift, alt)
-}
-
-/// The sentence for a scope identifier, for the one message that names one.
-fn scope_label(scope: &str) -> String {
-    match scope {
-        "terminal" => lang::tr("Terminal"),
-        _ => lang::tr("Panel"),
+/// The sentence for where a clash happens, for the one message that names it.
+fn scope_label(in_terminal: bool) -> String {
+    if in_terminal {
+        lang::tr("Terminal")
+    } else {
+        lang::tr("Panel")
     }
 }

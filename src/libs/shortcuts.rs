@@ -13,9 +13,14 @@ use serde::{Deserialize, Serialize};
 
 /// What a shortcut does.
 ///
-/// The panel ones only fire when nobody else wanted the key — see
-/// `ui/main.slint`. The terminal ones are resolved before the bytes go to
-/// the server, because there the key is content.
+/// One rule decides where a key answers: **inside a terminal, Ctrl+letter
+/// belongs to the shell, so the same shortcut answers to Ctrl+Shift+letter
+/// there.** The stored binding is the panel form; `Binding::terminal_form`
+/// derives the other. The terminal-only ones answer to their binding exactly
+/// as written.
+///
+/// New variants go at the END. Stored bindings are matched by `id`, so the
+/// order is free, but the Controls screen lists them in this order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Shortcut {
     NewConnection,
@@ -26,10 +31,14 @@ pub enum Shortcut {
     LockVault,
     TerminalCopy,
     TerminalPaste,
+    TerminalSearch,
+    TerminalZoomIn,
+    TerminalZoomOut,
+    TerminalZoomReset,
 }
 
 impl Shortcut {
-    pub const ALL: [Shortcut; 8] = [
+    pub const ALL: [Shortcut; 12] = [
         Shortcut::NewConnection,
         Shortcut::NewTab,
         Shortcut::TidyBlocks,
@@ -38,6 +47,10 @@ impl Shortcut {
         Shortcut::LockVault,
         Shortcut::TerminalCopy,
         Shortcut::TerminalPaste,
+        Shortcut::TerminalSearch,
+        Shortcut::TerminalZoomIn,
+        Shortcut::TerminalZoomOut,
+        Shortcut::TerminalZoomReset,
     ];
 
     pub fn id(self) -> &'static str {
@@ -50,6 +63,10 @@ impl Shortcut {
             Self::LockVault => "lock-vault",
             Self::TerminalCopy => "terminal-copy",
             Self::TerminalPaste => "terminal-paste",
+            Self::TerminalSearch => "terminal-search",
+            Self::TerminalZoomIn => "terminal-zoom-in",
+            Self::TerminalZoomOut => "terminal-zoom-out",
+            Self::TerminalZoomReset => "terminal-zoom-reset",
         }
     }
 
@@ -67,18 +84,34 @@ impl Shortcut {
             Self::LockVault => crate::lang::tr("Lock the vault"),
             Self::TerminalCopy => crate::lang::tr("Copy"),
             Self::TerminalPaste => crate::lang::tr("Paste"),
+            Self::TerminalSearch => crate::lang::tr("Search the terminal"),
+            Self::TerminalZoomIn => crate::lang::tr("Zoom in"),
+            Self::TerminalZoomOut => crate::lang::tr("Zoom out"),
+            Self::TerminalZoomReset => crate::lang::tr("Reset the zoom"),
         }
     }
 
-    /// Where the shortcut applies. The terminal is a separate scope because there almost
-    /// every key belongs to the server.
-    ///
-    /// An identifier, not a label: Slint filters the list on it and `resolve`
-    /// matches on it. What a person reads is `scope_label`.
-    pub fn scope(self) -> &'static str {
-        match self {
-            Self::TerminalCopy | Self::TerminalPaste => "terminal",
-            _ => "panel",
+    /// True for what only makes sense with a terminal in focus. Those answer
+    /// to their binding exactly as written, and never on the panel: a panel
+    /// Ctrl+C would take copy away from every text field.
+    pub fn terminal_only(self) -> bool {
+        matches!(
+            self,
+            Self::TerminalCopy
+                | Self::TerminalPaste
+                | Self::TerminalSearch
+                | Self::TerminalZoomIn
+                | Self::TerminalZoomOut
+                | Self::TerminalZoomReset
+        )
+    }
+
+    /// The combination that triggers this shortcut where the focus is.
+    pub fn binding_in(self, binding: &Binding, in_terminal: bool) -> Binding {
+        if in_terminal && !self.terminal_only() {
+            binding.terminal_form()
+        } else {
+            binding.clone()
         }
     }
 
@@ -89,13 +122,18 @@ impl Shortcut {
             Self::TidyBlocks => Binding::ctrl("L"),
             Self::CloseBlock => Binding::ctrl("W"),
             Self::OpenSettings => Binding::ctrl(","),
-            // Locking takes Shift: it is destructive for work in progress, and
-            // a clumsy Ctrl+L must not bring the sessions down.
-            Self::LockVault => Binding::ctrl_shift("L"),
-            // In the terminal, Ctrl+C and Ctrl+V belong to the server: interrupting
-            // is what everyone expects of Ctrl+C in a shell. Hence the Shift.
+            // Locking is destructive for work in progress, so it takes a
+            // harder chord than Ctrl+L. It carries Alt, which has no Shift
+            // form: it answers as written on the panel and in a terminal, and
+            // never meets the derived Ctrl+Shift+L of "tidy blocks".
+            Self::LockVault => Binding::ctrl_alt("L"),
+            // These already carry Shift and exist only in a terminal.
             Self::TerminalCopy => Binding::ctrl_shift("C"),
             Self::TerminalPaste => Binding::ctrl_shift("V"),
+            Self::TerminalSearch => Binding::ctrl_shift("F"),
+            Self::TerminalZoomIn => Binding::ctrl("="),
+            Self::TerminalZoomOut => Binding::ctrl("-"),
+            Self::TerminalZoomReset => Binding::ctrl("0"),
         }
     }
 }
@@ -122,12 +160,40 @@ impl Binding {
         }
     }
 
+    fn ctrl_alt(key: &str) -> Self {
+        Self {
+            ctrl: true,
+            shift: false,
+            alt: true,
+            key: key.to_string(),
+        }
+    }
+
     fn ctrl_shift(key: &str) -> Self {
         Self {
             ctrl: true,
             shift: true,
             alt: false,
             key: key.to_string(),
+        }
+    }
+
+    /// The combination that triggers the same action inside a terminal.
+    ///
+    /// Plain Ctrl+letter gets Shift added, because the shell owns it. Anything
+    /// else — a function key, Ctrl+comma, a binding that already has Shift or
+    /// Alt — has no such form and answers as written: adding Shift to a
+    /// symbol changes the character per keyboard layout, and a binding that
+    /// already has Shift has nowhere left to go.
+    pub fn terminal_form(&self) -> Binding {
+        let is_letter = self.key.chars().next().is_some_and(char::is_alphabetic);
+        if self.ctrl && !self.shift && !self.alt && is_letter {
+            Binding {
+                shift: true,
+                ..self.clone()
+            }
+        } else {
+            self.clone()
         }
     }
 
@@ -210,10 +276,10 @@ pub fn effective(custom: &BTreeMap<String, Binding>) -> Vec<(Shortcut, Binding)>
         .collect()
 }
 
-/// Which shortcut of that scope the key triggers.
+/// Which shortcut the key triggers, on the panel or inside a terminal.
 pub fn resolve(
     bindings: &[(Shortcut, Binding)],
-    scope: &str,
+    in_terminal: bool,
     text: &str,
     ctrl: bool,
     shift: bool,
@@ -222,9 +288,40 @@ pub fn resolve(
     bindings
         .iter()
         .find(|(shortcut, binding)| {
-            shortcut.scope() == scope && binding.matches(text, ctrl, shift, alt)
+            (in_terminal || !shortcut.terminal_only())
+                && shortcut
+                    .binding_in(binding, in_terminal)
+                    .matches(text, ctrl, shift, alt)
         })
         .map(|(shortcut, _)| *shortcut)
+}
+
+/// Where two shortcuts would answer to the same key: `Some(false)` on the
+/// panel, `Some(true)` inside a terminal, `None` when they never meet.
+/// Checked when a combination is recorded, because one of them would be dead
+/// with nothing on screen saying why.
+pub fn clash(
+    (first, first_binding): (Shortcut, &Binding),
+    (second, second_binding): (Shortcut, &Binding),
+) -> Option<bool> {
+    let on_panel =
+        !first.terminal_only() && !second.terminal_only() && first_binding == second_binding;
+    if on_panel {
+        return Some(false);
+    }
+    (first.binding_in(first_binding, true) == second.binding_in(second_binding, true))
+        .then_some(true)
+}
+
+/// Alt+1 to Alt+9 pick that tab, in both places. Fixed, not in the table: it
+/// collides with nothing in a shell, and a row for each digit would be nine
+/// lines of noise. Returns the zero-based index.
+pub fn tab_digit(text: &str, ctrl: bool, shift: bool, alt: bool) -> Option<usize> {
+    if !alt || ctrl || shift {
+        return None;
+    }
+    let digit = text.chars().next()?.to_digit(10)?;
+    (1..=9).contains(&digit).then(|| digit as usize - 1)
 }
 
 #[cfg(test)]
@@ -261,55 +358,127 @@ mod tests {
     fn every_shortcut_has_a_distinct_default() {
         let bindings = effective(&BTreeMap::new());
         for (shortcut, binding) in &bindings {
-            let clashes = bindings
-                .iter()
-                .filter(|(other, text)| {
-                    other != shortcut && other.scope() == shortcut.scope() && text == binding
-                })
-                .count();
-            assert_eq!(clashes, 0, "{} colide no escopo", shortcut.id());
+            for (other, other_binding) in &bindings {
+                if other != shortcut {
+                    assert_eq!(
+                        clash((*shortcut, binding), (*other, other_binding)),
+                        None,
+                        "{} clashes with {}",
+                        shortcut.id(),
+                        other.id()
+                    );
+                }
+            }
         }
     }
 
-    /// Ctrl+C in the terminal belongs to the server; copying takes Shift.
+    /// The plain form answers on the panel and is left to the shell inside a terminal.
+    #[test]
+    fn the_plain_form_answers_on_the_panel_only() {
+        let bindings = effective(&BTreeMap::new());
+        assert_eq!(
+            resolve(&bindings, false, "t", true, false, false),
+            Some(Shortcut::NewTab)
+        );
+        assert_eq!(resolve(&bindings, true, "t", true, false, false), None);
+    }
+
+    /// Inside a terminal the same action answers to Ctrl+Shift+letter.
+    #[test]
+    fn the_shift_form_answers_inside_a_terminal() {
+        let bindings = effective(&BTreeMap::new());
+        assert_eq!(
+            resolve(&bindings, true, "T", true, true, false),
+            Some(Shortcut::NewTab)
+        );
+        assert_eq!(resolve(&bindings, false, "T", true, true, false), None);
+    }
+
+    /// Ctrl+C in a terminal interrupts; copying is terminal-only and takes Shift.
     #[test]
     fn interrupting_the_shell_is_not_stolen_by_copy() {
         let bindings = effective(&BTreeMap::new());
+        assert_eq!(resolve(&bindings, true, "c", true, false, false), None);
+        assert_eq!(resolve(&bindings, false, "c", true, false, false), None);
         assert_eq!(
-            resolve(&bindings, "terminal", "c", true, false, false),
-            None
-        );
-        assert_eq!(
-            resolve(&bindings, "terminal", "C", true, true, false),
+            resolve(&bindings, true, "C", true, true, false),
             Some(Shortcut::TerminalCopy)
         );
+        assert_eq!(resolve(&bindings, false, "C", true, true, false), None);
     }
 
-    /// The scope separates: a panel shortcut does not answer in the terminal.
+    /// Ctrl+Shift+L inside a terminal is "tidy blocks"; locking is Ctrl+Alt+L
+    /// and answers to that everywhere.
     #[test]
-    fn a_scope_only_answers_for_itself() {
+    fn locking_does_not_collide_with_the_shift_form_of_tidy() {
         let bindings = effective(&BTreeMap::new());
         assert_eq!(
-            resolve(&bindings, "panel", "t", true, false, false),
-            Some(Shortcut::NewTab)
+            resolve(&bindings, true, "L", true, true, false),
+            Some(Shortcut::TidyBlocks)
         );
-        assert_eq!(
-            resolve(&bindings, "terminal", "t", true, false, false),
-            None
-        );
+        for in_terminal in [false, true] {
+            assert_eq!(
+                resolve(&bindings, in_terminal, "l", true, false, true),
+                Some(Shortcut::LockVault)
+            );
+        }
+    }
+
+    /// A custom binding with no Shift form answers as written in both places.
+    #[test]
+    fn a_binding_without_a_shift_form_is_the_same_everywhere() {
+        let mut custom = BTreeMap::new();
+        custom.insert("new-tab".to_string(), Binding::ctrl("5"));
+        custom.insert("close-block".to_string(), Binding::ctrl_shift("X"));
+
+        let bindings = effective(&custom);
+        for in_terminal in [false, true] {
+            assert_eq!(
+                resolve(&bindings, in_terminal, "5", true, false, false),
+                Some(Shortcut::NewTab)
+            );
+            assert_eq!(
+                resolve(&bindings, in_terminal, "X", true, true, false),
+                Some(Shortcut::CloseBlock)
+            );
+        }
     }
 
     #[test]
     fn a_custom_binding_replaces_the_default() {
         let mut custom = BTreeMap::new();
-        custom.insert("new-tab".to_string(), Binding::ctrl_shift("T"));
+        custom.insert("new-tab".to_string(), Binding::ctrl("J"));
 
         let bindings = effective(&custom);
-        assert_eq!(resolve(&bindings, "panel", "t", true, false, false), None);
+        assert_eq!(resolve(&bindings, false, "t", true, false, false), None);
         assert_eq!(
-            resolve(&bindings, "panel", "T", true, true, false),
+            resolve(&bindings, false, "j", true, false, false),
             Some(Shortcut::NewTab)
         );
+        assert_eq!(
+            resolve(&bindings, true, "J", true, true, false),
+            Some(Shortcut::NewTab)
+        );
+    }
+
+    #[test]
+    fn a_binding_that_meets_a_derived_form_is_a_clash() {
+        // Ctrl+Shift+T as written is the terminal form of "new tab".
+        let taken = Binding::ctrl_shift("T");
+        let default = Shortcut::NewTab.default_binding();
+        assert_eq!(
+            clash((Shortcut::CloseBlock, &taken), (Shortcut::NewTab, &default)),
+            Some(true)
+        );
+    }
+
+    #[test]
+    fn alt_digits_pick_a_tab() {
+        assert_eq!(tab_digit("1", false, false, true), Some(0));
+        assert_eq!(tab_digit("9", false, false, true), Some(8));
+        assert_eq!(tab_digit("0", false, false, true), None);
+        assert_eq!(tab_digit("1", false, false, false), None);
+        assert_eq!(tab_digit("1", true, false, true), None);
     }
 
     #[test]

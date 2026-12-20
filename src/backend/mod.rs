@@ -21,6 +21,7 @@ mod ledger;
 mod local_channel;
 mod monitor;
 mod session_pointer;
+pub use session_pointer::SearchCommand;
 mod session_state;
 mod session_view;
 pub mod sessions;

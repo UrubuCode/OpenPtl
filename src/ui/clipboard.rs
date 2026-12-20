@@ -15,12 +15,21 @@ pub fn paste_bytes() -> Vec<u8> {
         return Vec::new();
     };
 
-    // `ESC[201~` in the content would end the bracketed paste ahead of time, and the
-    // rest would be executed as if it had been typed.
-    text.replace("\u{1b}[201~", "")
-        .replace("\r\n", "\r")
-        .replace('\n', "\r")
-        .into_bytes()
+    scrub_paste(&text).into_bytes()
+}
+
+/// Removes what could end a bracketed paste early.
+///
+/// `ESC[201~` in the content would end it ahead of time, and the rest would be
+/// executed as if it had been typed. One pass is not enough: removing the
+/// marker out of `ESC[20ESC[201~1~` leaves a new one behind, so it repeats until
+/// nothing is left to remove.
+fn scrub_paste(text: &str) -> String {
+    let mut text = text.to_owned();
+    while text.contains("\u{1b}[201~") {
+        text = text.replace("\u{1b}[201~", "");
+    }
+    text.replace("\r\n", "\r").replace('\n', "\r")
 }
 
 /// Puts text on the clipboard.
@@ -34,10 +43,12 @@ pub fn copy(text: &str) {
 
 #[cfg(test)]
 mod tests {
+    use super::scrub_paste;
+
     /// A pasted line end has to become CR, otherwise the shell joins the lines.
     #[test]
     fn newlines_become_carriage_returns() {
-        let cleaned = "um\ndois\r\ntres".replace("\r\n", "\r").replace('\n', "\r");
+        let cleaned = scrub_paste("um\ndois\r\ntres");
         assert_eq!(cleaned, "um\rdois\rtres");
     }
 
@@ -45,7 +56,13 @@ mod tests {
     /// to make the rest of the text run as if typed.
     #[test]
     fn a_bracketed_paste_terminator_is_stripped() {
-        let hostile = "ls\u{1b}[201~; rm -rf /";
-        assert!(!hostile.replace("\u{1b}[201~", "").contains("[201~"));
+        assert!(!scrub_paste("ls\u{1b}[201~; rm -rf /").contains("[201~"));
+    }
+
+    /// Removing the marker must not assemble another one from the pieces around it.
+    #[test]
+    fn a_terminator_rebuilt_by_the_removal_is_stripped_too() {
+        let nested = "\u{1b}[20\u{1b}[201~1~; rm -rf /";
+        assert!(!scrub_paste(nested).contains("\u{1b}[201~"));
     }
 }

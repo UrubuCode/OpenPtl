@@ -28,6 +28,9 @@ export component UiTextInput inherits Rectangle {
     horizontal-stretch: 1;
     min-height: input.preferred-height;
 
+    /// Puts the caret in the field, for whoever opens a panel around it.
+    public function focus-input() { input.focus(); }
+
     if root.text == "" && !input.has-focus: Text {
         x: 0;
         width: parent.width;
