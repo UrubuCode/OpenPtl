@@ -322,7 +322,7 @@ It holds no vault: every request goes through `openptl-native-host` (`src/bin/`)
 
 **Losing access closes the connections.** They watch `VaultManager::lock_signal`, a guard in `VaultRuntime` that every way of locking drops and cancelling a sync does not, so a new path that locks the vault needs no extra hook. The user's own SSH sessions still survive a lock.
 
-**A connection always has a screen.** Each one gets a read-only terminal block (`BlockKind::Agent`) that opens by itself and shows commands and output live. `ui/agent_blocks.rs` cuts any connection whose block, tab or window was closed, so an AI is never connected out of sight. Escape sequences are stripped from that output: they could rewrite what the user is checking. These blocks read `AgentStore.screens` by session id, because `SessionStore` holds the lines of a single active session.
+**A connection always has a screen.** Each one gets a read-only terminal block (`BlockKind::Agent`) that opens by itself and shows commands and output live. `ui/agent_blocks.rs` cuts any connection whose block, tab or window was closed, so an AI is never connected out of sight. Escape sequences are stripped from that output: they could rewrite what the user is checking. These blocks are drawn by the same `Surface` as a normal session, from a `Screen` that `backend/agent/screens.rs` reads off its own `Emulator` (no cursor), and read `SessionStore.terminal-frames` by session id. Nothing is wired for keys or gestures there, in the workspace or in a detached window.
 
 **Organizing the vault is a separate permission**, in `agent_manage.bin`, off by default. With it the AI sees name, address and user of every connection and may create, edit, move, delete, clear and import from Termius (`backend/agent/manage.rs`), never a secret. Every change is confirmed with the exact list; the proposal is computed again after the yes and must be identical. Changing address, port or user drops that server's release, otherwise the AI could point a saved password at another host.
 
@@ -388,6 +388,10 @@ as an error on our side.
 ## Opening a connection
 
 `Backend::session_open` always returns a session, even without a credential: every failure must show in the block, never in a field no screen draws. `SshSession::connect_with` reports each step to `libs/ssh/progress.rs` (credential, server, identity, access, session), and `ui/components/connect-view.slint` covers the block until it opens. Retrying and accepting a host reuse the same session. The text of a step never carries a secret. A host whose key changed must never look like a new one.
+
+## The terminal
+
+One renderer. `libs/terminal_render` rasterises a `Screen` (what `Emulator::screen_cached` reads off alacritty) into a picture, and `ui/terminal_surface_flow.rs` keeps one `Surface` per session and hands Slint an `Image` per frame, only when something changed. Slint draws nothing of the grid: `TerminalSurface` is an `Image` and a `TouchArea` that report PHYSICAL pixels, and the cell under a position is `Surface::hit` in Rust. A session, an AI connection and a detached window all go through it. There is no span-based path any more, and no preference to choose one.
 
 ## SSH certificates
 

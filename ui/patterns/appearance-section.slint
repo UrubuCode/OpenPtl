@@ -6,7 +6,6 @@ import { UiSelect } from "../components/select.slint";
 import { SettingsStore } from "../state/settings.slint";
 import { SessionStore } from "../state/session.slint";
 import { UiButton } from "../components/button.slint";
-import { TerminalText } from "../components/terminal-text.slint";
 
 /// The colour theme.
 ///
@@ -74,23 +73,6 @@ export component AppearanceSection inherits VerticalLayout {
         selected(id) => { SessionStore.terminal-font-chosen(id); }
     }
 
-    UiSelect {
-        label: @tr("Terminal renderer");
-        options: [
-            { id: "classic", label: @tr("Classic") },
-            { id: "surface", label: @tr("New (experimental)") },
-        ];
-        current: SessionStore.terminal-surface ? "surface" : "classic";
-        current-label: SessionStore.terminal-surface ? @tr("New (experimental)") : @tr("Classic");
-        selected(id) => { SessionStore.terminal-renderer-chosen(id); }
-    }
-    Text {
-        text: @tr("The new renderer draws the terminal as one picture. It is still being built and may be missing things.");
-        font-size: Type.caption;
-        color: Theme.text-muted;
-        wrap: word-wrap;
-    }
-
     HorizontalLayout {
         spacing: Theme.space-sm;
         alignment: start;
@@ -112,41 +94,6 @@ export component AppearanceSection inherits VerticalLayout {
         }
         UiButton { label: "+"; compact: true; clicked => { SessionStore.terminal-zoom-in(); } }
         UiButton { label: @tr("Reset"); compact: true; clicked => { SessionStore.terminal-zoom-reset(); } }
-    }
-
-    UiSelect {
-        label: @tr("Text thickness");
-        options: [
-            { id: "off", label: @tr("Off") },
-            { id: "soft", label: @tr("Soft") },
-            { id: "medium", label: @tr("Medium") },
-            { id: "strong", label: @tr("Strong") },
-        ];
-        current: SessionStore.terminal-thickness;
-        current-label: SessionStore.terminal-thickness == "off" ? @tr("Off")
-            : SessionStore.terminal-thickness == "soft" ? @tr("Soft")
-            : SessionStore.terminal-thickness == "strong" ? @tr("Strong")
-            : @tr("Medium");
-        selected(id) => { SessionStore.terminal-thickness-chosen(id); }
-    }
-
-    // The specimen draws the way the terminal does, so the difference between the
-    // steps is visible while choosing.
-    Rectangle {
-        background: Theme.terminal-bg;
-        border-radius: Theme.radius-sm;
-        height: SessionStore.terminal-font-size * 2.4;
-
-        TerminalText {
-            x: Theme.space-sm;
-            width: parent.width - 2 * Theme.space-sm;
-            text: "The quick brown fox 0123456789 {}[]";
-            font-family: SessionStore.terminal-font;
-            font-size: SessionStore.terminal-font-size;
-            font-weight: Type.weight-regular;
-            boost: SessionStore.terminal-boost;
-            ink: Theme.text-primary;
-        }
     }
 }
 

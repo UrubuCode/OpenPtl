@@ -4,8 +4,8 @@ import { TerminalSearchBar } from "./terminal-search-bar.slint";
 
 /// The terminal, drawn by Rust: one `Image` and one `TouchArea`.
 ///
-/// Everything the classic `TerminalView` builds out of spans, a cursor
-/// rectangle, box-drawing shapes and an invisible link overlay is, here, a
+/// Everything a terminal needs — text runs, a cursor
+/// rectangle, box-drawing shapes and addresses — is here a
 /// picture that `src/libs/terminal_render` rasterised. This component only
 ///
 /// - shows that picture at its own pixel size,

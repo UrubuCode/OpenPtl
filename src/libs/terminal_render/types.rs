@@ -145,6 +145,21 @@ impl Screen {
         &self.cells[row * self.cols + col]
     }
 
+    /// The text of each row, trailing blanks trimmed. For tests, which would
+    /// otherwise each rebuild it from the cells.
+    #[cfg(test)]
+    pub fn lines(&self) -> Vec<String> {
+        let text = |row: &[Cell]| -> String {
+            let line: String = row
+                .iter()
+                .filter(|cell| cell.width > 0)
+                .map(|cell| cell.ch)
+                .collect();
+            line.trim_end().to_string()
+        };
+        self.cells.chunks(self.cols.max(1)).map(text).collect()
+    }
+
     /// Writes plain characters from `col` on, one cell each, keeping the
     /// attributes already in the cells.
     pub fn put_str(&mut self, row: usize, col: usize, text: &str) {
@@ -210,6 +225,52 @@ impl Theme {
             search_bg: p(120, 90, 0),
             search_current_bg: p(200, 140, 0),
             search_fg: p(255, 255, 255),
+            dim_factor: 0.66,
+            bold_is_bright: false,
+            coverage: CoverageParams::default(),
+        }
+    }
+
+    /// A palette for a light background (`#fbfbfd`).
+    ///
+    /// Base: the "Light+" terminal colours of VS Code (`terminal.ansi*` in
+    /// the Light+ theme), chosen because they were designed for a white
+    /// background and keep the usual hue of every index: black stays dark,
+    /// white is a dark grey, bright black is a mid grey and bright white is
+    /// the darkest of the greys, since "brighter" on paper means stronger.
+    /// The green, yellow and cyan of the original (about 2.5:1 to 3.5:1) were
+    /// darkened until each reaches 4.5:1 and still reads as its own hue.
+    /// The sixteen contrasts are asserted in `palette::tests`.
+    pub fn light() -> Self {
+        let p = |r, g, b| Rgb(r, g, b);
+        Theme {
+            foreground: p(23, 25, 32),
+            background: p(251, 251, 253),
+            palette: [
+                p(0, 0, 0),
+                p(205, 49, 49),
+                p(15, 123, 15),
+                p(118, 121, 0),
+                p(4, 81, 165),
+                p(170, 0, 170),
+                p(3, 110, 138),
+                p(90, 90, 90),
+                p(102, 102, 102),
+                p(214, 40, 40),
+                p(19, 133, 19),
+                p(148, 107, 0),
+                p(26, 111, 209),
+                p(190, 36, 190),
+                p(9, 124, 154),
+                p(46, 46, 46),
+            ],
+            cursor: p(23, 25, 32),
+            cursor_text: p(251, 251, 253),
+            selection_bg: p(173, 214, 255),
+            selection_fg: None,
+            search_bg: p(255, 232, 140),
+            search_current_bg: p(255, 170, 60),
+            search_fg: p(23, 25, 32),
             dim_factor: 0.66,
             bold_is_bright: false,
             coverage: CoverageParams::default(),

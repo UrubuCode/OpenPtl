@@ -1,11 +1,3 @@
-import { TermLine } from "../models/terminal.slint";
-
-/// The terminal of an AI connection. Each block finds its own by the session.
-export struct AgentScreenRow {
-    session: string,
-    lines: [TermLine],
-}
-
 export struct AgentServerRow {
     id: string,
     name: string,
@@ -51,7 +43,6 @@ export global AgentStore {
     /// Command that registers OpenPtl with the AI.
     in property <string> register-command;
     in property <string> error;
-    in property <[AgentScreenRow]> screens;
 
     callback refresh-requested();
     callback enabled-changed(bool);
@@ -63,5 +54,4 @@ export global AgentStore {
     callback all-allowed(int);
     callback cut-requested();
     callback register-copied();
-    callback screen-resized(string, length, length, length, length);
 }

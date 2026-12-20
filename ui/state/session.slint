@@ -1,6 +1,5 @@
 import { HostChallenge, SessionRow, ConnectProgress, GaugeRow, TerminalOverlay, TerminalFrame } from "../models/session.slint";
 import { SelectOption } from "../models/select-option.slint";
-import { TermLine } from "../models/terminal.slint";
 
 /// Open sessions, host confirmation and the terminal grid.
 ///
@@ -15,10 +14,6 @@ export global SessionStore {
     in property <HostChallenge> challenge;
     in property <[SessionRow]> rows;
     in property <string> active;
-    in property <[TermLine]> terminal-lines;
-    /// Cursor position in the grid, in cells.
-    in property <int> terminal-cursor-col;
-    in property <int> terminal-cursor-row;
     in property <string> status-message;
     /// The ones that are opening or stopped along the way.
     in property <[ConnectProgress]> connecting;
@@ -32,14 +27,8 @@ export global SessionStore {
     /// Monospaced families installed on this machine, for the picker.
     in property <[SelectOption]> terminal-fonts;
     in property <string> terminal-font-label;
-    /// Text thickness: the chosen step, and the shift of the second stamp it means.
-    in property <string> terminal-thickness: "medium";
-    in property <length> terminal-boost: 0.3px;
     /// The search bar and the hovered address.
     in property <TerminalOverlay> terminal-overlay;
-    /// Which renderer draws the terminal: our own rasteriser (`true`) or the
-    /// classic one. A preference, so a block can pick its component on it.
-    in property <bool> terminal-surface: false;
     /// One picture per session, written by `terminal_surface_flow.rs`.
     in property <[TerminalFrame]> terminal-frames;
 
@@ -61,9 +50,6 @@ export global SessionStore {
     /// Text, Ctrl, Alt, Shift. Shift is included because the copy and
     /// paste shortcuts are Ctrl+Shift: Ctrl+C alone must keep interrupting.
     callback terminal-input-sent(string, bool, bool, bool);
-    callback terminal-resized(string, length, length, length, length);
-    /// Session, gesture (`press`, `drag`, `release`, `paste`, `scroll`, ...), and a cell or line count.
-    callback terminal-pointer(string, string, int, int);
 
     /// What the terminal shortcuts call. The names are the shortcut ids, so
     /// a binding wires in with one `invoke_` and no translation.
@@ -72,8 +58,6 @@ export global SessionStore {
     callback terminal-zoom-out();
     callback terminal-zoom-reset();
     callback terminal-font-chosen(string);
-    callback terminal-thickness-chosen(string);
-    callback terminal-renderer-chosen(string);
     /// New rasteriser: session, width and height in PHYSICAL pixels, the scale
     /// factor, and whether the theme is dark. Rust divides by the cell.
     callback surface-resized(string, int, int, float, bool);

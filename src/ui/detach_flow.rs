@@ -15,9 +15,9 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use slint::{ComponentHandle, ModelRc, VecModel};
+use slint::ComponentHandle;
 
-use super::{AppWindow, BlockKind, BlockWindow, HostChallenge, SessionStore, TermLine};
+use super::{AppWindow, BlockKind, BlockWindow, HostChallenge, SessionStore};
 use crate::backend::Backend;
 
 thread_local! {
@@ -64,45 +64,26 @@ pub fn detach(
     window.set_label(label.into());
     window.set_kind(kind);
 
-    let facade = Arc::clone(&backend);
+    // Physical pixels in; the cell is found in Rust.
     let id = session_id.to_string();
-    window.on_input_sent(move |text, ctrl, alt, shift| {
-        super::session_flow::send_key(&facade, &id, &text, ctrl, alt, shift);
-    });
-
-    let facade = Arc::clone(&backend);
-    let id = session_id.to_string();
-    window.on_pointer(move |action, a, b| {
-        super::terminal_pointer_flow::handle(&facade, &id, &action, a, b);
-    });
-
-    let facade = Arc::clone(&backend);
-    let id = session_id.to_string();
-    window.on_surface_resized(move |width, height, cell_w, cell_h| {
-        let cols = if cell_w > 0.0 {
-            (width / cell_w) as u32
-        } else {
-            80
-        };
-        let rows = if cell_h > 0.0 {
-            (height / cell_h) as u32
-        } else {
-            24
-        };
-        facade.session_resize(&id, cols.max(1), rows.max(1));
-        facade.agent_screen_resize(&id, cols.max(1) as u16, rows.max(1) as u16);
-    });
-
-    // The new renderer: physical pixels in, the cell is found in Rust.
-    let id = session_id.to_string();
-    window.on_surface_resized_px(move |width, height, scale, dark| {
+    window.on_surface_resized(move |width, height, scale, dark| {
         super::terminal_surface_flow::resized(&id, width, height, scale, dark);
     });
-    let facade = Arc::clone(&backend);
-    let id = session_id.to_string();
-    window.on_surface_pointer(move |action, x, y| {
-        super::terminal_surface_input::pointer(&facade, &id, &action, x, y);
-    });
+
+    // An AI connection's window is read-only: no key and no gesture is wired,
+    // so nothing typed or clicked there reaches anything.
+    if !matches!(kind, BlockKind::Agent) {
+        let facade = Arc::clone(&backend);
+        let id = session_id.to_string();
+        window.on_input_sent(move |text, ctrl, alt, shift| {
+            super::session_flow::send_key(&facade, &id, &text, ctrl, alt, shift);
+        });
+        let facade = Arc::clone(&backend);
+        let id = session_id.to_string();
+        window.on_surface_pointer(move |action, x, y| {
+            super::terminal_surface_input::pointer(&facade, &id, &action, x, y);
+        });
+    }
     super::terminal_surface_flow::seed(&window, session_id);
 
     let main_handle = main.as_weak();
@@ -202,7 +183,7 @@ pub fn close(session_id: &str) {
     });
 }
 
-/// Pushes the grid to every detached window.
+/// Pushes the connection state to every detached window.
 ///
 /// Called on the same redraw notice as the main window: the session is a single
 /// one, and the ones that draw it are all the windows that show it.
@@ -242,34 +223,10 @@ pub fn refresh(main: &AppWindow, backend: &Backend) {
                 continue;
             }
 
+            // The surface paints the grid itself, on its own frame: all that is
+            // pushed here is the status line.
             let status = backend.session_status(session_id);
-            window.set_status(status.clone().unwrap_or_default().into());
-
-            // The new renderer paints this window itself, on its own frame.
-            if matches!(window.get_kind(), BlockKind::Terminal)
-                && super::terminal_surface_flow::enabled()
-            {
-                continue;
-            }
-
-            let lines: Vec<TermLine> = match &status {
-                // While there is no grid, the state is the content.
-                Some(text) => vec![super::session_flow::plain_line(text)],
-                None => backend
-                    .terminal_rows(session_id)
-                    .into_iter()
-                    .map(super::session_flow::to_term_line)
-                    .collect(),
-            };
-            window.set_lines(ModelRc::new(VecModel::from(lines)));
-
-            // Nobody types in the AI's terminal: no cursor.
-            let (col, row) = match window.get_kind() {
-                BlockKind::Agent => (0, -1),
-                _ => backend.terminal_cursor(session_id),
-            };
-            window.set_cursor_col(col);
-            window.set_cursor_row(row);
+            window.set_status(status.unwrap_or_default().into());
         }
     });
 }

@@ -168,6 +168,7 @@ impl Emulator {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::libs::terminal_render::Marks;
 
     fn drag(term: &mut Emulator, from: (i32, i32), to: (i32, i32)) -> Outcome {
         term.pointer(Pointer::Press {
@@ -244,9 +245,9 @@ mod tests {
             clicks: 1,
         });
         term.pointer(Pointer::Drag { col: 4, row: 0 });
-        let spans = &term.rows()[0].spans;
-        assert!(spans[0].inverse && spans[0].text == "hello");
-        assert!(!spans[1].inverse);
+        let screen = term.screen();
+        assert!((0..5).all(|col| screen.cell(0, col).marks.has(Marks::SELECTED)));
+        assert!(!screen.cell(0, 5).marks.has(Marks::SELECTED));
     }
 
     #[test]
@@ -254,9 +255,9 @@ mod tests {
         let mut term = Emulator::new(10, 2);
         term.feed(b"one\r\ntwo\r\nthree\r\nfour");
         assert!(term.pointer(Pointer::Scroll(2)).redraw);
-        assert!(term.rows()[0].spans[0].text.starts_with("one"));
+        assert!(term.screen().lines()[0].starts_with("one"));
         assert!(term.pointer(Pointer::Bottom).redraw);
-        assert!(term.rows()[0].spans[0].text.starts_with("three"));
+        assert!(term.screen().lines()[0].starts_with("three"));
         assert!(!term.pointer(Pointer::Bottom).redraw);
     }
 

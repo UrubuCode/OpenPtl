@@ -12,7 +12,6 @@ use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 use super::{
     AppWindow, BlockKind, GaugeRow, HostChallenge, Section, SessionRow, SessionStore, ShellStore,
-    TermLine, TermSpan,
 };
 use crate::backend::Backend;
 use crate::lang;
@@ -58,7 +57,7 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
             // freezes.
             super::detach_flow::refresh(&window, &facade);
             super::files_flow::refresh(&window, &facade);
-            // The new renderer paints on its own frame; this only marks it, and
+            // The surface paints on its own frame; this only marks it, and
             // paints at once when a key is waiting for its echo.
             super::terminal_surface_flow::on_output();
         });
@@ -160,30 +159,6 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
             send_key(&facade, &session, &text, ctrl, alt, shift);
         });
 
-    let facade = Arc::clone(&backend);
-    window
-        .global::<SessionStore>()
-        .on_terminal_pointer(move |session, action, a, b| {
-            super::terminal_pointer_flow::handle(&facade, &session, &action, a, b);
-        });
-
-    let facade = Arc::clone(&backend);
-    window.global::<SessionStore>().on_terminal_resized(
-        move |id, width, height, cell_w, cell_h| {
-            let cols = if cell_w > 0.0 {
-                (width / cell_w) as u32
-            } else {
-                80
-            };
-            let rows = if cell_h > 0.0 {
-                (height / cell_h) as u32
-            } else {
-                24
-            };
-            facade.session_resize(&id, cols.max(1), rows.max(1));
-        },
-    );
-
     let handle = window.as_weak();
     let facade = Arc::clone(&backend);
     window.global::<SessionStore>().on_closed(move |id| {
@@ -218,8 +193,8 @@ fn refresh_rows(window: &AppWindow, backend: &Backend) {
         .set_rows(ModelRc::new(VecModel::from(rows)));
 }
 
-/// Publishes the active session's grid, and handles what arrived from the
-/// background.
+/// Publishes what arrived from the background: connection steps and the host
+/// waiting for confirmation. The grid is not here: the surface reads it itself.
 fn refresh_terminal(window: &AppWindow, backend: &Backend, pending: &Mutex<PendingHost>) {
     super::connect_flow::publish(window, backend);
 
@@ -253,102 +228,12 @@ fn refresh_terminal(window: &AppWindow, backend: &Backend, pending: &Mutex<Pendi
         return;
     }
 
-    // While there is no grid, the block shows the state as text: staying
-    // empty during the handshake looked like nothing had happened.
+    // While there is no grid the connection view covers the block; the status
+    // is what the status line of the window shows.
     if let Some(status) = backend.session_status(&session) {
         window
             .global::<SessionStore>()
-            .set_status_message(status.clone().into());
-        window
-            .global::<SessionStore>()
-            .set_terminal_lines(ModelRc::new(VecModel::from(vec![plain_line(&status)])));
-        return;
-    }
-
-    // The new renderer reads the screen itself, on its own frame: nothing of
-    // the grid is republished here, which is the whole point of it.
-    if super::terminal_surface_flow::enabled() {
-        return;
-    }
-
-    publish_grid(window, backend, &session);
-}
-
-/// Switching back to the classic renderer: brings the grid it stopped
-/// publishing up to date, in the main window and the detached ones.
-pub(super) fn republish(window: &AppWindow, backend: &Backend) {
-    let session = window.global::<SessionStore>().get_active().to_string();
-    if !session.is_empty() && backend.session_status(&session).is_none() {
-        publish_grid(window, backend, &session);
-    }
-    super::detach_flow::refresh(window, backend);
-}
-
-/// The active session's grid and cursor, as Slint elements (classic path).
-fn publish_grid(window: &AppWindow, backend: &Backend, session: &str) {
-    let lines: Vec<TermLine> = backend
-        .terminal_rows(session)
-        .into_iter()
-        .map(to_term_line)
-        .collect();
-
-    let store = window.global::<SessionStore>();
-    store.set_terminal_lines(ModelRc::new(VecModel::from(lines)));
-
-    let (col, row) = backend.terminal_cursor(session);
-    store.set_terminal_cursor_col(col);
-    store.set_terminal_cursor_row(row);
-}
-
-fn rgb((r, g, b): (u8, u8, u8)) -> slint::Color {
-    slint::Color::from_rgb_u8(r, g, b)
-}
-
-/// A line of text with no colour, to show state where there is no grid yet.
-pub(super) fn plain_line(text: &str) -> TermLine {
-    TermLine {
-        spans: ModelRc::new(VecModel::from(vec![TermSpan {
-            text: text.into(),
-            foreground: -1,
-            background: -1,
-            foreground_rgb: rgb((0, 0, 0)),
-            background_rgb: rgb((0, 0, 0)),
-            bold: false,
-            inverse: false,
-            cells: text.chars().count() as i32,
-            rects: ModelRc::default(),
-            round: 0,
-        }])),
-    }
-}
-
-/// A row of the grid, as Slint draws it.
-pub(super) fn to_term_line(row: crate::libs::terminal::Row) -> TermLine {
-    TermLine {
-        spans: ModelRc::new(VecModel::from(
-            row.spans
-                .into_iter()
-                .map(|span| {
-                    let (rects, round) = match span.art.then(|| span.text.chars().next()).flatten()
-                    {
-                        Some(c) => super::art_cache::shape_of(c),
-                        None => (ModelRc::default(), 0),
-                    };
-                    TermSpan {
-                        text: span.text.into(),
-                        foreground: span.foreground,
-                        background: span.background,
-                        foreground_rgb: rgb(span.foreground_rgb),
-                        background_rgb: rgb(span.background_rgb),
-                        bold: span.bold,
-                        inverse: span.inverse,
-                        cells: span.cells,
-                        rects,
-                        round,
-                    }
-                })
-                .collect::<Vec<_>>(),
-        )),
+            .set_status_message(status.into());
     }
 }
 

@@ -356,13 +356,9 @@ async fn the_user_watches_it_live_and_closing_the_screen_cuts() {
     assert_eq!(screens.len(), 1);
     assert!(screens[0].id == id && screens[0].title.starts_with("AI · Loja"));
     let shows = |text: &str| {
-        let rows = world.link.screens.rows(&id);
-        let line = |row: &crate::libs::terminal::Row| -> String {
-            row.spans.iter().map(|span| span.text.as_str()).collect()
-        };
-        rows.iter()
-            .any(|row| line(row).contains(text))
-            .then_some(())
+        let screen = world.link.screens.screen(&id)?;
+        let found = screen.lines().iter().any(|line| line.contains(text));
+        found.then_some(())
     };
     // It is still running, and the output already shows.
     bridge.send(2, run(&id, "enxurrada")).await;
@@ -381,7 +377,7 @@ async fn the_user_watches_it_live_and_closing_the_screen_cuts() {
         .ask(json!({ "kind": "disconnect", "connection": id }))
         .await;
     let ended = || {
-        let rows = format!("{:?}", world.link.screens.rows(&id));
+        let rows = format!("{:?}", world.link.screens.screen(&id).map(|s| s.lines()));
         (rows.contains("saida") && rows.contains("Connection closed")).then_some(())
     };
     wait(ended).await;

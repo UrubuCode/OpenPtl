@@ -8,7 +8,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard};
 
 use crate::libs::cancel::CancelToken;
-use crate::libs::terminal::{Emulator, Row};
+use crate::libs::terminal::Emulator;
+use crate::libs::terminal_render::Screen as Picture;
 
 const DIM: &str = "\x1b[90m";
 const CYAN: &str = "\x1b[36m";
@@ -108,10 +109,14 @@ impl Screens {
         list.iter().map(|screen| screen.shown.clone()).collect()
     }
 
-    pub(super) fn rows(&self, id: &str) -> Vec<Row> {
-        let list = self.lock();
-        let found = list.iter().find(|screen| screen.shown.id == id);
-        found.map_or_else(Vec::new, |screen| screen.emulator.rows())
+    /// What the rasteriser draws for this connection: the same `Screen` a
+    /// normal session produces. No cursor, because nobody types here.
+    pub(super) fn screen(&self, id: &str) -> Option<Picture> {
+        let mut list = self.lock();
+        let found = list.iter_mut().find(|screen| screen.shown.id == id)?;
+        let mut picture = found.emulator.screen_cached(false).clone();
+        picture.cursor = None;
+        Some(picture)
     }
 
     pub(super) fn revision(&self) -> u64 {
@@ -176,11 +181,7 @@ mod tests {
     use super::*;
 
     fn text(screens: &Screens, id: &str) -> Vec<String> {
-        let line = |row: &Row| {
-            let spans = row.spans.iter().map(|span| span.text.as_str());
-            spans.collect::<String>().trim_end().to_string()
-        };
-        let mut lines: Vec<_> = screens.rows(id).iter().map(line).collect();
+        let mut lines = screens.screen(id).map(|s| s.lines()).unwrap_or_default();
         while lines.last().is_some_and(String::is_empty) {
             lines.pop();
         }
@@ -217,6 +218,6 @@ mod tests {
         let before = screens.revision();
         vault.cancel();
         assert!(screens.revision() > before);
-        assert!(ids().is_empty() && screens.rows("b").is_empty());
+        assert!(ids().is_empty() && screens.screen("b").is_none());
     }
 }

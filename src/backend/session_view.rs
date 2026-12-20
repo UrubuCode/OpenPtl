@@ -1,4 +1,4 @@
-//! Reading and input of an open session: cursor, kind and paste.
+//! Reading and input of an open session: kind, screen and paste.
 //!
 //! Separate from `sessions`, which already handles the lifecycle and went
 //! past the line limit. Only what the interface queries or sends goes here.
@@ -7,23 +7,6 @@ use std::sync::Arc;
 
 use super::sessions::SessionState;
 use super::Backend;
-
-impl Backend {
-    /// Where the session's cursor is, as (column, row).
-    pub fn terminal_cursor(&self, session_id: &str) -> (i32, i32) {
-        let emulator = {
-            let Ok(sessions) = self.sessions.lock() else {
-                return (0, 0);
-            };
-            match sessions.get(session_id) {
-                Some(open) => Arc::clone(&open.emulator),
-                None => return (0, 0),
-            }
-        };
-
-        emulator.lock().map(|term| term.cursor()).unwrap_or((0, 0))
-    }
-}
 
 impl Backend {
     /// Is the session browsing only, with no shell?
@@ -121,7 +104,11 @@ impl Backend {
             sessions
                 .get(session_id)
                 .map(|open| Arc::clone(&open.emulator))
-        })?;
+        });
+        // Not a session of ours: the screen of an AI connection, read-only.
+        let Some(emulator) = emulator else {
+            return self.agent_screen(session_id);
+        };
         // `screen_cached` and not `screen_focused`: the cached one re-reads
         // only the columns alacritty reports as damaged, and recomputes the
         // selection and search marks only for those rows. The full read was

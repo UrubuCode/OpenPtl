@@ -182,8 +182,8 @@ impl Backend {
         self.agent.close_screen(id);
     }
 
-    pub(super) fn agent_screen_rows(&self, id: &str) -> Vec<crate::libs::terminal::Row> {
-        self.agent.screens.rows(id)
+    pub(super) fn agent_screen(&self, id: &str) -> Option<crate::libs::terminal_render::Screen> {
+        self.agent.screens.screen(id)
     }
 
     pub fn agent_screen_resize(&self, id: &str, cols: u16, rows: u16) {

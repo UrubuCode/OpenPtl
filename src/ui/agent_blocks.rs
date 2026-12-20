@@ -6,12 +6,12 @@
 
 use std::collections::HashSet;
 
-use slint::{ComponentHandle, Model, ModelRc, VecModel};
+use slint::ComponentHandle;
 
+use super::terminal_surface_flow;
 use super::workspace_flow::{open_session_block, publish, STATE};
-use super::{detach_flow, session_flow};
-use super::{AgentScreenRow, AgentStore, AppWindow, BlockKind, Section, ShellStore};
-use crate::backend::{AgentScreen, Backend};
+use super::{detach_flow, AppWindow, BlockKind, Section, ShellStore};
+use crate::backend::Backend;
 
 /// Connections that already got a block.
 #[derive(Default)]
@@ -25,6 +25,7 @@ pub fn sync(window: &AppWindow, backend: &Backend, shown: &mut Shown) {
     for id in &lost {
         shown.0.remove(id);
         detach_flow::close(id);
+        terminal_surface_flow::forget(id);
     }
     if !lost.is_empty() {
         remove_blocks(&lost);
@@ -46,7 +47,9 @@ pub fn sync(window: &AppWindow, backend: &Backend, shown: &mut Shown) {
         }
         visible
     });
-    draw(window, backend, &screens);
+    // The screens are drawn by the same surface as a session, on its own frame:
+    // all that is left to do is say that their content may have changed.
+    terminal_surface_flow::mark_dirty();
     detach_flow::refresh(window, backend);
 }
 
@@ -54,35 +57,6 @@ pub fn sync(window: &AppWindow, backend: &Backend, shown: &mut Shown) {
 pub fn closed_by_user(shown: &Shown) -> bool {
     let mut known = shown.0.iter();
     known.any(|id| !has_block(id) && !detach_flow::is_open(id))
-}
-
-/// Swaps only the content when the screens are the same: a new model would
-/// recreate the elements on every piece of output.
-fn draw(window: &AppWindow, backend: &Backend, screens: &[AgentScreen]) {
-    let rows = screens.iter().map(|screen| AgentScreenRow {
-        session: screen.id.as_str().into(),
-        lines: ModelRc::new(VecModel::from_iter(
-            backend
-                .terminal_rows(&screen.id)
-                .into_iter()
-                .map(session_flow::to_term_line),
-        )),
-    });
-    let rows: Vec<AgentScreenRow> = rows.collect();
-    let store = window.global::<AgentStore>();
-    let current = store.get_screens();
-    let same = current.row_count() == rows.len()
-        && current
-            .iter()
-            .zip(&rows)
-            .all(|(a, b)| a.session == b.session);
-    if !same {
-        store.set_screens(ModelRc::new(VecModel::from(rows)));
-        return;
-    }
-    for (index, row) in rows.into_iter().enumerate() {
-        current.set_row_data(index, row);
-    }
 }
 
 fn has_block(id: &str) -> bool {

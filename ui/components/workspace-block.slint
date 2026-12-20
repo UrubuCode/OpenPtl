@@ -3,13 +3,11 @@ import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
 import { UiIcon, Icons } from "./icon.slint";
 import { BlockFrame } from "./block-frame.slint";
-import { TerminalView } from "./terminal-view.slint";
 import { TerminalSurfaceHost } from "./terminal-surface.slint";
 import { BlockKind } from "../models/workspace.slint";
 import { FileRow } from "../models/file.slint";
 import { SessionStore } from "../state/session.slint";
 import { FileStore } from "../state/files.slint";
-import { AgentStore } from "../state/agent.slint";
 import { FileBrowser } from "./file-browser.slint";
 import { ConnectView } from "./connect-view.slint";
 import { EditorView } from "./editor-view.slint";
@@ -30,32 +28,10 @@ import { EditorView } from "./editor-view.slint";
 /// moving the window in the system.
 export component WorkspaceBlock inherits BlockFrame {
     Rectangle {
-        if root.data.kind == BlockKind.terminal && !SessionStore.terminal-surface: TerminalView {
-            // No frame of its own: the block does the framing.
-            framed: false;
-            // The terminal consumes the click to take focus, so the raise
-            // area of `BlockFrame` would never see it.
-            pressed => { root.raised(); root.settled(); }
-            lines: SessionStore.terminal-lines;
-            cursor-col: SessionStore.terminal-cursor-col;
-            cursor-row: SessionStore.terminal-cursor-row;
-            focused: root.data.active;
-            session: root.data.session;
-            font-family: SessionStore.terminal-font;
-            font-size: SessionStore.terminal-font-size;
-            text-boost: SessionStore.terminal-boost;
-            overlay: SessionStore.terminal-overlay;
-            key-pressed(text, ctrl, alt, shift) => { SessionStore.terminal-input-sent(text, ctrl, alt, shift); }
-            surface-resized(w, h, cw, ch) => {
-                SessionStore.terminal-resized(root.data.session, w, h, cw, ch);
-            }
-            pointer(action, a, b) => { SessionStore.terminal-pointer(root.data.session, action, a, b); }
-        }
-
-        // The new rasteriser: Rust draws, this only shows the picture of its
-        // own session. `terminal-frames` rows are replaced in place, so the
-        // surface keeps its focus while it updates.
-        if root.data.kind == BlockKind.terminal && SessionStore.terminal-surface: Rectangle {
+        // Rust draws, this only shows the picture of its own session.
+        // `terminal-frames` rows are replaced in place, so the surface keeps its
+        // focus while it updates.
+        if root.data.kind == BlockKind.terminal: Rectangle {
             for shot in SessionStore.terminal-frames: Rectangle {
                 width: 100%;
                 height: 100%;
@@ -76,27 +52,23 @@ export component WorkspaceBlock inherits BlockFrame {
         }
 
         // Each AI connection has its own screen: the user can watch two and
-        // still use their own terminal.
+        // still use their own terminal. Same surface and same pictures as a
+        // session, but read-only: no key and no gesture is forwarded, so
+        // nothing typed or clicked here reaches anything.
         if root.data.kind == BlockKind.agent: Rectangle {
-            for screen in AgentStore.screens: Rectangle {
+            for shot in SessionStore.terminal-frames: Rectangle {
                 width: 100%;
                 height: 100%;
-                visible: screen.session == root.data.session;
+                visible: shot.session == root.data.session;
 
-                if screen.session == root.data.session: TerminalView {
+                if shot.session == root.data.session: TerminalSurfaceHost {
                     width: 100%;
                     height: 100%;
-                    framed: false;
-                    lines: screen.lines;
-                    font-family: SessionStore.terminal-font;
-                    font-size: SessionStore.terminal-font-size;
-                    text-boost: SessionStore.terminal-boost;
-                    // Nobody types here: no cursor.
-                    cursor-row: -1;
+                    frame: shot.image;
+                    session: root.data.session;
+                    overlay: SessionStore.terminal-overlay;
                     pressed => { root.raised(); root.settled(); }
-                    surface-resized(w, h, cw, ch) => {
-                        AgentStore.screen-resized(root.data.session, w, h, cw, ch);
-                    }
+                    resized(w, h, scale, dark) => { SessionStore.surface-resized(root.data.session, w, h, scale, dark); }
                 }
             }
         }

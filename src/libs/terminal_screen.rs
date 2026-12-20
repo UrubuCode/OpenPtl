@@ -1,7 +1,6 @@
 //! The adapter from the emulator to the rasteriser's [`Screen`].
 //!
-//! `Emulator::rows` feeds the older span-based renderer and throws most
-//! attributes away. This one carries every one of them: both colours (kept as
+//! It carries every attribute the emulator has: both colours (kept as
 //! table indices so the theme stays in charge), bold, dim, italic, inverse,
 //! hidden, strike, the five underline kinds and their own colour, wide
 //! characters, the selection and search marks, and the cursor with its shape

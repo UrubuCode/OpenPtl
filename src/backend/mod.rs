@@ -58,9 +58,7 @@ use crate::libs::vault::{VaultManager, VaultRegistry};
 
 #[allow(unused_imports)]
 pub use crate::libs::ssh::forward::TunnelStatus;
-pub use agent::{
-    visible_command, AgentAnswer, AgentEvent, AgentQuestion, AgentScreen, QuestionKind,
-};
+pub use agent::{visible_command, AgentAnswer, AgentEvent, AgentQuestion, QuestionKind};
 pub use connecting::ConnectView;
 pub use monitor::{format_uptime, GaugeView};
 

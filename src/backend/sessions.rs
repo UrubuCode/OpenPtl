@@ -203,13 +203,20 @@ impl Backend {
 
     /// Tells the remote PTY the new size.
     pub fn session_resize(&self, id: &str, cols: u32, rows: u32) {
-        if let Ok(mut sessions) = self.sessions.lock() {
-            if let Some(session) = sessions.get_mut(id) {
+        let ours = match self.sessions.lock() {
+            Ok(mut sessions) => sessions.get_mut(id).map(|session| {
                 session.size = (cols, rows);
                 if let SessionState::Open(live) = &session.state {
                     let _ = live.resize.send((cols, rows));
                 }
-            }
+            }),
+            Err(_) => return,
+        };
+        // Not a session of ours: the block of an AI connection fits its own
+        // screen the same way.
+        if ours.is_none() {
+            let clamp = |n: u32| n.min(u16::MAX as u32) as u16;
+            self.agent_screen_resize(id, clamp(cols), clamp(rows));
         }
     }
 
@@ -233,25 +240,6 @@ impl Backend {
     /// Sets who is notified when terminal output arrives.
     pub fn on_terminal_output(&self, callback: impl Fn() + Send + Sync + 'static) {
         self.redraw.set(callback);
-    }
-
-    /// The visible grid of a session.
-    ///
-    /// Returns empty for a session that does not exist, instead of an error:
-    /// the interface asks on every redraw, and a session that has just closed
-    /// is not an exceptional condition.
-    pub fn terminal_rows(&self, session_id: &str) -> Vec<crate::libs::terminal::Row> {
-        let emulator = {
-            let Ok(sessions) = self.sessions.lock() else {
-                return Vec::new();
-            };
-            match sessions.get(session_id) {
-                Some(open) => Arc::clone(&open.emulator),
-                None => return self.agent_screen_rows(session_id),
-            }
-        };
-
-        emulator.lock().map(|term| term.rows()).unwrap_or_default()
     }
 }
 

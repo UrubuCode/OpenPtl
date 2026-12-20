@@ -74,14 +74,6 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) -> Timer {
     });
 
     let facade = Arc::clone(&backend);
-    store.on_screen_resized(move |id, width, height, cell_w, cell_h| {
-        if cell_w > 0.0 && cell_h > 0.0 {
-            let (cols, rows) = ((width / cell_w) as u16, (height / cell_h) as u16);
-            facade.agent_screen_resize(&id, cols, rows);
-        }
-    });
-
-    let facade = Arc::clone(&backend);
     store.on_cut_requested(move || facade.agent_cut());
     let facade = Arc::clone(&backend);
     store.on_refused(move |id| answer(&facade, id, AgentAnswer::Refuse));

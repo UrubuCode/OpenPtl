@@ -1,8 +1,7 @@
-//! The new terminal path: our own rasteriser on screen, beside the classic one.
+//! The terminal on screen: our own rasteriser, one `Surface` per session.
 //!
-//! The classic path republishes the whole grid as Slint elements on every
-//! byte. This one keeps a `Surface` per session in Rust and gives Slint a
-//! single picture to show, and it decides WHEN to draw:
+//! Rust keeps a `Surface` per session and gives Slint a single picture to
+//! show, and it decides WHEN to draw:
 //!
 //! - **One frame at most.** Output only marks sessions dirty; one timer on the
 //!   interface thread paints each dirty, visible session once per frame.
@@ -35,7 +34,7 @@ use slint::{
 
 use super::{AppWindow, BlockKind, BlockWindow, Section, SessionStore, ShellStore, TerminalFrame};
 use crate::backend::Backend;
-use crate::libs::terminal_render::{Rgb, Screen, Surface, Theme, Underline};
+use crate::libs::terminal_render::{Screen, Surface, Theme, Underline};
 
 const FRAME: Duration = Duration::from_millis(16);
 const BLINK: Duration = Duration::from_millis(500);
@@ -68,7 +67,6 @@ pub(super) struct Entry {
 
 struct State {
     entries: HashMap<String, Entry>,
-    enabled: bool,
     family: String,
     /// Logical size, from the preference; the surface gets it times the scale.
     size: f32,
@@ -80,7 +78,6 @@ struct State {
 thread_local! {
     static STATE: RefCell<State> = RefCell::new(State {
         entries: HashMap::new(),
-        enabled: false,
         family: String::new(),
         size: 13.0,
         blink_on: true,
@@ -108,17 +105,11 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
     TIMER.with(|timer| timer.start(TimerMode::Repeated, FRAME, tick));
 }
 
-/// Is the new renderer the one in force?
-pub(super) fn enabled() -> bool {
-    STATE.with(|state| state.borrow().enabled)
-}
-
-/// The preferences changed: which renderer, and the font. Every session is
-/// fitted again (a zoom is a new cell, so a new grid) and repainted in full.
-pub(super) fn configure(enabled: bool, family: &str, size: f32) {
+/// The preferences changed: the font or the size. Every session is fitted
+/// again (a zoom is a new cell, so a new grid) and repainted in full.
+pub(super) fn configure(family: &str, size: f32) {
     STATE.with(|state| {
         let mut state = state.borrow_mut();
-        state.enabled = enabled;
         state.family = family.to_owned();
         state.size = size;
         for entry in state.entries.values_mut() {
@@ -127,21 +118,17 @@ pub(super) fn configure(enabled: bool, family: &str, size: f32) {
             entry.font.1 = -1.0;
         }
     });
-    if enabled {
-        refit_all();
-    }
+    refit_all();
 }
 
 /// Something on screen may have changed: paint on the next frame.
 pub(super) fn mark_dirty() {
     STATE.with(|state| {
         let mut state = state.borrow_mut();
-        if state.enabled {
-            state
-                .entries
-                .values_mut()
-                .for_each(|entry| entry.dirty = true);
-        }
+        state
+            .entries
+            .values_mut()
+            .for_each(|entry| entry.dirty = true);
     });
 }
 
@@ -161,9 +148,6 @@ pub(super) fn typed(session: &str) {
 /// The remote sent something. Marks everything dirty, and paints at once the
 /// sessions that are waiting for the echo of a key.
 pub(super) fn on_output() {
-    if !enabled() {
-        return;
-    }
     mark_dirty();
     let waiting: Vec<String> = STATE.with(|state| {
         let state = state.borrow();
@@ -300,9 +284,10 @@ fn targets() -> Vec<(String, bool)> {
         seen = visible_terminals();
     }
     super::detach_flow::for_each(|session, detached| {
-        let terminal = matches!(detached.get_kind(), BlockKind::Terminal);
-        if terminal && !detached.get_connecting() && detached.window().is_visible() {
-            seen.push((session.to_owned(), true));
+        let kind = detached.get_kind();
+        let drawn = matches!(kind, BlockKind::Terminal | BlockKind::Agent);
+        if drawn && !detached.get_connecting() && detached.window().is_visible() {
+            seen.push((session.to_owned(), matches!(kind, BlockKind::Terminal)));
         }
     });
     seen
@@ -310,9 +295,6 @@ fn targets() -> Vec<(String, bool)> {
 
 /// One frame: paints what is dirty and on screen, once.
 fn tick() {
-    if !enabled() {
-        return;
-    }
     let now = Instant::now();
     let blinked = STATE.with(|state| {
         let mut state = state.borrow_mut();
@@ -417,17 +399,15 @@ fn decorate(screen: &mut Screen, focused: bool, blink_on: bool, link: &[(i32, i3
 
 /// The colours the window uses, so the picture and the block agree.
 fn theme_for(dark: bool) -> Theme {
-    let mut theme = Theme::dark();
-    let (background, foreground) = if dark {
-        (Rgb(13, 14, 17), Rgb(231, 233, 239))
+    // Each theme brings its own ANSI palette, selection and search colours.
+    // Starting from the dark one and swapping only foreground and background
+    // left sixteen colours chosen for a dark background sitting on a light
+    // one, where bright yellow, bright white and plain white vanish.
+    if dark {
+        Theme::dark()
     } else {
-        (Rgb(251, 251, 253), Rgb(23, 25, 32))
-    };
-    theme.background = background;
-    theme.foreground = foreground;
-    theme.cursor = foreground;
-    theme.cursor_text = background;
-    theme
+        Theme::light()
+    }
 }
 
 /// Puts the picture where its block reads it: the row of the main window and
@@ -455,7 +435,7 @@ fn deliver(session: &str, image: Image) {
 }
 
 /// The session is gone: its surface and its picture go with it.
-fn forget(session: &str) {
+pub(super) fn forget(session: &str) {
     let frames = STATE.with(|state| {
         let mut state = state.borrow_mut();
         state.entries.remove(session);
@@ -468,8 +448,8 @@ fn forget(session: &str) {
     }
 }
 
-/// Terminal blocks on screen now, as (session, focused): active tab, not
-/// minimized.
+/// Terminal and AI blocks on screen now, as (session, focused): active tab, not
+/// minimized. An AI block is never the one with the focus: nobody types there.
 ///
 /// Here and not in `workspace_flow`, which is at its line limit, and this is
 /// the only caller.
@@ -481,12 +461,16 @@ fn visible_terminals() -> Vec<(String, bool)> {
             .filter(|tab| tab.id == state.active)
             .flat_map(|tab| tab.blocks.iter())
             .filter(|block| {
-                matches!(block.kind, crate::ui::BlockKind::Terminal) && !block.minimized
+                matches!(
+                    block.kind,
+                    crate::ui::BlockKind::Terminal | crate::ui::BlockKind::Agent
+                ) && !block.minimized
             })
             .map(|block| {
                 (
                     block.session.clone(),
-                    state.focused.as_ref() == Some(&block.id),
+                    state.focused.as_ref() == Some(&block.id)
+                        && matches!(block.kind, crate::ui::BlockKind::Terminal),
                 )
             })
             .collect()

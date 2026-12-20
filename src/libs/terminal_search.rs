@@ -139,7 +139,7 @@ impl Emulator {
     }
 
     /// The matches that touch the given lines, each flagged when it is the
-    /// current one. `rows()` asks once per draw, not once per cell.
+    /// current one. `screen_cached` asks once per draw, not once per cell.
     pub(super) fn search_visible(&self, top: Line, bottom: Line) -> Vec<(Match, bool)> {
         self.search_refresh();
         let inner = self.search.inner.borrow();
@@ -207,6 +207,7 @@ impl Emulator {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::libs::terminal_render::Marks;
 
     fn filled() -> Emulator {
         let mut term = Emulator::new(20, 3);
@@ -242,11 +243,8 @@ mod tests {
         assert_eq!(second, first % 3 + 1);
         assert_eq!(term.search_step(false).current, first);
         // The current match is on screen and drawn.
-        let drawn = term
-            .rows()
-            .iter()
-            .any(|row| row.spans.iter().any(|s| s.inverse));
-        assert!(drawn);
+        let screen = term.screen();
+        assert!(screen.cells.iter().any(|c| c.marks.has(Marks::SEARCH_HIT)));
     }
 
     #[test]
@@ -254,10 +252,8 @@ mod tests {
         let mut term = filled();
         term.search_set("delta");
         assert!(term.search_close());
-        assert!(term
-            .rows()
-            .iter()
-            .all(|row| row.spans.iter().all(|span| !span.inverse)));
+        let screen = term.screen();
+        assert!(screen.cells.iter().all(|c| !c.marks.has(Marks::SEARCH_HIT)));
         assert_eq!(term.search_status(), SearchStatus::default());
     }
 

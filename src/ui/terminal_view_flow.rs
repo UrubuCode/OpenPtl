@@ -8,8 +8,8 @@
 //!
 //! The font and the size are device preferences (`libs/preferences.rs`), and
 //! zoom is nothing but the size changing. It reaches the remote PTY with no
-//! code here: a new size is a new cell, and `TerminalView` reports the cell
-//! to `terminal-resized`, which turns it into columns and rows.
+//! code here: a new size is a new cell, and the surface reports its pixel size
+//! to `surface-resized`, which turns it into columns and rows.
 
 use std::cell::RefCell;
 use std::sync::Arc;
@@ -62,43 +62,6 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
         }
     });
 
-    // Stored only when it is not the default, so a later change of the default
-    // reaches whoever never chose one.
-    let handle = window.as_weak();
-    store.on_terminal_thickness_chosen(move |id| {
-        let stored = if id == preferences::TERMINAL_THICKNESS_DEFAULT
-            || !preferences::TERMINAL_THICKNESS
-                .iter()
-                .any(|(step, _)| *step == id.as_str())
-        {
-            String::new()
-        } else {
-            id.to_string()
-        };
-        let _ = preferences::set_terminal_thickness(stored);
-        if let Some(window) = handle.upgrade() {
-            apply(&window);
-        }
-    });
-
-    // Which renderer draws the terminal. The classic path stops publishing
-    // its grid while the new one is in force, so switching back publishes
-    // once; the new path is brought up to date by `configure` in `apply`.
-    let handle = window.as_weak();
-    let facade = Arc::clone(&backend);
-    store.on_terminal_renderer_chosen(move |id| {
-        let stored = if id == preferences::TERMINAL_RENDERER_SURFACE {
-            preferences::TERMINAL_RENDERER_SURFACE
-        } else {
-            ""
-        };
-        let _ = preferences::set_terminal_renderer(stored.to_owned());
-        if let Some(window) = handle.upgrade() {
-            apply(&window);
-            super::session_flow::republish(&window, &facade);
-        }
-    });
-
     // The search shortcut acts on the session the user is working in.
     let handle = window.as_weak();
     let facade = Arc::clone(&backend);
@@ -140,15 +103,7 @@ fn apply(window: &AppWindow) {
     store.set_terminal_font(family.as_str().into());
     store.set_terminal_font_label(family.as_str().into());
     store.set_terminal_font_size(preferences.terminal_size_px() as f32);
-    store.set_terminal_thickness(preferences.terminal_thickness_id().into());
-    store.set_terminal_boost(preferences.terminal_boost_px());
-    let surface = preferences.terminal_uses_surface();
-    store.set_terminal_surface(surface);
-    super::terminal_surface_flow::configure(
-        surface,
-        &family,
-        preferences.terminal_size_px() as f32,
-    );
+    super::terminal_surface_flow::configure(&family, preferences.terminal_size_px() as f32);
     publish(window);
 }
 
@@ -186,10 +141,6 @@ pub fn apply_to_block(window: &BlockWindow) {
         return;
     };
     let store = main.global::<SessionStore>();
-    window.set_terminal_font(store.get_terminal_font());
-    window.set_terminal_font_size(store.get_terminal_font_size());
-    window.set_terminal_boost(store.get_terminal_boost());
-    window.set_terminal_surface(store.get_terminal_surface());
     window.set_overlay(store.get_terminal_overlay());
 }
 
@@ -198,7 +149,7 @@ fn publish(window: &AppWindow) {
     let overlay = OVERLAY.with(|state| to_overlay(&state.borrow()));
     let store = window.global::<SessionStore>();
     store.set_terminal_overlay(overlay);
-    // The new path paints the address underline into its picture.
+    // The surface paints the address underline into its picture.
     super::terminal_surface_flow::mark_dirty();
 
     super::detach_flow::for_each(|_, detached| apply_to_block(detached));

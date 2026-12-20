@@ -48,6 +48,7 @@ pub struct Shape {
 }
 
 /// Does this character have a shape? Cheap: it builds nothing.
+#[cfg(test)]
 pub fn is_art(c: char) -> bool {
     arms(c).is_some()
         || rounded(c) > 0
