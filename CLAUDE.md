@@ -230,6 +230,74 @@ Secrets must not appear in logs, error messages, configuration files or interfac
 
 Initialization requires password confirmation. SSH connection blocks unknown hosts until the user confirms the fingerprint the server presents, and `known_hosts` is only recaptured into the vault after the session opens.
 
+## Language
+
+**The code is English.** Every identifier, every comment, every log line and
+every error message in the source. A log has to be readable by whoever
+receives it, and a comment by whoever inherits the file.
+
+**What a person reads goes through a catalogue.** The English sentence is the
+key, and `lang/<tag>.json` maps it to the translation:
+
+```json
+{ "Unlock vault": "Destrancar cofre" }
+```
+
+Both sides read that one file. In Slint it is `text: @tr("Unlock vault");`; in
+Rust it is `lang::tr("Unlock vault")`, with `tr_args` for placeholders and
+`tr_n` for plurals. English needs no catalogue, because it is the literal in
+the source: a sentence nobody translated falls back to English one sentence at
+a time, so a half-translated catalogue is a mixed screen and never a broken
+one.
+
+`build.rs` turns each catalogue into a gettext `.po` under `OUT_DIR` and the
+Slint compiler bundles every language into the binary. This is Slint's
+*bundled translations* path, which is pure Rust (`rspolib`); the `gettext`
+feature is off and must stay off, because it would put a C library in the
+tree.
+
+**No catalogue is ever read from disk.** The approval dialogs are where the
+person decides, and a file any process of this user could rewrite would be able
+to reword the question they are answering. The preference only chooses among
+the languages already compiled in.
+
+Switching language republishes nothing: every `@tr` is a binding that depends
+on the language index of the Slint context, so the detached `BlockWindow`
+follows on its own. What does not follow is a sentence Rust already pushed into
+a store, so `lang_flow::choose` clears the transient ones rather than leaving a
+stale sentence in the previous language.
+
+The chosen language lives in `preferences.json`, outside the vault, for the
+reason the theme does: the unlock screen has to be in the right language and
+there is no key yet when it is drawn. Empty means follow the machine, matched
+by whole tag first and then by language, so a `pt-PT` system lands on `pt-BR`
+rather than on English.
+
+### Never translated
+
+The journal, the MCP channel, the routes under `src/http`, the browser channel
+and every wire identifier. An error code is an identifier, not a sentence:
+`src/http` answers `missing_scope`, and whoever shows it looks the sentence up.
+
+A `const` cannot call the catalogue, so a table of sentences — `permissions.rs`
+scopes, `ConnectView::hint` — holds the English and the caller translates it
+where it is drawn. That is also what makes a language switch reach a dialog
+already on screen.
+
+### What the tests hold down
+
+`src/lang/catalog_tests.rs` refuses a translation that drops a placeholder
+(only `{n}` may be spelled out in words), a plural with the wrong number of
+forms, and an entry whose English sentence no longer exists in the source.
+`ui::lang_flow` proves the catalogue reached the bundle, which otherwise fails
+by quietly showing English and nothing else.
+
+The extension carries its own copy of the same design in
+`extension/src/lang/`, with its own preference in `storage.local`. The
+manifest cannot use it — the browser reads those strings itself — so
+`build.ts` generates `_locales/` for that handful of keys, and they follow the
+browser's language rather than the preference.
+
 ## Browser extension
 
 `extension/` is a Manifest V3 extension for Firefox, Chrome and Edge, written in **TypeScript** and bundled with **Bun**: `bun run build` writes `dist/`, which is what gets loaded. The manifest is generated from `src/manifest.ts`, so every permission carries the reason it is there — a list with no reasons is how an extension ends up asking for the web because a file that no longer exists once needed it.
