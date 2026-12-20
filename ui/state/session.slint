@@ -63,5 +63,5 @@ export global SessionStore {
     callback surface-resized(string, int, int, float, bool);
     /// New rasteriser: session, gesture, and a position in physical pixels.
     /// Rust turns the position into a cell with the same table it painted.
-    callback surface-pointer(string, string, float, float);
+    callback surface-pointer(string, string, float, float, int, int);
 }

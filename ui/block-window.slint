@@ -54,7 +54,7 @@ export component BlockWindow inherits Window {
 
     callback input-sent(string, bool, bool, bool);
     callback surface-resized(int, int, float, bool);
-    callback surface-pointer(string, float, float);
+    callback surface-pointer(string, float, float, int, int);
     callback reattach-requested();
     in property <HostChallenge> challenge;
     callback challenge-accepted();
@@ -154,7 +154,7 @@ export component BlockWindow inherits Window {
                 overlay: root.overlay;
                 key-pressed(text, ctrl, alt, shift) => { root.input-sent(text, ctrl, alt, shift); }
                 resized(w, h, scale, dark) => { root.surface-resized(w, h, scale, dark); }
-                pointer(action, x, y) => { root.surface-pointer(action, x, y); }
+                pointer(action, x, y, button, mods) => { root.surface-pointer(action, x, y, button, mods); }
             }
 
             // Remote explorer. The window only drew a terminal, so

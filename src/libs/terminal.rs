@@ -55,6 +55,29 @@ impl Emulator {
         self.search.invalidate();
     }
 
+    /// When the pending synchronized update (DEC mode 2026) expires, if one is open.
+    ///
+    /// `vte` withholds every byte after `ESC[?2026h` and never checks the clock
+    /// itself: only the caller can end the update. A server that sends the begin
+    /// sequence and not the end one would freeze the session for good, so the
+    /// read loop sleeps until this instant and then calls `expire_sync`.
+    pub fn sync_deadline(&self) -> Option<std::time::Instant> {
+        self.parser.sync_timeout().sync_timeout()
+    }
+
+    /// Ends the synchronized update if its deadline is at or before `now`.
+    /// Returns whether anything was flushed to the grid.
+    pub fn expire_sync(&mut self, now: std::time::Instant) -> bool {
+        match self.sync_deadline() {
+            Some(deadline) if deadline <= now => {
+                self.parser.stop_sync(&mut self.term);
+                self.search.invalidate();
+                true
+            }
+            _ => false,
+        }
+    }
+
     pub fn resize(&mut self, cols: u16, rows: u16) {
         self.term.resize(TermSize {
             columns: cols.max(1) as usize,
@@ -67,6 +90,12 @@ impl Emulator {
     ///
     /// When it asks, the pasted content goes wrapped in `ESC[200~` and
     /// `ESC[201~`, and then the shell treats it as text instead of executing it.
+    /// The terminal modes the program has set: which mouse reporting it
+    /// asked for, whether it is on the alternate screen, and so on.
+    pub fn mode(&self) -> alacritty_terminal::term::TermMode {
+        *self.term.mode()
+    }
+
     pub fn bracketed_paste(&self) -> bool {
         self.term
             .mode()
@@ -174,6 +203,23 @@ mod tests {
         term.feed(b"persistente");
         term.resize(40, 8);
         assert!(text_of(&term).contains("persistente"));
+    }
+
+    /// A server that opens a synchronized update and never closes it must not
+    /// freeze the session: once the deadline passes the withheld bytes show.
+    #[test]
+    fn an_unterminated_synchronized_update_expires() {
+        let mut term = Emulator::new(20, 4);
+        term.feed(b"\x1b[?2026hhidden");
+        assert!(!text_of(&term).contains("hidden"));
+        let deadline = term.sync_deadline().expect("a pending deadline");
+        assert!(!term.expire_sync(deadline - std::time::Duration::from_millis(1)));
+        assert!(!text_of(&term).contains("hidden"));
+        assert!(term.expire_sync(deadline));
+        assert!(text_of(&term).contains("hidden"));
+        assert!(term.sync_deadline().is_none());
+        term.feed(b"\r\nafter");
+        assert!(text_of(&term).contains("after"));
     }
 
     /// The cursor follows what was written.

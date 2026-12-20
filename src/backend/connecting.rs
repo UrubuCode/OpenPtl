@@ -80,6 +80,7 @@ impl Backend {
         let profile = self.connection(profile_id)?;
         let id = uuid::Uuid::now_v7().to_string();
         let session = OpenSession {
+            mouse: Mutex::new(crate::libs::terminal_mouse::MouseEncoder::default()),
             profile_id: profile.id.clone(),
             label: format!("{}@{}", profile.username, profile.host),
             connected_at: chrono::Utc::now().format("%H:%M:%S").to_string(),

@@ -62,7 +62,6 @@
   "Change master password": "Trocar senha mestre",
   "Change {}": "Alterar {}",
   "Check for updates": "Procurar atualização",
-  "Check the address and the port. If the server only answers over a VPN or has a firewall, check that this computer can reach it.": "Confira o endereço e a porta. Se o servidor só responde por VPN ou tem firewall, verifique se este computador o alcança.",
   "Check the fingerprint. Accept only if it matches the server's.": "Confira a impressão digital. Aceite só se ela bater com a do servidor.",
   "Check the user and the password or key chosen for the connection.": "Confira o usuário e a senha ou chave escolhida para a conexão.",
   "Check with whoever looks after the server. Accepted identities are kept in Known Hosts.": "Confirme com quem cuida do servidor. As identidades aceitas ficam em Known Hosts.",

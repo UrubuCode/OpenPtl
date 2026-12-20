@@ -38,6 +38,7 @@ mod site_logins_flow;
 mod slint_lint_tests;
 mod sync_flow;
 mod terminal_pointer_flow;
+mod terminal_surface_build;
 mod terminal_surface_flow;
 mod terminal_surface_input;
 mod terminal_view_flow;

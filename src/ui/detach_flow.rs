@@ -80,8 +80,8 @@ pub fn detach(
         });
         let facade = Arc::clone(&backend);
         let id = session_id.to_string();
-        window.on_surface_pointer(move |action, x, y| {
-            super::terminal_surface_input::pointer(&facade, &id, &action, x, y);
+        window.on_surface_pointer(move |action, x, y, button, mods| {
+            super::terminal_surface_input::pointer(&facade, &id, &action, x, y, button, mods);
         });
     }
     super::terminal_surface_flow::seed(&window, session_id);

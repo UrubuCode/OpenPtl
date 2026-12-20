@@ -22,7 +22,7 @@
 //! Pointer input is in `terminal_surface_input.rs`.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -32,6 +32,7 @@ use slint::{
     VecModel, Weak,
 };
 
+use super::terminal_surface_build::{ensure, fit};
 use super::{AppWindow, BlockKind, BlockWindow, Section, SessionStore, ShellStore, TerminalFrame};
 use crate::backend::Backend;
 use crate::libs::terminal_render::{Screen, Surface, Theme, Underline};
@@ -40,51 +41,59 @@ const FRAME: Duration = Duration::from_millis(16);
 const BLINK: Duration = Duration::from_millis(500);
 /// How long after a resize the screen is painted once more: the emulator
 /// takes the new size on the PTY task, a moment after the request.
-const SETTLE: Duration = Duration::from_millis(120);
+pub(super) const SETTLE: Duration = Duration::from_millis(120);
 
 /// What one session needs to be drawn.
 pub(super) struct Entry {
     pub(super) surface: Surface,
     /// Family and size in physical pixels the surface was last given.
-    font: (String, f32),
+    pub(super) font: (String, f32),
     /// The widget, in physical pixels.
     pub(super) widget: (u32, u32),
     pub(super) scale: f32,
-    dark: bool,
+    pub(super) dark: bool,
     /// Columns and rows last sent to the remote PTY.
-    grid: (u32, u32),
-    dirty: bool,
+    pub(super) grid: (u32, u32),
+    pub(super) dirty: bool,
     /// Delivered in full on the next paint, even if nothing changed: the
     /// block was not on screen, or its picture holder is new.
-    needs_full: bool,
+    pub(super) needs_full: bool,
     /// A key was sent; the next output paints without waiting for the tick.
-    typed: bool,
-    repaint_at: Option<Instant>,
+    pub(super) typed: bool,
+    pub(super) repaint_at: Option<Instant>,
     /// Wheel movement not yet worth a line, in physical pixels.
     pub(super) scroll: f32,
-    last: Option<Image>,
+    pub(super) last: Option<Image>,
+    /// A new surface for another font is being built off the interface thread.
+    pub(super) rebuilding: bool,
 }
 
-struct State {
-    entries: HashMap<String, Entry>,
-    family: String,
+pub(super) struct State {
+    pub(super) entries: HashMap<String, Entry>,
+    pub(super) family: String,
     /// Logical size, from the preference; the surface gets it times the scale.
-    size: f32,
-    blink_on: bool,
-    last_blink: Instant,
-    frames: Rc<VecModel<TerminalFrame>>,
+    pub(super) size: f32,
+    pub(super) blink_on: bool,
+    pub(super) last_blink: Instant,
+    pub(super) frames: Rc<VecModel<TerminalFrame>>,
+    /// Sessions whose first surface is being built off the interface thread.
+    pub(super) building: HashSet<String>,
+    /// The last size a widget reported while its surface was not ready.
+    pub(super) waiting: HashMap<String, (i32, i32, f32, bool)>,
 }
 
 thread_local! {
-    static STATE: RefCell<State> = RefCell::new(State {
+    pub(super) static STATE: RefCell<State> = RefCell::new(State {
         entries: HashMap::new(),
         family: String::new(),
         size: 13.0,
         blink_on: true,
         last_blink: Instant::now(),
         frames: Rc::new(VecModel::default()),
+        building: HashSet::new(),
+        waiting: HashMap::new(),
     });
-    static CONTEXT: RefCell<Option<(Weak<AppWindow>, Arc<Backend>)>> = const { RefCell::new(None) };
+    pub(super) static CONTEXT: RefCell<Option<(Weak<AppWindow>, Arc<Backend>)>> = const { RefCell::new(None) };
     static TIMER: Timer = Timer::default();
 }
 
@@ -98,8 +107,8 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
         resized(&session, w, h, scale, dark);
     });
     let facade = Arc::clone(&backend);
-    store.on_surface_pointer(move |session, action, x, y| {
-        super::terminal_surface_input::pointer(&facade, &session, &action, x, y);
+    store.on_surface_pointer(move |session, action, x, y, button, mods| {
+        super::terminal_surface_input::pointer(&facade, &session, &action, x, y, button, mods);
     });
 
     TIMER.with(|timer| timer.start(TimerMode::Repeated, FRAME, tick));
@@ -179,6 +188,14 @@ pub(super) fn resized(session: &str, width: i32, height: i32, scale: f32, dark: 
         return;
     };
     ensure(session, scale);
+    STATE.with(|state| {
+        let mut state = state.borrow_mut();
+        if state.building.contains(session) {
+            state
+                .waiting
+                .insert(session.to_owned(), (width, height, scale, dark));
+        }
+    });
     let (family, size) = STATE.with(|state| {
         let state = state.borrow();
         (state.family.clone(), state.size)
@@ -207,54 +224,18 @@ fn context() -> Option<(Weak<AppWindow>, Arc<Backend>)> {
     CONTEXT.with(|slot| slot.borrow().clone())
 }
 
-/// Creates the session's entry the first time something asks for it.
-fn ensure(session: &str, scale: f32) {
-    STATE.with(|state| {
-        let mut state = state.borrow_mut();
-        if state.entries.contains_key(session) {
-            return;
-        }
-        let px = state.size * scale;
-        let entry = Entry {
-            surface: Surface::new(&state.family, px),
-            font: (state.family.clone(), px),
-            widget: (0, 0),
-            scale,
-            dark: true,
-            grid: (0, 0),
-            dirty: true,
-            needs_full: true,
-            typed: false,
-            repaint_at: None,
-            scroll: 0.0,
-            last: None,
-        };
-        state.entries.insert(session.to_owned(), entry);
-    });
-}
-
-/// Gives the surface its font and works out the grid from the widget.
-fn fit(entry: &mut Entry, session: &str, family: &str, size: f32, backend: &Backend) {
-    let px = size * entry.scale;
-    if entry.font.0 != family || entry.font.1 != px {
-        entry.surface.set_font(family, px);
-        entry.font = (family.to_owned(), px);
-        entry.dirty = true;
-    }
-    let cell = entry.surface.metrics();
-    if entry.widget.0 == 0 || entry.widget.1 == 0 {
+/// Starts building the session's surface the first time something asks for
+pub(super) fn refit(session: &str) {
+    let Some((_, backend)) = context() else {
         return;
-    }
-    let grid = (
-        (entry.widget.0 / cell.cell_w.max(1)).max(1),
-        (entry.widget.1 / cell.cell_h.max(1)).max(1),
-    );
-    entry.dirty = true;
-    if grid != entry.grid {
-        entry.grid = grid;
-        backend.session_resize(session, grid.0, grid.1);
-        entry.repaint_at = Some(Instant::now() + SETTLE);
-    }
+    };
+    let (family, size) = STATE.with(|state| {
+        let state = state.borrow();
+        (state.family.clone(), state.size)
+    });
+    with_entry(session, |entry| {
+        fit(entry, session, &family, size, &backend)
+    });
 }
 
 fn refit_all() {
@@ -351,7 +332,7 @@ fn render(session: &str, focused: bool) {
     let link = super::terminal_view_flow::link_segments(session);
     decorate(&mut screen, focused, blink_on, &link);
 
-    let image = with_entry(session, |entry| {
+    let painted = with_entry(session, |entry| {
         let was_full = entry.needs_full;
         entry.dirty = false;
         entry.needs_full = false;
@@ -365,17 +346,26 @@ fn render(session: &str, focused: bool) {
             );
             Image::from_rgba8(pixels)
         });
-        match fresh {
+        let failure = entry.surface.take_failure();
+        let image = match fresh {
             Some(image) => {
                 entry.last = Some(image.clone());
                 Some(image)
             }
             None if was_full => entry.last.clone(),
             None => None,
-        }
-    })
-    .flatten();
+        };
+        (image, failure)
+    });
+    let Some((image, failure)) = painted else {
+        return;
+    };
 
+    // A failed frame leaves the previous picture; the journal says why. The
+    // sentence is fixed: no cell content, no session data.
+    if let Some(failure) = failure {
+        backend.journal().error(failure.message());
+    }
     if let Some(image) = image {
         deliver(session, image);
     }
@@ -439,6 +429,8 @@ pub(super) fn forget(session: &str) {
     let frames = STATE.with(|state| {
         let mut state = state.borrow_mut();
         state.entries.remove(session);
+        state.building.remove(session);
+        state.waiting.remove(session);
         Rc::clone(&state.frames)
     });
     if let Some(index) = (0..frames.row_count())

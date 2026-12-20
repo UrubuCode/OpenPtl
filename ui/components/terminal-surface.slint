@@ -29,13 +29,34 @@ export component TerminalSurface inherits Rectangle {
     /// `press`, `drag`, `release`, `paste`, `hover`, `hover-clear`, `link`,
     /// `scroll` (the delta is in `y`), `zoom-in`, `zoom-out`: with a position
     /// in physical pixels.
-    callback pointer(string, float, float);
+    callback pointer(string, float, float, int, int);
 
     public function focus-input() { input.focus(); }
 
     background: Theme.terminal-bg;
     clip: true;
     forward-focus: input;
+
+    /// Breathing room between the text and the block's edge. The grid is
+    /// measured inside it and pointer positions are taken from its origin, so
+    /// a click still lands on the cell under the mouse.
+    property <length> pad: 8px;
+
+    /// Physical pixels from the picture's origin, not the block's: the
+    /// padding must not shift which cell is under the mouse.
+    pure function cell-x(x: length) -> float { return (x - root.pad) / 1phx; }
+    pure function cell-y(y: length) -> float { return (y - root.pad) / 1phx; }
+    /// 1 left, 2 middle, 3 right, 0 none. Rust must not depend on Slint's enum.
+    pure function button-of(b: PointerEventButton) -> int {
+        return b == PointerEventButton.left ? 1
+            : b == PointerEventButton.middle ? 2
+            : b == PointerEventButton.right ? 3
+            : 0;
+    }
+    /// Shift 1, alt 2, control 4.
+    pure function mods-of(m: KeyboardModifiers) -> int {
+        return (m.shift ? 1 : 0) + (m.alt ? 2 : 0) + (m.control ? 4 : 0);
+    }
 
     // Ctrl hover was reported, so leaving has to be reported once as well.
     property <bool> hover-sent: false;
@@ -44,8 +65,8 @@ export component TerminalSurface inherits Rectangle {
 
     function report() {
         root.resized(
-            Math.floor(self.width / 1phx),
-            Math.floor(self.height / 1phx),
+            Math.floor((self.width - 2 * root.pad) / 1phx),
+            Math.floor((self.height - 2 * root.pad) / 1phx),
             1px / 1phx,
             Theme.dark
         );
@@ -59,8 +80,8 @@ export component TerminalSurface inherits Rectangle {
 
     // One image pixel is one physical pixel: the logical size follows.
     Image {
-        x: 0px;
-        y: 0px;
+        x: root.pad;
+        y: root.pad;
         source: root.frame;
         width: root.frame.width * 1phx;
         height: root.frame.height * 1phx;
@@ -85,7 +106,7 @@ export component TerminalSurface inherits Rectangle {
         changed has-hover => {
             if !self.has-hover && root.hover-sent {
                 root.hover-sent = false;
-                root.pointer("hover-clear", 0, 0);
+                root.pointer("hover-clear", 0, 0, 0, 0);
             }
         }
 
@@ -93,34 +114,53 @@ export component TerminalSurface inherits Rectangle {
             if event.kind == PointerEventKind.move {
                 if event.modifiers.control {
                     root.hover-sent = true;
-                    root.pointer("hover", self.mouse-x / 1phx, self.mouse-y / 1phx);
+                    root.pointer("hover", root.cell-x(self.mouse-x), root.cell-y(self.mouse-y), 0, 0);
                 } else if root.hover-sent {
                     root.hover-sent = false;
-                    root.pointer("hover-clear", 0, 0);
+                    root.pointer("hover-clear", 0, 0, 0, 0);
                 }
+                // Motion goes out on every move: a program that asked for it
+                // needs it, and Rust drops a move that stays in one cell.
+                root.pointer(
+                    "move",
+                    root.cell-x(self.mouse-x),
+                    root.cell-y(self.mouse-y),
+                    root.button-of(self.pressed ? PointerEventButton.left : PointerEventButton.other),
+                    root.mods-of(event.modifiers)
+                );
             } else if event.kind == PointerEventKind.down && event.button == PointerEventButton.left && event.modifiers.control {
-                root.pointer("link", self.mouse-x / 1phx, self.mouse-y / 1phx);
-            } else if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
-                root.pointer("press", self.mouse-x / 1phx, self.mouse-y / 1phx);
-            } else if event.kind == PointerEventKind.up && event.button == PointerEventButton.left {
-                root.pointer("release", 0, 0);
-            } else if event.kind == PointerEventKind.down && event.button == PointerEventButton.right {
-                root.pointer("paste", 0, 0);
+                root.pointer("link", root.cell-x(self.mouse-x), root.cell-y(self.mouse-y), 1, 4);
+            } else if event.kind == PointerEventKind.down {
+                root.pointer(
+                    "press",
+                    root.cell-x(self.mouse-x),
+                    root.cell-y(self.mouse-y),
+                    root.button-of(event.button),
+                    root.mods-of(event.modifiers)
+                );
+            } else if event.kind == PointerEventKind.up {
+                root.pointer(
+                    "release",
+                    root.cell-x(self.mouse-x),
+                    root.cell-y(self.mouse-y),
+                    root.button-of(event.button),
+                    root.mods-of(event.modifiers)
+                );
             }
         }
 
         moved => {
-            root.pointer("drag", self.mouse-x / 1phx, self.mouse-y / 1phx);
+            root.pointer("drag", root.cell-x(self.mouse-x), root.cell-y(self.mouse-y), 1, 0);
         }
 
         scroll-event(event) => {
             if event.modifiers.control {
-                root.pointer(event.delta-y > 0 ? "zoom-in" : "zoom-out", 0, 0);
+                root.pointer(event.delta-y > 0 ? "zoom-in" : "zoom-out", 0, 0, 0, 0);
                 return accept;
             }
             // The raw delta, in physical pixels: how many lines it is depends
             // on the cell, which only Rust knows.
-            root.pointer("scroll", 0, event.delta-y / 1phx);
+            root.pointer("scroll", root.cell-x(self.mouse-x), event.delta-y / 1phx, 0, root.mods-of(event.modifiers));
             return accept;
         }
     }
@@ -137,7 +177,7 @@ export component TerminalSurfaceHost inherits Rectangle {
     callback key-pressed(string, bool, bool, bool);
     callback pressed();
     callback resized(int, int, float, bool);
-    callback pointer(string, float, float);
+    callback pointer(string, float, float, int, int);
 
     /// The overlay is for every surface at once; each draws what is its own.
     pure function mine(owner: string) -> bool { return root.session != "" && owner == root.session; }
@@ -150,7 +190,7 @@ export component TerminalSurfaceHost inherits Rectangle {
         key-pressed(text, ctrl, alt, shift) => { root.key-pressed(text, ctrl, alt, shift); }
         pressed => { root.pressed(); }
         resized(w, h, scale, dark) => { root.resized(w, h, scale, dark); }
-        pointer(action, x, y) => { root.pointer(action, x, y); }
+        pointer(action, x, y, button, mods) => { root.pointer(action, x, y, button, mods); }
     }
 
     // Last, so it sits over the picture and takes its own clicks.
@@ -160,10 +200,10 @@ export component TerminalSurfaceHost inherits Rectangle {
         current: root.overlay.search-current;
         total: root.overlay.search-total;
         serial: root.overlay.search-serial;
-        query-changed(query) => { root.pointer("search:" + query, 0, 0); }
-        step(forward) => { root.pointer(forward ? "search-next" : "search-prev", 0, 0); }
+        query-changed(query) => { root.pointer("search:" + query, 0, 0, 0, 0); }
+        step(forward) => { root.pointer(forward ? "search-next" : "search-prev", 0, 0, 0, 0); }
         closed => {
-            root.pointer("search-close", 0, 0);
+            root.pointer("search-close", 0, 0, 0, 0);
             surface.focus-input();
         }
     }

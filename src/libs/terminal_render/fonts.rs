@@ -188,9 +188,26 @@ impl Fonts {
         });
         let (advance, ascent, descent, leading) =
             found.unwrap_or((size * 0.6, size * 0.9, size * 0.25, 0.0));
+        // The whole line gap goes ABOVE the text, as GDI and DirectWrite do:
+        // splitting it put the baseline 1-2 px too high with Consolas, whose
+        // hhea gap is 0.171 em and whose win metrics (0.920 / 0.251) agree.
+        let mut above = (ascent + leading).ceil();
+        let mut below = descent.ceil();
+        // The font's own full block is the final word on how tall a cell must
+        // be: a cell shorter than its `█` clips it, and one with its top too
+        // low clips accented capitals. Union, so a short `█` never shrinks it.
+        if let Some((top, h)) = self
+            .glyph('\u{2588}', false, false)
+            .map(|m| (m.top, m.h as i32))
+        {
+            above = above.max(top as f32);
+            below = below.max((h - top) as f32);
+        }
+        // Width rounds: less tracking error than flooring. Height ceils, as
+        // xterm.js does, so the cell never ends before the glyphs do.
         let cell_w = advance.round().max(1.0) as u32;
-        let cell_h = (ascent + descent + leading).round().max(1.0) as u32;
-        let baseline = (ascent + leading / 2.0).round().max(1.0) as u32;
+        let cell_h = (above + below).max(1.0) as u32;
+        let baseline = above.max(1.0) as u32;
         Metrics::new(cell_w, cell_h, baseline, size)
     }
 }

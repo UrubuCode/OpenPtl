@@ -19,6 +19,8 @@
 //! the screen from the shifted window, so most rows differ and the diff finds
 //! them.
 
+use std::panic::{catch_unwind, AssertUnwindSafe};
+
 use super::{Cell, Cursor, Fonts, Metrics, Renderer, Screen, Theme};
 
 /// Pixels of one painted frame, borrowed from the surface's retained buffer.
@@ -27,6 +29,34 @@ pub struct Frame<'a> {
     pub rgba: &'a [u8],
     pub width: u32,
     pub height: u32,
+}
+
+/// Consecutive panics after which a surface stops painting. A reproducible
+/// bug would otherwise burn a core at the frame rate for nothing.
+const MAX_FAILURES: u32 = 3;
+
+/// What went wrong with a surface, for whoever can tell the person.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Failure {
+    /// The rasteriser panicked; the last picture stays and the next paint is
+    /// complete.
+    Panicked,
+    /// It panicked repeatedly and is not tried again.
+    Halted,
+}
+
+impl Failure {
+    /// A fixed sentence: it names no cell content and no session data.
+    pub fn message(self) -> &'static str {
+        match self {
+            Failure::Panicked => {
+                "Terminal renderer failed while drawing a frame; the previous picture stays on screen"
+            }
+            Failure::Halted => {
+                "Terminal renderer failed repeatedly and was stopped for this block"
+            }
+        }
+    }
 }
 
 pub struct Surface {
@@ -43,6 +73,10 @@ pub struct Surface {
     band: Screen,
     band_out: Vec<u8>,
     repaint: Vec<bool>,
+    /// Panics in a row; a successful paint resets it.
+    failures: u32,
+    /// Not yet read by [`Surface::take_failure`].
+    unreported: Option<Failure>,
 }
 
 impl Surface {
@@ -61,6 +95,8 @@ impl Surface {
             band: Screen::new(0, 0),
             band_out: Vec::new(),
             repaint: Vec::new(),
+            failures: 0,
+            unreported: None,
         }
     }
 
@@ -78,15 +114,26 @@ impl Surface {
     }
 
     /// Rasterises if anything actually changed. `None` means the pixels are
-    /// identical to last time.
+    /// identical to last time, or that the rasteriser failed (see
+    /// [`Surface::take_failure`]) and the previous picture should stay.
+    ///
+    /// A panic in here is caught: the screen comes from a remote server, and
+    /// losing every open session to one bad frame is the worse outcome. It
+    /// only works with `panic = "unwind"`.
     pub fn paint(&mut self, screen: &Screen, theme: &Theme) -> Option<Frame<'_>> {
-        let full = self.theme.as_ref() != Some(theme)
-            || screen.cols != self.cols
-            || screen.rows != self.rows;
-        if full {
-            self.paint_full(screen, theme);
-        } else if !self.paint_rows(screen, theme) {
+        if self.is_halted() {
             return None;
+        }
+        match catch_unwind(AssertUnwindSafe(|| self.rasterise(screen, theme))) {
+            Ok(true) => self.failures = 0,
+            Ok(false) => {
+                self.failures = 0;
+                return None;
+            }
+            Err(_) => {
+                self.recover();
+                return None;
+            }
         }
         let (width, height) = self.metrics.pixel_size(screen.cols, screen.rows);
         Some(Frame {
@@ -94,6 +141,47 @@ impl Surface {
             width,
             height,
         })
+    }
+
+    /// The failure not yet reported, once. The caller tells the person.
+    pub fn take_failure(&mut self) -> Option<Failure> {
+        self.unreported.take()
+    }
+
+    /// Whether the surface gave up after repeated failures.
+    pub fn is_halted(&self) -> bool {
+        self.failures >= MAX_FAILURES
+    }
+
+    /// Returns whether pixels changed.
+    fn rasterise(&mut self, screen: &Screen, theme: &Theme) -> bool {
+        let full = self.theme.as_ref() != Some(theme)
+            || screen.cols != self.cols
+            || screen.rows != self.rows;
+        if full {
+            self.paint_full(screen, theme);
+            true
+        } else {
+            self.paint_rows(screen, theme)
+        }
+    }
+
+    /// After a panic `out`, the shadow and the scratch may be half written:
+    /// forget all of it, so the next paint is complete and trusts nothing.
+    fn recover(&mut self) {
+        self.theme = None;
+        self.shadow.clear();
+        self.shadow_cursor = None;
+        self.cols = 0;
+        self.rows = 0;
+        self.band.cells.clear();
+        self.failures += 1;
+        // The first failure is always reported; after that only the halt.
+        if self.failures == 1 {
+            self.unreported = Some(Failure::Panicked);
+        } else if self.failures >= MAX_FAILURES {
+            self.unreported = Some(Failure::Halted);
+        }
     }
 
     /// The grid cell under a pixel, as `(col, row)`, clamped to the grid last

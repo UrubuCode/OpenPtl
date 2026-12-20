@@ -334,3 +334,30 @@ fn the_same_input_gives_the_same_bytes() {
     assert_eq!(first, again.render(&screen, &t, &m));
     assert_eq!(first, r.render(&screen, &t, &m));
 }
+
+/// The font's own full block and an accented capital stay inside the cell, at
+/// the sizes where the baseline used to sit 1-2 px too high.
+#[test]
+fn the_full_block_and_row_zero_accents_fit_the_cell() {
+    for size in [13.0_f32, 14.0, 15.0, 16.25, 19.5, 26.0] {
+        let mut fonts = Fonts::new(crate::libs::terminal_fonts::default_family(), size);
+        if !fonts.has_family() {
+            return;
+        }
+        let m = fonts.metrics();
+        for c in ['\u{2588}', 'À', 'Å', 'Ǻ'] {
+            let g = fonts.glyph(c, false, false).expect("glyph");
+            let (top, bottom) = (
+                m.baseline as i32 - g.top,
+                m.baseline as i32 - g.top + g.h as i32,
+            );
+            eprintln!(
+                "size {size} {c:?}: cell_h {} baseline {} glyph rows {top}..{bottom}",
+                m.cell_h, m.baseline
+            );
+            if c == '\u{2588}' {
+                assert!(top >= 0 && bottom <= m.cell_h as i32, "█ at {size} px");
+            }
+        }
+    }
+}

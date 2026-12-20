@@ -16,10 +16,26 @@ const LINE_FACTOR: f32 = 1.2;
 
 /// Handles one gesture from a surface. `x` and `y` are in physical pixels,
 /// except for `scroll`, where `y` is the wheel delta.
-pub(super) fn pointer(backend: &Backend, session: &str, action: &str, x: f32, y: f32) {
+pub(super) fn pointer(
+    backend: &Backend,
+    session: &str,
+    action: &str,
+    x: f32,
+    y: f32,
+    button: i32,
+    mods: i32,
+) {
+    // The program running in the terminal gets first refusal. `htop`, `vim`,
+    // `tmux` and `mc` ask for the mouse; while one of them holds it, a click
+    // belongs to it and not to our selection. Shift takes it back, which the
+    // router decides, not us.
+    if offer_to_program(backend, session, action, x, y, button, mods) {
+        return;
+    }
+
     let (a, b) = match action {
         // A position: the surface says which cell it is.
-        "press" | "drag" | "hover" | "link" => {
+        "press" | "drag" | "move" | "hover" | "link" => {
             let Some((col, row)) = with_entry(session, |entry| entry.surface.hit(x, y)) else {
                 return;
             };
@@ -38,6 +54,68 @@ pub(super) fn pointer(backend: &Backend, session: &str, action: &str, x: f32, y:
     // A selection that follows the mouse and a search hit are painted now,
     // not on the next frame.
     paint_now(session);
+}
+
+/// Hands the gesture to the program, and says whether it took it.
+///
+/// A wheel notch is offered as a wheel, because a program that asked for the
+/// mouse wants the notch, and one on the alternate screen that did not wants
+/// arrow keys. Both come back as bytes to write; neither is our scrollback.
+fn offer_to_program(
+    backend: &Backend,
+    session: &str,
+    action: &str,
+    x: f32,
+    y: f32,
+    button: i32,
+    mods: i32,
+) -> bool {
+    use crate::backend::MouseGesture;
+
+    if action == "hover-clear" {
+        backend.terminal_mouse_left(session);
+        return false;
+    }
+    let (kind, notches) = match action {
+        "press" | "release" | "move" => (action, 1),
+        "drag" => ("move", 1),
+        "scroll" => {
+            // One notch per whole line of wheel movement; the remainder is
+            // kept by `scroll_lines` for the next event either way.
+            match scroll_lines(session, y) {
+                0 => return false,
+                lines if lines > 0 => ("wheel-up", lines),
+                lines => ("wheel-down", -lines),
+            }
+        }
+        _ => return false,
+    };
+    let Some((col, row)) = cell_at(session, action, x, y) else {
+        return false;
+    };
+    let mut taken = false;
+    for _ in 0..notches {
+        taken |= backend.terminal_mouse(
+            session,
+            kind,
+            MouseGesture {
+                button,
+                mods,
+                col,
+                row,
+            },
+        );
+    }
+    taken
+}
+
+/// The cell a gesture happened on. A wheel event reports the pointer column
+/// in `x` and the delta in `y`, so its row comes from the pointer, not `y`.
+fn cell_at(session: &str, action: &str, x: f32, y: f32) -> Option<(usize, usize)> {
+    if action == "scroll" {
+        return with_entry(session, |entry| entry.surface.hit(x, 0.0));
+    }
+    with_entry(session, |entry| entry.surface.hit(x, y))
 }
 
 /// Whole lines in the wheel movement so far; the rest stays for the next event.

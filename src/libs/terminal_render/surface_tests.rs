@@ -153,3 +153,85 @@ fn a_cursor_outside_the_repainted_band_does_not_panic() {
     s.cell_mut(ROWS - 1, 0).ch = 'y';
     sf.paint(&s, &t).expect("the last row repaints");
 }
+
+/// A screen whose cells do not cover its own grid: the incremental path
+/// slices past the end and panics, which is how a malformed frame looks.
+fn broken(s: &Screen) -> Screen {
+    let mut b = s.clone();
+    b.cells.truncate(3);
+    b
+}
+
+#[test]
+fn a_panic_while_painting_returns_none_instead_of_unwinding() {
+    let (mut sf, s, t) = (surface(), screen(), theme());
+    sf.paint(&s, &t).expect("first paint");
+    assert!(sf.paint(&broken(&s), &t).is_none());
+    assert_eq!(sf.take_failure(), Some(Failure::Panicked));
+    assert_eq!(sf.take_failure(), None, "reported once");
+}
+
+#[test]
+fn the_paint_after_a_panic_is_a_full_one() {
+    let (mut sf, s, t) = (surface(), screen(), theme());
+    let m = sf.metrics();
+    let before = rows_of(m, sf.paint(&s, &t).unwrap().rgba);
+    assert!(sf.paint(&broken(&s), &t).is_none());
+    // Nothing differs from the last good screen, yet it must be redrawn.
+    let after = rows_of(m, sf.paint(&s, &t).expect("a full repaint").rgba);
+    assert_eq!(before, after);
+    assert!(sf.paint(&s, &t).is_none(), "and then incremental again");
+}
+
+#[test]
+fn repeated_failures_stop_being_retried() {
+    let (mut sf, s, t) = (surface(), screen(), theme());
+    // Consecutive: no good paint between the failures.
+    sf.paint(&s, &t).expect("first paint");
+    let b = broken(&s);
+    for _ in 0..MAX_FAILURES {
+        assert!(!sf.is_halted());
+        assert!(sf.paint(&b, &t).is_none());
+    }
+    assert!(sf.is_halted());
+    assert_eq!(sf.take_failure(), Some(Failure::Halted));
+    assert!(
+        sf.paint(&s, &t).is_none(),
+        "a good screen is not tried either"
+    );
+}
+
+/// Run by hand: `cargo test --release construction_cost -- --ignored --nocapture`.
+/// What opening a block and one zoom step cost the thread that does it.
+#[test]
+#[ignore]
+fn construction_cost() {
+    use std::time::Instant;
+    for blocks in [1usize, 4, 8] {
+        let t = Instant::now();
+        let mut surfaces: Vec<Surface> = (0..blocks)
+            .map(|_| Surface::new("Consolas", 26.0))
+            .collect();
+        let open = t.elapsed();
+        let t = Instant::now();
+        for s in &mut surfaces {
+            s.set_font("Consolas", 28.0);
+        }
+        let zoom = t.elapsed();
+
+        // The same work as the flow now does it: workers build, the calling
+        // thread only spawns and later moves the result in.
+        let t = Instant::now();
+        let handles: Vec<_> = (0..blocks)
+            .map(|_| std::thread::spawn(|| Surface::new("Consolas", 30.0)))
+            .collect();
+        let spawn = t.elapsed();
+        let t = Instant::now();
+        let _built: Vec<Surface> = handles.into_iter().map(|h| h.join().unwrap()).collect();
+        let wall = t.elapsed();
+        println!(
+            "{blocks} blocks: open {open:?} (on the caller), zoom step {zoom:?} (on the caller); \
+             off-thread: caller spawns in {spawn:?}, all ready after {wall:?} more"
+        );
+    }
+}

@@ -115,7 +115,13 @@ opt-level = "s"
 lto = true
 strip = true
 codegen-units = 1
-panic = "abort"
+# "unwind" and not "abort": the terminal rasteriser catches a panic in its own
+# drawing and keeps the previous picture, so one bad frame costs a stale block
+# instead of every open SSH session. Under "abort" that catch never runs and
+# the process dies at the panic -- which is exactly what happened once, taking
+# the window down with every session in it. The cost is a larger binary and
+# slower unwind paths, which is cheap against losing a user's work.
+panic = "unwind"
 
 [dev-dependencies]
 tempfile = "3"

@@ -46,7 +46,7 @@ export component WorkspaceBlock inherits BlockFrame {
                     pressed => { root.raised(); root.settled(); }
                     key-pressed(text, ctrl, alt, shift) => { SessionStore.terminal-input-sent(text, ctrl, alt, shift); }
                     resized(w, h, scale, dark) => { SessionStore.surface-resized(root.data.session, w, h, scale, dark); }
-                    pointer(action, x, y) => { SessionStore.surface-pointer(root.data.session, action, x, y); }
+                    pointer(action, x, y, button, mods) => { SessionStore.surface-pointer(root.data.session, action, x, y, button, mods); }
                 }
             }
         }

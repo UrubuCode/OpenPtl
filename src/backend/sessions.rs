@@ -64,6 +64,10 @@ pub struct OpenSession {
     /// CLAUDE.md requires that a block can become its own window, and for
     /// that any window has to be able to draw the same session.
     pub emulator: Arc<Mutex<crate::libs::terminal::Emulator>>,
+    /// Mouse reporting state. Per session, not per block: it only holds the
+    /// last cell reported, and two views of one session must not each report
+    /// a move the other already sent.
+    pub mouse: Mutex<crate::libs::terminal_mouse::MouseEncoder>,
 }
 
 /// Everything that is open right now.
@@ -265,7 +269,22 @@ pub(super) async fn open_shell_for(
     tokio::spawn(async move {
         let mut channel = channel;
         loop {
+            // A synchronized update withholds output until its end sequence;
+            // if the server never sends it, only this timer can release it.
+            let sync_deadline = emulator.lock().ok().and_then(|term| term.sync_deadline());
+            let wake = tokio::time::Instant::from_std(
+                sync_deadline.unwrap_or_else(std::time::Instant::now),
+            );
             tokio::select! {
+                _ = tokio::time::sleep_until(wake), if sync_deadline.is_some() => {
+                    let flushed = emulator
+                        .lock()
+                        .map(|mut term| term.expire_sync(std::time::Instant::now()))
+                        .unwrap_or(false);
+                    if flushed {
+                        redraw.notify();
+                    }
+                }
                 Some(bytes) = input_rx.recv() => {
                     if channel.data(bytes.as_slice()).await.is_err() {
                         break;
