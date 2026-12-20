@@ -218,7 +218,7 @@ impl VaultManager {
 mod tests {
     use super::super::tests::test_vault_manager;
     use super::*;
-    use crate::constants::{MUTATION_BASE_SCHEMA_VERSION, MUTATION_SCHEMA_VERSION};
+    use crate::constants::{MUTATION_BASE_SCHEMA_VERSION, MUTATION_GROUP_SCHEMA_VERSION};
     use tempfile::{tempdir, TempDir};
 
     const PASSWORD: &str = "senha-mestra-longa";
@@ -373,9 +373,12 @@ mod tests {
         assert_eq!(label(&second), "Clientes");
     }
 
-    /// Only whoever uses groups requires the new application on the other devices.
+    /// Only whoever uses groups requires the newer application on the other
+    /// devices, and a folder asks for the version FOLDERS need, never the
+    /// newest one this build knows: raising it for a domain the batch does
+    /// not carry would stop another device from syncing for nothing.
     #[test]
-    fn only_folders_ask_for_the_newest_schema() {
+    fn only_folders_ask_for_the_folder_schema() {
         let (_dir, mut vault) = open_vault();
         host(&mut vault, "Servidor");
         let session = vault.begin_sync().expect("session");
@@ -389,10 +392,13 @@ mod tests {
             let taken = vault.snapshot_for_compaction(&session).expect("snapshot");
             taken.schema_version
         };
-        assert!(snapshot(&vault) < MUTATION_SCHEMA_VERSION);
+        assert!(snapshot(&vault) < MUTATION_GROUP_SCHEMA_VERSION);
         vault.group_save(group("Clientes", ROOT)).expect("create");
-        assert_eq!(versions(&vault).last(), Some(&MUTATION_SCHEMA_VERSION));
-        assert_eq!(snapshot(&vault), MUTATION_SCHEMA_VERSION);
+        assert_eq!(
+            versions(&vault).last(),
+            Some(&MUTATION_GROUP_SCHEMA_VERSION)
+        );
+        assert_eq!(snapshot(&vault), MUTATION_GROUP_SCHEMA_VERSION);
     }
 
     /// How version 1 wrote a group: four fields, with no colour or icon.

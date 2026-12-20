@@ -75,6 +75,15 @@ impl VaultManager {
             folders.places.retain(|place| !ids.contains(&place.id));
             self.write_groups_store(&folders)?;
         }
+
+        // Settings left behind would keep syncing with nothing to belong to,
+        // and would reattach themselves to whatever reused the id.
+        let mut options = self.read_connection_options_store()?;
+        if options.options.iter().any(|held| ids.contains(&held.id)) {
+            options.options.retain(|held| !ids.contains(&held.id));
+            self.write_connection_options_store(&options)?;
+        }
+
         self.persist()
     }
 

@@ -11,8 +11,8 @@ use std::collections::BTreeMap;
 use uuid::Uuid;
 
 use crate::constants::{
-    MUTATION_BASE_SCHEMA_VERSION, MUTATION_LOGIN_SCHEMA_VERSION, MUTATION_PASSKEY_SCHEMA_VERSION,
-    MUTATION_SCHEMA_VERSION,
+    MUTATION_BASE_SCHEMA_VERSION, MUTATION_GROUP_SCHEMA_VERSION, MUTATION_LOGIN_SCHEMA_VERSION,
+    MUTATION_PASSKEY_SCHEMA_VERSION, MUTATION_SCHEMA_VERSION,
 };
 
 mod diff;
@@ -51,6 +51,12 @@ pub enum EntityKind {
     Group,
     /// Which folder a connection is in.
     Placement,
+    /// Everything about a connection that is not its address.
+    ///
+    /// At the END, like every variant before it: bincode encodes a variant by
+    /// index, so inserting one in the middle would reinterpret every record
+    /// already written.
+    ConnectionOptions,
 }
 
 impl EntityKind {
@@ -67,13 +73,15 @@ impl EntityKind {
             EntityKind::Passkey => "passkey",
             EntityKind::Group => "group",
             EntityKind::Placement => "placement",
+            EntityKind::ConnectionOptions => "connection_options",
         }
     }
 
     /// First schema version that knows the domain.
     pub fn schema_version(self) -> u32 {
         match self {
-            EntityKind::Group | EntityKind::Placement => MUTATION_SCHEMA_VERSION,
+            EntityKind::ConnectionOptions => MUTATION_SCHEMA_VERSION,
+            EntityKind::Group | EntityKind::Placement => MUTATION_GROUP_SCHEMA_VERSION,
             EntityKind::Passkey => MUTATION_PASSKEY_SCHEMA_VERSION,
             EntityKind::SiteLogin => MUTATION_LOGIN_SCHEMA_VERSION,
             _ => MUTATION_BASE_SCHEMA_VERSION,

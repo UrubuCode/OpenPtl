@@ -18,10 +18,31 @@ pub(crate) fn encode_bin<T: Serialize>(value: &T) -> Result<Vec<u8>> {
         .map_err(|error| anyhow!("Failed to serialize binary: {}", error))
 }
 
+/// Decodes a whole payload, and refuses one that does not end where the
+/// struct does.
+///
+/// The leftover check is the point. bincode is positional, so a file written
+/// by a build with one more field decodes PERFECTLY on a build with one
+/// fewer: every known field lands, the new one is left in the buffer, and
+/// `decode_from_slice` throws the byte count away. The older build then reads
+/// a valid-looking value with the tail missing — for a list, an empty list.
+///
+/// That silence is what makes it dangerous. `capture_mutations` would see no
+/// records, emit the deletion of all of them, and the other devices would
+/// lose what this one merely could not parse. Files that keep a log fallback,
+/// like `groups.bin` and `connection_options.bin`, never reached it, because
+/// nothing had failed.
 pub(crate) fn decode_bin<T: DeserializeOwned>(bytes: &[u8], context: &str) -> Result<T> {
-    bincode::serde::decode_from_slice(bytes, bincode::config::standard())
-        .map(|(value, _)| value)
-        .map_err(|error| anyhow!("{}: {}", context, error))
+    let (value, read) = bincode::serde::decode_from_slice(bytes, bincode::config::standard())
+        .map_err(|error| anyhow!("{}: {}", context, error))?;
+    if read != bytes.len() {
+        return Err(anyhow!(
+            "{}: {} bytes left over, so this was written by a newer version",
+            context,
+            bytes.len() - read
+        ));
+    }
+    Ok(value)
 }
 
 pub(crate) fn read_bin_file<T: DeserializeOwned>(path: &Path) -> Result<T> {
@@ -121,4 +142,54 @@ pub(crate) fn normalize_secret(input: Option<SecretString>) -> Option<SecretStri
     input
         .map(|value| SecretString::from(value.expose().trim()))
         .filter(|value| !value.is_empty())
+}
+
+#[cfg(test)]
+mod decode_tests {
+    use super::*;
+
+    #[derive(serde::Serialize)]
+    struct Later {
+        version: u32,
+        items: Vec<String>,
+        added_later: String,
+    }
+
+    #[derive(serde::Serialize, serde::Deserialize, PartialEq, Debug)]
+    struct Now {
+        version: u32,
+        items: Vec<String>,
+    }
+
+    /// The defect this check exists for.
+    ///
+    /// Without it, the payload below decodes as `{ version: 1, items: [] }` —
+    /// a perfectly valid value with every item gone, and no error anywhere.
+    /// The next capture would then tell every other device to delete them.
+    #[test]
+    fn a_payload_from_a_newer_version_is_refused_instead_of_truncated() {
+        let later = encode_bin(&Later {
+            version: 1,
+            items: vec!["a".into(), "b".into()],
+            added_later: "x".into(),
+        })
+        .expect("encode");
+
+        let refused = decode_bin::<Now>(&later, "payload");
+        assert!(
+            refused.is_err(),
+            "a newer payload decoded silently: {:?}",
+            refused.unwrap()
+        );
+    }
+
+    #[test]
+    fn a_payload_of_this_version_still_decodes() {
+        let now = Now {
+            version: 1,
+            items: vec!["a".into()],
+        };
+        let bytes = encode_bin(&now).expect("encode");
+        assert_eq!(decode_bin::<Now>(&bytes, "payload").expect("decode"), now);
+    }
 }

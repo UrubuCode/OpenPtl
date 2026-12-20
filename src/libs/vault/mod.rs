@@ -39,6 +39,7 @@ mod agent_access;
 mod apps;
 mod auto_sync;
 mod browser_pairings;
+mod connection_options;
 mod crypto;
 mod files;
 mod groups;

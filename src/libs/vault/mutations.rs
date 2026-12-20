@@ -4,8 +4,8 @@ use serde_json::{Map, Value};
 
 use super::*;
 use crate::libs::models::{
-    Group, GroupsBinPayload, NotesBinPayload, Passkey, PasskeysBinPayload, Placement, SiteLogin,
-    SiteLoginsBinPayload,
+    ConnectionOptions, ConnectionOptionsPayload, Group, GroupsBinPayload, NotesBinPayload, Passkey,
+    PasskeysBinPayload, Placement, SiteLogin, SiteLoginsBinPayload,
 };
 use crate::libs::mutations::{
     EntityKind, LogicalSnapshot, MutationBatch, MutationStore, RemoteSnapshot,
@@ -16,7 +16,7 @@ use crate::libs::mutations::{
 /// `window_state` and the synchronization metadata are left out on purpose: they are
 /// state of the device, and synchronizing them would make the phone drag the desktop's
 /// window along.
-const SYNCED_KINDS: [EntityKind; 10] = [
+const SYNCED_KINDS: [EntityKind; 11] = [
     EntityKind::Connection,
     EntityKind::Keychain,
     EntityKind::Note,
@@ -29,6 +29,7 @@ const SYNCED_KINDS: [EntityKind; 10] = [
     EntityKind::Passkey,
     EntityKind::Group,
     EntityKind::Placement,
+    EntityKind::ConnectionOptions,
 ];
 
 impl VaultManager {
@@ -99,6 +100,10 @@ impl VaultManager {
 
         for passkey in &self.read_passkeys_store()?.passkeys {
             snapshot.insert(EntityKind::Passkey, &passkey.id, passkey)?;
+        }
+
+        for options in &self.read_connection_options_store()?.options {
+            snapshot.insert(EntityKind::ConnectionOptions, &options.id, options)?;
         }
 
         let folders = self.read_groups_store()?;
@@ -252,6 +257,15 @@ impl VaultManager {
             )?);
         }
 
+        let mut connection_options = Vec::new();
+        for (id, object) in state.live_records(EntityKind::ConnectionOptions) {
+            connection_options.push(record_into::<ConnectionOptions>(
+                ConnectionOptions::default(),
+                &id,
+                &object,
+            )?);
+        }
+
         let settings = match state.singleton(EntityKind::Settings) {
             Some(object) => record_into::<AppSettings>(AppSettings::default(), "", &object)?,
             None => self.payload()?.settings.clone(),
@@ -302,6 +316,10 @@ impl VaultManager {
             version: CURRENT_PAYLOAD_VERSION,
             groups,
             places,
+        })?;
+        self.write_connection_options_store(&ConnectionOptionsPayload {
+            version: crate::libs::models::CONNECTION_OPTIONS_VERSION,
+            options: connection_options,
         })?;
         self.write_known_hosts_store(&known_hosts)?;
         self.write_known_hosts_file(&known_hosts)?;

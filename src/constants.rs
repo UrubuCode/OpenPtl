@@ -35,6 +35,11 @@ pub const NOTES_FILE_NAME: &str = "notes.bin";
 pub const SITE_LOGINS_FILE_NAME: &str = "site_logins.bin";
 /// Connection folders.
 pub const GROUPS_FILE_NAME: &str = "groups.bin";
+
+/// Everything about a connection that is not its address. Its own file
+/// because `ConnectionProfile` is positional: a field added there would
+/// invalidate every vault that exists.
+pub const CONNECTION_OPTIONS_FILE_NAME: &str = "connection_options.bin";
 /// Site passkeys.
 pub const PASSKEYS_FILE_NAME: &str = "passkeys.bin";
 /// Previous passwords and the trash of site logins. Local to this device.
@@ -96,7 +101,14 @@ pub const CURRENT_PAYLOAD_VERSION: u32 = 1;
 /// it touched the group. Stopping synchronization and saying
 /// `sync_requires_update` is loud; undoing someone's choice without telling
 /// them is worse.
-pub const MUTATION_SCHEMA_VERSION: u32 = 5;
+/// 6: a connection carries settings of its own, in `connection_options.bin`.
+/// Asked of the other devices only once somebody opens the advanced screen
+/// and changes something, so a vault nobody configured keeps syncing with a
+/// device that has not updated.
+pub const MUTATION_SCHEMA_VERSION: u32 = 6;
+
+/// The version of a batch carrying a folder and no connection settings.
+pub const MUTATION_GROUP_SCHEMA_VERSION: u32 = 5;
 /// The version of a batch with a passkey and no folders.
 pub const MUTATION_PASSKEY_SCHEMA_VERSION: u32 = 3;
 /// The version of a batch with a site login and no passkey.

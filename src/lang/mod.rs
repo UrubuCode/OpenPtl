@@ -27,11 +27,11 @@ mod locale;
 
 use std::sync::RwLock;
 
-pub use catalog::{available, ENGLISH};
 /// Only a test asks a catalogue by name; everything else uses the language
 /// in force.
 #[cfg(test)]
 pub use catalog::text_in;
+pub use catalog::{available, ENGLISH};
 pub use locale::{label_of, resolve};
 
 /// The language in force. Shared because the domain renders sentences off the
