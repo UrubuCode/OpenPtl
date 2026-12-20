@@ -1,0 +1,119 @@
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+import { ForwardRow } from "../models/connection-options.slint";
+import { UiField } from "../components/field.slint";
+import { UiToggle } from "../components/toggle.slint";
+import { UiButton, ButtonTone } from "../components/button.slint";
+import { UiSegmented } from "../components/segmented.slint";
+import { UiIcon, Icons } from "../components/icon.slint";
+import { EditorGroup, EditorHeading, EditorNote } from "connection-editor-parts.slint";
+
+/// One tunnel. It edits a copy and reports the whole row back, so the page
+/// owns the list and this owns nothing.
+component ForwardLine inherits Rectangle {
+    in property <ForwardRow> line;
+    callback edited(ForwardRow);
+    callback removed();
+
+    property <ForwardRow> local: root.line;
+    changed line => { root.local = root.line; }
+    changed local => { root.edited(root.local); }
+    property <[string]> kinds: ["local", "remote", "dynamic"];
+    property <int> kind: root.local.kind == "remote" ? 1 : root.local.kind == "dynamic" ? 2 : 0;
+    property <bool> has-target: root.local.kind != "dynamic";
+
+    height: body.preferred-height + 2 * Theme.space-md;
+    vertical-stretch: 0;
+    background: Theme.surface-inset;
+    border-radius: Theme.radius-md;
+    border-width: 1px;
+    border-color: root.local.problem != "" ? Theme.danger : Theme.border;
+
+    body := VerticalLayout {
+        x: 0;
+        y: 0;
+        padding: Theme.space-md;
+        spacing: Theme.space-sm;
+        HorizontalLayout {
+            spacing: Theme.space-md;
+            UiSegmented {
+                horizontal-stretch: 1;
+                options: [@tr("Local"), @tr("Remote"), @tr("Dynamic")];
+                current: root.kind;
+                changed current => { root.local.kind = root.kinds[self.current]; }
+            }
+            UiToggle {
+                horizontal-stretch: 0;
+                label: @tr("Enabled");
+                checked <=> root.local.enabled;
+            }
+            UiButton {
+                icon-only: true;
+                icon: Icons.trash;
+                tone: ButtonTone.ghost;
+                clicked => { root.removed(); }
+            }
+        }
+        HorizontalLayout {
+            spacing: Theme.space-md;
+            UiField {
+                horizontal-stretch: 3;
+                label: root.local.kind == "remote" ? @tr("Listen on (server)") : @tr("Listen on (this computer)");
+                placeholder: "127.0.0.1";
+                value <=> root.local.bind-host;
+            }
+            UiField {
+                horizontal-stretch: 1;
+                label: @tr("Port");
+                value <=> root.local.bind-port;
+            }
+        }
+        if root.has-target: HorizontalLayout {
+            spacing: Theme.space-md;
+            UiField {
+                horizontal-stretch: 3;
+                label: @tr("Send to");
+                placeholder: "localhost";
+                value <=> root.local.target-host;
+            }
+            UiField {
+                horizontal-stretch: 1;
+                label: @tr("Port");
+                value <=> root.local.target-port;
+            }
+        }
+        if root.local.problem != "": Text {
+            text: root.local.problem;
+            font-family: Type.family;
+            font-size: Type.caption;
+            color: Theme.danger;
+            wrap: word-wrap;
+        }
+    }
+}
+
+/// Forwarding tab: tunnels opened together with the connection.
+export component EditorForwarding inherits VerticalLayout {
+    in-out property <[ForwardRow]> forwards;
+    callback added();
+    callback removed(string);
+    spacing: Theme.space-md;
+
+    EditorGroup {
+        EditorHeading { text: @tr("Port forwarding"); }
+        EditorNote {
+            text: @tr("Local: a port here reaches a target through the server. Remote: a port on the server reaches a target from here. Dynamic: a SOCKS proxy on this computer, with no fixed target.");
+        }
+        for item[index] in root.forwards: ForwardLine {
+            line: item;
+            edited(next) => { root.forwards[index] = next; }
+            removed => { root.removed(item.id); }
+        }
+        UiButton {
+            label: @tr("Add forward");
+            icon: Icons.plus;
+            tone: ButtonTone.ghost;
+            clicked => { root.added(); }
+        }
+    }
+}

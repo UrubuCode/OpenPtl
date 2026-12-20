@@ -7,7 +7,7 @@ use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 use super::bridge::report;
 use super::groups_flow;
-use super::mappers::{empty_draft, from_draft, to_draft, to_row};
+use super::mappers::to_row;
 use super::{
     AppWindow, ConnectionDraft, ConnectionGridRow, ConnectionRow, ConnectionStore, SessionStore,
 };
@@ -29,7 +29,7 @@ pub fn refresh(window: &AppWindow, backend: &Backend) {
 }
 
 /// The connection's folder in the form; with no connection, the one that is open.
-fn put_in_group(
+pub(super) fn put_in_group(
     draft: &mut ConnectionDraft,
     backend: &Backend,
     connection: Option<&str>,
@@ -80,9 +80,7 @@ fn bind_connections(window: &AppWindow, backend: Arc<Backend>) {
                     crate::libs::platform::store::forget(&id);
                     refresh(&window, &backend);
                 }
-                Err(error) => window
-                    .global::<ConnectionStore>()
-                    .set_form_error(report(&error)),
+                Err(error) => window.global::<ConnectionStore>().set_error(report(&error)),
             }
         });
 }
@@ -94,10 +92,7 @@ fn bind_connection_form(window: &AppWindow, backend: Arc<Backend>) {
         .global::<ConnectionStore>()
         .on_create_requested(move || {
             if let Some(window) = handle.upgrade() {
-                // Born in the folder that is open.
-                let mut draft = empty_draft();
-                put_in_group(&mut draft, &creating, None, &window);
-                open_form(&window, draft);
+                super::connection_editor_flow::open_for_create(&window, &creating);
             }
         });
 
@@ -109,63 +104,8 @@ fn bind_connection_form(window: &AppWindow, backend: Arc<Backend>) {
             let Some(window) = handle.upgrade() else {
                 return;
             };
-            match editing.connection(&id) {
-                Ok(profile) => {
-                    let mut draft = to_draft(&profile);
-                    put_in_group(&mut draft, &editing, Some(&profile.id), &window);
-                    open_form(&window, draft);
-                }
-                Err(error) => window
-                    .global::<ConnectionStore>()
-                    .set_form_error(report(&error)),
-            }
+            super::connection_editor_flow::open_for_edit(&window, &editing, &id);
         });
-
-    let handle = window.as_weak();
-    window
-        .global::<ConnectionStore>()
-        .on_form_dismissed(move || {
-            if let Some(window) = handle.upgrade() {
-                close_form(&window);
-            }
-        });
-
-    let handle = window.as_weak();
-    window.global::<ConnectionStore>().on_saved(move |draft| {
-        let Some(window) = handle.upgrade() else {
-            return;
-        };
-        let saved = backend
-            .connection_save(from_draft(&draft))
-            .and_then(|saved| backend.connection_place(&saved.id, &draft.group_id));
-        match saved {
-            Ok(_) => {
-                close_form(&window);
-                refresh(&window, &backend);
-            }
-            Err(error) => window
-                .global::<ConnectionStore>()
-                .set_form_error(report(&error)),
-        }
-    });
-}
-
-pub fn open_form(window: &AppWindow, draft: ConnectionDraft) {
-    window.global::<ConnectionStore>().set_form_draft(draft);
-    window
-        .global::<ConnectionStore>()
-        .set_form_error(SharedString::new());
-    window.global::<ConnectionStore>().set_form_open(true);
-}
-
-fn close_form(window: &AppWindow) {
-    window.global::<ConnectionStore>().set_form_open(false);
-    window
-        .global::<ConnectionStore>()
-        .set_form_draft(empty_draft());
-    window
-        .global::<ConnectionStore>()
-        .set_form_error(SharedString::new());
 }
 
 /// How many cards fit on a grid row.
@@ -175,9 +115,7 @@ fn refresh_list(window: &AppWindow, backend: &Backend) {
     let profiles = match backend.connections() {
         Ok(profiles) => profiles,
         Err(error) => {
-            window
-                .global::<ConnectionStore>()
-                .set_form_error(report(&error));
+            window.global::<ConnectionStore>().set_error(report(&error));
             return;
         }
     };

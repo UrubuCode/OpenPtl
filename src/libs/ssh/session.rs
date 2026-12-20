@@ -18,14 +18,14 @@ use std::time::Duration;
 
 use anyhow::{anyhow, Context, Result};
 use russh::client::{self, Handle};
-use russh::keys::{Algorithm, PublicKey};
+use russh::keys::PublicKey;
 use russh::Disconnect;
 use tokio::net::TcpStream;
 
 use super::progress::{silent, Report, Stage};
 use super::verify::{preferred_key_types, verify_host_key, HostVerdict};
 use crate::libs::known_hosts::TrustedHost;
-use crate::libs::models::SecretString;
+use crate::libs::models::{ConnectionOptions, SecretString};
 
 /// A host that needs the user's confirmation.
 ///
@@ -136,6 +136,31 @@ impl client::Handler for SessionHandler {
 /// A live session.
 pub struct SshSession {
     handle: Handle<SessionHandler>,
+    settings: SessionSettings,
+}
+
+/// What the session does once it is up, taken from the connection's settings.
+#[derive(Debug, Clone, Default)]
+pub struct SessionSettings {
+    /// Empty keeps the build's own `TERM`.
+    pub terminal_type: String,
+    /// Asked of the server before the shell. A server may refuse any of them.
+    pub environment: Vec<(String, String)>,
+    /// Typed into the shell once it is open.
+    pub command_on_connect: String,
+    /// Where the file browser starts. Empty means the server's own start.
+    pub start_directory: String,
+}
+
+/// The `TERM` this build has always asked for.
+const DEFAULT_TERM: &str = "xterm-256color";
+
+/// Where to connect and as whom.
+#[derive(Clone, Copy)]
+pub struct Target<'a> {
+    pub host: &'a str,
+    pub port: u16,
+    pub username: &'a str,
 }
 
 /// How to authenticate.
@@ -150,11 +175,9 @@ pub enum Credential {
     },
 }
 
-/// Per address: one name can have several.
-const REACH_LIMIT: Duration = Duration::from_secs(10);
 const GREETING_LIMIT: Duration = Duration::from_secs(20);
 
-async fn reach(host: &str, port: u16, report: Report<'_>) -> Result<TcpStream> {
+async fn reach(host: &str, port: u16, limit: Duration, report: Report<'_>) -> Result<TcpStream> {
     report(
         Stage::Reach,
         crate::lang::tr_args("Looking up {}", &[&host]),
@@ -169,7 +192,7 @@ async fn reach(host: &str, port: u16, report: Report<'_>) -> Result<TcpStream> {
             Stage::Reach,
             crate::lang::tr_args("Opening {}", &[&address]),
         );
-        reason = match tokio::time::timeout(REACH_LIMIT, TcpStream::connect(address)).await {
+        reason = match tokio::time::timeout(limit, TcpStream::connect(address)).await {
             Ok(Ok(stream)) => {
                 report(Stage::Reach, crate::lang::tr("The server answered"));
                 return Ok(stream);
@@ -208,31 +231,39 @@ impl SshSession {
         hosts: &[TrustedHost],
         report: Report<'_>,
     ) -> std::result::Result<Self, ConnectError> {
-        let mut preferred = russh::Preferred::DEFAULT;
+        let options = ConnectionOptions::default();
+        let session = SessionSettings::default();
+        Self::connect_configured(
+            Target {
+                host,
+                port,
+                username,
+            },
+            credential,
+            hosts,
+            &options,
+            session,
+            report,
+        )
+        .await
+    }
 
-        // Offer first the key types the vault already knows for this
-        // destination. Without it, a server known by its ed25519 key may negotiate
-        // ecdsa and the user sees "unknown host" even though the key matches.
+    /// The same, with the connection's stored settings applied.
+    pub async fn connect_configured(
+        target: Target<'_>,
+        credential: Credential,
+        hosts: &[TrustedHost],
+        options: &ConnectionOptions,
+        settings: SessionSettings,
+        report: Report<'_>,
+    ) -> std::result::Result<Self, ConnectError> {
+        let Target {
+            host,
+            port,
+            username,
+        } = target;
         let known_types = preferred_key_types(hosts, host, port);
-        if !known_types.is_empty() {
-            let mut ordered: Vec<Algorithm> = Vec::new();
-            for name in &known_types {
-                if let Ok(algorithm) = name.parse::<Algorithm>() {
-                    ordered.push(algorithm);
-                }
-            }
-            for algorithm in preferred.key.iter() {
-                if !ordered.contains(algorithm) {
-                    ordered.push(algorithm.clone());
-                }
-            }
-            preferred.key = std::borrow::Cow::Owned(ordered);
-        }
-
-        let config = Arc::new(client::Config {
-            preferred,
-            ..client::Config::default()
-        });
+        let config = Arc::new(super::options::client_config(options, &known_types));
 
         let outcome = Arc::new(std::sync::Mutex::new(HostOutcome::default()));
         let handler = SessionHandler {
@@ -242,7 +273,7 @@ impl SshSession {
             outcome: Arc::clone(&outcome),
         };
 
-        let stream = reach(host, port, report).await?;
+        let stream = reach(host, port, super::options::reach_limit(options), report).await?;
         if config.nodelay {
             let _ = stream.set_nodelay(true);
         }
@@ -306,8 +337,8 @@ impl SshSession {
         let mut handle = connected
             .map_err(|error| ConnectError::Failed(anyhow!("Failed to connect: {}", error)))?;
 
-        super::auth::enter(&mut handle, username, credential, report).await?;
-        Ok(Self { handle })
+        super::auth::enter(&mut handle, username, credential, options, report).await?;
+        Ok(Self { handle, settings })
     }
 
     pub(super) async fn open_channel(&self) -> Result<russh::Channel<client::Msg>> {
@@ -326,14 +357,31 @@ impl SshSession {
             .await
             .context("Failed to open the session channel")?;
 
+        let term = match self.settings.terminal_type.trim() {
+            "" => DEFAULT_TERM,
+            chosen => chosen,
+        };
         channel
-            .request_pty(false, "xterm-256color", cols, rows, 0, 0, &[])
+            .request_pty(false, term, cols, rows, 0, 0, &[])
             .await
             .context("Failed to request the remote PTY")?;
+        // Without a reply: a server that does not list the name in `AcceptEnv`
+        // ignores it, and that is its decision, not a failure of ours.
+        for (name, value) in &self.settings.environment {
+            let _ = channel.set_env(false, name.as_str(), value.as_str()).await;
+        }
         channel
             .request_shell(true)
             .await
             .context("Failed to open the shell")?;
+        let command = self.settings.command_on_connect.trim_end();
+        if !command.is_empty() {
+            let line = format!("{command}\n");
+            channel
+                .data(line.as_bytes())
+                .await
+                .context("Failed to send the command for connecting")?;
+        }
 
         Ok(channel)
     }
@@ -353,6 +401,11 @@ impl SshSession {
         russh_sftp::client::SftpSession::new(channel.into_stream())
             .await
             .context("Failed to start the SFTP session")
+    }
+
+    /// Where the file browser opens; empty leaves it to the server.
+    pub fn start_directory(&self) -> &str {
+        self.settings.start_directory.trim()
     }
 
     pub fn is_closed(&self) -> bool {

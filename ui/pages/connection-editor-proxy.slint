@@ -1,0 +1,75 @@
+import { Theme } from "../theme/tokens.slint";
+import { ConnectionOptionsDraft } from "../models/connection-options.slint";
+import { UiField } from "../components/field.slint";
+import { UiSegmented } from "../components/segmented.slint";
+import { UiSelect, SelectOption } from "../components/select.slint";
+import { EditorGroup, EditorHeading, EditorNote } from "connection-editor-parts.slint";
+
+/// Proxy tab: how the connection reaches the server.
+export component EditorProxy inherits VerticalLayout {
+    in-out property <ConnectionOptionsDraft> o;
+    in property <[SelectOption]> jump-hosts;
+    spacing: Theme.space-md;
+
+    property <[string]> kinds: ["direct", "jump", "http", "socks5"];
+    /// Read once: the tab is created each time it opens.
+    property <int> kind: root.o.proxy-kind == "jump" ? 1
+        : root.o.proxy-kind == "http" ? 2
+        : root.o.proxy-kind == "socks5" ? 3
+        : 0;
+    changed kind => { root.o.proxy-kind = root.kinds[root.kind]; }
+    property <bool> network-proxy: root.kind == 2 || root.kind == 3;
+
+    EditorGroup {
+        EditorHeading { text: @tr("Route"); }
+        UiSegmented {
+            options: [@tr("Direct"), @tr("Jump host"), "HTTP", "SOCKS5"];
+            current <=> root.kind;
+        }
+        if root.kind == 0: EditorNote {
+            text: @tr("Connects straight to the server.");
+        }
+        if root.kind == 1: UiSelect {
+            label: @tr("Jump host");
+            placeholder: @tr("Choose a saved connection");
+            options: root.jump-hosts;
+            current <=> root.o.proxy-connection-id;
+            current-label <=> root.o.proxy-connection-label;
+        }
+        if root.kind == 1: EditorNote {
+            text: @tr("Reaches the server through another saved connection, using that connection's own settings and credential.");
+        }
+    }
+
+    if root.network-proxy: EditorGroup {
+        EditorHeading { text: root.kind == 2 ? @tr("HTTP proxy") : @tr("SOCKS5 proxy"); }
+        HorizontalLayout {
+            spacing: Theme.space-md;
+            UiField {
+                horizontal-stretch: 3;
+                label: "Host";
+                value <=> root.o.proxy-host;
+            }
+            UiField {
+                horizontal-stretch: 1;
+                label: @tr("Port");
+                value <=> root.o.proxy-port;
+            }
+        }
+        HorizontalLayout {
+            spacing: Theme.space-md;
+            UiField {
+                label: @tr("User");
+                placeholder: @tr("Optional");
+                value <=> root.o.proxy-username;
+            }
+            UiField {
+                label: @tr("Password");
+                placeholder: @tr("Optional");
+                secret: true;
+                revealable: true;
+                value <=> root.o.proxy-password;
+            }
+        }
+    }
+}

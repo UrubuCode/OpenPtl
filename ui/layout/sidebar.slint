@@ -86,7 +86,8 @@ export component Sidebar inherits Rectangle {
             icon: Icons.connections;
             label: @tr("Connections");
             collapsed: ShellStore.sidebar-collapsed;
-            active: ShellStore.section == Section.home;
+            // The editor is reached from Connections, so that entry stays lit.
+            active: ShellStore.section == Section.home || ShellStore.section == Section.connection-editor;
             expandable: true;
             expanded: root.connections-visible;
             // Outside the page, the click takes you to it; on it, it opens and closes.

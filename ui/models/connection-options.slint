@@ -1,0 +1,81 @@
+/// What the advanced connection screen edits, mirroring
+/// `src/libs/models/connection_options.rs`.
+///
+/// Flat strings for the numbers: a Slint `int` cannot be empty, and empty is
+/// a meaning here — it is "whatever the library chooses". Parsing happens in
+/// `src/ui/connection_editor_flow.rs`, which is also where a number typed
+/// wrong is refused, because only Rust knows the real limits.
+
+/// One `KEY=value` asked of the server.
+export struct EnvironmentRow {
+    name: string,
+    value: string,
+}
+
+/// One tunnel. `kind` is `local`, `remote` or `dynamic`.
+export struct ForwardRow {
+    id: string,
+    kind: string,
+    enabled: bool,
+    bind-host: string,
+    bind-port: string,
+    target-host: string,
+    target-port: string,
+    /// Filled by Rust: why this row cannot be opened as written, or empty.
+    problem: string,
+}
+
+/// One algorithm on offer, as the build actually supports it.
+///
+/// The list comes from the library itself, never from a table written here:
+/// a name typed by hand is a name the server will refuse for a reason nobody
+/// can see.
+export struct AlgorithmRow {
+    id: string,
+    label: string,
+    chosen: bool,
+    /// Shown apart, because turning these off is how a connection is
+    /// hardened and also how it stops working.
+    weak: bool,
+}
+
+/// Everything the editor holds for one connection.
+export struct ConnectionOptionsDraft {
+    // Authentication
+    use-agent: bool,
+    keyboard-interactive: bool,
+
+    // Session
+    terminal-type: string,
+    command-on-connect: string,
+    environment: [EnvironmentRow],
+
+    // Network. Empty means the library's own choice.
+    connect-timeout-seconds: string,
+    keepalive-seconds: string,
+    keepalive-max: string,
+    inactivity-timeout-seconds: string,
+    tcp-nodelay: bool,
+    compression: bool,
+    window-size: string,
+    maximum-packet-size: string,
+    rekey-bytes: string,
+    rekey-seconds: string,
+
+    // Algorithms. Nothing chosen means the library's order, which is safe.
+    key-exchange: [AlgorithmRow],
+    ciphers: [AlgorithmRow],
+    macs: [AlgorithmRow],
+    host-keys: [AlgorithmRow],
+
+    // Getting there. `proxy-kind` is `direct`, `jump`, `http` or `socks5`.
+    proxy-kind: string,
+    proxy-connection-id: string,
+    proxy-connection-label: string,
+    proxy-host: string,
+    proxy-port: string,
+    proxy-username: string,
+    proxy-password: string,
+
+    forwards: [ForwardRow],
+}

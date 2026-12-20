@@ -1,0 +1,73 @@
+import { Theme } from "../theme/tokens.slint";
+import { ConnectionDraft } from "../models/connection.slint";
+import { UiField } from "../components/field.slint";
+import { UiToggle } from "../components/toggle.slint";
+import { UiSelect, SelectOption } from "../components/select.slint";
+import { EditorGroup, EditorHeading, EditorNote } from "connection-editor-parts.slint";
+
+/// The tab everyone needs. It is complete on its own: name, address, user and
+/// a password are enough to save a connection that opens. Everything else
+/// lives in the tabs after it.
+export component EditorBasic inherits VerticalLayout {
+    in-out property <ConnectionDraft> draft;
+    in property <[SelectOption]> groups;
+    spacing: Theme.space-md;
+
+    EditorGroup {
+        EditorHeading { text: @tr("Server"); }
+        UiField {
+            label: @tr("Name");
+            placeholder: @tr("E.g. Production - API");
+            value <=> root.draft.name;
+        }
+        HorizontalLayout {
+            spacing: Theme.space-md;
+            UiField {
+                horizontal-stretch: 3;
+                label: "Host/IP";
+                placeholder: @tr("E.g. 123.123.123.123");
+                value <=> root.draft.host;
+            }
+            UiField {
+                horizontal-stretch: 1;
+                label: @tr("Port");
+                placeholder: "22";
+                value <=> root.draft.port;
+            }
+        }
+        UiField {
+            label: @tr("User");
+            placeholder: "root";
+            value <=> root.draft.username;
+        }
+        UiField {
+            label: @tr("Password");
+            placeholder: @tr("Password (optional)");
+            secret: true;
+            revealable: true;
+            value <=> root.draft.password;
+        }
+        EditorNote {
+            text: @tr("A private key, a keychain entry or the system agent can be chosen in the Authentication tab.");
+        }
+    }
+
+    EditorGroup {
+        EditorHeading { text: @tr("What this connection opens"); }
+        UiToggle {
+            label: @tr("SSH terminal");
+            checked <=> root.draft.use-ssh;
+        }
+        UiToggle {
+            label: @tr("SFTP files");
+            checked <=> root.draft.use-sftp;
+        }
+        UiSelect {
+            label: @tr("Group");
+            placeholder: @tr("None (home screen)");
+            options: root.groups;
+            current <=> root.draft.group-id;
+            current-label <=> root.draft.group-label;
+        }
+    }
+}

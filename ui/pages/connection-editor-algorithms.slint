@@ -1,0 +1,83 @@
+import { Theme } from "../theme/tokens.slint";
+import { AlgorithmRow } from "../models/connection-options.slint";
+import { UiButton, ButtonTone } from "../components/button.slint";
+import { EditorGroup, EditorHeading, EditorNote, EditorCheck } from "connection-editor-parts.slint";
+
+/// One category of algorithms: a heading, the rows in preference order and
+/// the way back to the library's order.
+component AlgorithmList inherits EditorGroup {
+    in property <string> title;
+    in property <string> category;
+    in property <[AlgorithmRow]> rows;
+    callback toggled(string, string);
+    callback reset(string);
+
+    HorizontalLayout {
+        spacing: Theme.space-md;
+        EditorHeading {
+            horizontal-stretch: 1;
+            text: root.title;
+        }
+        UiButton {
+            label: @tr("Back to the default order");
+            tone: ButtonTone.ghost;
+            compact: true;
+            clicked => { root.reset(root.category); }
+        }
+    }
+    for row in root.rows: EditorCheck {
+        label: row.label;
+        checked: row.chosen;
+        tag: row.weak ? @tr("weak") : "";
+        toggled => { root.toggled(root.category, row.id); }
+    }
+}
+
+/// Algorithms tab. The rows come from the library as built, in preference
+/// order, and choosing is done in Rust, so what shows is what will be offered.
+export component EditorAlgorithms inherits VerticalLayout {
+    in property <[AlgorithmRow]> key-exchange;
+    in property <[AlgorithmRow]> ciphers;
+    in property <[AlgorithmRow]> macs;
+    in property <[AlgorithmRow]> host-keys;
+    callback toggled(string, string);
+    callback reset(string);
+    spacing: Theme.space-md;
+
+    // The empty selection is a trap if read wrong, so it is spelled out.
+    EditorNote {
+        text: @tr("With nothing ticked in a list, the library's own order is used — it does not mean nothing is allowed. Tick only what you want to restrict the connection to. Algorithms marked weak are still offered by some old servers; turning them off hardens the connection and can stop it from working.");
+    }
+
+    AlgorithmList {
+        title: @tr("Key exchange");
+        category: "kex";
+        rows: root.key-exchange;
+        toggled(c, a) => { root.toggled(c, a); }
+        reset(c) => { root.reset(c); }
+    }
+    AlgorithmList {
+        title: @tr("Ciphers");
+        category: "cipher";
+        rows: root.ciphers;
+        toggled(c, a) => { root.toggled(c, a); }
+        reset(c) => { root.reset(c); }
+    }
+    AlgorithmList {
+        title: @tr("MACs");
+        category: "mac";
+        rows: root.macs;
+        toggled(c, a) => { root.toggled(c, a); }
+        reset(c) => { root.reset(c); }
+    }
+    AlgorithmList {
+        title: @tr("Host key types");
+        // The id Rust spells, not a prettier one: `Category::parse` is the
+        // single place that knows these, and a toggle whose id does not
+        // match simply does nothing, in silence.
+        category: "host_key";
+        rows: root.host-keys;
+        toggled(c, a) => { root.toggled(c, a); }
+        reset(c) => { root.reset(c); }
+    }
+}

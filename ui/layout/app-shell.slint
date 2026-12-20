@@ -12,6 +12,7 @@ import { SettingsPage } from "../pages/settings.slint";
 import { LogsPage } from "../pages/logs.slint";
 import { AboutPage } from "../pages/about.slint";
 import { AgentPage } from "../pages/agent.slint";
+import { ConnectionEditorPage } from "../pages/connection-editor.slint";
 
 /// Content area: it picks the page by the active section.
 ///
@@ -44,6 +45,7 @@ export component AppShell inherits Rectangle {
             if ShellStore.section == Section.logs: LogsPage { }
             if ShellStore.section == Section.about: AboutPage { }
             if ShellStore.section == Section.agent: AgentPage { }
+            if ShellStore.section == Section.connection-editor: ConnectionEditorPage { }
         }
     }
 }

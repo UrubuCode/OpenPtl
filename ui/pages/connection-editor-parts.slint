@@ -1,0 +1,94 @@
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+import { UiIcon, Icons } from "../components/icon.slint";
+
+/// A line of explanation under a group of fields.
+export component EditorNote inherits Text {
+    font-family: Type.family;
+    font-size: Type.caption;
+    color: Theme.text-muted;
+    wrap: word-wrap;
+    vertical-stretch: 0;
+}
+
+/// The title of a group of fields inside one tab.
+export component EditorHeading inherits Text {
+    font-family: Type.family;
+    font-size: Type.body;
+    font-weight: Type.weight-semibold;
+    color: Theme.text-primary;
+    vertical-stretch: 0;
+}
+
+/// A framed block that holds one group of fields, so a long tab reads as
+/// a few groups and not as one column of inputs.
+export component EditorGroup inherits Rectangle {
+    background: Theme.surface;
+    border-radius: Theme.radius-lg;
+    border-width: 1px;
+    border-color: Theme.border;
+    height: body.preferred-height + 2 * Theme.space-lg;
+    vertical-stretch: 0;
+    body := VerticalLayout {
+        x: 0;
+        y: 0;
+        padding: Theme.space-lg;
+        spacing: Theme.space-md;
+        alignment: start;
+        @children
+    }
+}
+
+/// A box with a tick: the control for "this item is on the list". A switch
+/// would suggest a setting, and these are members of a set.
+export component EditorCheck inherits Rectangle {
+    in property <string> label;
+    in property <bool> checked;
+    in property <bool> enabled: true;
+    in property <string> tag;
+    callback toggled();
+    height: 28px;
+    vertical-stretch: 0;
+    HorizontalLayout {
+        spacing: Theme.space-md;
+        Rectangle {
+            width: 18px;
+            height: 18px;
+            y: (parent.height - self.height) / 2;
+            horizontal-stretch: 0;
+            border-radius: 4px;
+            border-width: 1px;
+            background: root.checked ? Theme.accent : Theme.surface-inset;
+            border-color: root.checked ? Theme.accent-bright : Theme.border-strong;
+            animate background, border-color { duration: Theme.motion-fast; }
+            if root.checked: UiIcon {
+                width: 12px;
+                height: 12px;
+                source: Icons.check;
+                tint: Theme.text-on-accent;
+            }
+        }
+        Text {
+            horizontal-stretch: 1;
+            text: root.label;
+            vertical-alignment: center;
+            font-family: Type.mono-family;
+            font-size: Type.label;
+            color: Theme.text-secondary;
+            overflow: elide;
+        }
+        if root.tag != "": Text {
+            horizontal-stretch: 0;
+            text: root.tag;
+            vertical-alignment: center;
+            font-size: Type.caption;
+            font-weight: Type.weight-medium;
+            color: Theme.warning;
+        }
+    }
+    TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { root.toggled(); }
+    }
+}

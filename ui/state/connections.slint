@@ -14,9 +14,12 @@ export global ConnectionStore {
     in-out property <string> filter;
     in-out property <string> filter-label;
 
-    in property <bool> form-open;
-    in property <ConnectionDraft> form-draft;
-    in property <string> form-error;
+    /// What went wrong listing or deleting, or empty.
+    ///
+    /// Shown on the page. It used to be `form-error`, read only by the
+    /// dialog, so a failure to delete or to list was written somewhere no
+    /// screen drew: the action simply appeared to do nothing.
+    in property <string> error;
 
     in-out property <bool> detail-open;
     in property <ConnectionRow> detail-row;
@@ -35,8 +38,6 @@ export global ConnectionStore {
     callback filter-changed(string);
     callback edit-requested(string);
     callback delete-requested(string);
-    callback saved(ConnectionDraft);
-    callback form-dismissed();
     callback picker-picked(string);
     callback picker-query-changed(string);
 }

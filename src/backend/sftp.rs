@@ -53,7 +53,11 @@ impl Backend {
         let session = self.sftp_session(session_id)?;
 
         let requested = if path.trim().is_empty() {
-            ".".to_string()
+            // First listing: where the person said it should start.
+            match session.start_directory() {
+                "" => ".".to_string(),
+                start => start.to_string(),
+            }
         } else {
             path.to_string()
         };

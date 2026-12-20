@@ -1,0 +1,57 @@
+import { ConnectionDraft } from "../models/connection.slint";
+import { ConnectionOptionsDraft, ForwardRow, EnvironmentRow } from "../models/connection-options.slint";
+import { SelectOption } from "../models/select-option.slint";
+
+/// The screen that creates and edits a connection.
+///
+/// Written by `src/ui/connection_editor_flow.rs`.
+///
+/// A screen and not a dialog: the settings of one connection no longer fit
+/// in a panel, and a dialog that scrolls is a dialog that hides half of what
+/// it holds. It is reached from Connections and gives the section back when
+/// it closes, so `ShellStore.section` stays the single answer to "what is on
+/// screen".
+export global ConnectionEditorStore {
+    /// Whether the screen is the one being shown.
+    in-out property <bool> open;
+    /// True when creating, so the title and the main action can say so.
+    in property <bool> creating;
+
+    /// The address and the credential: the same draft the old dialog used,
+    /// because they are the same fields and nothing about them changed.
+    in property <ConnectionDraft> draft;
+    /// Everything else.
+    in property <ConnectionOptionsDraft> options;
+
+    /// Which protocol tab is showing: `ssh` or `sftp`.
+    in-out property <string> protocol: "ssh";
+    /// Which settings tab is showing, within the protocol.
+    in-out property <int> tab;
+
+    in property <[SelectOption]> keychain;
+    in property <[SelectOption]> groups;
+    /// Connections that can serve as a jump host. Never this one.
+    in property <[SelectOption]> jump-hosts;
+    in property <[SelectOption]> terminal-types;
+
+    /// What went wrong with the last save, or empty.
+    in property <string> error;
+    /// True while the save is in flight.
+    in property <bool> saving;
+
+    callback saved(ConnectionDraft, ConnectionOptionsDraft);
+    callback cancelled();
+
+    /// Adding and removing rows goes through Rust rather than being done in
+    /// Slint: the id of a new row and the check on an unfinished one are the
+    /// domain's to decide, and a list built in the interface would drift
+    /// from the one that gets saved.
+    callback forward-added();
+    callback forward-removed(string);
+    callback environment-added();
+    callback environment-removed(string);
+    /// Turn one algorithm on or off, by category id and algorithm id.
+    callback algorithm-toggled(string, string);
+    /// Put a category back to the library's order.
+    callback algorithms-reset(string);
+}

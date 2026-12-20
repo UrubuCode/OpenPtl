@@ -44,7 +44,8 @@ use crate::libs::instance_lock::InstanceLock;
 use crate::libs::journal::Journal;
 use crate::libs::known_hosts::known_hosts_list;
 use crate::libs::models::{
-    AppSettings, AuthServer, ConnectionProfile, KeychainEntry, KnownHostEntry, Note,
+    AppSettings, AuthServer, ConnectionOptions, ConnectionProfile, KeychainEntry, KnownHostEntry,
+    Note,
 };
 use crate::libs::ssh::certificate;
 use crate::libs::ssh::keygen::{self, GeneratedKey, KeyAlgorithm};
@@ -155,6 +156,15 @@ impl Backend {
 
     pub fn connection_save(&self, profile: ConnectionProfile) -> Result<ConnectionProfile> {
         self.vault()?.connection_save(profile)
+    }
+
+    /// Everything about a connection that is not its address.
+    pub fn connection_options(&self, id: &str) -> Result<ConnectionOptions> {
+        self.vault()?.connection_options(id)
+    }
+
+    pub fn connection_options_save(&self, options: ConnectionOptions) -> Result<()> {
+        self.vault()?.connection_options_save(options)
     }
 
     pub fn connection_delete(&self, id: &str) -> Result<()> {

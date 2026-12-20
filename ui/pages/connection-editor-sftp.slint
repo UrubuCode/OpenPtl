@@ -1,0 +1,23 @@
+import { Theme } from "../theme/tokens.slint";
+import { ConnectionDraft } from "../models/connection.slint";
+import { UiField } from "../components/field.slint";
+import { EditorGroup, EditorHeading, EditorNote } from "connection-editor-parts.slint";
+
+/// SFTP rides the connection SSH opens, so it has little of its own: the
+/// folder it starts in. Everything else comes from the SSH tabs.
+export component EditorSftp inherits VerticalLayout {
+    in-out property <ConnectionDraft> draft;
+    spacing: Theme.space-md;
+
+    EditorGroup {
+        EditorHeading { text: @tr("Files"); }
+        UiField {
+            label: @tr("Start directory");
+            placeholder: "/";
+            value <=> root.draft.remote-path;
+        }
+        EditorNote {
+            text: @tr("Address, user, credential, network, algorithms, proxy and forwarding are the ones set in the SSH tabs: SFTP uses the same connection.");
+        }
+    }
+}

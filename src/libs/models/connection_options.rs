@@ -46,10 +46,6 @@ pub struct ConnectionOptions {
     /// Run this the moment the session opens.
     #[serde(default)]
     pub command_on_connect: String,
-    /// Where the file browser starts. The profile has carried this field for
-    /// a long time and nothing ever read it.
-    #[serde(default)]
-    pub start_directory: String,
 
     // -- Network -------------------------------------------------------
     /// Zero means "no limit of ours"; the operating system still has one.

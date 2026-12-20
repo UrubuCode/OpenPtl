@@ -1,3 +1,8 @@
 /// Active area of the interface. It lives in `models/` so that `state/` can
 /// reference it without depending on `layout/`, which would invert the dependency.
-export enum Section { workspace, home, keychain, logins, known-hosts, notes, settings, logs, about, agent }
+export enum Section {
+    workspace, home, keychain, logins, known-hosts, notes, settings, logs, about, agent,
+    /// Creating or editing one connection. A section and not a dialog: the
+    /// settings of a connection no longer fit in a panel.
+    connection-editor,
+}

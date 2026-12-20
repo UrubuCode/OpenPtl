@@ -8,9 +8,9 @@ use super::sessions::{credential_of, open_shell_for, pending_challenges};
 use super::sessions::{OpenSession, SessionState};
 use super::Backend;
 use crate::libs::known_hosts::TrustedHost;
-use crate::libs::models::{ConnectionProfile, ConnectionProtocol};
+use crate::libs::models::{ConnectionOptions, ConnectionProfile, ConnectionProtocol};
 use crate::libs::ssh::progress::{Progress, Stage, Step};
-use crate::libs::ssh::{ConnectError, Credential, SshSession};
+use crate::libs::ssh::{ConnectError, Credential, SessionSettings, SshSession, Target};
 
 /// A connection that has not opened yet, or that failed.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -150,14 +150,23 @@ impl Backend {
     fn session_access(
         &self,
         profile_id: &str,
-    ) -> Result<(ConnectionProfile, Credential, Vec<TrustedHost>)> {
+    ) -> Result<(
+        ConnectionProfile,
+        Credential,
+        Vec<TrustedHost>,
+        ConnectionOptions,
+    )> {
         let vault = self.vault()?;
         let profile = vault.profile_by_id(profile_id)?;
         if profile.username.is_empty() {
             return Err(anyhow!("This connection has no user"));
         }
         let credential = credential_of(&vault, &profile)?;
-        Ok((profile, credential, vault.trusted_hosts()?))
+        // Settings are read with the profile: a failure to read them must not
+        // become a connection with no settings, which would quietly drop a
+        // jump host or a narrowed algorithm list the person asked for.
+        let options = vault.connection_options(profile_id)?;
+        Ok((profile, credential, vault.trusted_hosts()?, options))
     }
 
     fn session_start(&self, id: &str) {
@@ -197,7 +206,7 @@ impl Backend {
             finishing
         };
 
-        let (profile, credential, hosts) = match self.session_access(&profile_id) {
+        let (profile, credential, hosts, options) = match self.session_access(&profile_id) {
             Ok(access) => access,
             Err(error) => {
                 finish(SessionState::Failed(error.to_string()));
@@ -217,8 +226,15 @@ impl Backend {
         self.runtime.spawn(async move {
             let (host, port) = (&profile.host, profile.port);
             let user = &profile.username;
-            let connecting =
-                SshSession::connect_with(host, port, user, credential, &hosts, &report);
+            let target = Target {
+                host,
+                port,
+                username: user,
+            };
+            let settings = session_settings(&options, &profile);
+            let connecting = SshSession::connect_configured(
+                target, credential, &hosts, &options, settings, &report,
+            );
             let mut challenge = None;
             let next = match connecting.await {
                 Ok(session) if browse => {
@@ -268,6 +284,27 @@ impl Backend {
                 report(Stage::Identity, "Waiting for your confirmation".into());
             }
         });
+    }
+}
+
+/// What the session does once up.
+///
+/// The start directory is the profile's `remote_path` and nothing else. That
+/// field had been stored for a long time and read by no one, which is the
+/// defect being fixed here; giving the settings a second field for the same
+/// thing would have replaced one confusion with a worse one.
+fn session_settings(options: &ConnectionOptions, profile: &ConnectionProfile) -> SessionSettings {
+    let start = profile.remote_path.clone().unwrap_or_default();
+    SessionSettings {
+        terminal_type: options.terminal_type.clone(),
+        environment: options
+            .environment
+            .iter()
+            .filter(|variable| !variable.name.trim().is_empty())
+            .map(|variable| (variable.name.trim().to_string(), variable.value.clone()))
+            .collect(),
+        command_on_connect: options.command_on_connect.clone(),
+        start_directory: start,
     }
 }
 

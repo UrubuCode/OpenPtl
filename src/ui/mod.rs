@@ -5,6 +5,8 @@ mod browser_flow;
 mod browser_import_flow;
 mod clipboard;
 mod connect_flow;
+mod connection_editor_flow;
+mod connection_options_map;
 mod connections_flow;
 mod detach_chrome;
 mod detach_files;

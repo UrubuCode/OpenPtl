@@ -1,5 +1,4 @@
 import { AccountPanel } from "account-menu.slint";
-import { ConnectionForm } from "../pages/connection-form.slint";
 import { ConnectionPicker } from "../pages/connection-picker.slint";
 import { ConnectionDetail } from "../pages/connection-detail.slint";
 import { BrowserPairingDialog } from "../pages/browser-pairing.slint";
@@ -40,16 +39,6 @@ import { SiteLoginStore } from "../state/site-logins.slint";
 /// A `Rectangle` without `background` neither paints nor captures the pointer, so
 /// stacking and clicks stay as they were.
 export component Overlays inherits Rectangle {
-    ConnectionForm {
-        open: ConnectionStore.form-open;
-        draft: ConnectionStore.form-draft;
-        error: ConnectionStore.form-error;
-        keychain: KeychainStore.options;
-        groups: GroupStore.options;
-        saved(draft) => { ConnectionStore.saved(draft); }
-        cancelled => { ConnectionStore.form-dismissed(); }
-    }
-
     // The question about the host key moved from here to INSIDE the block, in
     // `BlockStatus`: it is about that server, and a modal over everything
     // blocked the sessions that were already open.

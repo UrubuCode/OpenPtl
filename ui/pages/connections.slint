@@ -10,6 +10,7 @@ import { Icons } from "../components/icon.slint";
 import { UiSearchField } from "../components/search-field.slint";
 import { UiSelect } from "../components/select.slint";
 import { PageHeader } from "../patterns/page-header.slint";
+import { UiAlert } from "../patterns/section-card.slint";
 
 /// Section label in the grid. Small, muted capitals: it separates without
 /// competing with the connection names, which is what the person is looking for.
@@ -58,6 +59,12 @@ export component ConnectionsPage inherits VerticalLayout {
             icon: Icons.plus;
             clicked => { ConnectionStore.create-requested(); }
         }
+    }
+
+    // Failing to delete or to list used to be written to a property only the
+    // dialog read, so the action looked like it had simply done nothing.
+    if ConnectionStore.error != "": UiAlert {
+        message: ConnectionStore.error;
     }
 
     HorizontalLayout {

@@ -1,0 +1,88 @@
+import { Theme } from "../theme/tokens.slint";
+import { ConnectionDraft } from "../models/connection.slint";
+import { ConnectionOptionsDraft } from "../models/connection-options.slint";
+import { UiField } from "../components/field.slint";
+import { UiFieldArea } from "../components/field-area.slint";
+import { UiToggle } from "../components/toggle.slint";
+import { UiSegmented } from "../components/segmented.slint";
+import { UiSelect, SelectOption } from "../components/select.slint";
+import { EditorGroup, EditorHeading, EditorNote } from "connection-editor-parts.slint";
+
+/// How to prove who you are. One method at a time is shown; choosing another
+/// drops what the previous one held, so the saved connection never carries a
+/// credential the screen no longer shows.
+export component EditorAuth inherits VerticalLayout {
+    in-out property <ConnectionDraft> draft;
+    in-out property <ConnectionOptionsDraft> o;
+    in property <[SelectOption]> keychain;
+    spacing: Theme.space-md;
+
+    /// 0 password, 1 private key, 2 keychain entry, 3 system agent.
+    /// The tab is created each time it is opened, so this is read once from
+    /// what the draft holds.
+    property <int> mode: root.draft.private-key != "" ? 1
+        : root.draft.keychain-id != "" ? 2
+        : root.o.use-agent ? 3
+        : 0;
+    changed mode => {
+        if (root.mode != 1) { root.draft.private-key = ""; }
+        if (root.mode != 2) { root.draft.keychain-id = ""; }
+        root.o.use-agent = root.mode == 3;
+    }
+
+    EditorGroup {
+        EditorHeading { text: @tr("Method"); }
+        UiSegmented {
+            options: [@tr("Password"), @tr("Private key"), @tr("Keychain"), @tr("System agent")];
+            current <=> root.mode;
+        }
+
+        if root.mode == 0: UiField {
+            label: @tr("Password");
+            placeholder: @tr("Password (optional)");
+            secret: true;
+            revealable: true;
+            value <=> root.draft.password;
+        }
+
+        // Multi-line on purpose: on one line every line break of a pasted key
+        // becomes a space and the key reaches the server corrupted.
+        if root.mode == 1: UiFieldArea {
+            label: @tr("Private key");
+            placeholder: "-----BEGIN OPENSSH PRIVATE KEY-----";
+            value <=> root.draft.private-key;
+        }
+        if root.mode == 1: UiField {
+            label: @tr("Key passphrase");
+            placeholder: @tr("Only if the key is protected");
+            secret: true;
+            revealable: true;
+            value <=> root.draft.password;
+        }
+        if root.mode == 1: EditorNote {
+            text: @tr("An OpenSSH certificate can be pasted in the same field as the key it belongs to.");
+        }
+
+        if root.mode == 2: UiSelect {
+            label: @tr("Keychain");
+            placeholder: @tr("No keychain");
+            options: root.keychain;
+            current <=> root.draft.keychain-id;
+        }
+
+        if root.mode == 3: EditorNote {
+            text: @tr("The keys held by the SSH agent running on this computer are offered to the server.");
+        }
+    }
+
+    EditorGroup {
+        EditorHeading { text: @tr("Other ways to answer the server"); }
+        UiToggle {
+            label: @tr("Keyboard-interactive");
+            checked <=> root.o.keyboard-interactive;
+        }
+        EditorNote {
+            text: @tr("Lets the server ask questions, such as a one-time code, after the first method.");
+        }
+    }
+}

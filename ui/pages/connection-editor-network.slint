@@ -1,0 +1,84 @@
+import { Theme } from "../theme/tokens.slint";
+import { ConnectionOptionsDraft } from "../models/connection-options.slint";
+import { UiField } from "../components/field.slint";
+import { UiToggle } from "../components/toggle.slint";
+import { EditorGroup, EditorHeading, EditorNote } from "connection-editor-parts.slint";
+
+/// Network tab: timing, keepalive and the size of what travels.
+export component EditorNetwork inherits VerticalLayout {
+    in-out property <ConnectionOptionsDraft> o;
+    spacing: Theme.space-md;
+
+    // Said once here, not under every field.
+    EditorNote {
+        text: @tr("Leave a number empty to let the library decide. Only a value you type is stored, so an improved default still reaches this connection later.");
+    }
+
+    EditorGroup {
+        EditorHeading { text: @tr("Timeouts"); }
+        HorizontalLayout {
+            spacing: Theme.space-md;
+            UiField {
+                label: @tr("Connect timeout (seconds)");
+                value <=> root.o.connect-timeout-seconds;
+            }
+            UiField {
+                label: @tr("Inactivity timeout (seconds)");
+                value <=> root.o.inactivity-timeout-seconds;
+            }
+        }
+    }
+
+    EditorGroup {
+        EditorHeading { text: @tr("Keepalive"); }
+        HorizontalLayout {
+            spacing: Theme.space-md;
+            UiField {
+                label: @tr("Interval (seconds)");
+                value <=> root.o.keepalive-seconds;
+            }
+            UiField {
+                label: @tr("Unanswered probes before giving up");
+                value <=> root.o.keepalive-max;
+            }
+        }
+    }
+
+    EditorGroup {
+        EditorHeading { text: @tr("Transport"); }
+        UiToggle {
+            label: @tr("TCP no-delay");
+            checked <=> root.o.tcp-nodelay;
+        }
+        UiToggle {
+            label: @tr("Compression");
+            checked <=> root.o.compression;
+        }
+        HorizontalLayout {
+            spacing: Theme.space-md;
+            UiField {
+                label: @tr("Window size (bytes)");
+                value <=> root.o.window-size;
+            }
+            UiField {
+                label: @tr("Maximum packet size (bytes)");
+                value <=> root.o.maximum-packet-size;
+            }
+        }
+    }
+
+    EditorGroup {
+        EditorHeading { text: @tr("Key re-exchange"); }
+        HorizontalLayout {
+            spacing: Theme.space-md;
+            UiField {
+                label: @tr("After this many bytes");
+                value <=> root.o.rekey-bytes;
+            }
+            UiField {
+                label: @tr("After this many seconds");
+                value <=> root.o.rekey-seconds;
+            }
+        }
+    }
+}

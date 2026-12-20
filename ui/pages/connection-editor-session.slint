@@ -1,0 +1,82 @@
+import { Theme } from "../theme/tokens.slint";
+import { ConnectionDraft } from "../models/connection.slint";
+import { ConnectionOptionsDraft, EnvironmentRow } from "../models/connection-options.slint";
+import { UiField } from "../components/field.slint";
+import { UiButton, ButtonTone } from "../components/button.slint";
+import { UiIcon, Icons } from "../components/icon.slint";
+import { UiSelect, SelectOption } from "../components/select.slint";
+import { EditorGroup, EditorHeading, EditorNote } from "connection-editor-parts.slint";
+
+/// Terminal tab: what the remote shell starts with.
+export component EditorSession inherits VerticalLayout {
+    in-out property <ConnectionOptionsDraft> o;
+    // The start directory is a field of the PROFILE, not of the settings:
+    // `remote_path` already meant exactly this and had simply never been
+    // read. A second field for the same thing is how two answers appear.
+    in-out property <ConnectionDraft> draft;
+    /// Lives in the page, not in `o`, so that adding and removing a row
+    /// (which Rust answers) cannot be undone by the next keystroke.
+    in-out property <[EnvironmentRow]> environment;
+    in property <[SelectOption]> terminal-types;
+    callback environment-added();
+    callback environment-removed(string);
+    spacing: Theme.space-md;
+
+    EditorGroup {
+        EditorHeading { text: @tr("Shell"); }
+        UiSelect {
+            label: @tr("Terminal type");
+            placeholder: @tr("Library default");
+            options: root.terminal-types;
+            current <=> root.o.terminal-type;
+        }
+        UiField {
+            label: @tr("Start directory");
+            placeholder: @tr("The server's default");
+            value <=> root.draft.remote-path;
+        }
+        UiField {
+            label: @tr("Command on connect");
+            placeholder: @tr("Runs once, right after the shell opens");
+            value <=> root.o.command-on-connect;
+        }
+    }
+
+    EditorGroup {
+        EditorHeading { text: @tr("Environment variables"); }
+        EditorNote {
+            text: @tr("Asked of the server before the shell starts. Many servers only accept the names their configuration allows.");
+        }
+        for row[index] in root.environment: HorizontalLayout {
+            spacing: Theme.space-sm;
+            UiField {
+                horizontal-stretch: 1;
+                placeholder: @tr("Name");
+                value: row.name;
+                changed value => {
+                    root.environment[index] = { name: self.value, value: row.value };
+                }
+            }
+            UiField {
+                horizontal-stretch: 2;
+                placeholder: @tr("Value");
+                value: row.value;
+                changed value => {
+                    root.environment[index] = { name: row.name, value: self.value };
+                }
+            }
+            UiButton {
+                icon-only: true;
+                icon: Icons.trash;
+                tone: ButtonTone.ghost;
+                clicked => { root.environment-removed(row.name); }
+            }
+        }
+        UiButton {
+            label: @tr("Add variable");
+            icon: Icons.plus;
+            tone: ButtonTone.ghost;
+            clicked => { root.environment-added(); }
+        }
+    }
+}

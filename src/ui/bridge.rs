@@ -37,6 +37,7 @@ pub fn run() -> Result<()> {
     bind_vault(&window, Arc::clone(&backend));
     super::vault_look_flow::bind(&window, Arc::clone(&backend));
     connections_flow::bind(&window, Arc::clone(&backend));
+    super::connection_editor_flow::bind(&window, Arc::clone(&backend));
     groups_flow::bind(&window, Arc::clone(&backend));
     // The drain timer lives as long as the window does.
     keychain_flow::bind(&window, Arc::clone(&backend));
@@ -294,7 +295,10 @@ fn apply_startup_link(window: &AppWindow) {
         return;
     };
 
-    connections_flow::open_form(window, draft_from_link(&link));
+    // Fills the screen and stops: it does not write to the vault and does
+    // not connect. An address from outside must not point the application at
+    // a server without the person seeing and confirming it.
+    super::connection_editor_flow::open_with_draft(window, draft_from_link(&link));
 }
 
 /// Opens the vault by itself when a development password is configured. In
