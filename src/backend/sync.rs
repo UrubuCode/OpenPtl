@@ -1,14 +1,14 @@
-//! Operações de sincronização expostas à interface.
+//! Synchronization operations exposed to the interface.
 //!
-//! Uma rodada é sempre: baixar o que falta, aplicar localmente, enviar a fila
-//! e, se o log tiver crescido demais, compactar. O cofre só é tocado na thread
-//! que faz a chamada, nunca dentro da tarefa assíncrona, para não segurar o
-//! cadeado durante a rede.
+//! A round is always: download what is missing, apply it locally, upload the
+//! queue and, if the log has grown too large, compact. The vault is only
+//! touched on the thread that makes the call, never inside the async task, so
+//! the lock is not held during network I/O.
 
-/// Repositório privado sugerido para o cofre.
+/// Private repository suggested for the vault.
 const GITHUB_NEW_REPOSITORY_URL: &str =
     "https://github.com/new?name=openptl-vault&visibility=private";
-/// Onde o usuário digita o código do fluxo de dispositivo.
+/// Where the user types the device flow code.
 const GITHUB_DEVICE_URL: &str = "https://github.com/login/device";
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -25,10 +25,10 @@ use crate::libs::models::{BackendMessage, SyncState};
 use crate::libs::sync::{fetch_official_servers, Reporter, SyncManager};
 use crate::libs::vault::SyncSession;
 
-/// Uma rodada por vez. Um pedido durante uma rodada liga `SYNC_RERUN` em vez
-/// de criar outra tarefa com contexto que pode envelhecer.
+/// One round at a time. A request during a round sets `SYNC_RERUN` instead of
+/// creating another task with a context that may go stale.
 static SYNC_RUNNING: AtomicBool = AtomicBool::new(false);
-/// Quando a última rodada terminou sem erro, em segundos Unix; zero, nunca.
+/// When the last round finished without error, in Unix seconds; zero, never.
 static LAST_SYNC_OK: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
 static SYNC_RERUN: AtomicBool = AtomicBool::new(false);
 
@@ -37,42 +37,42 @@ impl Backend {
         self.sync_reporter.clone()
     }
 
-    /// Conta conectada no destino que o cofre aberto usa.
+    /// Account connected at the destination the open vault uses.
     pub fn sync_user(&self) -> Option<SyncLoggedUser> {
         crate::libs::sync::logged_user_at(self.sync_target().destination)
     }
 
-    /// Destino de sincronização do cofre aberto. Trancado ou sem escolha
-    /// gravada, vale o Drive.
+    /// Synchronization destination of the open vault. Locked, or with no
+    /// stored choice, it is Drive.
     pub fn sync_target(&self) -> SyncTarget {
         self.vault()
             .and_then(|vault| vault.sync_target())
             .unwrap_or_default()
     }
 
-    /// Escolhe o destino do cofre aberto: Drive ou GitHub e, no GitHub, qual
-    /// repositório quando a instalação libera mais de um.
+    /// Chooses the open vault's destination: Drive or GitHub and, on GitHub,
+    /// which repository when the installation grants more than one.
     pub fn set_sync_target(&self, target: SyncTarget) -> Result<()> {
         self.vault()?.set_sync_target(target)
     }
 
-    /// Página de instalação do aplicativo do GitHub no repositório do cofre.
-    /// `None` enquanto o aplicativo não tiver sido registrado.
+    /// Installation page of the GitHub app on the vault's repository.
+    /// `None` while the app has not been registered.
     pub fn github_install_url(&self) -> Option<&'static str> {
         crate::libs::sync::github_install_url()
     }
 
-    /// Abre no navegador uma página do GitHub ligada à sincronização.
+    /// Opens in the browser a GitHub page tied to synchronization.
     ///
-    /// `kind` é `new-repository` (criar o repositório privado), `install`
-    /// (instalar o app nele) ou `device` (confirmar o código do login). Só
-    /// endereços do próprio GitHub saem daqui.
+    /// `kind` is `new-repository` (create the private repository), `install`
+    /// (install the app on it) or `device` (confirm the login code). Only
+    /// GitHub's own addresses leave from here.
     pub fn open_github_page(&self, kind: &str) -> Result<()> {
         let url = match kind {
             "new-repository" => GITHUB_NEW_REPOSITORY_URL.to_owned(),
             "install" => self
                 .github_install_url()
-                .ok_or_else(|| anyhow!("O app do GitHub ainda não foi registrado"))?
+                .ok_or_else(|| anyhow!("The GitHub app has not been registered yet"))?
                 .to_owned(),
             "device" => self
                 .sync_reporter
@@ -80,20 +80,20 @@ impl Backend {
                 .and_then(|state| state.verification_url)
                 .filter(|url| url.starts_with("https://github.com/"))
                 .unwrap_or_else(|| GITHUB_DEVICE_URL.to_owned()),
-            other => return Err(anyhow!("Página do GitHub desconhecida: {other}")),
+            other => return Err(anyhow!("Unknown GitHub page: {other}")),
         };
         crate::libs::sync::open_login_url(&url)
     }
 
-    /// Busca a lista oficial de servidores, mescla com a local e abre o
-    /// navegador no servidor escolhido.
+    /// Fetches the official server list, merges it with the local one and
+    /// opens the browser on the chosen server.
     ///
-    /// A consulta acontece a cada login para que uma troca de endereço ou de
-    /// `client_id` chegue sem exigir atualização do aplicativo. Falhar nela
-    /// não impede o login: seguimos com o que o cofre já conhece.
+    /// The lookup happens on every login so that a change of address or of
+    /// `client_id` arrives without an application update. Failing there does
+    /// not block the login: we go on with what the vault already knows.
     ///
-    /// No GitHub não há servidor intermediário: o login é o fluxo de
-    /// dispositivo, e o código a confirmar chega à interface pelo `reporter`.
+    /// GitHub has no intermediate server: the login is the device flow, and
+    /// the code to confirm reaches the interface through the `reporter`.
     pub fn sync_login(&self) {
         if self.sync_target().destination == SyncDestination::GitHub {
             return self.github_login();
@@ -102,11 +102,11 @@ impl Backend {
         let sync = Arc::clone(&self.sync);
         let vault = Arc::clone(&self.vault);
         let reporter = self.sync_reporter.clone();
-        // Token novo a cada login: um cancelamento anterior nao pode derrubar
-        // o login seguinte antes de ele comecar.
+        // A fresh token on every login: an earlier cancellation cannot bring
+        // down the next login before it starts.
         let login_cancel = self.reset_login_cancel();
         let journal = self.journal();
-        journal.info("Login no Google Drive iniciado");
+        journal.info("Google Drive login started");
 
         self.runtime.spawn(async move {
             if let Ok(servers) = fetch_official_servers().await {
@@ -125,7 +125,7 @@ impl Backend {
                 report_failure(
                     &reporter,
                     &journal,
-                    Some(anyhow!("Nenhum servidor de autenticação escolhido")),
+                    Some(anyhow!("No authentication server chosen")),
                 );
                 return;
             };
@@ -149,7 +149,7 @@ impl Backend {
         let reporter = self.sync_reporter.clone();
         let login_cancel = self.reset_login_cancel();
         let journal = self.journal();
-        journal.info("Login no GitHub iniciado");
+        journal.info("GitHub login started");
 
         self.runtime.spawn(async move {
             let outcome = sync
@@ -161,20 +161,20 @@ impl Backend {
         });
     }
 
-    /// Rodada completa: recebe, aplica, envia e compacta.
+    /// Full round: receive, apply, upload and compact.
     ///
-    /// Single-flight: uma rodada por vez, e um pedido que chegue durante uma
-    /// rodada agenda a próxima em vez de enfileirar outra tarefa. Enfileirar
-    /// era o que deixava uma rodada antiga, com o contexto de outro cofre,
-    /// acordar depois da troca.
+    /// Single-flight: one round at a time, and a request that arrives during
+    /// a round schedules the next one instead of queueing another task.
+    /// Queueing was what let an old round, holding another vault's context,
+    /// wake up after the switch.
     pub fn sync_now(&self) {
-        self.journal().info("Sincronização iniciada");
+        self.journal().info("Synchronization started");
         if SYNC_RUNNING.swap(true, Ordering::SeqCst) {
             SYNC_RERUN.store(true, Ordering::SeqCst);
             return;
         }
 
-        // Só o Drive passa pelo servidor de auth; o GitHub renova sozinho.
+        // Only Drive goes through the auth server; GitHub renews on its own.
         let target = self.sync_target();
         let servers = match target.destination {
             SyncDestination::Drive => self.sync_servers(),
@@ -189,8 +189,8 @@ impl Backend {
             address,
             fallbacks,
         };
-        // A sessão prova posse deste cofre destrancado. Toda volta ao cofre
-        // durante a rodada é conferida contra ela.
+        // The session proves ownership of this unlocked vault; every return to
+        // it during the round is checked against it.
         let Ok(session) = self.begin_sync() else {
             SYNC_RUNNING.store(false, Ordering::SeqCst);
             return;
@@ -211,20 +211,21 @@ impl Backend {
                 } else {
                     reporter.clear_progress();
                     LAST_SYNC_OK.store(chrono::Local::now().timestamp(), Ordering::SeqCst);
-                    journal.info("Sincronização concluída");
+                    journal.info("Synchronization finished");
                 }
 
-                // O pedido feito DURANTE a rodada precisa rodar agora. Antes a
-                // bandeira era apagada e descartada: o clique do usuário no meio
-                // de uma sincronia simplesmente não acontecia.
+                // A request made DURING the round has to run now. The flag used
+                // to be cleared and discarded: the user's click in the middle of
+                // a sync simply never happened.
                 if !SYNC_RERUN.swap(false, Ordering::SeqCst) {
                     break;
                 }
 
-                // Sessão nova: a anterior foi consumida, e o cofre pode ter sido
-                // trancado ou trocado enquanto a rodada corria. O destino é
-                // relido junto: se o cofre de agora usa outro, esta tarefa
-                // para, em vez de levar um cofre ao destino do anterior.
+                // New session: the previous one was consumed, and the vault may
+                // have been locked or switched while the round ran. The
+                // destination is read again too: if the current vault uses
+                // another, this task stops instead of taking one vault to the
+                // previous one's destination.
                 let next = vault.lock().ok().and_then(|vault| {
                     let target = vault.sync_target().ok()?;
                     Some((vault.begin_sync().ok()?, target))
@@ -238,9 +239,9 @@ impl Backend {
         });
     }
 
-    /// Mantidos como atalhos da interface: ambos disparam a rodada completa,
-    /// porque com log de mutações enviar sem receber deixaria o aparelho
-    /// publicando sobre um estado que ele nem conhece.
+    /// Kept as interface shortcuts: both trigger the full round, because with
+    /// a mutation log, uploading without receiving would leave the device
+    /// publishing over a state it does not know.
     pub fn sync_push(&self) {
         self.sync_now();
     }
@@ -249,10 +250,10 @@ impl Backend {
         self.sync_now();
     }
 
-    /// Token de login novo, cancelando o anterior se ainda estiver vivo.
+    /// A new login token, cancelling the previous one if still alive.
     ///
-    /// Guardado no `Backend` porque o login segura o mutex do `SyncManager`
-    /// ate o navegador responder: cancelar por dentro dele travaria.
+    /// Kept in the `Backend` because the login holds the `SyncManager` mutex
+    /// until the browser answers: cancelling from inside it would deadlock.
     fn reset_login_cancel(&self) -> CancelToken {
         let fresh = CancelToken::new();
         if let Ok(mut slot) = self.login_cancel.lock() {
@@ -262,9 +263,9 @@ impl Backend {
         fresh
     }
 
-    /// Cancela a rodada em voo. A barra de progresso NAO e limpa aqui: quem
-    /// limpa e o fim da rodada, senao a interface soltaria os botoes com a
-    /// rodada ainda rodando.
+    /// Cancels the round in flight. The progress bar is NOT cleared here: the
+    /// end of the round clears it, or the interface would release the buttons
+    /// while the round still runs.
     pub fn sync_cancel(&self) {
         if let Ok(mut vault) = self.vault.lock() {
             vault.cancel_sync();
@@ -276,14 +277,14 @@ impl Backend {
             .status(crate::libs::sync::cancelled_sync_state());
     }
 
-    /// Sai da conta do destino em uso. A sessão do outro destino fica: outro
-    /// cofre pode depender dela.
+    /// Signs out of the account at the destination in use. The other
+    /// destination's session stays: another vault may depend on it.
     pub fn sync_logout(&self) {
         crate::libs::sync::clear_local_auth_at(self.sync_target().destination);
         self.sync_reporter.clear_progress();
     }
 
-    /// Atualiza a lista de servidores a partir do repositório oficial.
+    /// Refreshes the server list from the official repository.
     pub fn refresh_auth_servers<F>(&self, on_done: F)
     where
         F: FnOnce(Result<Vec<AuthServer>>) + Send + 'static,
@@ -295,7 +296,7 @@ impl Backend {
                 Ok(servers) => {
                     let mut guard = match vault.lock() {
                         Ok(guard) => guard,
-                        Err(_) => return on_done(Err(anyhow!("vault_indisponivel"))),
+                        Err(_) => return on_done(Err(anyhow!("vault_unavailable"))),
                     };
                     guard
                         .merge_remote_servers(servers)
@@ -307,7 +308,7 @@ impl Backend {
         });
     }
 
-    /// Endereço do servidor de auth escolhido, mais os demais como reserva.
+    /// Address of the chosen auth server, plus the others as fallbacks.
     fn sync_servers(&self) -> Result<(String, Vec<String>)> {
         let vault = self.vault()?;
         let selected = vault.selected_auth_server()?;
@@ -320,23 +321,23 @@ impl Backend {
         Ok((selected.address, fallbacks))
     }
 
-    /// Abre a sessao que prova posse do cofre destrancado nesta rodada.
+    /// Opens the session proving ownership of the unlocked vault this round.
     fn begin_sync(&self) -> Result<SyncSession> {
         self.vault()?.begin_sync()
     }
 }
 
-/// Fecha uma etapa que falhou: registra no diário e mostra o erro.
+/// Closes a step that failed: records it in the journal and shows the error.
 ///
-/// O erro vai como estado, não como progresso. Como progresso, a interface
-/// achava que a etapa seguia rodando e deixava os botões travados.
+/// The error goes out as state, not as progress. As progress, the interface
+/// thought the step was still running and left the buttons locked.
 fn report_failure(reporter: &Reporter, journal: &Journal, error: Option<anyhow::Error>) {
     reporter.clear_progress();
     let Some(error) = error else {
         return;
     };
     let text = format!("{error}");
-    journal.error(format!("Sincronização: {text}"));
+    journal.error(format!("Synchronization: {text}"));
     reporter.status(SyncState {
         connected: false,
         status: "error".to_string(),
@@ -347,8 +348,8 @@ fn report_failure(reporter: &Reporter, journal: &Journal, error: Option<anyhow::
     });
 }
 
-/// Por onde a rodada passa: o destino do cofre e, no Drive, os servidores de
-/// auth que renovam o token.
+/// What the round goes through: the vault's destination and, on Drive, the
+/// auth servers that renew the token.
 #[derive(Clone)]
 struct Route {
     target: SyncTarget,
@@ -356,12 +357,12 @@ struct Route {
     fallbacks: Vec<String>,
 }
 
-/// Uma rodada, do começo ao fim.
+/// One round, start to finish.
 ///
-/// Extraída de `sync_now` para que todo passo possa usar `?`: a versão
-/// anterior descartava o resultado de `mark_files_seen`, `confirm_pushed` e
-/// `adopt_compaction` com `let _`, e a rodada terminava "com sucesso" mesmo
-/// quando o diário não tinha sido gravado.
+/// Extracted from `sync_now` so every step can use `?`: the previous version
+/// discarded the result of `mark_files_seen`, `confirm_pushed` and
+/// `adopt_compaction` with `let _`, and the round ended "successfully" even
+/// when the journal had not been written.
 async fn run_round(
     sync: &tokio::sync::Mutex<SyncManager>,
     vault: &std::sync::Mutex<crate::libs::vault::VaultManager>,
@@ -386,21 +387,23 @@ async fn run_round(
         )
         .await?;
 
-    // Aplicar antes de enviar: o que chegou pode alterar o que a fila local
-    // ainda vai publicar. Tudo numa seção só, sob o cadeado, sem `await`.
+    // Apply before uploading: what arrived may change what the local queue
+    // is still about to publish. All in one section, under the lock, with no
+    // `await`.
     let pending = with_vault(vault, |vault| {
         vault.ingest_remote(&session, &fetched.batches, fetched.snapshots)?;
         vault.quarantine_files(&session, &fetched.unreadable)?;
         vault.pending_batches(&session)
     })?;
 
-    // Lacuna nao bloqueia: o CRDT e comutativo e o que chegou fora de ordem ja
-    // foi aplicado. Mas o usuario precisa saber que o destino deixou de entregar
-    // alteracoes de algum aparelho -- em silencio, isso parece convergencia.
+    // A gap does not block: the CRDT is commutative and what arrived out of
+    // order is already applied. But the user needs to know the destination
+    // stopped delivering changes from some device -- silently, that looks
+    // like convergence.
     let gaps = with_vault(vault, |vault| vault.sync_gaps(&session))?;
     for (device, missing_from) in gaps {
         journal.warning(format!(
-            "O destino remoto nao entregou a alteracao {} do aparelho {}",
+            "The remote destination did not deliver change {} from device {}",
             missing_from, device
         ));
     }
@@ -412,9 +415,9 @@ async fn run_round(
         let total = pending.len();
         report_upload_progress(reporter, 0, total);
 
-        // Um lote por vez, confirmando logo apos o upload. Confirmar todos no
-        // fim fazia uma falha no meio perder as confirmacoes dos anteriores,
-        // que subiam duplicados na rodada seguinte.
+        // One batch at a time, confirming right after the upload. Confirming
+        // all at the end made a failure in the middle lose the earlier
+        // confirmations, so those went up duplicated in the next round.
         for (index, batch) in pending.iter().enumerate() {
             let file_id = manager
                 .push_one(
@@ -432,17 +435,16 @@ async fn run_round(
             report_upload_progress(reporter, index + 1, total);
         }
     }
-    // Destino recem-trocado: os lotes ja confirmados no anterior sairam da
-    // fila, entao so um snapshot leva a ele o que este aparelho tem.
+    // Newly switched destination: batches confirmed at the previous one left
+    // the queue, so only a snapshot carries what this device has.
     let needs_seed = with_vault(vault, |vault| {
         vault.authorize(&session)?;
         vault.sync_needs_seed()
     })?;
     let total_remote = fetched.remote_batch_count + pending.len();
     if needs_seed || total_remote >= REMOTE_COMPACTION_THRESHOLD {
-        // Cursor relido DEPOIS de aplicar: `seen` e a lista de arquivos do
-        // Drive que este aparelho absorveu, e e so isso que a compactacao pode
-        // apagar.
+        // Cursor read again AFTER applying: `seen` is the list of Drive files
+        // this device absorbed, and that is all compaction may delete.
         let (snapshot, absorbed) = with_vault(vault, |vault| {
             let snapshot = vault.snapshot_for_compaction(&session)?;
             let cursor = vault.sync_cursor(&session)?;
@@ -467,31 +469,31 @@ async fn run_round(
     Ok(())
 }
 
-/// Entra no cofre para uma operação curta e síncrona.
+/// Enters the vault for a short, synchronous operation.
 ///
-/// O cadeado nunca atravessa um `await`: a rede roda fora dele.
+/// The lock never crosses an `await`: the network runs outside it.
 fn with_vault<T>(
     vault: &std::sync::Mutex<crate::libs::vault::VaultManager>,
     apply: impl FnOnce(&mut crate::libs::vault::VaultManager) -> Result<T>,
 ) -> Result<T> {
     let mut guard = vault
         .lock()
-        .map_err(|_| anyhow!("Estado do cofre ficou inconsistente"))?;
+        .map_err(|_| anyhow!("Vault state became inconsistent"))?;
     apply(&mut guard)
 }
 
-/// Progresso do envio. A camada de sincronia tem o seu `report_progress`
-/// privado; aqui o laço de envio vive na fachada, então ele precisa do próprio.
+/// Upload progress. The sync layer has its own private `report_progress`;
+/// here the upload loop lives in the facade, so it needs its own.
 fn report_upload_progress(reporter: &Reporter, done: usize, total: usize) {
     reporter.progress("uploading", done.min(total) as u32, total as u32);
 }
 
-/// Há uma rodada em andamento. A automática não dispara por cima dela.
+/// A round is in progress. The automatic one does not fire on top of it.
 pub(super) fn sync_running() -> bool {
     SYNC_RUNNING.load(Ordering::SeqCst)
 }
 
-/// Quando a última rodada deste processo terminou bem.
+/// When this process's last round finished successfully.
 pub(super) fn last_sync_ok() -> Option<i64> {
     Some(LAST_SYNC_OK.load(Ordering::SeqCst)).filter(|at| *at > 0)
 }

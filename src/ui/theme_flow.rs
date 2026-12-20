@@ -1,13 +1,13 @@
-//! O tema de cores, aplicado a cada janela.
+//! The colour theme, applied to each window.
 //!
-//! A preferência mora fora do cofre (`libs/preferences.rs`) porque precisa
-//! valer na tela de destravar. Daqui ela vai para o global `Theme`, que
-//! resolve sozinho o caso "seguir o sistema" — quem sabe o esquema do sistema
-//! é o Slint, não nós.
+//! The preference lives outside the vault (`libs/preferences.rs`) because it
+//! has to apply on the unlock screen. From here it goes to the `Theme` global,
+//! which resolves the "follow the system" case by itself — it is Slint that
+//! knows the system scheme, not us.
 //!
-//! Aplicar janela por janela não é redundância: globais do Slint **não são
-//! compartilhados entre janelas**. Uma janela destacada nasce no padrão e
-//! ficaria escura num produto claro se ninguém lhe dissesse.
+//! Applying window by window is not redundancy: Slint globals **are not shared
+//! between windows**. A detached window is born with the default and would be
+//! dark in a light product if nobody told it otherwise.
 
 use std::cell::Cell;
 
@@ -17,11 +17,11 @@ use super::{AppWindow, BlockWindow, Theme};
 use crate::libs::preferences::{self, ThemePreference};
 
 thread_local! {
-    /// O que vale agora, para as janelas que nascerem depois.
+    /// What applies now, for the windows that are born later.
     static CURRENT: Cell<ThemePreference> = const { Cell::new(ThemePreference::System) };
 }
 
-/// Lê o disco e aplica na janela principal.
+/// Reads the disk and applies it to the main window.
 pub fn bind(window: &AppWindow) {
     let chosen = preferences::load().theme;
     CURRENT.set(chosen);
@@ -30,7 +30,7 @@ pub fn bind(window: &AppWindow) {
         .set_preference(chosen.as_str().into());
 }
 
-/// Troca o tema, grava e aplica. Devolve o que ficou valendo.
+/// Changes the theme, stores it and applies it. Returns what ended up in force.
 pub fn choose(window: &AppWindow, value: &str) -> ThemePreference {
     let chosen = ThemePreference::parse(value);
     CURRENT.set(chosen);
@@ -38,15 +38,15 @@ pub fn choose(window: &AppWindow, value: &str) -> ThemePreference {
         .global::<Theme>()
         .set_preference(chosen.as_str().into());
 
-    // Falhar ao gravar não desfaz a escolha: o tema já está na tela, e só a
-    // memória entre sessões se perde. Dizer "não consegui" para uma cor seria
-    // mais ruído do que ajuda.
+    // Failing to store does not undo the choice: the theme is already on
+    // screen, and only the memory between sessions is lost. Saying "I could
+    // not" about a colour would be more noise than help.
     let _ = preferences::set_theme(chosen);
 
     chosen
 }
 
-/// O tema que vale, para uma janela que acabou de nascer.
+/// The theme in force, for a window that was just born.
 pub fn apply_to_block(window: &BlockWindow) {
     let chosen = CURRENT.get();
     window
@@ -54,7 +54,7 @@ pub fn apply_to_block(window: &BlockWindow) {
         .set_preference(chosen.as_str().into());
 }
 
-/// O que está valendo, para a interface mostrar escolhido.
+/// What is in force, so the interface can show it as chosen.
 pub fn current() -> ThemePreference {
     CURRENT.get()
 }

@@ -1,4 +1,4 @@
-//! Destino de sincronização por cofre: padrão, persistência e formato.
+//! Per-vault synchronization destination: default, persistence and format.
 
 use super::tests::test_vault_manager;
 use super::*;
@@ -21,13 +21,16 @@ fn a_vault_without_the_file_syncs_to_the_drive() {
     let mut vault = test_vault_manager(&dir.path().join("padrao"));
     vault.init(PASSWORD.to_string()).expect("init");
 
-    assert_eq!(vault.sync_target().expect("destino"), SyncTarget::default());
+    assert_eq!(
+        vault.sync_target().expect("destination"),
+        SyncTarget::default()
+    );
     assert_eq!(
         SyncTarget::default().destination,
         SyncDestination::Drive,
-        "cofres anteriores a escolha continuam no Drive"
+        "vaults from before the choice stay on Drive"
     );
-    assert!(!vault.sync_needs_seed().expect("semeadura"));
+    assert!(!vault.sync_needs_seed().expect("seeding"));
     assert!(!dir
         .path()
         .join("padrao")
@@ -43,8 +46,8 @@ fn the_choice_survives_locking_and_saving() {
 
     vault
         .set_sync_target(github("  dona/openptl-vault "))
-        .expect("escolha");
-    // Uma gravacao do cofre limpa arquivos .bin que ela nao reconhece.
+        .expect("choice");
+    // A vault write cleans up .bin files that it does not recognize.
     vault
         .note_save(Note {
             id: String::new(),
@@ -55,12 +58,12 @@ fn the_choice_survives_locking_and_saving() {
             created_at: 0,
             updated_at: 0,
         })
-        .expect("nota");
+        .expect("note");
     vault.lock();
     vault.unlock(PASSWORD.to_string()).expect("unlock");
 
     assert_eq!(
-        vault.sync_target().expect("destino"),
+        vault.sync_target().expect("destination"),
         github("dona/openptl-vault")
     );
 }
@@ -71,20 +74,20 @@ fn changing_the_destination_asks_for_a_seed_once() {
     let mut vault = test_vault_manager(&dir.path().join("troca"));
     vault.init(PASSWORD.to_string()).expect("init");
 
-    vault.set_sync_target(SyncTarget::default()).expect("mesmo");
+    vault.set_sync_target(SyncTarget::default()).expect("same");
     assert!(
-        !vault.sync_needs_seed().expect("semeadura"),
-        "confirmar o destino atual nao e troca"
+        !vault.sync_needs_seed().expect("seeding"),
+        "confirming the current destination is not a swap"
     );
 
-    vault.set_sync_target(github("dona/cofre")).expect("troca");
-    assert!(vault.sync_needs_seed().expect("semeadura"));
+    vault.set_sync_target(github("dona/cofre")).expect("swap");
+    assert!(vault.sync_needs_seed().expect("seeding"));
 
-    vault.mark_sync_seeded().expect("semeado");
+    vault.mark_sync_seeded().expect("seeded");
     vault
         .set_sync_target(github("dona/cofre"))
-        .expect("repetido");
-    assert!(!vault.sync_needs_seed().expect("semeadura"));
+        .expect("repeated");
+    assert!(!vault.sync_needs_seed().expect("seeding"));
 }
 
 #[test]
@@ -97,7 +100,7 @@ fn the_choice_cannot_be_changed_while_locked() {
     assert!(vault.set_sync_target(github("dona/cofre")).is_err());
 }
 
-/// O formato e posicional: a ordem das variantes e dos campos e o arquivo.
+/// The format is positional: the order of the variants and of the fields is the file.
 #[test]
 fn the_binary_layout_is_pinned() {
     assert_eq!(encode_bin(&SyncDestination::Drive).expect("drive"), vec![0]);

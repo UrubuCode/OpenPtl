@@ -1,24 +1,24 @@
-//! Texto secreto que é apagado da memória ao ser descartado.
+//! Secret text that is wiped from memory when it is dropped.
 
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroize;
 
-/// Uma senha ou chave privada guardada no cofre.
+/// A password or private key stored in the vault.
 ///
-/// O que isto resolve é estreito e vale dizer qual é: ao trancar o cofre, o
-/// payload em memória é descartado, e sem zerar o buffer o segredo continua no
-/// heap liberado até alguém reutilizar aquela memória. Um despejo de memória,
-/// um arquivo de hibernação ou um dump de falha tirados DEPOIS do trancamento
-/// ainda o continham.
+/// What this solves is narrow, and it is worth saying what: when the vault is
+/// locked, the in-memory payload is dropped, and without zeroing the buffer the
+/// secret stays in the freed heap until something reuses that memory. A memory
+/// dump, a hibernation file or a crash dump taken AFTER locking still
+/// contained it.
 ///
-/// O que isto NÃO resolve: enquanto o cofre está aberto o segredo precisa
-/// existir em claro para ser usado, e as cópias que vão para a interface viram
-/// `SharedString` do Slint, que não é zerável. A proteção contra quem lê a
-/// memória do processo com o cofre aberto não existe, aqui nem em lugar nenhum.
+/// What this does NOT solve: while the vault is open the secret has to exist in
+/// the clear to be used, and the copies that go to the interface become Slint
+/// `SharedString`s, which cannot be zeroed. Protection against someone reading
+/// the process memory while the vault is open does not exist, here or anywhere.
 ///
-/// `serde(transparent)` de propósito: no bincode posicional o valor é
-/// codificado exatamente como a `String` que ele substitui, então trocar o tipo
-/// não mexe no formato em disco.
+/// `serde(transparent)` on purpose: in positional bincode the value is encoded
+/// exactly like the `String` it replaces, so changing the type does not touch
+/// the on-disk format.
 #[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct SecretString(String);
@@ -32,7 +32,7 @@ impl SecretString {
         self.0.is_empty()
     }
 
-    /// Entrega o conteúdo. Nomeado assim para aparecer na revisão.
+    /// Hands over the content. Named like this so it stands out in review.
     pub fn expose(&self) -> &str {
         &self.0
     }
@@ -56,13 +56,13 @@ impl Drop for SecretString {
     }
 }
 
-/// Nunca imprime o conteúdo, nem por engano num `{:?}` futuro.
+/// Never prints the content, not even by mistake in a future `{:?}`.
 impl std::fmt::Debug for SecretString {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         if self.0.is_empty() {
-            f.write_str("SecretString(vazio)")
+            f.write_str("SecretString(empty)")
         } else {
-            f.write_str("SecretString(<oculto>)")
+            f.write_str("SecretString(<hidden>)")
         }
     }
 }
@@ -76,17 +76,17 @@ mod tests {
         let secret = SecretString::from("senha-secreta");
         let shown = format!("{:?}", secret);
         assert!(!shown.contains("senha-secreta"));
-        assert!(shown.contains("<oculto>"));
+        assert!(shown.contains("<hidden>"));
     }
 
-    /// O formato em disco não pode mudar: o bincode é posicional, e um tipo que
-    /// serialize diferente invalidaria todos os cofres.
+    /// The on-disk format cannot change: bincode is positional, and a type that
+    /// serialized differently would invalidate every vault.
     #[test]
     fn it_serializes_exactly_like_the_string_it_replaces() {
         let config = bincode::config::standard();
-        let como_texto = bincode::serde::encode_to_vec("abc".to_string(), config).expect("texto");
+        let como_texto = bincode::serde::encode_to_vec("abc".to_string(), config).expect("text");
         let como_segredo =
-            bincode::serde::encode_to_vec(SecretString::from("abc"), config).expect("segredo");
+            bincode::serde::encode_to_vec(SecretString::from("abc"), config).expect("secret");
         assert_eq!(como_texto, como_segredo);
 
         let (voltou, _): (SecretString, _) =

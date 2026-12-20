@@ -1,4 +1,4 @@
-//! Logins de site na fachada.
+//! Site logins on the facade.
 
 use anyhow::Result;
 
@@ -19,7 +19,7 @@ impl Backend {
         self.vault()?.site_login_save(login)
     }
 
-    /// Apaga TODOS os logins. Sem lixeira e sem desfazer.
+    /// Deletes ALL logins. No trash and no undo.
     pub fn site_logins_clear(&self) -> Result<usize> {
         self.vault()?.site_logins_clear()
     }
@@ -40,7 +40,7 @@ impl Backend {
         self.vault()?.site_trash_restore(id)
     }
 
-    /// Apaga de vez. `None` esvazia a lixeira.
+    /// Deletes for good. `None` empties the trash.
     pub fn site_trash_delete(&self, id: Option<&str>) -> Result<()> {
         self.vault()?.site_trash_delete(id)
     }
@@ -53,12 +53,12 @@ impl Backend {
         self.vault()?.passkey_delete(id)
     }
 
-    /// Senha nova para o formulário. Não é guardada até o usuário salvar.
+    /// New password for the form. It is not stored until the user saves.
     pub fn generate_password(&self) -> SecretString {
         crate::libs::password::generate()
     }
 
-    /// Segredo novo para o formulário. Também não é guardado até salvar.
+    /// New secret for the form. Also not stored until saved.
     pub fn generate_secret(&self) -> SecretString {
         crate::libs::password::generate_secret()
     }

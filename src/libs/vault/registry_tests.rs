@@ -1,4 +1,4 @@
-//! Testes do índice de cofres.
+//! Tests of the vault index.
 
 use super::*;
 use tempfile::tempdir;
@@ -96,11 +96,11 @@ fn a_single_vault_install_is_adopted_instead_of_lost() {
     assert!(!storage_root.join(OPENPTL_FILE_NAME).exists());
     assert!(
         !moved.join("known_hosts").exists(),
-        "o known_hosts em claro e regenerado, nao migrado"
+        "the clear known_hosts is regenerated, not migrated"
     );
 }
 
-/// Grava um `openptl.bin` com a versão pedida, sem passar pelo cofre.
+/// Writes an `openptl.bin` with the requested version, without going through the vault.
 fn write_metadata(dir: &Path, version: u32) {
     fs::create_dir_all(dir).expect("dir");
     let file = super::super::OpenPtlBin {
@@ -126,7 +126,7 @@ fn a_single_vault_of_the_previous_format_is_discarded_instead_of_adopted() {
     let registry = registry(temp.path());
     assert!(
         registry.list().is_empty(),
-        "um cofre que esta versao nao abre nao entra no indice"
+        "a vault this version does not open does not enter the index"
     );
     assert!(!storage_root.join(OPENPTL_FILE_NAME).exists());
     assert!(!storage_root.join("notes.bin").exists());
@@ -165,8 +165,8 @@ fn a_vault_from_a_newer_version_is_left_alone() {
         entry.id
     };
 
-    // Apagar aqui destruiria um cofre gravado por uma versao posterior do
-    // aplicativo, que ainda e dado valido do usuario.
+    // Deleting here would destroy a vault written by a later version of the
+    // application, which is still valid user data.
     let reopened = registry(temp.path());
     assert_eq!(reopened.list().len(), 1);
     assert_eq!(reopened.list()[0].id, future);
@@ -201,10 +201,10 @@ fn a_vault_whose_directory_vanished_leaves_the_index() {
     assert!(reopened.list().iter().all(|entry| entry.id != orphan));
 }
 
-/// Adotar um cofre remoto usa o id DELE, nao um novo.
+/// Adopting a remote vault uses ITS id, not a new one.
 ///
-/// `create` sorteia um id, entao um segundo aparelho nunca apontava para a
-/// mesma pasta do Drive: a sincronizacao era backup de um aparelho so.
+/// `create` draws an id, so a second device never pointed at the
+/// same Drive folder: synchronization was a one-device backup.
 #[test]
 fn adopting_a_remote_vault_keeps_the_remote_id() {
     let temp = tempdir().expect("temp");
@@ -213,17 +213,17 @@ fn adopting_a_remote_vault_keeps_the_remote_id() {
     let remote_id = uuid::Uuid::now_v7().to_string();
     let entry = registry
         .adopt_remote(&remote_id, "Trabalho")
-        .expect("adotar");
+        .expect("adopt");
 
-    assert_eq!(entry.id, remote_id, "o id remoto precisa ser preservado");
+    assert_eq!(entry.id, remote_id, "the remote id must be preserved");
     assert!(
         !entry.initialized,
-        "so fica inicializado depois de abrir com a senha mestre"
+        "it only becomes initialized after opening with the master password"
     );
     assert!(registry.vaults_root.join(&remote_id).is_dir());
 }
 
-/// Adotar duas vezes o mesmo cofre e recusado.
+/// Adopting the same vault twice is refused.
 #[test]
 fn adopting_the_same_remote_vault_twice_is_refused() {
     let temp = tempdir().expect("temp");
@@ -232,29 +232,29 @@ fn adopting_the_same_remote_vault_twice_is_refused() {
     let remote_id = uuid::Uuid::now_v7().to_string();
     registry
         .adopt_remote(&remote_id, "Trabalho")
-        .expect("adotar");
+        .expect("adopt");
     assert!(registry.adopt_remote(&remote_id, "Outro").is_err());
 }
 
-/// O rotulo do cofre remoto pode colidir com um local; o indice desempata.
+/// The remote vault's label may collide with a local one; the index breaks the tie.
 #[test]
 fn a_colliding_label_gets_a_suffix() {
     let temp = tempdir().expect("temp");
     let mut registry = registry(temp.path());
-    registry.create("Trabalho").expect("criar local");
+    registry.create("Trabalho").expect("create local");
 
     let entry = registry
         .adopt_remote(&uuid::Uuid::now_v7().to_string(), "Trabalho")
-        .expect("adotar");
+        .expect("adopt");
     assert_ne!(entry.label, "Trabalho");
     assert!(entry.label.starts_with("Trabalho"));
 }
 
-/// Um cofre unico que esta versao nao abre e MOVIDO, nao apagado.
+/// A single vault this version does not open is MOVED, not deleted.
 ///
-/// A decisao vem do campo `version` do `openptl.bin`, que e texto claro e sem
-/// MAC: apagar com base nele significava que um byte corrompido destruia o
-/// cofre. O conteudo precisa sobreviver em algum lugar.
+/// The decision comes from the `version` field of `openptl.bin`, which is plaintext with no
+/// MAC: deleting on its basis meant a corrupted byte destroyed the
+/// vault. The content has to survive somewhere.
 #[test]
 fn an_incompatible_single_vault_is_moved_not_destroyed() {
     let temp = tempdir().expect("temp");
@@ -265,13 +265,13 @@ fn an_incompatible_single_vault_is_moved_not_destroyed() {
     let registry = registry(temp.path());
     assert!(
         registry.list().is_empty(),
-        "um cofre que esta versao nao abre nao entra no indice"
+        "a vault this version does not open does not enter the index"
     );
-    assert!(!storage_root.join("notes.bin").exists(), "saiu do caminho");
+    assert!(!storage_root.join("notes.bin").exists(), "it left the way");
 
-    // O conteudo continua existindo em `incompativel-<epoch>/`.
+    // The content still exists in `incompativel-<epoch>/`.
     let resgatado: Vec<_> = fs::read_dir(&storage_root)
-        .expect("listar")
+        .expect("list")
         .filter_map(|entry| entry.ok())
         .map(|entry| entry.path())
         .filter(|path| {
@@ -283,10 +283,14 @@ fn an_incompatible_single_vault_is_moved_not_destroyed() {
         })
         .collect();
 
-    assert_eq!(resgatado.len(), 1, "falta a pasta com o conteudo movido");
     assert_eq!(
-        fs::read(resgatado[0].join("notes.bin")).expect("ler"),
+        resgatado.len(),
+        1,
+        "the folder with the moved content is missing"
+    );
+    assert_eq!(
+        fs::read(resgatado[0].join("notes.bin")).expect("read"),
         b"notas importantes",
-        "o conteudo do cofre nao pode ser destruido"
+        "the vault's content must not be destroyed"
     );
 }

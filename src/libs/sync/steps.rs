@@ -1,40 +1,40 @@
-//! Passos de uma rodada, escritos contra o `RemoteStore`.
+//! Steps of a round, written against the `RemoteStore`.
 //!
-//! Nada aqui sabe se o destino é o Drive, o GitHub ou a memória de um teste:
-//! o `SyncManager` resolve o armazenamento e chama estes passos.
+//! Nothing here knows whether the destination is Drive, GitHub or a test's
+//! memory: the `SyncManager` resolves the storage and calls these steps.
 
 use super::*;
 
-/// O que uma leitura do destino remoto trouxe.
+/// What a read of the remote destination brought.
 #[derive(Debug, Default)]
 pub struct RemoteFetch {
-    /// Todos os snapshots ainda não vistos, na ordem da listagem.
+    /// Every snapshot not yet seen, in listing order.
     pub snapshots: Vec<(String, RemoteSnapshot)>,
     pub batches: Vec<(String, MutationBatch)>,
-    /// Quantos lotes existem lá, para decidir se é hora de compactar.
+    /// How many batches exist there, to decide whether it is time to compact.
     pub remote_batch_count: usize,
-    /// Arquivos que nao abriram com a chave atual. Ficam registrados como
-    /// vistos para nao voltarem a ser baixados a cada rodada.
+    /// Files that did not open with the current key. They are recorded as
+    /// seen so they are not downloaded again on every round.
     pub unreadable: Vec<String>,
 }
 
-/// Pasta que tem de existir para o passo seguir.
+/// A folder that has to exist for the step to go on.
 async fn required_folder(store: &dyn RemoteStore, vault_id: &str) -> Result<String> {
     store
         .ensure_vault_folder(vault_id, true)
         .await?
-        .ok_or_else(|| anyhow!("Falha ao preparar a pasta remota do cofre"))
+        .ok_or_else(|| anyhow!("Failed to prepare the vault's remote folder"))
 }
 
 async fn read_layout(store: &dyn RemoteStore, folder: &str) -> Result<RemoteLayout> {
     Ok(RemoteLayout::classify(store.list(folder).await?))
 }
 
-/// Baixa o que ainda não foi visto e devolve para o cofre aplicar.
+/// Downloads what has not been seen yet and hands it to the vault to apply.
 ///
-/// Só os arquivos cujo id remoto é desconhecido são baixados. O id é
-/// estável, então o nome pode ser opaco e ainda assim ninguém transfere o
-/// mesmo lote duas vezes.
+/// Only the files whose remote id is unknown are downloaded. The id is
+/// stable, so the name can be opaque and still nobody transfers the same
+/// batch twice.
 pub(crate) async fn fetch_remote(
     store: &dyn RemoteStore,
     reporter: &Reporter,
@@ -53,14 +53,14 @@ pub(crate) async fn fetch_remote(
         ..RemoteFetch::default()
     };
 
-    // TODOS os snapshots ainda não vistos, não só o mais recente.
+    // ALL the snapshots not yet seen, not just the most recent one.
     //
-    // Dois aparelhos cruzam o limite de compactação juntos — o limite é
-    // global —, então A publica S1 cobrindo um lote `x` e apaga `x.bin`,
-    // enquanto B publica S2 sem `x`. Lendo só o mais recente, S1 nunca era
-    // lido por ninguém e a compactação seguinte o apagava como obsoleto:
-    // `x` passava a existir só em A. Como `adopt` agora funde, ler todos é
-    // barato e independe de ordem.
+    // Two devices cross the compaction threshold together — the threshold is
+    // global —, so A publishes S1 covering a batch `x` and deletes `x.bin`,
+    // while B publishes S2 without `x`. Reading only the most recent one, S1 was
+    // never read by anyone and the next compaction deleted it as obsolete:
+    // `x` came to exist only on A. Since `adopt` now merges, reading all of them
+    // is cheap and independent of order.
     for meta in &layout.snapshots {
         if cancel.is_cancelled() {
             return Err(anyhow!("sync_cancelled"));
@@ -82,10 +82,10 @@ pub(crate) async fn fetch_remote(
             }
         };
 
-        // O nome do arquivo é escolhido por quem escreve na pasta; o
-        // `snapshot_id` vem de dentro do payload, autenticado pelo AEAD.
-        // Exigir que batam é o que impede republicar um snapshot antigo
-        // sob um nome maior para que ele pareça o mais recente.
+        // The file name is chosen by whoever writes to the folder; the
+        // `snapshot_id` comes from inside the payload, authenticated by the AEAD.
+        // Requiring them to match is what prevents republishing an old snapshot
+        // under a larger name so that it looks like the most recent one.
         match snapshot_id_from_name(meta.file_name()) {
             Some(named) if named == snapshot.snapshot_id => {
                 fetch.snapshots.push((meta.id.clone(), snapshot));
@@ -109,23 +109,23 @@ pub(crate) async fn fetch_remote(
         let bytes = store.download(file).await?;
         let aad = remote_aad(vault_id, RemoteObjectKind::Batch);
 
-        // Em duas etapas. Decifrar e ler só a versão separa "não é meu ou
-        // está corrompido" de "é de uma versão que eu ainda não entendo".
-        // Antes as duas falhas eram iguais, e um lote de versão futura ia
-        // para "visto para sempre": depois de atualizar o aplicativo, o
-        // aparelho nunca mais o relia.
+        // In two steps. Decrypting and reading only the version separates "not mine
+        // or corrupted" from "from a version I do not understand yet". Before,
+        // the two failures were the same, and a batch of a future version went
+        // to "seen forever": after updating the application, the
+        // device never read it again.
         match decrypt_remote_blob::<SchemaProbe>(&bytes, key, &aad) {
             Ok(probe) if probe.schema_version > MUTATION_SCHEMA_VERSION => {
                 return Err(anyhow!("sync_requires_update"));
             }
             Ok(_) => match decrypt_remote_blob::<MutationBatch>(&bytes, key, &aad) {
                 Ok(batch) => fetch.batches.push((file.id.clone(), batch)),
-                // Mesma versão e ainda assim não decodifica: o arquivo está
-                // corrompido. Vai para quarentena, não para sempre.
+                // Same version and it still does not decode: the file is
+                // corrupted. It goes to quarantine, not to forever.
                 Err(_) => fetch.unreadable.push(file.id.clone()),
             },
-            // Não abriu nem para ler a versão: outra chave mestra, ou
-            // corrompido, ou um upload flagrado no meio.
+            // It did not open even to read the version: another master key, or
+            // corrupted, or an upload caught halfway.
             Err(_) => fetch.unreadable.push(file.id.clone()),
         }
         report_progress(reporter, "downloading", None, index + 1, total);
@@ -135,12 +135,12 @@ pub(crate) async fn fetch_remote(
     Ok(fetch)
 }
 
-/// Prepara o destino do envio: resolve a pasta e garante o cabeçalho.
+/// Prepares the upload destination: resolves the folder and ensures the header.
 ///
-/// Separado do envio em si para que a fachada possa confirmar cada lote
-/// logo depois de subi-lo. A versão anterior usava `?` dentro do laço: se
-/// o quinto upload falhasse, os quatro anteriores não eram confirmados e
-/// subiam duplicados na rodada seguinte.
+/// Separate from the upload itself so that the facade can confirm each batch
+/// right after uploading it. The previous version used `?` inside the loop: if
+/// the fifth upload failed, the four before it were not confirmed and
+/// went up duplicated on the next round.
 pub(crate) async fn prepare_push(
     store: &dyn RemoteStore,
     vault_id: &str,
@@ -152,8 +152,8 @@ pub(crate) async fn prepare_push(
     Ok(folder)
 }
 
-/// Envia um lote e devolve o id do arquivo criado — é o que o cofre grava
-/// para não baixar de volta o que ele mesmo acabou de publicar.
+/// Uploads a batch and returns the id of the file created — it is what the vault records
+/// so as not to download back what it has just published itself.
 pub(crate) async fn push_batch(
     store: &dyn RemoteStore,
     folder: &str,
@@ -170,11 +170,11 @@ pub(crate) async fn push_batch(
     Ok(created.id)
 }
 
-/// Publica um snapshot e apaga os lotes que ele resume.
+/// Publishes a snapshot and deletes the batches it summarizes.
 ///
-/// Podar é seguro porque o snapshot é estado completo: um aparelho que
-/// ficou para trás adota o snapshot e reenvia o que ainda tinha na fila,
-/// que o relógio lógico reconcilia.
+/// Pruning is safe because the snapshot is the complete state: a device that
+/// fell behind adopts the snapshot and resends what it still had in the
+/// queue, which the logical clock reconciles.
 pub(crate) async fn compact(
     store: &dyn RemoteStore,
     reporter: &Reporter,
@@ -186,8 +186,8 @@ pub(crate) async fn compact(
 ) -> Result<String> {
     let folder = required_folder(store, vault_id).await?;
 
-    // A compactacao tambem confere: antes ela era o unico passo que ignorava
-    // o cancelamento e seguia publicando snapshot depois do pedido de parar.
+    // Compaction also checks: before, it was the only step that ignored
+    // cancellation and went on publishing a snapshot after the request to stop.
     if cancel.is_cancelled() {
         return Err(anyhow!("sync_cancelled"));
     }
@@ -201,17 +201,17 @@ pub(crate) async fn compact(
     )?;
     let created = store.create(&folder, &snapshot.file_name(), bytes).await?;
 
-    // Só o que ESTE aparelho comprovadamente absorveu.
+    // Only what THIS device provably absorbed.
     //
-    // Antes a escolha era por nome de arquivo — que quem escreve na pasta
-    // controla — e os snapshots obsoletos eram "todos menos o último da
-    // minha listagem", inclusive os que este aparelho nunca fundiu. Dois
-    // aparelhos compactando ao mesmo tempo faziam um apagar o snapshot do
-    // outro antes que alguém o lesse, e o lote que só aquele snapshot
-    // cobria sumia.
+    // Before, the choice was by file name — which whoever writes to the folder
+    // controls — and the obsolete snapshots were "all but the last of my
+    // listing", including those this device never merged. Two devices
+    // compacting at the same time made one delete the other's snapshot
+    // before anyone read it, and the batch that only that snapshot
+    // covered vanished.
     //
-    // `absorbed` são ids de arquivo remoto que o diário registrou como
-    // aplicados: não dependem de nome e não podem ser forjados de fora.
+    // `absorbed` are remote file ids that the journal recorded as
+    // applied: they do not depend on a name and cannot be forged from outside.
     let removable: Vec<_> = layout
         .batches
         .iter()
@@ -230,15 +230,15 @@ pub(crate) async fn compact(
     Ok(created.id)
 }
 
-/// Diz se há cofre no destino e devolve o cabeçalho, que carrega o salt
-/// necessário para validar a senha mestre num aparelho novo.
+/// Says whether there is a vault at the destination and returns the header, which carries the salt
+/// needed to validate the master password on a new device.
 pub(crate) async fn probe(store: &dyn RemoteStore, vault_id: &str) -> Result<Option<RemoteHeader>> {
     let Some(folder) = store.ensure_vault_folder(vault_id, false).await? else {
         return Ok(None);
     };
 
     let layout = read_layout(store, &folder).await?;
-    // Do mais novo para o mais antigo: a senha corrente abre o mais novo.
+    // From newest to oldest: the current password opens the newest.
     let Some(file) = layout.headers.last() else {
         return Ok(None);
     };
@@ -246,7 +246,7 @@ pub(crate) async fn probe(store: &dyn RemoteStore, vault_id: &str) -> Result<Opt
     read_remote_header(store, file).await.map(Some)
 }
 
-/// Apaga tudo o que o cofre tem no destino, e a pasta por último.
+/// Deletes everything the vault has at the destination, and the folder last.
 pub(crate) async fn delete_backup(store: &dyn RemoteStore, vault_id: &str) -> Result<()> {
     let Some(folder) = store.ensure_vault_folder(vault_id, false).await? else {
         return Ok(());

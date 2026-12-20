@@ -1,9 +1,9 @@
-//! Descobrir que sistema roda do outro lado de uma sessão SSH.
+//! Finding out which system runs on the other side of an SSH session.
 //!
-//! Esta é a metade do SSH de `libs/platform`: aqui se obtém o texto bruto,
-//! lá ele vira um id. Quando o RDP chegar, ele terá o seu próprio arquivo
-//! fazendo a mesma coisa com o que o servidor dele anuncia, e nada do que
-//! desenha a lista precisará mudar.
+//! This is the SSH half of `libs/platform`: here the raw text is obtained,
+//! there it becomes an id. When RDP arrives, it will have its own file doing
+//! the same thing with what its server announces, and nothing that draws the
+//! list will need to change.
 
 use std::time::Duration;
 
@@ -12,26 +12,26 @@ use crate::libs::platform;
 
 use super::SshSession;
 
-/// Quanto tempo esperar pela resposta.
+/// How long to wait for the answer.
 ///
-/// Curto de propósito: é informação de enfeite. Se o servidor demorar mais
-/// que isso para responder a um `cat`, não vale segurar nada por causa de um
-/// ícone.
+/// Short on purpose: it is decorative information. If the server takes longer
+/// than that to answer a `cat`, nothing is worth holding up for the sake of an
+/// icon.
 const LIMIT: Duration = Duration::from_secs(5);
 
-/// O comando. Uma linha só, com três quedas.
+/// The command. A single line, with three fallbacks.
 ///
-/// `/etc/os-release` é o padrão e cobre praticamente todo Linux moderno.
-/// `uname -s` pega os BSD e o macOS, que não têm aquele arquivo. E o
-/// `ver` responde no Windows, onde o OpenSSH roda sobre o `cmd`.
+/// `/etc/os-release` is the standard and covers practically every modern Linux.
+/// `uname -s` catches the BSDs and macOS, which lack that file. And `ver`
+/// answers on Windows, where OpenSSH runs on top of `cmd`.
 const PROBE: &str = "cat /etc/os-release 2>/dev/null || uname -s 2>/dev/null || ver";
 
 impl SshSession {
-    /// O id da plataforma do servidor, ou vazio se não deu para saber.
+    /// The id of the server's platform, or empty if it could not be told.
     ///
-    /// Nunca falha para quem chama: não saber o sistema é um resultado
-    /// legítimo, e derrubar uma conexão que funciona por causa de um ícone
-    /// seria desproporcional.
+    /// It never fails for the caller: not knowing the system is a legitimate
+    /// result, and dropping a connection that works because of an icon would be
+    /// disproportionate.
     pub async fn detect_platform(&self) -> String {
         let cancel = CancelToken::default();
         let Ok(output) = self.exec(PROBE, LIMIT, &cancel, |_, _| {}).await else {
@@ -42,14 +42,14 @@ impl SshSession {
     }
 }
 
-/// Traduz a resposta do comando num id da tabela.
+/// Translates the command's answer into an id from the table.
 fn classify(text: &str) -> String {
     let trimmed = text.trim();
     if trimmed.is_empty() {
         return String::new();
     }
 
-    // O `os-release` é o caso comum e o mais específico: tentar primeiro.
+    // `os-release` is the common and most specific case: try it first.
     let found = platform::from_os_release(trimmed);
     if !found.is_empty() {
         return found.to_string();
@@ -60,7 +60,7 @@ fn classify(text: &str) -> String {
         return windows.to_string();
     }
 
-    // Sobra o `uname -s`, que devolve uma palavra só.
+    // What is left is `uname -s`, which returns a single word.
     let word = trimmed
         .lines()
         .next()
@@ -87,7 +87,7 @@ mod tests {
         assert_eq!(classify(text), "ubuntu");
     }
 
-    /// Os BSD e o macOS nao tem `/etc/os-release`: a queda e o `uname -s`.
+    /// BSDs and macOS have no `/etc/os-release`: the fallback is `uname -s`.
     #[test]
     fn uname_covers_what_has_no_os_release() {
         assert_eq!(classify("Darwin"), "macos");
@@ -96,14 +96,14 @@ mod tests {
         assert_eq!(classify("Linux"), "linux");
     }
 
-    /// No Windows o OpenSSH roda sobre o `cmd`, e quem responde e o `ver`.
+    /// On Windows OpenSSH runs on top of `cmd`, and what answers is `ver`.
     #[test]
     fn windows_answers_through_ver() {
         let text = "\nMicrosoft Windows [versao 10.0.22631.4317]\n";
         assert_eq!(classify(text), "windows-11");
     }
 
-    /// Nao saber e um resultado legitimo, nao um erro.
+    /// Not knowing is a legitimate result, not an error.
     #[test]
     fn silence_is_not_a_platform() {
         assert_eq!(classify(""), "");

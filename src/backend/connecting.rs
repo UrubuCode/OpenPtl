@@ -1,4 +1,4 @@
-//! Abrir uma sessão, etapa por etapa, e tentar de novo na mesma sessão.
+//! Opening a session, step by step, and retrying on the same session.
 
 use std::sync::{Arc, Mutex};
 
@@ -12,40 +12,40 @@ use crate::libs::models::{ConnectionProfile, ConnectionProtocol};
 use crate::libs::ssh::progress::{Progress, Stage, Step};
 use crate::libs::ssh::{ConnectError, Credential, SshSession};
 
-/// Uma conexão que ainda não abriu, ou que falhou.
+/// A connection that has not opened yet, or that failed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ConnectView {
     pub session: String,
     pub label: String,
     pub stage: Stage,
     pub steps: Vec<Step>,
-    /// Por que parou.
+    /// Why it stopped.
     pub failure: Option<String>,
-    /// Espera o usuário conferir o servidor.
+    /// Waiting for the user to check the server.
     pub waiting: bool,
 }
 
 impl ConnectView {
-    /// O que conferir, conforme onde parou.
+    /// What to check, depending on where it stopped.
     pub fn hint(&self) -> &'static str {
         match self.stage {
             _ if self.failure.is_none() => "",
-            Stage::Credential => "Edite a conexão e preencha o que falta.",
+            Stage::Credential => "Edit the connection and fill in what is missing.",
             Stage::Reach => {
-                "Confira o endereço e a porta. Se o servidor só responde por VPN ou tem \
-                 firewall, veja se este computador chega até ele."
+                "Check the address and the port. If the server only answers over a VPN or \
+                 has a firewall, check that this computer can reach it."
             }
             Stage::Identity => {
-                "Confira com quem cuida do servidor. As identidades aceitas ficam em Known Hosts."
+                "Check with whoever looks after the server. Accepted identities are kept in Known Hosts."
             }
-            Stage::Enter => "Confira o usuário e a senha ou chave escolhida na conexão.",
+            Stage::Enter => "Check the user and the password or key chosen for the connection.",
             Stage::Open => {
-                "O acesso funcionou, mas o servidor não abriu a sessão para este usuário."
+                "Access worked, but the server did not open a session for this user."
             }
         }
     }
 
-    /// Para mandar a quem for ajudar.
+    /// To send to whoever is helping.
     pub fn log(&self) -> String {
         let steps = self.steps.iter();
         let mut lines: Vec<_> = steps.map(|s| format!("{}  {}", s.time, s.text)).collect();
@@ -56,11 +56,12 @@ impl ConnectView {
 }
 
 impl Backend {
-    /// Abre uma sessão, SEM bloquear.
+    /// Opens a session WITHOUT blocking.
     ///
-    /// Devolve o id na hora, para a interface já criar o bloco. O resto segue em
-    /// segundo plano, e toda falha aparece no bloco: antes, a falta de senha era
-    /// devolvida como erro que nenhuma tela mostrava, e o clique parecia morto.
+    /// Returns the id right away, so the interface can create the block. The
+    /// rest goes on in the background, and every failure shows in the block:
+    /// before, a missing password was returned as an error that no screen
+    /// showed, and the click looked dead.
     pub fn session_open(&self, profile_id: &str, browse_only: bool) -> Result<String> {
         let profile = self.connection(profile_id)?;
         let id = uuid::Uuid::now_v7().to_string();
@@ -69,8 +70,8 @@ impl Backend {
             label: format!("{}@{}", profile.username, profile.host),
             connected_at: chrono::Utc::now().format("%H:%M:%S").to_string(),
             state: SessionState::Connecting,
-            // Quem decide e o clique, nao o perfil: o mesmo perfil costuma
-            // suportar os dois, e "Abrir arquivos" tem de abrir arquivos.
+            // The click decides, not the profile: the same profile usually
+            // supports both, and "Open files" has to open files.
             browse: browse_only || !profile.supports(ConnectionProtocol::Ssh),
             size: (80, 24),
             progress: Arc::default(),
@@ -78,13 +79,13 @@ impl Backend {
         };
         self.sessions
             .lock()
-            .map_err(|_| anyhow!("Estado das sessoes ficou inconsistente"))?
+            .map_err(|_| anyhow!("Session state became inconsistent"))?
             .insert(id.clone(), session);
         self.session_start(&id);
         Ok(id)
     }
 
-    /// De novo, no mesmo bloco e com o que a conexão tem agora.
+    /// Again, in the same block and with what the connection has now.
     pub fn session_retry(&self, id: &str) {
         let ready = self.sessions.lock().is_ok_and(|mut sessions| {
             let Some(session) = sessions.get_mut(id) else {
@@ -105,18 +106,18 @@ impl Backend {
         }
     }
 
-    /// O usuário não confirmou o servidor.
+    /// The user did not confirm the server.
     pub fn session_refuse_host(&self, id: &str) {
         if let Ok(mut sessions) = self.sessions.lock() {
             if let Some(session) = sessions.get_mut(id) {
-                let text = "Você não confirmou a identidade do servidor.";
+                let text = "You did not confirm the server's identity.";
                 session.state = SessionState::Failed(text.into());
             }
         }
         self.redraw.notify();
     }
 
-    /// As conexões que ainda não abriram.
+    /// The connections that have not opened yet.
     pub fn connecting(&self) -> Vec<ConnectView> {
         let Ok(sessions) = self.sessions.lock() else {
             return Vec::new();
@@ -145,7 +146,7 @@ impl Backend {
         views
     }
 
-    /// Com o que entrar, lido agora. O segredo é consumido pela tentativa.
+    /// What to log in with, read now. The secret is consumed by the attempt.
     fn session_access(
         &self,
         profile_id: &str,
@@ -153,7 +154,7 @@ impl Backend {
         let vault = self.vault()?;
         let profile = vault.profile_by_id(profile_id)?;
         if profile.username.is_empty() {
-            return Err(anyhow!("Esta conexão não tem usuário"));
+            return Err(anyhow!("This connection has no user"));
         }
         let credential = credential_of(&vault, &profile)?;
         Ok((profile, credential, vault.trusted_hosts()?))
@@ -175,14 +176,17 @@ impl Backend {
         };
         let (journal, redraw) = (self.journal(), self.redraw.clone());
         let report = report_to(progress, journal.clone(), redraw.clone());
-        report(Stage::Credential, "Lendo a credencial do cofre".into());
+        report(
+            Stage::Credential,
+            "Reading the credential from the vault".into(),
+        );
 
         let sessions = Arc::clone(&self.sessions);
         let finishing = id.to_string();
         let (failed, finished) = (journal.clone(), redraw.clone());
         let finish = move |state: SessionState| {
             if let SessionState::Failed(reason) = &state {
-                failed.error(format!("Conexao falhou: {reason}"));
+                failed.error(format!("Connection failed: {reason}"));
             }
             if let Ok(mut sessions) = sessions.lock() {
                 if let Some(session) = sessions.get_mut(&finishing) {
@@ -204,7 +208,7 @@ impl Backend {
         let sessions = Arc::clone(&self.sessions);
         let opening = id.to_string();
         if let Ok(mut sessions) = sessions.lock() {
-            // O usuário pode ter mudado a conexão antes de tentar de novo.
+            // The user may have changed the connection before trying again.
             if let Some(session) = sessions.get_mut(&opening) {
                 session.label = label.clone();
             }
@@ -218,11 +222,11 @@ impl Backend {
             let mut challenge = None;
             let next = match connecting.await {
                 Ok(session) if browse => {
-                    report(Stage::Open, "Abrindo os arquivos".into());
+                    report(Stage::Open, "Opening the files".into());
                     SessionState::Browsing(Arc::new(session))
                 }
                 Ok(session) => {
-                    report(Stage::Open, "Abrindo o terminal".into());
+                    report(Stage::Open, "Opening the terminal".into());
                     let size = sessions
                         .lock()
                         .ok()
@@ -230,18 +234,18 @@ impl Backend {
                         .unwrap_or((80, 24));
                     match open_shell_for(session, emulator, redraw.clone(), size).await {
                         Ok(live) => {
-                            journal.info(format!("Sessao aberta com {label}"));
+                            journal.info(format!("Session opened with {label}"));
                             SessionState::Open(Box::new(live))
                         }
                         Err(error) => {
-                            SessionState::Failed(format!("Falha ao abrir o shell: {error}"))
+                            SessionState::Failed(format!("Failed to open the shell: {error}"))
                         }
                     }
                 }
                 Err(ConnectError::HostNotTrusted(detail)) => {
                     let text = match detail.changed {
-                        true => "A identidade deste servidor MUDOU",
-                        false => "Servidor novo: confira a identidade dele",
+                        true => "This server's identity CHANGED",
+                        false => "New server: check its identity",
                     };
                     report(Stage::Identity, text.into());
                     challenge = Some(*detail);
@@ -251,23 +255,23 @@ impl Backend {
             };
             let id = finish(next);
 
-            // A plataforma do servidor, depois de a sessão já estar de pé.
-            // Só agora: um `cat` antes disso atrasaria a abertura por um
-            // ícone, e o usuário espera ver o terminal, não um enfeite.
+            // The server's platform, after the session is already up. Only
+            // now: a `cat` before that would delay opening for the sake of an
+            // icon, and the user expects to see the terminal, not decoration.
             sniff_platform(&sessions, &id, &profile_id, redraw.clone()).await;
 
             if let Some(detail) = challenge {
                 if let Ok(mut slot) = pending_challenges().lock() {
                     slot.push((id, detail));
                 }
-                // De novo, agora com a pergunta na fila.
-                report(Stage::Identity, "Esperando a sua confirmação".into());
+                // Again, now with the question in the queue.
+                report(Stage::Identity, "Waiting for your confirmation".into());
             }
         });
     }
 }
 
-/// Guarda a etapa, avisa a tela e deixa no registro.
+/// Stores the step, notifies the screen and leaves it in the log.
 fn report_to(
     progress: Arc<Mutex<Progress>>,
     journal: crate::libs::journal::Journal,
@@ -282,20 +286,20 @@ fn report_to(
     }
 }
 
-/// Pergunta ao servidor que sistema ele roda e guarda a resposta.
+/// Asks the server which system it runs and stores the answer.
 ///
-/// Fora do caminho da conexão: se falhar, se demorar ou se o servidor não
-/// souber responder, a sessão segue igual. Não saber a plataforma é um
-/// resultado legítimo, e um ícone não justifica arriscar uma conexão que
-/// funciona.
+/// Off the connection path: if it fails, takes long or the server cannot
+/// answer, the session carries on unchanged. Not knowing the platform is a
+/// legitimate result, and an icon does not justify risking a connection that
+/// works.
 async fn sniff_platform(
     sessions: &super::sessions::SharedSessions,
     session_id: &str,
     profile_id: &str,
     redraw: super::sessions::Redraw,
 ) {
-    // Já se sabe desta conexão: perguntar de novo a cada abertura gastaria um
-    // comando por conexão para confirmar o que não muda.
+    // This connection is already known: asking again on every open would
+    // spend one command per connection to confirm what does not change.
     if !crate::libs::platform::store::get(profile_id).is_empty() {
         return;
     }

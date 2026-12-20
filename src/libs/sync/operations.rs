@@ -1,5 +1,5 @@
 use super::*;
-// Só os testes de nome de arquivo, no fim deste módulo, usam o prefixo.
+// Only the file-name tests, at the end of this module, use the prefix.
 #[cfg(test)]
 use crate::constants::REMOTE_SNAPSHOT_PREFIX;
 
@@ -8,7 +8,7 @@ impl SyncManager {
         Self::default()
     }
 
-    /// Destino sobre o qual as próximas operações agem.
+    /// Destination the next operations act on.
     pub fn use_target(&mut self, target: SyncTarget) {
         self.target = target;
     }
@@ -42,16 +42,16 @@ impl SyncManager {
         };
         reporter.status(pending.clone());
 
-        // Callback por porta local em todas as plataformas. O frontend Tauri
-        // usava deep link no Windows, que dependia de um plugin que não existe
-        // mais aqui; o loopback é também o recomendado para apps desktop.
+        // Local-port callback on every platform. The Tauri frontend used a deep link
+        // on Windows, which depended on a plugin that no longer exists here; the
+        // loopback is also the one recommended for desktop apps.
         let listener = TcpListener::bind("127.0.0.1:0")
             .await
-            .context("Falha ao abrir porta local para callback")?;
+            .context("Failed to open a local port for the callback")?;
         let local_port = listener.local_addr()?.port();
         let callback_url = format!("http://localhost:{}/callback", local_port);
-        // Segredos deste login, gerados ANTES de abrir o navegador: o `state`
-        // volta e e conferido, e a chave cifra o payload do callback.
+        // Secrets of this login, generated BEFORE opening the browser: the `state`
+        // comes back and is checked, and the key encrypts the callback payload.
         let secrets = LoginSecrets::fresh();
         let mut login_url = format!(
             "{}/auth/google?local_callback={}&state={}&k={}",
@@ -78,8 +78,8 @@ impl SyncManager {
         Ok(result)
     }
 
-    /// Login no GitHub pelo fluxo de dispositivo. O código e o endereço de
-    /// confirmação chegam à interface pelo `reporter`.
+    /// GitHub login through the device flow. The code and the confirmation
+    /// address reach the interface through the `reporter`.
     pub async fn github_login(
         &mut self,
         cancel: &CancelToken,
@@ -88,7 +88,7 @@ impl SyncManager {
         github_auth::device_login(cancel, reporter).await
     }
 
-    /// Baixa o que ainda não foi visto e devolve para o cofre aplicar.
+    /// Downloads what has not been seen yet and hands it to the vault to apply.
     pub async fn fetch_remote(
         &mut self,
         reporter: &Reporter,
@@ -101,7 +101,7 @@ impl SyncManager {
         steps::fetch_remote(store.as_ref(), reporter, key, vault_id, cancel, seen).await
     }
 
-    /// Prepara o destino do envio: resolve a pasta e garante o cabeçalho.
+    /// Prepares the upload destination: resolves the folder and ensures the header.
     pub async fn begin_push(
         &mut self,
         vault_id: &str,
@@ -112,7 +112,7 @@ impl SyncManager {
         Ok(PushTarget { store, folder })
     }
 
-    /// Envia um lote e devolve o id do arquivo criado.
+    /// Uploads a batch and returns the id of the file created.
     pub async fn push_one(
         &mut self,
         target: &PushTarget,
@@ -132,7 +132,7 @@ impl SyncManager {
         .await
     }
 
-    /// Publica um snapshot e apaga os lotes que ele resume.
+    /// Publishes a snapshot and deletes the batches it summarizes.
     pub async fn compact(
         &mut self,
         reporter: &Reporter,
@@ -155,26 +155,26 @@ impl SyncManager {
         .await
     }
 
-    /// Diz se há cofre no destino e devolve o cabeçalho, que carrega o salt
-    /// necessário para validar a senha mestre num aparelho novo.
+    /// Says whether there is a vault at the destination and returns the header, which carries the salt
+    /// needed to validate the master password on a new device.
     pub async fn probe_remote(&mut self, vault_id: &str) -> Result<Option<RemoteHeader>> {
         let store = self.store().await?;
         steps::probe(store.as_ref(), vault_id).await
     }
 
-    /// Cofres que existem no destino deste usuario.
+    /// Vaults that exist at this user's destination.
     pub async fn remote_vaults(&mut self) -> Result<Vec<String>> {
         let store = self.store().await?;
         store.list_vaults().await
     }
 
-    /// Endereços do servidor de auth, guardados para as chamadas seguintes.
+    /// Auth server addresses, kept for the following calls.
     pub fn use_servers(&mut self, address: String, fallbacks: Vec<String>) {
         set_auth_endpoints(address, fallbacks);
     }
 
-    /// Armazenamento sobre o qual as próximas operações agem, já com a
-    /// credencial renovada.
+    /// Storage the next operations act on, already with the renewed
+    /// credential.
     async fn store(&self) -> Result<Box<dyn RemoteStore>> {
         match self.target.destination {
             SyncDestination::Drive => {
@@ -193,7 +193,7 @@ impl SyncManager {
     }
 }
 
-/// Quem está logado no destino dado.
+/// Who is logged in at the given destination.
 pub fn logged_user_at(destination: SyncDestination) -> Option<SyncLoggedUser> {
     match destination {
         SyncDestination::Drive => logged_user(),
@@ -201,7 +201,7 @@ pub fn logged_user_at(destination: SyncDestination) -> Option<SyncLoggedUser> {
     }
 }
 
-/// Apaga a sessão guardada do destino dado. A do outro destino fica.
+/// Deletes the stored session of the given destination. The other destination's stays.
 pub fn clear_local_auth_at(destination: SyncDestination) {
     match destination {
         SyncDestination::Drive => clear_local_auth(),
@@ -209,11 +209,11 @@ pub fn clear_local_auth_at(destination: SyncDestination) {
     }
 }
 
-/// Quem está logado, lido direto do keychain.
+/// Who is logged in, read straight from the keychain.
 ///
-/// Função livre, fora do `SyncManager`: ela só toca o keychain, e exigir o
-/// mutex fazia a interface mostrar "desconectado" a cada 500 ms durante uma
-/// rodada, porque o `try_lock` falhava.
+/// A free function, outside the `SyncManager`: it only touches the keychain,
+/// and requiring the mutex made the interface show "disconnected" every 500 ms
+/// during a round, because `try_lock` failed.
 pub fn logged_user() -> Option<SyncLoggedUser> {
     let email = load_user_field(KEYRING_USER_EMAIL)
         .ok()
@@ -236,20 +236,20 @@ pub fn logged_user() -> Option<SyncLoggedUser> {
     })
 }
 
-/// Apaga a sessão do Google guardada no keychain.
+/// Deletes the Google session stored in the keychain.
 ///
-/// Também livre: com `try_lock` o logout virava no-op silencioso durante uma
-/// rodada ou um login.
+/// Also free: with `try_lock` the logout became a silent no-op during a round
+/// or a login.
 pub fn clear_local_auth() {
     delete_keyring_field(KEYRING_REFRESH_TOKEN);
     delete_keyring_field(KEYRING_USER_EMAIL);
     delete_keyring_field(KEYRING_USER_NAME);
     delete_keyring_field(KEYRING_USER_PICTURE);
 }
-/// Destino de um envio: pasta ja resolvida e credencial ja obtida.
+/// Destination of an upload: folder already resolved and credential already obtained.
 ///
-/// Existe para que a rodada resolva a pasta uma vez e confirme cada lote
-/// logo apos o upload, em vez de confirmar todos no fim.
+/// It exists so that the round resolves the folder once and confirms each batch
+/// right after the upload, instead of confirming them all at the end.
 pub struct PushTarget {
     store: Box<dyn RemoteStore>,
     folder: String,
@@ -285,7 +285,7 @@ mod tests {
             None
         );
     }
-    /// O nome do snapshot tem de bater com o id de dentro do payload.
+    /// The snapshot name has to match the id inside the payload.
     #[test]
     fn snapshot_name_must_match_the_id_inside() {
         let id = Uuid::now_v7();
@@ -297,7 +297,7 @@ mod tests {
         assert_ne!(
             snapshot_id_from_name(&renamed),
             Some(id),
-            "renomear o arquivo nao pode passar pela validacao"
+            "renaming the file must not get past the validation"
         );
 
         assert_eq!(snapshot_id_from_name("snapshot-nao-uuid.bin"), None);

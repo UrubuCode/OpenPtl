@@ -1,9 +1,9 @@
-//! Sessões SSH abertas, indexadas por id.
+//! Open SSH sessions, indexed by id.
 //!
-//! As sessões vivem em Rust, não na interface: o `CLAUDE.md` exige que um bloco
-//! seja só uma visão de uma sessão, para que ele possa ser arrastado para fora
-//! e virar janela própria. Guardar a sessão aqui, por id, é o que torna isso
-//! possível sem reabrir a conexão.
+//! Sessions live in Rust, not in the interface: `CLAUDE.md` requires a block
+//! to be only a view of a session, so that it can be dragged out and become
+//! its own window. Keeping the session here, by id, is what makes that
+//! possible without reopening the connection.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -20,30 +20,32 @@ use crate::libs::vault::VaultManager;
 
 use super::Backend;
 
-/// Em que ponto a sessão está.
+/// Where the session stands.
 ///
-/// O bloco abre ANTES de a conexão existir, mostrando `Connecting`. Conectar
-/// leva segundos — o log de um servidor com a porta fechada mostrou três — e
-/// fazer isso dentro do callback congelava a interface inteira, contra a regra
-/// do projeto de que nada bloqueante roda num callback do Slint.
+/// The block opens BEFORE the connection exists, showing `Connecting`.
+/// Connecting takes seconds — the log of a server with a closed port showed
+/// three — and doing it inside the callback froze the whole interface,
+/// against the project's rule that nothing blocking runs in a Slint callback.
 pub enum SessionState {
-    /// Conectada, sem shell: perfil so de SFTP, que apenas navega em arquivos.
+    /// Connected, without a shell: an SFTP-only profile, which just browses
+    /// files.
     Browsing(Arc<SshSession>),
     Connecting,
-    /// Falhou. O texto é o que o usuário lê dentro do bloco.
+    /// Failed. The text is what the user reads inside the block.
     Failed(String),
-    /// Esperando o usuário confirmar a chave do host.
+    /// Waiting for the user to confirm the host key.
     AwaitingHost(String),
     Open(Box<LiveSession>),
 }
 
-/// Uma sessão que de fato conectou.
+/// A session that actually connected.
 pub struct LiveSession {
-    /// A sessao em si, para abrir mais canais -- SFTP usa a MESMA conexao.
+    /// The session itself, to open more channels -- SFTP uses the SAME
+    /// connection.
     pub session: std::sync::Arc<SshSession>,
-    /// Bytes digitados, a caminho do canal.
+    /// Typed bytes, on their way to the channel.
     pub input: mpsc::UnboundedSender<Vec<u8>>,
-    /// Pedido de redimensionamento do PTY remoto.
+    /// Resize request for the remote PTY.
     pub resize: mpsc::UnboundedSender<(u32, u32)>,
 }
 
@@ -52,19 +54,19 @@ pub struct OpenSession {
     pub label: String,
     pub connected_at: String,
     pub state: SessionState,
-    /// Só arquivos, sem terminal.
+    /// Files only, no terminal.
     pub browse: bool,
-    /// Colunas e linhas do bloco. O bloco diz o tamanho antes de o terminal
-    /// remoto existir.
+    /// Columns and rows of the block. The block states the size before the
+    /// remote terminal exists.
     pub size: (u32, u32),
     pub progress: Arc<Mutex<Progress>>,
-    /// A grade desta sessao. Fica com a sessao e nao com o bloco: o CLAUDE.md
-    /// exige que um bloco possa virar janela propria, e para isso qualquer
-    /// janela tem de poder desenhar a mesma sessao.
+    /// This session's grid. It stays with the session and not with the block:
+    /// CLAUDE.md requires that a block can become its own window, and for
+    /// that any window has to be able to draw the same session.
     pub emulator: Arc<Mutex<crate::libs::terminal::Emulator>>,
 }
 
-/// Tudo o que está aberto agora.
+/// Everything that is open right now.
 #[derive(Default)]
 pub struct Sessions {
     open: HashMap<String, OpenSession>,
@@ -109,14 +111,14 @@ impl Sessions {
     }
 }
 
-/// Alça compartilhada do mapa de sessões.
+/// Shared handle to the session map.
 pub type SharedSessions = Arc<Mutex<Sessions>>;
 
-/// Quem avisa a interface de que a grade mudou.
+/// Whoever tells the interface that the grid changed.
 ///
-/// Um `Fn` guardado, e nao um canal: a interface precisa voltar pelo laco de
-/// eventos do Slint, e so ela sabe fazer isso.
-/// O que a interface registra para ser avisada.
+/// A stored `Fn`, and not a channel: the interface has to come back through
+/// Slint's event loop, and only it knows how to do that.
+/// What the interface registers to be notified.
 type RedrawCallback = Arc<dyn Fn() + Send + Sync>;
 
 #[derive(Default, Clone)]
@@ -139,10 +141,10 @@ impl Redraw {
     }
 }
 
-/// Dados de conexão do perfil, com o segredo lido na hora.
+/// Connection data of the profile, with the secret read on the spot.
 ///
-/// O segredo é buscado por registro e devolvido junto, para ser consumido e
-/// descartado: não fica guardado em lugar nenhum da fachada.
+/// The secret is fetched by record and returned along with it, to be
+/// consumed and discarded: it is not kept anywhere in the facade.
 pub(super) fn credential_of(
     vault: &VaultManager,
     profile: &ConnectionProfile,
@@ -163,7 +165,9 @@ pub(super) fn credential_of(
         if let Some(password) = entry.password.clone() {
             return Ok(Credential::Password(password));
         }
-        return Err(anyhow!("A credencial escolhida não tem senha nem chave"));
+        return Err(anyhow!(
+            "The chosen credential has neither a password nor a key"
+        ));
     }
 
     if let Some(key) = profile.private_key.clone() {
@@ -177,16 +181,16 @@ pub(super) fn credential_of(
         return Ok(Credential::Password(password));
     }
 
-    Err(anyhow!("Esta conexão não tem senha nem chave"))
+    Err(anyhow!("This connection has neither a password nor a key"))
 }
 
 impl Backend {
-    /// Confirma a chave de um host e a grava no cofre.
+    /// Confirms a host's key and stores it in the vault.
     pub fn trust_host(&self, host: &TrustedHost) -> Result<()> {
         self.vault()?.trust_host(host)
     }
 
-    /// Envia bytes digitados para a sessão.
+    /// Sends typed bytes to the session.
     pub fn session_send(&self, id: &str, bytes: Vec<u8>) {
         if let Ok(sessions) = self.sessions.lock() {
             if let Some(session) = sessions.get(id) {
@@ -197,7 +201,7 @@ impl Backend {
         }
     }
 
-    /// Avisa o PTY remoto do novo tamanho.
+    /// Tells the remote PTY the new size.
     pub fn session_resize(&self, id: &str, cols: u32, rows: u32) {
         if let Ok(mut sessions) = self.sessions.lock() {
             if let Some(session) = sessions.get_mut(id) {
@@ -213,10 +217,10 @@ impl Backend {
         if let Ok(mut sessions) = self.sessions.lock() {
             sessions.remove(id);
         }
-        self.journal().info("Sessao encerrada".to_string());
+        self.journal().info("Session closed".to_string());
     }
 
-    /// Sessões abertas, para a interface listar.
+    /// Open sessions, for the interface to list.
     pub fn session_rows(&self) -> Vec<(String, String, String, String)> {
         self.sessions
             .lock()
@@ -226,16 +230,16 @@ impl Backend {
 }
 
 impl Backend {
-    /// Define quem é avisado quando chega saída de terminal.
+    /// Sets who is notified when terminal output arrives.
     pub fn on_terminal_output(&self, callback: impl Fn() + Send + Sync + 'static) {
         self.redraw.set(callback);
     }
 
-    /// A grade visível de uma sessão.
+    /// The visible grid of a session.
     ///
-    /// Devolve vazio para sessão que não existe, em vez de erro: a interface
-    /// pergunta a cada redesenho, e uma sessão que acabou de fechar não é
-    /// condição excepcional.
+    /// Returns empty for a session that does not exist, instead of an error:
+    /// the interface asks on every redraw, and a session that has just closed
+    /// is not an exceptional condition.
     pub fn terminal_rows(&self, session_id: &str) -> Vec<crate::libs::terminal::Row> {
         let emulator = {
             let Ok(sessions) = self.sessions.lock() else {
@@ -251,10 +255,10 @@ impl Backend {
     }
 }
 
-/// Abre o shell com PTY remoto e sobe a bomba de bytes.
+/// Opens the shell with a remote PTY and starts the byte pump.
 ///
-/// Fora do `impl Backend` porque roda dentro da tarefa assíncrona, depois de o
-/// `Backend` já ter devolvido o id para a interface.
+/// Outside the `impl Backend` because it runs inside the async task, after
+/// the `Backend` has already returned the id to the interface.
 pub(super) async fn open_shell_for(
     session: SshSession,
     emulator: Arc<Mutex<crate::libs::terminal::Emulator>>,
@@ -289,8 +293,8 @@ pub(super) async fn open_shell_for(
                     match message {
                         Some(russh::ChannelMsg::Data { data })
                         | Some(russh::ChannelMsg::ExtendedData { data, .. }) => {
-                            // `stderr` vai para a mesma grade, como num terminal
-                            // de verdade: o shell ja intercala os dois.
+                            // `stderr` goes to the same grid, as in a real
+                            // terminal: the shell already interleaves the two.
                             if let Ok(mut term) = emulator.lock() {
                                 term.feed(&data);
                             }
@@ -312,11 +316,11 @@ pub(super) async fn open_shell_for(
     })
 }
 
-/// Hosts esperando confirmação, por sessão.
+/// Hosts waiting for confirmation, per session.
 ///
-/// Global porque a tarefa assíncrona o preenche e a interface o consome no
-/// aviso de redesenho; passar um canal por sessão complicaria mais do que
-/// resolve, já que a lista é curta e efêmera.
+/// Global because the async task fills it and the interface consumes it on
+/// the redraw notice; passing a channel per session would complicate more
+/// than it solves, since the list is short and ephemeral.
 pub(super) fn pending_challenges() -> &'static Mutex<Vec<(String, UntrustedHost)>> {
     static SLOT: std::sync::OnceLock<Mutex<Vec<(String, UntrustedHost)>>> =
         std::sync::OnceLock::new();
@@ -324,7 +328,7 @@ pub(super) fn pending_challenges() -> &'static Mutex<Vec<(String, UntrustedHost)
 }
 
 impl Backend {
-    /// Tira da fila um host que precisa de confirmação, se houver.
+    /// Takes from the queue a host that needs confirmation, if any.
     pub fn take_pending_challenge(&self) -> Option<(String, UntrustedHost)> {
         pending_challenges().lock().ok()?.pop()
     }

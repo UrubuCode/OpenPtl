@@ -1,7 +1,8 @@
-//! O terminal de cada conexão da IA, para o usuário assistir ao vivo.
+//! The terminal of each AI connection, so the user can watch live.
 //!
-//! Só de leitura: não há shell do outro lado, e cada comando é um canal à
-//! parte. Some ao trancar o cofre, porque a saída pode conter segredo.
+//! Read-only: there is no shell on the other side, and each command is a
+//! channel of its own. It goes away when the vault locks, because the output
+//! may contain a secret.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard};
@@ -16,7 +17,7 @@ const RESET: &str = "\x1b[0m";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AgentScreen {
-    /// O id da conexão.
+    /// The connection's id.
     pub id: String,
     pub title: String,
 }
@@ -26,7 +27,7 @@ struct Screen {
     server: String,
     emulator: Emulator,
     open: bool,
-    /// A próxima escrita começa numa linha nova?
+    /// Does the next write start on a new line?
     fresh: bool,
     vault: CancelToken,
 }
@@ -38,7 +39,8 @@ pub(super) struct Screens {
 }
 
 impl Screens {
-    /// Uma tela por servidor: a nova conexão toma o lugar das já encerradas.
+    /// One screen per server: the new connection takes the place of the closed
+    /// ones.
     pub(super) fn open(&self, id: &str, server: &str, title: &str, vault: &CancelToken) {
         let mut list = self.lock();
         list.retain(|screen| screen.open || screen.server != server);
@@ -54,15 +56,15 @@ impl Screens {
             vault: vault.clone(),
         });
         drop(list);
-        self.note(id, "IA conectada. Fechar este bloco corta o acesso dela.");
+        self.note(id, "AI connected. Closing this block cuts its access.");
     }
 
-    /// Anotação nossa, em cinza.
+    /// A note of ours, in grey.
     pub(super) fn note(&self, id: &str, text: &str) {
         self.with(id, |screen| screen.line(&format!("{DIM}{text}{RESET}")));
     }
 
-    /// O comando, já com tudo à vista.
+    /// The command, with everything in plain sight.
     pub(super) fn command(&self, id: &str, agent: &str, visible: &str) {
         let text = visible.replace('\n', "\r\n");
         self.with(id, |screen| {
@@ -70,7 +72,7 @@ impl Screens {
         });
     }
 
-    /// Um pedaço da saída, como chegou.
+    /// A piece of the output, as it arrived.
     pub(super) fn output(&self, id: &str, data: &[u8], error: bool) {
         let shown = printable(data);
         self.with(id, |screen| {
@@ -88,7 +90,7 @@ impl Screens {
     }
 
     pub(super) fn close(&self, id: &str) {
-        self.note(id, "Conexão encerrada.");
+        self.note(id, "Connection closed.");
         self.with(id, |screen| screen.open = false);
     }
 
@@ -113,7 +115,7 @@ impl Screens {
     }
 
     pub(super) fn revision(&self) -> u64 {
-        // Passa pela limpeza: trancar também é novidade para a tela.
+        // Goes through the cleanup: locking is news to the screen too.
         drop(self.lock());
         self.revision.load(Ordering::Relaxed)
     }
@@ -130,7 +132,7 @@ impl Screens {
         self.revision.fetch_add(1, Ordering::Relaxed);
     }
 
-    /// Descarta as telas de um cofre que já trancou.
+    /// Discards the screens of a vault that has already locked.
     fn lock(&self) -> MutexGuard<'_, Vec<Screen>> {
         let mut list = self.list.lock().unwrap_or_else(|e| e.into_inner());
         let before = list.len();
@@ -153,8 +155,9 @@ impl Screen {
     }
 }
 
-/// Tira os controles da saída. Uma sequência de escape poderia limpar a tela ou
-/// subir o cursor e reescrever o que o usuário está conferindo.
+/// Strips the control characters from the output. An escape sequence could
+/// clear the screen or move the cursor up and rewrite what the user is
+/// checking.
 fn printable(data: &[u8]) -> Vec<u8> {
     let mut shown = Vec::with_capacity(data.len());
     for byte in data {
@@ -189,15 +192,15 @@ mod tests {
         let screens = Screens::default();
         screens.open("a", "loja", "Loja", &CancelToken::new());
         screens.command("a", "Claude", "rm -rf x⏎\nls");
-        // Limpar a tela, subir o cursor, apagar a linha.
-        screens.output("a", b"um\n\x1b[2J\x1b[H\x1b[2Kdois", false);
-        screens.note("a", "terminou");
+        // Clear the screen, move the cursor up, erase the line.
+        screens.output("a", b"one\n\x1b[2J\x1b[H\x1b[2Ktwo", false);
+        screens.note("a", "finished");
         let shown = text(&screens, "a");
         assert_eq!(
             shown[1..5],
-            ["Claude > rm -rf x⏎", "ls", "um", "[2J[H[2Kdois"]
+            ["Claude > rm -rf x⏎", "ls", "one", "[2J[H[2Ktwo"]
         );
-        assert_eq!(shown[5], "terminou", "em linha própria");
+        assert_eq!(shown[5], "finished", "on its own line");
     }
 
     #[test]
@@ -207,7 +210,7 @@ mod tests {
         let ids = || -> Vec<String> { screens.all().into_iter().map(|s| s.id).collect() };
         screens.open("a", "loja", "Loja", &vault);
         screens.open("b", "loja", "Loja", &vault);
-        assert_eq!(ids(), ["a", "b"], "aberta não some");
+        assert_eq!(ids(), ["a", "b"], "an open one does not go away");
         screens.close("a");
         screens.open("c", "loja", "Loja", &vault);
         assert_eq!(ids(), ["b", "c"]);

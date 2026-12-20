@@ -1,15 +1,15 @@
-//! Blocos destacados em janelas próprias.
+//! Blocks detached into their own windows.
 //!
-//! O Slint impõe duas coisas que moldam este arquivo:
+//! Slint imposes two things that shape this file:
 //!
-//! **Globais não são compartilhados entre janelas.** Cada janela tem a própria
-//! instância, então a janela destacada não lê o `SessionStore` do `AppWindow`.
-//! Ela recebe tudo por propriedade, e quem as preenche é o Rust.
+//! **Globals are not shared between windows.** Each window has its own instance,
+//! so the detached window does not read the `AppWindow`'s `SessionStore`. It
+//! receives everything by property, and Rust is the one that fills them in.
 //!
-//! **O Slint não reparenta componente vivo.** Destacar não é mover o bloco: é
-//! destruí-lo no canvas e criar um equivalente na janela nova. Isso só não
-//! perde nada porque a sessão mora em Rust — a grade pertence à sessão, não ao
-//! bloco, exatamente para suportar isto.
+//! **Slint does not reparent a live component.** Detaching is not moving the
+//! block: it is destroying it on the canvas and creating an equivalent one in the
+//! new window. That only loses nothing because the session lives in Rust — the
+//! grid belongs to the session, not to the block, exactly to support this.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -21,15 +21,15 @@ use super::{AppWindow, BlockKind, BlockWindow, HostChallenge, SessionStore, Term
 use crate::backend::Backend;
 
 thread_local! {
-    /// Janelas abertas, por id de sessão.
+    /// Open windows, by session id.
     ///
-    /// `thread_local` e não global: janela do Slint só existe na thread do
-    /// laço de eventos, e tentar guardá-la em outro lugar seria mentir sobre
-    /// onde ela pode ser tocada.
+    /// `thread_local` and not a global: a Slint window only exists on the event loop
+    /// thread, and trying to keep it anywhere else would lie about where it can be
+    /// touched.
     static DETACHED: RefCell<HashMap<String, BlockWindow>> = RefCell::new(HashMap::new());
 }
 
-/// Tira um bloco do canvas e abre a janela dele.
+/// Takes a block off the canvas and opens its window.
 pub fn detach(
     main: &AppWindow,
     backend: Arc<Backend>,
@@ -37,8 +37,8 @@ pub fn detach(
     label: &str,
     kind: BlockKind,
 ) {
-    // Já destacado: traz a janela existente para a frente em vez de abrir
-    // outra para a mesma sessão.
+    // Already detached: brings the existing window to the front instead of opening
+    // another one for the same session.
     let already = DETACHED.with(|open| {
         open.borrow()
             .get(session_id)
@@ -56,7 +56,7 @@ pub fn detach(
         return;
     };
 
-    // Janela nova nasce no tema padrao: global do Slint nao atravessa janela.
+    // A new window is born with the default theme: Slint globals do not cross windows.
     super::theme_flow::apply_to_block(&window);
 
     window.set_session(session_id.into());
@@ -108,9 +108,9 @@ pub fn detach(
     let id = session_id.to_string();
     window.on_retry_requested(move || facade.session_retry(&id));
 
-    // Responder na janela destacada chama o MESMO tratador da principal: a
-    // chave pendente e uma so, e dois caminhos para aceita-la dariam duas
-    // formas de gravar o mesmo host no cofre.
+    // Answering in the detached window calls the SAME handler as the main one: the
+    // pending key is a single one, and two paths to accept it would give two ways
+    // of recording the same host in the vault.
     let answering = main.as_weak();
     window.on_challenge_accepted(move || {
         if let Some(main) = answering.upgrade() {
@@ -131,20 +131,21 @@ pub fn detach(
     super::detach_chrome::bind(&window);
     super::detach_files::bind(&window, main, Arc::clone(&backend), session_id);
 
-    // Fechar a janela encerra a sessao, e nao so esconde a janela: deixar a
-    // conexao viva sem nada que a mostre a tornaria impossivel de fechar.
+    // Closing the window ends the session, and does not just hide the window:
+    // leaving the connection alive with nothing to show it would make it impossible
+    // to close.
     let facade = Arc::clone(&backend);
     let id = session_id.to_string();
     window.on_close_requested(move || {
         close(&id);
-        // A da IA cai sozinha por ficar sem bloco, em `agent_blocks`.
+        // The AI's one drops by itself for being left without a block, in `agent_blocks`.
         if !matches!(kind, BlockKind::Agent) {
             facade.session_close(&id);
         }
     });
 
-    // Alt+F4 e a barra de tarefas fecham pelo sistema, sem passar pelo nosso
-    // botão: sem isto a janela sumia e a sessão continuava, fora da vista.
+    // Alt+F4 and the taskbar close through the system, without passing through our
+    // button: without this the window vanished and the session carried on, out of sight.
     let handle = window.as_weak();
     window.window().on_close_requested(move || {
         if let Some(window) = handle.upgrade() {
@@ -152,10 +153,10 @@ pub fn detach(
         }
         slint::CloseRequestResponse::HideWindow
     });
-    // Lista a raiz na abertura, se a sessao ja estiver pronta: a janela de
-    // arquivos nascia vazia, porque o `FileStore` do painel nao atravessa
-    // para ca. Se ainda estiver conectando, quem lista e o aviso de
-    // redesenho, assim que ela ficar pronta.
+    // Lists the root on opening, if the session is already ready: the files window
+    // was born empty, because the panel's `FileStore` does not cross over to here.
+    // If it is still connecting, the one who lists is the redraw notice, as soon as
+    // it becomes ready.
     if matches!(kind, BlockKind::Files) && backend.session_is_live(session_id) {
         window.set_listed(true);
         super::detach_files::list(&window, &backend, session_id, ".");
@@ -173,7 +174,7 @@ pub fn is_open(session_id: &str) -> bool {
     DETACHED.with(|open| open.borrow().contains_key(session_id))
 }
 
-/// Fecha a janela de uma sessão, se houver.
+/// Closes a session's window, if there is one.
 pub fn close(session_id: &str) {
     DETACHED.with(|open| {
         if let Some(window) = open.borrow_mut().remove(session_id) {
@@ -182,10 +183,10 @@ pub fn close(session_id: &str) {
     });
 }
 
-/// Empurra a grade para todas as janelas destacadas.
+/// Pushes the grid to every detached window.
 ///
-/// Chamado no mesmo aviso de redesenho da janela principal: a sessão é uma só,
-/// e quem a desenha são todas as janelas que a mostram.
+/// Called on the same redraw notice as the main window: the session is a single
+/// one, and the ones that draw it are all the windows that show it.
 pub fn refresh(main: &AppWindow, backend: &Backend) {
     if DETACHED.with(|open| open.borrow().is_empty()) {
         return;
@@ -199,8 +200,8 @@ pub fn refresh(main: &AppWindow, backend: &Backend) {
                 window.set_progress(super::connect_flow::to_progress(view));
             }
 
-            // A pergunta da chave segue a janela: quem destacou enquanto a
-            // conexao subia ficaria sem onde responde-la.
+            // The key question follows the window: whoever detached while the connection was
+            // coming up would be left with nowhere to answer it.
             let challenge = main.global::<SessionStore>().get_challenge();
             window.set_challenge(if challenge.id == session_id.as_str() {
                 challenge
@@ -209,17 +210,16 @@ pub fn refresh(main: &AppWindow, backend: &Backend) {
             });
 
             if matches!(window.get_kind(), BlockKind::Files) {
-                // Nada listado ainda e a sessao ja esta pronta: a tentativa
-                // da abertura pegou a conexao no meio do caminho, e sem esta
-                // segunda a janela ficaria parada no aviso para sempre.
+                // Nothing listed yet and the session is already ready: the opening attempt
+                // caught the connection halfway, and without this second one the window would
+                // stay stuck on the notice forever.
                 if !window.get_listed() && backend.session_is_live(session_id) {
                     window.set_listed(true);
                     super::detach_files::list(window, backend, session_id, ".");
                 }
 
-                // Fora isso, uma janela de arquivos nao tem grade: escrever o
-                // estado por cima apagaria a listagem a cada aviso de
-                // redesenho.
+                // Besides that, a files window has no grid: writing the state on top would
+                // erase the listing on every redraw notice.
                 continue;
             }
 
@@ -227,7 +227,7 @@ pub fn refresh(main: &AppWindow, backend: &Backend) {
             window.set_status(status.clone().unwrap_or_default().into());
 
             let lines: Vec<TermLine> = match &status {
-                // Enquanto não há grade, o estado é o conteúdo.
+                // While there is no grid, the state is the content.
                 Some(text) => vec![super::session_flow::plain_line(text)],
                 None => backend
                     .terminal_rows(session_id)
@@ -237,7 +237,7 @@ pub fn refresh(main: &AppWindow, backend: &Backend) {
             };
             window.set_lines(ModelRc::new(VecModel::from(lines)));
 
-            // Ninguém digita no terminal da IA: sem cursor.
+            // Nobody types in the AI's terminal: no cursor.
             let (col, row) = match window.get_kind() {
                 BlockKind::Agent => (0, -1),
                 _ => backend.terminal_cursor(session_id),

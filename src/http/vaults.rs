@@ -32,7 +32,7 @@ fn list(backend: &Backend, call: &Call) -> Reply {
         return refusal;
     }
     let Ok(vaults) = backend.vaults() else {
-        return Reply::bad_request("não deu para ler a lista de cofres");
+        return Reply::bad_request("could not read the list of vaults");
     };
     let items: Vec<_> = vaults
         .iter()

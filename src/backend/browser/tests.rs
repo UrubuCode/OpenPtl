@@ -15,7 +15,7 @@ pub(super) const PASSWORD: &str = "senha-mestra-longa";
 const SITE: &str = "https://conta.exemplo.com";
 
 pub(super) fn link_in(dir: &Path) -> Arc<BrowserLink> {
-    let mut vault = VaultManager::open_at(dir.join("cofre")).expect("abrir");
+    let mut vault = VaultManager::open_at(dir.join("cofre")).expect("open");
     vault.init(PASSWORD.to_string()).expect("init");
     for (title, site) in [
         ("Exemplo", "exemplo.com"),
@@ -40,12 +40,12 @@ pub(super) fn link_in(dir: &Path) -> Arc<BrowserLink> {
         Journal::new(),
         dir,
     );
-    // Teste nunca toca o chaveiro do sistema.
+    // Tests never touch the system keychain.
     let _ = link.identity.set(new_key());
     Arc::new(link)
 }
 
-/// Uma extensão de mentira, com a mesma sequência da verdadeira.
+/// A fake extension, with the same sequence as the real one.
 pub(super) struct Extension {
     key: SecretKey,
     talk: Conversation,
@@ -67,7 +67,7 @@ impl Extension {
         self.talk.answer(message.to_string().as_bytes())
     }
 
-    /// Pede o pareamento e devolve o código que mostraria.
+    /// Asks for pairing and returns the code it would show.
     pub(super) fn ask_to_pair(&mut self) -> String {
         let key = public_bytes(&self.key);
         let salt = [9u8; 32];
@@ -95,39 +95,39 @@ impl Extension {
     }
 
     pub(super) fn ask(&mut self, request: Value) -> Value {
-        let channel = self.channel.as_mut().expect("canal");
-        let sealed = channel.seal(request.to_string().as_bytes()).expect("selar");
+        let channel = self.channel.as_mut().expect("channel");
+        let sealed = channel.seal(request.to_string().as_bytes()).expect("seal");
         let answer = self.send(json!({ "kind": "sealed", "data": STANDARD.encode(sealed) }));
         assert_eq!(answer["kind"], "sealed", "{answer}");
         let sealed = STANDARD
-            .decode(answer["data"].as_str().expect("texto"))
+            .decode(answer["data"].as_str().expect("text"))
             .expect("base64");
-        let channel = self.channel.as_mut().expect("canal");
-        serde_json::from_slice(&channel.open(&sealed).expect("abrir")).expect("json")
+        let channel = self.channel.as_mut().expect("channel");
+        serde_json::from_slice(&channel.open(&sealed).expect("open")).expect("json")
     }
 
     pub(super) fn state(&mut self) -> String {
         let answer = self.ask(json!({ "kind": "state" }));
-        answer["data"]["state"].as_str().expect("estado").into()
+        answer["data"]["state"].as_str().expect("state").into()
     }
 }
 
 fn bytes<const N: usize>(value: &Value) -> [u8; N] {
-    let decoded = STANDARD.decode(value.as_str().expect("texto"));
-    decoded.expect("base64").try_into().expect("tamanho")
+    let decoded = STANDARD.decode(value.as_str().expect("text"));
+    decoded.expect("base64").try_into().expect("size")
 }
 
 pub(super) fn app_key(link: &BrowserLink) -> PublicBytes {
-    public_bytes(link.identity().expect("identidade"))
+    public_bytes(link.identity().expect("identity"))
 }
 
-/// Cofre aberto com uma extensão já pareada e conectada.
+/// Open vault with an extension already paired and connected.
 pub(super) fn paired() -> (tempfile::TempDir, Arc<BrowserLink>, Extension) {
     let dir = tempfile::tempdir().expect("temp dir");
     let link = link_in(dir.path());
     let mut extension = Extension::new(&link);
     let code = extension.ask_to_pair();
-    link.confirm(&code).expect("confirmar");
+    link.confirm(&code).expect("confirm");
     extension.greet(&app_key(&link));
     (dir, link, extension)
 }
@@ -142,13 +142,13 @@ fn typing_the_code_pairs_and_then_the_logins_appear() {
     extension.greet(&app_key(&link));
     assert_eq!(extension.state(), "waiting");
     let early = extension.ask(json!({ "kind": "list", "origin": SITE }));
-    assert_eq!(early["kind"], "state", "nada antes de confirmar");
+    assert_eq!(early["kind"], "state", "nothing before confirming");
 
     link.confirm(&format!("{} {}", &code[..3], &code[3..]))
-        .expect("código com espaço vale");
+        .expect("a code with a space counts");
     assert_eq!(extension.state(), "ready");
     let logins = extension.ask(json!({ "kind": "list", "origin": SITE }));
-    assert_eq!(logins["data"].as_array().expect("lista").len(), 1);
+    assert_eq!(logins["data"].as_array().expect("list").len(), 1);
     assert!(!logins.to_string().contains("senha-de-teste"));
 
     let id = &logins["data"][0]["id"];
@@ -169,7 +169,10 @@ fn a_wrong_code_never_pairs_and_the_request_is_dropped() {
     for _ in 0..3 {
         assert!(link.confirm(wrong).is_err());
     }
-    assert!(link.confirm(&code).is_err(), "o pedido já caiu");
+    assert!(
+        link.confirm(&code).is_err(),
+        "the request has already lapsed"
+    );
     extension.greet(&app_key(&link));
     assert_eq!(extension.state(), "not_paired");
 }
@@ -191,7 +194,7 @@ fn a_key_that_does_not_match_the_commitment_is_refused() {
 #[test]
 fn a_locked_vault_opens_with_the_password_and_nothing_else_leaks() {
     let (_dir, link, mut extension) = paired();
-    link.vault().expect("cofre").lock();
+    link.vault().expect("vault").lock();
     let answer = extension.ask(json!({ "kind": "list", "origin": SITE }));
     assert_eq!(
         answer["data"],
@@ -204,7 +207,7 @@ fn a_locked_vault_opens_with_the_password_and_nothing_else_leaks() {
     let opened = extension.ask(json!({ "kind": "unlock", "password": PASSWORD }));
     assert_eq!(opened["data"]["state"], "ready");
     assert!(link.is_open());
-    assert_eq!(*link.failures.lock().expect("contagem"), 0);
+    assert_eq!(*link.failures.lock().expect("count"), 0);
 }
 
 fn draft(item: &str, title: &str, site: &str, totp: &str) -> Value {
@@ -229,7 +232,10 @@ fn the_extension_creates_edits_and_deletes_only_for_the_open_site() {
     assert_eq!(code["data"]["code"].as_str().map(str::len), Some(6));
     let form = extension.ask(json!({ "kind": "edit", "origin": SITE, "item": id }));
     assert_eq!(form["data"]["has_code"], true);
-    assert!(!form.to_string().contains(key), "a chave não sai do app");
+    assert!(
+        !form.to_string().contains(key),
+        "the key does not leave the app"
+    );
     assert_eq!(form["data"]["sites"], json!(["https://exemplo.com"]));
 
     let other = "https://outro.org";
@@ -247,19 +253,19 @@ fn the_extension_creates_edits_and_deletes_only_for_the_open_site() {
     }));
     assert_eq!(invalid["kind"], "invalid");
     let mut keep = draft(&id, "Editado", "exemplo.com", "");
-    keep.as_object_mut().expect("objeto").remove("totp");
+    keep.as_object_mut().expect("object").remove("totp");
     let edited = extension.ask(json!({ "kind": "save", "origin": SITE, "login": keep }));
     assert_eq!(edited["data"]["item"], json!(id));
-    let kept = link.vault().expect("cofre").site_login(&id).expect("login");
-    assert_eq!(kept.totp.expose(), key, "sem mandar a chave, ela fica");
+    let kept = link.vault().expect("vault").site_login(&id).expect("login");
+    assert_eq!(kept.totp.expose(), key, "without sending the key, it stays");
     let cleared = draft(&id, "Editado", "exemplo.com", "");
     extension.ask(json!({ "kind": "save", "origin": SITE, "login": cleared }));
-    let kept = link.vault().expect("cofre").site_login(&id).expect("login");
-    assert!(kept.totp.is_empty(), "vazia remove");
+    let kept = link.vault().expect("vault").site_login(&id).expect("login");
+    assert!(kept.totp.is_empty(), "empty removes");
     let gone = extension.ask(json!({ "kind": "delete", "origin": SITE, "item": id }));
     assert_eq!(gone["kind"], "deleted");
     let logins = extension.ask(json!({ "kind": "list", "origin": SITE }));
-    assert_eq!(logins["data"].as_array().expect("lista").len(), 1);
+    assert_eq!(logins["data"].as_array().expect("list").len(), 1);
 }
 
 #[test]
@@ -300,23 +306,23 @@ fn a_typed_login_is_compared_without_revealing_the_saved_one() {
     };
     assert_eq!(update("https://outro.org"), "not_found");
     assert_eq!(update(SITE), "saved");
-    let vault = link.vault().expect("cofre");
+    let vault = link.vault().expect("vault");
     assert_eq!(
         vault.site_login(id).expect("login").password.expose(),
         "trocada"
     );
     let old = vault.site_login_history(id).expect("history");
-    assert_eq!(old[0].password.expose(), saved, "a anterior fica guardada");
+    assert_eq!(old[0].password.expose(), saved, "the previous one is kept");
 }
 
 #[test]
 fn another_site_needs_a_yes_in_the_window() {
     let (_dir, link, mut extension) = paired();
     let all = extension.ask(json!({ "kind": "list_all" }));
-    assert_eq!(all["data"].as_array().expect("lista").len(), 3);
+    assert_eq!(all["data"].as_array().expect("list").len(), 3);
     assert!(!all.to_string().contains("senha-de-teste"));
     let find = |title: &str| {
-        let list = all["data"].as_array().expect("lista").iter();
+        let list = all["data"].as_array().expect("list").iter();
         let found = list.clone().find(|login| login["title"] == title);
         found.expect("login")["id"].clone()
     };
@@ -325,7 +331,11 @@ fn another_site_needs_a_yes_in_the_window() {
 
     assert_eq!(ask(&wanted)["kind"], "waiting_confirmation");
     assert_eq!(link.asked().as_deref(), Some("Outro (usuario.teste)"));
-    assert_eq!(ask(&other)["kind"], "busy", "não troca o que está na tela");
+    assert_eq!(
+        ask(&other)["kind"],
+        "busy",
+        "does not replace what is on screen"
+    );
     link.answer_approval(false);
     assert_eq!(
         ask(&wanted)["kind"],
@@ -345,7 +355,7 @@ fn another_site_needs_a_yes_in_the_window() {
 #[test]
 fn an_unknown_program_cannot_try_to_unlock() {
     let (_dir, link, mut extension) = paired();
-    link.vault().expect("cofre").lock();
+    link.vault().expect("vault").lock();
     let mut stranger = Extension::new(&link);
     stranger.greet(&app_key(&link));
     for request in [
@@ -355,19 +365,19 @@ fn an_unknown_program_cannot_try_to_unlock() {
         json!({ "kind": "unlock_ledger" }),
     ] {
         let answer = stranger.ask(request);
-        // Nem se há Ledger ele fica sabendo.
+        // It does not even learn whether there is a Ledger.
         assert_eq!(answer["data"], json!({ "state": "locked" }));
     }
     assert!(!link.is_open());
-    assert_eq!(*link.failures.lock().expect("contagem"), 0);
+    assert_eq!(*link.failures.lock().expect("count"), 0);
     extension.ask(json!({ "kind": "unlock", "password": PASSWORD }));
-    assert!(link.is_open(), "a pareada continua podendo");
+    assert!(link.is_open(), "the paired one can still do it");
 }
 
 #[test]
 fn guessing_stops_after_five_mistakes() {
     let (_dir, link, mut extension) = paired();
-    link.vault().expect("cofre").lock();
+    link.vault().expect("vault").lock();
     for _ in 0..5 {
         extension.ask(json!({ "kind": "unlock", "password": "errada" }));
     }
@@ -377,7 +387,10 @@ fn guessing_stops_after_five_mistakes() {
 
     link.reset_failures();
     extension.ask(json!({ "kind": "unlock", "password": PASSWORD }));
-    assert!(link.is_open(), "abrir no aplicativo libera de novo");
+    assert!(
+        link.is_open(),
+        "opening in the application releases it again"
+    );
 }
 
 #[test]
@@ -385,9 +398,9 @@ fn a_revoked_or_unknown_extension_gets_nothing() {
     let (_dir, link, mut extension) = paired();
     let key = public_bytes(&extension.key);
     link.vault()
-        .expect("cofre")
+        .expect("vault")
         .browser_unpair(&key)
-        .expect("revogar");
+        .expect("revoke");
     assert_eq!(extension.state(), "not_paired");
 
     let mut stranger = Extension::new(&link);
@@ -408,10 +421,10 @@ fn secrets_never_travel_in_the_clear() {
     let mut other = Conversation::new(Arc::clone(&link));
     assert_eq!(other.answer(b"{")["kind"], "error");
     let sealed = other.answer(br#"{"v":1,"id":"a","kind":"sealed","data":"AAAA"}"#);
-    assert_eq!(sealed["kind"], "error", "cifrado antes do cumprimento");
+    assert_eq!(sealed["kind"], "error", "encrypted before the greeting");
 }
 
-/// Pelo canal de verdade: um cliente que manda lixo não derruba o servidor.
+/// Over the real channel: a client that sends garbage does not bring the server down.
 #[tokio::test]
 async fn the_channel_answers_and_survives_garbage() {
     let dir = tempfile::tempdir().expect("temp dir");
@@ -422,12 +435,12 @@ async fn the_channel_answers_and_survives_garbage() {
     garbage
         .write_all(&u32::MAX.to_ne_bytes())
         .await
-        .expect("lixo");
+        .expect("garbage");
     for _ in 0..2 {
         let mut client = connect(&path).await;
-        let body = frame(br#"{"v":1,"id":"a","kind":"state"}"#).expect("quadro");
-        client.write_all(&body).await.expect("pedido");
-        let answer = server::read_request(&mut client).await.expect("resposta");
+        let body = frame(br#"{"v":1,"id":"a","kind":"state"}"#).expect("frame");
+        client.write_all(&body).await.expect("request");
+        let answer = server::read_request(&mut client).await.expect("answer");
         let answer: Value = serde_json::from_slice(&answer).expect("json");
         assert_eq!(answer["data"]["state"], "not_paired");
     }
@@ -435,25 +448,25 @@ async fn the_channel_answers_and_survives_garbage() {
     server.abort();
 }
 
-/// Servidor para testar a extensão num navegador de verdade, com um cofre
-/// descartável. `OPENPTL_E2E_DIR` é a pasta; arquivos nela dão as ordens:
-/// `codigo` confirma o pareamento, `trancar` tranca e `parar` encerra.
+/// Server for testing the extension in a real browser, with a disposable
+/// vault. `OPENPTL_E2E_DIR` is the folder; files in it give the orders:
+/// `codigo` confirms the pairing, `trancar` locks and `parar` stops.
 #[tokio::test]
-#[ignore = "apoio ao teste da extensão em navegador"]
+#[ignore = "support for testing the extension in a browser"]
 async fn e2e_server() {
     let dir = PathBuf::from(std::env::var("OPENPTL_E2E_DIR").expect("OPENPTL_E2E_DIR"));
     let root = dir.join("OpenPtl");
-    std::fs::create_dir_all(&root).expect("pasta");
+    std::fs::create_dir_all(&root).expect("directory");
     let link = link_in(&root);
     let server = tokio::spawn(server::serve(channel_path(&root), Arc::clone(&link)));
     std::fs::write(dir.join("ready"), "").expect("ready");
     while !dir.join("parar").exists() {
-        assert!(!server.is_finished(), "o canal caiu");
+        assert!(!server.is_finished(), "the channel dropped");
         if let Ok(code) = std::fs::read_to_string(dir.join("code")) {
             let outcome = link
                 .confirm(&code)
                 .map_or_else(|e| e.to_string(), |()| "ok".into());
-            std::fs::write(dir.join("confirmado"), outcome).expect("resposta");
+            std::fs::write(dir.join("confirmado"), outcome).expect("answer");
             let _ = std::fs::remove_file(dir.join("code"));
         }
         if std::fs::remove_file(dir.join("permitir")).is_ok() {
@@ -463,7 +476,7 @@ async fn e2e_server() {
             link.presence_verify(&PASSWORD.into());
         }
         if std::fs::remove_file(dir.join("lock")).is_ok() {
-            link.vault().expect("cofre").lock();
+            link.vault().expect("vault").lock();
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
@@ -486,5 +499,5 @@ async fn connect(path: &Path) -> Client {
         }
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
-    panic!("o canal não abriu");
+    panic!("the channel did not open");
 }

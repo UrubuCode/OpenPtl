@@ -1,8 +1,8 @@
-//! Importar senhas de um navegador, pelo CSV que ele exporta.
+//! Importing passwords from a browser, through the CSV it exports.
 //!
-//! O OpenPtl não abre o banco de senhas de navegador nenhum: a razão está em
-//! `libs/browsers.rs`. Aqui só se lê o arquivo que a pessoa exportou e
-//! escolheu entregar.
+//! OpenPtl does not open any browser's password database: the reason is in
+//! `libs/browsers.rs`. Here we only read the file the person exported and
+//! chose to hand over.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -16,7 +16,7 @@ use crate::libs::login_csv::{self, Imported, MAX_BYTES};
 use crate::libs::models::{SiteLogin, SiteMatch, SiteUri};
 use crate::libs::vault::normalize_site;
 
-/// O que a prévia mostra, sem nenhuma senha.
+/// What the preview shows, with no password.
 pub struct ImportPlan {
     pub rows: Vec<PlannedLogin>,
 }
@@ -25,17 +25,17 @@ pub struct PlannedLogin {
     pub title: String,
     pub site: String,
     pub username: String,
-    /// Já existe no cofre, com o mesmo site e o mesmo usuário.
+    /// Already in the vault, with the same site and the same user.
     pub repeated: bool,
-    /// O login completo, guardado para a hora de gravar.
+    /// The full login, kept for the moment of saving.
     pub login: SiteLogin,
 }
 
-/// O que a gravação conseguiu.
+/// What saving achieved.
 ///
-/// `refused` existe porque um endereço que o cofre recusa não pode derrubar
-/// o lote inteiro: perder noventa importações por causa de uma seria pior do
-/// que importar noventa e contar a que ficou de fora.
+/// `refused` exists because an address the vault refuses must not bring down
+/// the whole batch: losing ninety imports because of one would be worse than
+/// importing ninety and reporting the one left out.
 pub struct ImportOutcome {
     pub added: usize,
     pub refused: usize,
@@ -56,10 +56,11 @@ impl Backend {
         browsers::open(id)
     }
 
-    /// Lê o arquivo e monta a prévia FORA da thread da interface.
+    /// Reads the file and builds the preview OFF the interface thread.
     ///
-    /// Ler o CSV e comparar com o cofre inteiro custa proporcionalmente ao
-    /// tamanho dos dois, e um cofre de navegador tem milhares de senhas.
+    /// Reading the CSV and comparing it with the whole vault costs in
+    /// proportion to the size of both, and a browser vault holds thousands of
+    /// passwords.
     pub fn browser_csv_plan_async<F>(self: &Arc<Self>, path: PathBuf, on_done: F)
     where
         F: FnOnce(Result<ImportPlan>) + Send + 'static,
@@ -69,21 +70,21 @@ impl Backend {
             .spawn_blocking(move || on_done(backend.browser_csv_plan(&path)));
     }
 
-    /// Lê o arquivo e monta a prévia, sem gravar nada.
+    /// Reads the file and builds the preview, writing nothing.
     pub fn browser_csv_plan(&self, path: &Path) -> Result<ImportPlan> {
         let size = fs::metadata(path)
-            .map_err(|error| anyhow!("Não deu para ler o arquivo: {error}"))?
+            .map_err(|error| anyhow!("Could not read the file: {error}"))?
             .len();
         if size > MAX_BYTES {
-            return Err(anyhow!("Arquivo grande demais para ser um CSV de senhas"));
+            return Err(anyhow!("File too large to be a password CSV"));
         }
 
         let text = fs::read_to_string(path)
-            .map_err(|error| anyhow!("Não deu para ler o arquivo: {error}"))?;
+            .map_err(|error| anyhow!("Could not read the file: {error}"))?;
         let found = login_csv::parse(&text)?;
 
-        // O que já está no cofre, por (site, usuário). O resumo não traz
-        // senha, que é o que se quer: comparar não precisa dela.
+        // What is already in the vault, by (site, user). The summary carries
+        // no password, which is what we want: comparing does not need it.
         let existing: Vec<(String, String)> = self
             .site_logins()?
             .into_iter()
@@ -104,15 +105,15 @@ impl Backend {
         Ok(ImportPlan { rows })
     }
 
-    /// Grava FORA da thread da interface.
+    /// Saves OFF the interface thread.
     ///
-    /// Cada login e uma cifragem mais uma escrita em disco; mil deles dentro
-    /// do callback do Slint congelam a janela por segundos, e o sistema marca
-    /// o programa como travado — porque ele esta.
-    /// Grava FORA da thread da interface, avisando o andamento.
+    /// Each login is an encryption plus a disk write; a thousand of them
+    /// inside the Slint callback freeze the window for seconds, and the
+    /// system marks the program as hung — because it is.
+    /// Saves OFF the interface thread, reporting progress.
     ///
-    /// `on_step(feitos, total)` chega de outra thread e serve só para a
-    /// barra: nunca carrega conteúdo, só números.
+    /// `on_step(done, total)` arrives from another thread and serves only the
+    /// bar: it never carries content, only numbers.
     pub fn browser_csv_import_async<P, F>(
         self: &Arc<Self>,
         plan: ImportPlan,
@@ -127,14 +128,15 @@ impl Backend {
             .spawn_blocking(move || on_done(backend.browser_csv_import(&plan, on_step)));
     }
 
-    /// Guarda num lote só o que a prévia mostrou, pulando o que já existe.
+    /// Stores in one batch only what the preview showed, skipping what
+    /// already exists.
     ///
-    /// Em lote, e não um a um, porque cada gravação avulsa reescreve o
-    /// arquivo e tira um retrato do cofre inteiro para o diário: mil logins
-    /// eram mil retratos, e era isso que travava.
+    /// In a batch, not one by one, because each single write rewrites the
+    /// file and takes a snapshot of the whole vault for the journal: a
+    /// thousand logins were a thousand snapshots, and that is what froze it.
     ///
-    /// Só acrescenta: nenhum login existente é alterado. Um importador que
-    /// sobrescreve apaga em silêncio a senha que a pessoa trocou aqui depois.
+    /// Only adds: no existing login is changed. An importer that overwrites
+    /// silently erases a password the person changed here afterwards.
     pub fn browser_csv_import(
         &self,
         plan: &ImportPlan,
@@ -156,8 +158,8 @@ impl Backend {
 }
 
 fn plan_one(item: Imported, existing: &[(String, String)]) -> PlannedLogin {
-    // Mesma normalizacao que o cofre usa ao gravar; endereco que ele
-    // recusaria entra como veio e falha na gravacao, com o motivo dele.
+    // The same normalization the vault uses when saving; an address it would
+    // refuse goes in as it came and fails on save, with its own reason.
     let site = normalize_site(&item.url).unwrap_or_else(|_| item.url.clone());
     let repeated = existing
         .iter()

@@ -1,14 +1,14 @@
-//! O GitHub como destino da sincronização, pela API de conteúdo.
+//! GitHub as the synchronization destination, through the contents API.
 //!
-//! Um repositório privado guarda um diretório por cofre, com o mesmo layout da
-//! pasta do Drive. Cada arquivo criado vira um commit feito pela API: não há
-//! `git` local nem clone para manter. Arquivos só são criados ou apagados,
-//! nunca atualizados, então não existe SHA para disputar.
+//! A private repository holds one directory per vault, with the same layout as
+//! the Drive folder. Each file created becomes a commit made through the API:
+//! there is no local `git` and no clone to maintain. Files are only created or
+//! deleted, never updated, so there is no SHA to fight over.
 //!
-//! O id de um arquivo é o SHA do blob: sai do conteúdo, não do nome, e é o
-//! que o endpoint de blob pede para baixar. A listagem usa a API de árvores,
-//! porque a de conteúdo corta um diretório em mil itens e um arquivo em 1 MB.
-
+//! A file's id is the blob SHA: it comes from the content, not from the name,
+//! and it is what the blob endpoint asks for in order to download. Listing uses
+//! the trees API, because the contents API cuts a directory at a thousand items
+//! and a file at 1 MB.
 use std::future::Future;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -47,10 +47,10 @@ struct WriteBody<'a> {
 }
 
 impl GitHubStore {
-    /// Abre o repositório do cofre com um token de usuário já válido.
+    /// Opens the vault's repository with a user token that is already valid.
     ///
-    /// `preferred` é o `dono/nome` que o cofre guardou; sem ele, vale o único
-    /// repositório que a instalação do aplicativo liberou.
+    /// `preferred` is the `owner/name` the vault stored; without it, the only
+    /// repository the application's installation granted is used.
     pub(crate) async fn connect(access_token: &str, preferred: Option<&str>) -> Result<Self> {
         Self::connect_to(build_client(access_token, None)?, preferred).await
     }
@@ -58,9 +58,9 @@ impl GitHubStore {
     pub(crate) async fn connect_to(api: Octocrab, preferred: Option<&str>) -> Result<Self> {
         let mut granted = granted_repositories(&api).await?;
         let unchosen = preferred.map(str::trim).unwrap_or_default().is_empty();
-        // Sem escolha gravada e sem nenhum `openptl-vault` liberado, o cofre
-        // ainda não tem casa: cria. Com "All repositories" a instalação libera
-        // dezenas de repositórios, e nenhum deles é do cofre.
+        // With no stored choice and no `openptl-vault` granted, the vault
+        // has no home yet: create one. With "All repositories" the installation grants
+        // dozens of repositories, and none of them is the vault's.
         let has_vault_repository = |granted: &[RepositoryInfo]| {
             granted.iter().any(|repo| {
                 repo.name
@@ -72,7 +72,7 @@ impl GitHubStore {
             granted = granted_repositories(&api).await?;
             if !has_vault_repository(&granted) {
                 return Err(anyhow!(
-                    "Criei o repositório privado {GITHUB_DEFAULT_REPOSITORY_NAME}, mas o app OpenPtl ainda não tem acesso a ele. Acrescente-o à instalação do app no GitHub e conecte de novo."
+                    "I created the private repository {GITHUB_DEFAULT_REPOSITORY_NAME}, but the OpenPtl app does not have access to it yet. Add it to the app installation on GitHub and connect again."
                 ));
             }
         }
@@ -80,27 +80,27 @@ impl GitHubStore {
         Ok(Self { api, repo })
     }
 
-    /// `dono/nome` do repositório em uso.
+    /// `owner/name` of the repository in use.
     pub(crate) fn repository(&self) -> String {
         self.repo.full_name()
     }
 
-    /// Uma árvore do repositório. `None` quando ela não existe: repositório
-    /// ainda sem commit responde 409, e ramo ausente, 404.
+    /// A tree of the repository. `None` when it does not exist: a repository
+    /// with no commit yet answers 409, and a missing branch, 404.
     async fn tree(&self, reference: &str) -> Result<Option<Tree>> {
         let route = self.repo.tree_route(reference);
         match call(|| self.api.get::<Tree, _, ()>(&route, None)).await {
-            // Perder itens em silêncio seria perder alterações em silêncio.
+            // Losing items silently would be losing changes silently.
             Ok(tree) if tree.truncated => Err(anyhow!(
-                "O GitHub cortou a listagem do repositório do cofre. Recrie o repositório para voltar a sincronizar."
+                "GitHub cut off the listing of the vault repository. Recreate the repository to resume synchronizing."
             )),
             Ok(tree) => Ok(Some(tree)),
             Err(error) if matches!(status_of(&error), Some(404 | 409)) => Ok(None),
-            Err(error) => Err(explain(error, "listar arquivos")),
+            Err(error) => Err(explain(error, "list files")),
         }
     }
 
-    /// Diretório de um cofre, achado pela raiz do ramo padrão.
+    /// A vault's directory, found from the root of the default branch.
     async fn vault_tree(&self, vault_id: &str) -> Result<Option<Tree>> {
         let Some(root) = self.tree(&self.repo.branch).await? else {
             return Ok(None);
@@ -115,7 +115,7 @@ impl GitHubStore {
         self.tree(&entry.sha).await
     }
 
-    /// Arquivo que já existe com este nome, se houver.
+    /// File that already exists with this name, if any.
     async fn existing(&self, folder: &str, name: &str) -> Result<Option<RemoteFile>> {
         Ok(self
             .list(folder)
@@ -127,18 +127,18 @@ impl GitHubStore {
 
 #[async_trait]
 impl RemoteStore for GitHubStore {
-    /// Diretório do cofre na raiz do repositório.
+    /// The vault's directory at the root of the repository.
     ///
-    /// No git um diretório existe enquanto tiver arquivo, então "criar" não
-    /// faz chamada nenhuma: o primeiro arquivo enviado o cria.
+    /// In git a directory exists as long as it has a file, so "creating" makes no
+    /// call at all: the first file uploaded creates it.
     async fn ensure_vault_folder(
         &self,
         vault_id: &str,
         create_if_missing: bool,
     ) -> Result<Option<String>> {
-        // O id vira trecho de caminho: só um UUID passa.
+        // The id becomes a path segment: only a UUID passes.
         if Uuid::parse_str(vault_id).is_err() {
-            return Err(anyhow!("Cofre sem identificador para a pasta remota"));
+            return Err(anyhow!("Vault without an identifier for the remote folder"));
         }
         if create_if_missing || self.vault_tree(vault_id).await?.is_some() {
             return Ok(Some(vault_id.to_string()));
@@ -167,7 +167,7 @@ impl RemoteStore for GitHubStore {
     async fn create(&self, folder: &str, name: &str, content: Vec<u8>) -> Result<RemoteFile> {
         if content.len() > GITHUB_MAX_OBJECT_BYTES {
             return Err(anyhow!(
-                "Arquivo grande demais para enviar ao GitHub pela API de conteúdo"
+                "File too large to upload to GitHub through the contents API"
             ));
         }
 
@@ -183,33 +183,33 @@ impl RemoteStore for GitHubStore {
             Ok(written) => {
                 let info = written
                     .content
-                    .ok_or_else(|| anyhow!("O GitHub não confirmou o arquivo criado"))?;
+                    .ok_or_else(|| anyhow!("GitHub did not confirm the file created"))?;
                 Ok(RemoteFile {
                     id: info.sha,
                     name: name.to_string(),
                 })
             }
-            // 422 é "já existe um arquivo neste caminho": o envio anterior
-            // chegou e só a resposta se perdeu. O nome de um lote é o id
-            // dele, gerado uma vez, então o que está lá é este mesmo lote;
-            // devolver erro deixaria o lote preso na fila para sempre.
+            // 422 is "a file already exists at this path": the previous upload
+            // arrived and only the response was lost. A batch's name is its own id,
+            // generated once, so what is there is this very batch;
+            // returning an error would leave the batch stuck in the queue forever.
             Err(error) if status_of(&error) == Some(422) => {
                 match self.existing(folder, name).await? {
                     Some(file) => Ok(file),
-                    None => Err(explain(error, "enviar arquivo")),
+                    None => Err(explain(error, "upload a file")),
                 }
             }
-            Err(error) => Err(explain(error, "enviar arquivo")),
+            Err(error) => Err(explain(error, "upload a file")),
         }
     }
 
-    /// Pelo endpoint de blob, que entrega até 100 MB; o de conteúdo corta em
+    /// Through the blob endpoint, which delivers up to 100 MB; the contents one cuts at
     /// 1 MB.
     async fn download(&self, file: &RemoteFile) -> Result<Vec<u8>> {
         let route = self.repo.blob_route(&file.id);
         let blob = call(|| self.api.get::<Blob, _, ()>(&route, None))
             .await
-            .map_err(|error| explain(error, "baixar arquivo"))?;
+            .map_err(|error| explain(error, "download a file"))?;
         decode_blob(&blob)
     }
 
@@ -229,18 +229,18 @@ impl RemoteStore for GitHubStore {
         .await
         {
             Ok(_) => Ok(()),
-            // Outro aparelho apagou primeiro: o resultado é o mesmo.
+            // Another device deleted first: the result is the same.
             Err(error) if status_of(&error) == Some(404) => Ok(()),
-            Err(error) => Err(explain(error, "remover arquivo")),
+            Err(error) => Err(explain(error, "delete a file")),
         }
     }
 
-    /// Nada a fazer: o diretório some com o último arquivo.
+    /// Nothing to do: the directory disappears with its last file.
     async fn delete_folder(&self, _folder: &str) -> Result<()> {
         Ok(())
     }
 
-    /// Cada diretório da raiz cujo nome é um UUID é um cofre.
+    /// Every directory at the root whose name is a UUID is a vault.
     async fn list_vaults(&self) -> Result<Vec<String>> {
         let Some(root) = self.tree(&self.repo.branch).await? else {
             return Ok(Vec::new());
@@ -254,7 +254,7 @@ impl RemoteStore for GitHubStore {
     }
 }
 
-/// Cliente da API com o token de usuário. `base_uri` só muda nos testes.
+/// API client with the user token. `base_uri` only changes in tests.
 pub(crate) fn build_client(access_token: &str, base_uri: Option<&str>) -> Result<Octocrab> {
     let mut builder = Octocrab::builder()
         .user_access_token(access_token.to_string())
@@ -266,13 +266,13 @@ pub(crate) fn build_client(access_token: &str, base_uri: Option<&str>) -> Result
     if let Some(uri) = base_uri {
         builder = builder
             .base_uri(uri)
-            .map_err(|_| anyhow!("Endereço da API do GitHub inválido"))?;
+            .map_err(|_| anyhow!("Invalid GitHub API address"))?;
     }
-    // O erro de montagem não é repassado: ele não pode carregar a credencial
-    // para uma mensagem.
+    // The assembly error is not passed on: it must not carry the credential
+    // into a message.
     builder
         .build()
-        .map_err(|_| anyhow!("Falha ao preparar o cliente do GitHub"))
+        .map_err(|_| anyhow!("Failed to prepare the GitHub client"))
 }
 
 #[derive(Serialize)]
@@ -280,41 +280,41 @@ struct NewRepository<'a> {
     name: &'a str,
     description: &'a str,
     private: bool,
-    /// Cria o ramo padrão com um commit inicial: sem ele o repositório não
-    /// tem árvore e a primeira listagem responde 409.
+    /// Creates the default branch with an initial commit: without it the repository
+    /// has no tree and the first listing answers 409.
     auto_init: bool,
 }
 
-/// Cria na conta do usuário o repositório privado do cofre.
+/// Creates the vault's private repository in the user's account.
 ///
-/// Só é chamado quando a instalação não libera nenhum repositório e o cofre
-/// ainda não escolheu um. Exige a permissão `Administration: write` no app.
-/// Um 422 é o nome já ocupado: o repositório existe mas não foi liberado.
+/// Only called when the installation grants no repository and the vault
+/// has not chosen one yet. Requires the `Administration: write` permission on the app.
+/// A 422 means the name is taken: the repository exists but was not granted.
 async fn create_vault_repository(api: &Octocrab) -> Result<RepositoryInfo> {
     let body = NewRepository {
         name: GITHUB_DEFAULT_REPOSITORY_NAME,
-        description: "Cofre cifrado do OpenPtl",
+        description: "Encrypted OpenPtl vault",
         private: true,
         auto_init: true,
     };
     match call(|| api.post::<_, RepositoryInfo>("/user/repos", Some(&body))).await {
         Ok(created) => Ok(created),
         Err(error) if status_of(&error) == Some(422) => Err(anyhow!(
-            "Já existe um repositório {GITHUB_DEFAULT_REPOSITORY_NAME}, mas o app OpenPtl não tem acesso a ele. Acrescente-o à instalação do app no GitHub."
+            "A repository {GITHUB_DEFAULT_REPOSITORY_NAME} already exists, but the OpenPtl app does not have access to it. Add it to the app installation on GitHub."
         )),
-        Err(error) => Err(explain(error, "criar o repositório do cofre")),
+        Err(error) => Err(explain(error, "create the vault repository")),
     }
 }
 
-/// Repositórios que o usuário liberou ao instalar o aplicativo.
+/// Repositories the user granted when installing the application.
 ///
-/// Um token de usuário de GitHub App só lista as instalações do próprio
-/// aplicativo, e dentro delas só o que foi escolhido na instalação.
+/// A GitHub App user token only lists the installations of the application
+/// itself, and within them only what was chosen at installation.
 async fn granted_repositories(api: &Octocrab) -> Result<Vec<RepositoryInfo>> {
     let route = format!("/user/installations?per_page={PAGE_SIZE}");
     let installations = call(|| api.get::<InstallationList, _, ()>(&route, None))
         .await
-        .map_err(|error| explain(error, "consultar a instalação do aplicativo"))?;
+        .map_err(|error| explain(error, "query the app installation"))?;
 
     let mut granted = Vec::new();
     for installation in installations.installations {
@@ -327,7 +327,7 @@ async fn granted_repositories(api: &Octocrab) -> Result<Vec<RepositoryInfo>> {
             );
             let list = call(|| api.get::<RepositoryList, _, ()>(&route, None))
                 .await
-                .map_err(|error| explain(error, "listar os repositórios liberados"))?;
+                .map_err(|error| explain(error, "list the granted repositories"))?;
 
             let received = list.repositories.len();
             read += received;
@@ -346,13 +346,13 @@ struct Account {
     login: String,
 }
 
-/// Nome da conta dona do token, para a interface mostrar quem está conectado.
+/// Name of the account that owns the token, so the interface shows who is connected.
 pub(crate) async fn account_login(access_token: &str) -> Result<String> {
     let api = build_client(access_token, None)?;
     call(|| api.get::<Account, _, ()>("/user", None))
         .await
         .map(|account| account.login)
-        .map_err(|error| explain(error, "consultar a conta"))
+        .map_err(|error| explain(error, "query the account"))
 }
 
 fn status_of(error: &octocrab::Error) -> Option<u16> {
@@ -379,10 +379,10 @@ fn retry_of(error: &octocrab::Error, attempt: u32) -> Retry {
     )
 }
 
-/// Executa uma chamada, repetindo o que melhora com espera.
+/// Runs a call, repeating what improves with waiting.
 ///
-/// Um limite de requisições mais longo que o teto não é esperado: a chamada
-/// falha e a rodada seguinte recomeça de onde parou.
+/// A rate limit longer than the ceiling is not expected: the call
+/// fails and the next round resumes from where it stopped.
 async fn call<T, F, Fut>(mut request: F) -> octocrab::Result<T>
 where
     F: FnMut() -> Fut,
@@ -407,29 +407,27 @@ where
     }
 }
 
-/// Traduz um erro da API numa mensagem para o usuário.
+/// Translates an API error into a message for the user.
 ///
-/// Só o status e o texto que o GitHub devolveu entram na mensagem; o erro
-/// original, que conhece a requisição, não é repassado.
+/// Only the status and the text GitHub returned go into the message; the
+/// original error, which knows the request, is not passed on.
 fn explain(error: octocrab::Error, action: &str) -> anyhow::Error {
     let octocrab::Error::GitHub { source, .. } = &error else {
-        return anyhow!("Falha ao {action} no GitHub: sem resposta do servidor");
+        return anyhow!("Failed to {action} on GitHub: no answer from the server");
     };
     let status = source.status_code.as_u16();
     if !matches!(retry_of(&error, 0), Retry::No | Retry::Soon(_)) {
-        return anyhow!(
-            "Limite de requisições do GitHub atingido. Tente de novo em alguns minutos."
-        );
+        return anyhow!("GitHub request limit reached. Try again in a few minutes.");
     }
     match status {
-        401 => anyhow!("Sessão do GitHub expirada. Faça login novamente."),
-        // Sem permissão o GitHub responde 404, não 403: dizer que o
-        // repositório não existe mandaria o usuário procurar no lugar errado.
+        401 => anyhow!("GitHub session expired. Log in again."),
+        // Without permission GitHub answers 404, not 403: saying the
+        // repository does not exist would send the user looking in the wrong place.
         403 | 404 => anyhow!(
-            "O GitHub recusou o acesso ao repositório do cofre ao {action} ({status}). Revise a instalação do aplicativo OpenPtl: ele precisa de acesso a esse repositório, com permissão de conteúdo."
+            "GitHub refused access to the vault repository while trying to {action} ({status}). Review the installation of the OpenPtl app: it needs access to that repository, with contents permission."
         ),
         _ => anyhow!(
-            "Falha ao {action} no GitHub ({status}): {}",
+            "Failed to {action} on GitHub ({status}): {}",
             source.message
         ),
     }

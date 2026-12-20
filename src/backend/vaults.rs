@@ -1,10 +1,10 @@
-//! Gestão dos cofres e do ciclo de vida do que está aberto.
+//! Management of the vaults and the lifecycle of the one that is open.
 //!
-//! O usuário pode manter vários cofres — pessoal, trabalho, cliente — e cada
-//! um é um diretório fechado em si, com senha mestre, log de mutações e pasta
-//! remota próprios. Trocar de cofre tranca o anterior antes de abrir o
-//! seguinte: deixar a chave de um em memória enquanto outro está em uso
-//! misturaria contextos que existem justamente para ficar separados.
+//! The user can keep several vaults — personal, work, client — and each one
+//! is a self-contained directory, with its own master password, mutation log
+//! and remote folder. Switching vaults locks the previous one before opening
+//! the next: leaving one's key in memory while another is in use would mix
+//! contexts that exist precisely to stay separate.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -18,7 +18,7 @@ use crate::libs::models::{SyncTarget, VaultEntry, VaultStatus};
 use crate::libs::vault::{VaultManager, VaultRegistry, MIN_MASTER_PASSWORD};
 
 impl Backend {
-    /// Cofres cadastrados, na ordem em que foram criados.
+    /// Registered vaults, in the order they were created.
     pub fn vaults(&self) -> Result<Vec<VaultEntry>> {
         Ok(self.registry()?.list())
     }
@@ -27,8 +27,8 @@ impl Backend {
         Ok(self.registry()?.selected())
     }
 
-    /// Cria um cofre e passa a apontar para ele. O cofre nasce sem senha
-    /// mestre: quem define é a tela de abertura, como num aparelho novo.
+    /// Creates a vault and starts pointing at it. The vault is born without a
+    /// master password: the opening screen sets it, as on a new device.
     pub fn vault_create(&self, label: &str) -> Result<VaultStatus> {
         let path = {
             let mut registry = self.registry()?;
@@ -38,17 +38,18 @@ impl Backend {
         self.reopen_vault(path)
     }
 
-    /// Cofres que existem no Drive deste usuario e ainda nao estao aqui.
+    /// Vaults that exist on this user's Drive and are not here yet.
     ///
-    /// Sem isto nao havia como um segundo aparelho apontar para a mesma pasta:
-    /// `vault_create` sorteia um id novo, e a sincronizacao virava backup de um
-    /// aparelho so.
+    /// Without this there was no way for a second device to point at the same
+    /// folder: `vault_create` draws a new id, and synchronization turned into
+    /// a backup of a single device.
     pub fn remote_vaults(&self) -> Result<Vec<String>> {
         self.remote_vaults_at(SyncTarget::default())
     }
 
-    /// O mesmo, olhando o destino dado: e como um aparelho novo acha um cofre
-    /// que mora no GitHub, antes de existir cofre local para guardar a escolha.
+    /// The same, looking at the given destination: it is how a new device
+    /// finds a vault that lives on GitHub, before any local vault exists to
+    /// keep the choice.
     pub fn remote_vaults_at(&self, target: SyncTarget) -> Result<Vec<String>> {
         let known: std::collections::BTreeSet<String> = self
             .registry()?
@@ -67,15 +68,16 @@ impl Backend {
         Ok(found.into_iter().filter(|id| !known.contains(id)).collect())
     }
 
-    /// Entra num cofre que ja existe no Drive, adotando o id DELE.
+    /// Joins a vault that already exists on Drive, adopting ITS id.
     ///
-    /// O conteudo nao vem junto: chega depois, pelo log. Aqui so nasce o cofre
-    /// local alinhado com o remoto.
+    /// The content does not come along: it arrives later, through the log.
+    /// Here only the local vault is born, aligned with the remote one.
     pub fn vault_join_remote(&self, id: &str, label: &str, password: &str) -> Result<VaultStatus> {
         self.vault_join_remote_at(SyncTarget::default(), id, label, password)
     }
 
-    /// Entra num cofre que mora no destino dado, e grava nele essa escolha.
+    /// Joins a vault that lives at the given destination, and stores that
+    /// choice in it.
     pub fn vault_join_remote_at(
         &self,
         target: SyncTarget,
@@ -93,13 +95,13 @@ impl Backend {
                     manager.use_target(target);
                     manager.probe_remote(&vault_id).await
                 })?
-                .ok_or_else(|| anyhow!("Nao ha cofre com esse id no destino remoto"))?
+                .ok_or_else(|| anyhow!("No vault with that id at the remote destination"))?
         };
 
-        // A senha e conferida ANTES de criar qualquer coisa no disco: senha
-        // errada nao pode deixar um cofre meio criado no indice.
+        // The password is checked BEFORE anything is created on disk: a wrong
+        // password cannot leave a half-created vault in the index.
         if !VaultManager::password_matches_header(id, &header, password)? {
-            return Err(anyhow!("Senha mestre invalida para este cofre"));
+            return Err(anyhow!("Invalid master password for this vault"));
         }
 
         let path = {
@@ -111,8 +113,8 @@ impl Backend {
         self.reopen_vault(path)?;
         let mut vault = self.vault()?;
         let status = vault.init_from_remote_header(password, &header)?;
-        // O cofre nasce apontando para onde foi achado. O conteudo vem de la,
-        // entao nao ha o que semear.
+        // The vault is born pointing at where it was found. The content comes
+        // from there, so there is nothing to seed.
         if target != SyncTarget::default() {
             vault.set_sync_target(target)?;
             vault.mark_sync_seeded()?;
@@ -120,9 +122,9 @@ impl Backend {
         Ok(status)
     }
 
-    /// Troca o cofre em uso. O anterior é trancado antes: manter a chave de um
-    /// cofre em memória enquanto outro está aberto é vazamento entre contextos
-    /// que deveriam ser estanques.
+    /// Switches the vault in use. The previous one is locked first: keeping
+    /// one vault's key in memory while another is open is a leak between
+    /// contexts that should be watertight.
     pub fn vault_select(&self, id: &str) -> Result<VaultStatus> {
         let path = {
             let mut registry = self.registry()?;
@@ -138,16 +140,16 @@ impl Backend {
         Ok(registry.list())
     }
 
-    /// Apaga um cofre e tudo o que ele guarda neste aparelho.
+    /// Deletes a vault and everything it holds on this device.
     ///
-    /// O conteúdo no Drive continua intacto: apagá-lo daqui destruiria o cofre
-    /// para os outros aparelhos, e isso não pode ser efeito colateral de uma
-    /// limpeza local.
+    /// The content on Drive stays intact: deleting it from here would destroy
+    /// the vault for the other devices, and that cannot be a side effect of a
+    /// local cleanup.
     pub fn vault_delete(&self, id: &str) -> Result<VaultStatus> {
         let path = {
             let mut registry = self.registry()?;
             registry.remove(id)?;
-            // Sobra de aparência não impede apagar o cofre.
+            // Leftover appearance data does not prevent deleting the vault.
             let _ = crate::libs::vault_looks::remove(registry.storage_root(), id);
             if registry.list().is_empty() {
                 registry.create(DEFAULT_VAULT_LABEL)?;
@@ -161,7 +163,7 @@ impl Backend {
         let mut guard = self
             .vault
             .lock()
-            .map_err(|_| anyhow!("Cofre indisponivel"))?;
+            .map_err(|_| anyhow!("Vault unavailable"))?;
         guard.lock();
         *guard = VaultManager::open_at(path)?;
         guard.status()
@@ -170,10 +172,10 @@ impl Backend {
     pub(super) fn registry(&self) -> Result<MutexGuard<'_, VaultRegistry>> {
         self.registry
             .lock()
-            .map_err(|_| anyhow!("Indice de cofres indisponivel"))
+            .map_err(|_| anyhow!("Vault index unavailable"))
     }
 
-    /// Anota no índice que o cofre selecionado passou a ter senha mestre.
+    /// Records in the index that the selected vault now has a master password.
     fn sync_registry_flag(&self, status: &VaultStatus) {
         let Ok(mut registry) = self.registry() else {
             return;
@@ -209,9 +211,10 @@ impl Backend {
         Ok(self.vault()?.lock())
     }
 
-    /// Troca a senha mestre. A confirmação é conferida antes de tocar no cofre:
-    /// uma divergência aqui evita recriptografar tudo com uma senha digitada
-    /// errada, que trancaria o usuário para fora dos próprios dados.
+    /// Changes the master password. The confirmation is checked before
+    /// touching the vault: a mismatch here avoids re-encrypting everything
+    /// with a mistyped password, which would lock the user out of their own
+    /// data.
     pub fn change_master_password(
         &self,
         current: &str,
@@ -219,11 +222,13 @@ impl Backend {
         confirmation: &str,
     ) -> Result<()> {
         if next != confirmation {
-            return Err(anyhow!("A nova senha e a confirmacao nao coincidem"));
+            return Err(anyhow!(
+                "The new password and the confirmation do not match"
+            ));
         }
         if next.chars().count() < MIN_MASTER_PASSWORD {
             return Err(anyhow!(
-                "A nova senha precisa de ao menos {} caracteres",
+                "The new password needs at least {} characters",
                 MIN_MASTER_PASSWORD
             ));
         }

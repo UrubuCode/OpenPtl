@@ -51,7 +51,7 @@ fn a_passkey_serves_its_domain_and_no_other() {
         "passkey_unavailable"
     );
 
-    let secret = &link.vault().expect("cofre").passkeys().expect("passkeys")[0].secret;
+    let secret = &link.vault().expect("vault").passkeys().expect("passkeys")[0].secret;
     for answer in [made, signed, found] {
         assert!(!answer.to_string().contains(secret.expose()));
     }
@@ -68,7 +68,7 @@ fn the_site_is_told_when_the_account_already_has_one() {
     }));
     assert_eq!(again["kind"], "passkey_exists");
     assert_eq!(
-        link.vault().expect("cofre").passkeys().expect("ler").len(),
+        link.vault().expect("vault").passkeys().expect("read").len(),
         1
     );
 }
@@ -80,7 +80,7 @@ fn a_required_verification_needs_the_master_password_each_time() {
         create(&mut extension, SITE, true)["kind"],
         "waiting_verification"
     );
-    let (label, _) = link.presence_asked().expect("pedido");
+    let (label, _) = link.presence_asked().expect("request");
     assert!(label.contains("exemplo.com") && label.contains("maria"));
 
     link.presence_verify(&"senha-errada".into());
@@ -88,12 +88,12 @@ fn a_required_verification_needs_the_master_password_each_time() {
         create(&mut extension, SITE, true)["kind"],
         "waiting_verification"
     );
-    assert!(!link.presence_asked().expect("segue").1.is_empty());
+    assert!(!link.presence_asked().expect("still asking").1.is_empty());
     assert!(link
         .vault()
-        .expect("cofre")
+        .expect("vault")
         .passkeys()
-        .expect("ler")
+        .expect("read")
         .is_empty());
 
     link.presence_verify(&PASSWORD.into());

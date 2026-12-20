@@ -9,16 +9,18 @@ use anyhow::Result;
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub fn set(service: &str, key: &str, value: &str) -> Result<()> {
-    let entry = keyring::Entry::new(service, key).context("Falha ao preparar keychain")?;
+    let entry = keyring::Entry::new(service, key).context("Failed to prepare the keychain")?;
     entry
         .set_password(value)
-        .context("Falha ao salvar dado no keychain")
+        .context("Failed to save data to the keychain")
 }
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub fn get(service: &str, key: &str) -> Result<String> {
-    let entry = keyring::Entry::new(service, key).context("Falha ao preparar keychain")?;
-    entry.get_password().context("Campo ausente no keychain")
+    let entry = keyring::Entry::new(service, key).context("Failed to prepare the keychain")?;
+    entry
+        .get_password()
+        .context("Field missing from the keychain")
 }
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -63,7 +65,7 @@ fn sanitize(part: &str) -> String {
 fn secret_path(service: &str, key: &str) -> Result<PathBuf> {
     let dir = STORE_DIR
         .get()
-        .ok_or_else(|| anyhow::anyhow!("Secret store nao inicializado"))?;
+        .ok_or_else(|| anyhow::anyhow!("Secret store not initialized"))?;
     Ok(dir.join(format!("secret_{}_{}", sanitize(service), sanitize(key))))
 }
 
@@ -74,13 +76,13 @@ pub fn set(service: &str, key: &str, value: &str) -> Result<()> {
         let _ = std::fs::create_dir_all(parent);
     }
     std::fs::write(&path, value.as_bytes())
-        .map_err(|error| anyhow::anyhow!("Falha ao salvar secret: {error}"))
+        .map_err(|error| anyhow::anyhow!("Failed to save secret: {error}"))
 }
 
 #[cfg(any(target_os = "android", target_os = "ios"))]
 pub fn get(service: &str, key: &str) -> Result<String> {
     let path = secret_path(service, key)?;
-    std::fs::read_to_string(&path).map_err(|_| anyhow::anyhow!("Campo ausente"))
+    std::fs::read_to_string(&path).map_err(|_| anyhow::anyhow!("Missing field"))
 }
 
 #[cfg(any(target_os = "android", target_os = "ios"))]

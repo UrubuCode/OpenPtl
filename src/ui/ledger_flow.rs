@@ -1,8 +1,8 @@
-//! Desbloqueio do cofre por Ledger: tela de abertura e Configurações.
+//! Unlocking the vault with a Ledger: the opening screen and Settings.
 //!
-//! O aparelho espera o dono confirmar por até dois minutos, então nada aqui
-//! roda no callback: a fachada trabalha fora do event loop e o resultado volta
-//! por `upgrade_in_event_loop`.
+//! The device waits for the owner to confirm for up to two minutes, so nothing
+//! here runs in the callback: the facade works outside the event loop and the
+//! result comes back through `upgrade_in_event_loop`.
 
 use std::sync::Arc;
 
@@ -10,6 +10,7 @@ use slint::{ComponentHandle, SharedString};
 
 use super::{bridge, AppWindow, LedgerStore, VaultStore};
 use crate::backend::Backend;
+use crate::lang;
 
 pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
     refresh(window, &backend);
@@ -18,8 +19,8 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
     bind_disable(window, backend);
 }
 
-/// Relê se o cofre selecionado abre pelo Ledger. Chamado sempre que o cofre
-/// selecionado muda e depois de ativar ou desativar.
+/// Reads again whether the selected vault opens with the Ledger. Called every
+/// time the selected vault changes and after enabling or disabling.
 pub fn refresh(window: &AppWindow, backend: &Backend) {
     let availability = backend.ledger_availability();
     let store = window.global::<LedgerStore>();
@@ -69,7 +70,7 @@ fn bind_enable(window: &AppWindow, backend: Arc<Backend>) {
             }
             set_waiting(&window, true);
             window.global::<LedgerStore>().set_message(
-                "Confirme no Ledger, duas vezes: a segunda confere a primeira.".into(),
+                lang::tr("Confirm on the Ledger, twice: the second checks the first.").into(),
             );
 
             let deliver = handle.clone();
@@ -78,7 +79,7 @@ fn bind_enable(window: &AppWindow, backend: Arc<Backend>) {
                 let _ = deliver.upgrade_in_event_loop(move |window| {
                     set_waiting(&window, false);
                     let message = match outcome {
-                        Ok(_) => "Ledger ativado. A senha mestre continua valendo.".to_owned(),
+                        Ok(_) => lang::tr("Ledger enabled. The master password still works."),
                         Err(error) => format!("{error}"),
                     };
                     window.global::<LedgerStore>().set_message(message.into());
@@ -98,9 +99,9 @@ fn bind_disable(window: &AppWindow, backend: Arc<Backend>) {
             backend.ledger_disable(move |outcome| {
                 let _ = deliver.upgrade_in_event_loop(move |window| {
                     let message = match outcome {
-                        Ok(()) => {
-                            "Ledger desativado. O cofre abre só com a senha mestre.".to_owned()
-                        }
+                        Ok(()) => lang::tr(
+                            "Ledger disabled. The vault opens only with the master password.",
+                        ),
                         Err(error) => format!("{error}"),
                     };
                     window.global::<LedgerStore>().set_message(message.into());
@@ -110,8 +111,8 @@ fn bind_disable(window: &AppWindow, backend: Arc<Backend>) {
         });
 }
 
-/// A espera pelo aparelho também desabilita o formulário de senha: abrir pelos
-/// dois caminhos ao mesmo tempo só confundiria o resultado.
+/// Waiting for the device also disables the password form: opening through
+/// both paths at the same time would only confuse the result.
 fn set_waiting(window: &AppWindow, waiting: bool) {
     window.global::<LedgerStore>().set_waiting(waiting);
     window.global::<VaultStore>().set_busy(waiting);

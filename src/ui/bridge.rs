@@ -1,8 +1,8 @@
-//! Ponte entre os callbacks declarados em `ui/main.slint` e a fachada `backend`.
+//! Bridge between the callbacks declared in `ui/main.slint` and the `backend` facade.
 //!
-//! A UI só emite intenções; toda regra de negócio vive nos módulos de domínio.
-//! Cada callback é registrado uma vez em `run` e usa um handle fraco da janela
-//! para evitar o ciclo de referência que vazaria a `AppWindow`.
+//! The UI only emits intentions; every business rule lives in the domain modules.
+//! Each callback is registered once in `run` and uses a weak handle to the window
+//! to avoid the reference cycle that would leak the `AppWindow`.
 
 use std::sync::Arc;
 
@@ -18,6 +18,7 @@ use super::{
 };
 use super::{AppWindow, ShellStore, VaultRow, VaultState, VaultStore};
 use crate::backend::Backend;
+use crate::lang;
 use crate::libs::deeplink;
 use crate::libs::models::VaultStatus;
 
@@ -37,7 +38,7 @@ pub fn run() -> Result<()> {
     super::vault_look_flow::bind(&window, Arc::clone(&backend));
     connections_flow::bind(&window, Arc::clone(&backend));
     groups_flow::bind(&window, Arc::clone(&backend));
-    // O temporizador de drenagem vive enquanto a janela viver.
+    // The drain timer lives as long as the window does.
     keychain_flow::bind(&window, Arc::clone(&backend));
     known_hosts_flow::bind(&window, Arc::clone(&backend));
     let _logs_refresh = logs_flow::bind(&window, Arc::clone(&backend));
@@ -68,7 +69,7 @@ pub fn run() -> Result<()> {
     Ok(())
 }
 
-/// Lista de cofres e qual está selecionado.
+/// List of vaults and which one is selected.
 pub fn refresh_vaults(window: &AppWindow, backend: &Backend) {
     let Ok(entries) = backend.vaults() else {
         return;
@@ -115,13 +116,13 @@ pub fn refresh_vaults(window: &AppWindow, backend: &Backend) {
     window
         .global::<VaultStore>()
         .set_selected_label(label.as_str().into());
-    // O Ledger é por cofre: trocar de cofre muda se o botão aparece.
+    // The Ledger is per vault: switching vaults changes whether the button appears.
     ledger_flow::refresh(window, backend);
 }
 
-/// Aplica a troca de cofre: a tela volta para o formulário de senha, agora
-/// apontando para o cofre novo. Nada do cofre anterior sobrevive porque a
-/// fachada tranca antes de trocar.
+/// Applies the vault switch: the screen goes back to the password form, now
+/// pointing at the new vault. Nothing from the previous vault survives because
+/// the facade locks before switching.
 fn adopt_vault(window: &AppWindow, backend: &Backend, outcome: Result<VaultStatus, anyhow::Error>) {
     match outcome {
         Ok(status) => {
@@ -192,8 +193,8 @@ fn bind_vault(window: &AppWindow, backend: Arc<Backend>) {
         });
 }
 
-/// O Argon2id leva meio segundo: roda fora da interface para a janela seguir
-/// desenhando o indicador.
+/// Argon2id takes half a second: it runs off the interface so the window keeps
+/// drawing the indicator.
 fn open_in_background(
     window: &AppWindow,
     backend: Arc<Backend>,
@@ -208,7 +209,7 @@ fn open_in_background(
         } else {
             backend.initialize(&password)
         };
-        // Sem janela não há o que atualizar.
+        // With no window there is nothing to update.
         let _ = handle.upgrade_in_event_loop(move |window| {
             window.global::<VaultStore>().set_busy(false);
             match outcome {
@@ -219,18 +220,18 @@ fn open_in_background(
     });
 }
 
-/// Senha recusada: a mensagem aparece e o cartão balança.
+/// Password refused: the message appears and the card shakes.
 fn refuse(window: &AppWindow, message: SharedString) {
     let store = window.global::<VaultStore>();
     store.set_error(message);
     store.set_failures(store.get_failures().wrapping_add(1));
 }
 
-/// Tudo o que a interface recarrega quando o cofre abre, pela senha ou pelo
+/// Everything the interface reloads when the vault opens, by password or by the
 /// Ledger.
 pub fn after_unlock(window: &AppWindow, backend: &Backend, status: VaultStatus) {
     apply_vault_status(window, status);
-    // O próximo trancamento volta para a escolha do cofre.
+    // The next lock goes back to the vault choice.
     window.global::<VaultStore>().set_unlocking(false);
     refresh_vaults(window, backend);
     connections_flow::refresh(window, backend);
@@ -245,16 +246,17 @@ pub fn after_unlock(window: &AppWindow, backend: &Backend, status: VaultStatus) 
     apply_startup_link(window);
 }
 
-/// Uma senha vazia, curta demais ou divergente da confirmação nunca chega ao
-/// vault: falhar aqui evita expor a diferença entre senha inválida e incorreta.
+/// An empty, too short or mismatched password never reaches the vault: failing
+/// here avoids exposing the difference between an invalid and an incorrect password.
 fn validate_password(password: &str, confirmation: &str, initialized: bool) -> Option<String> {
     if password.chars().count() < MIN_PASSWORD_LEN {
-        return Some(format!(
-            "A senha mestre precisa de ao menos {MIN_PASSWORD_LEN} caracteres."
+        return Some(lang::tr_args(
+            "The master password needs at least {} characters.",
+            &[&MIN_PASSWORD_LEN],
         ));
     }
     if !initialized && password != confirmation {
-        return Some("As senhas não coincidem.".to_owned());
+        return Some(lang::tr("The passwords do not match."));
     }
     None
 }
@@ -267,8 +269,8 @@ pub fn apply_vault_status(window: &AppWindow, status: VaultStatus) {
     });
 }
 
-/// Dados que não mudam durante a execução: versão do binário e onde o cofre
-/// guarda seus arquivos.
+/// Data that does not change while running: the binary's version and where the
+/// vault keeps its files.
 fn apply_environment(window: &AppWindow, backend: &Backend) {
     window
         .global::<ShellStore>()
@@ -278,15 +280,15 @@ fn apply_environment(window: &AppWindow, backend: &Backend) {
     }
 }
 
-/// Erros do domínio já vêm com contexto e sem segredos; a UI só os formata.
+/// Domain errors already come with context and without secrets; the UI only formats them.
 pub fn report(error: &anyhow::Error) -> SharedString {
     format!("{error}").into()
 }
 
-/// Um endereço passado na linha de comando — inclusive o que o sistema entrega
-/// ao abrir um link `openptl://` — abre o formulário já preenchido. Ele nunca
-/// conecta sozinho: um link de terceiros não deve conseguir apontar o
-/// aplicativo para um servidor arbitrário sem o usuário ver e confirmar.
+/// An address passed on the command line — including the one the system hands
+/// over when opening an `openptl://` link — opens the form already filled in. It
+/// never connects by itself: a third party's link must not be able to point the
+/// application at an arbitrary server without the user seeing and confirming it.
 fn apply_startup_link(window: &AppWindow) {
     let Some(link) = deeplink::from_arguments(std::env::args()) else {
         return;
@@ -295,9 +297,9 @@ fn apply_startup_link(window: &AppWindow) {
     connections_flow::open_form(window, draft_from_link(&link));
 }
 
-/// Abre o cofre sozinho quando há senha de desenvolvimento configurada. Em
-/// release `dev_unlock::password` devolve sempre `None`, então isto não faz
-/// nada — ver `ui/dev_unlock.rs`.
+/// Opens the vault by itself when a development password is configured. In
+/// release `dev_unlock::password` always returns `None`, so this does nothing —
+/// see `ui/dev_unlock.rs`.
 fn try_dev_unlock(window: &AppWindow) {
     let Some(password) = dev_unlock::password() else {
         return;

@@ -1,25 +1,25 @@
-//! O que cada protocolo é capaz de fazer.
+//! What each protocol is capable of.
 //!
-//! Uma tabela ao lado do enum, e não um `match` espalhado: hoje são dois
-//! protocolos e já há decisões em quatro lugares — que porta usar, se abre
-//! terminal, se abre arquivos, que nome mostrar. Com RDP e SMB entrando,
-//! cada decisão dessas viraria mais um `match` para alguém esquecer de
-//! atualizar.
+//! A table next to the enum, and not a scattered `match`: today there are two
+//! protocols and already there are decisions in four places — which port to use, whether it opens a
+//! terminal, whether it opens files, which name to show. With RDP and SMB coming in,
+//! each of those decisions would become one more `match` for someone to forget
+//! to update.
 //!
-//! Acrescentar protocolo passa a ser: uma variante NO FIM do enum (o formato
-//! local é posicional), uma linha aqui, e o transporte. Quem desenha a lista
-//! e quem abre um bloco não mudam.
+//! Adding a protocol becomes: one variant AT THE END of the enum (the local format
+//! is positional), one line here, and the transport. Whoever draws the list
+//! and whoever opens a block do not change.
 
 use crate::libs::models::ConnectionProtocol;
 
-/// O que um protocolo oferece.
+/// What a protocol offers.
 pub struct Descriptor {
     pub protocol: ConnectionProtocol,
     pub label: &'static str,
     pub default_port: u16,
-    /// Abre um terminal interativo.
+    /// Opens an interactive terminal.
     pub shell: bool,
-    /// Navega em arquivos.
+    /// Browses files.
     pub files: bool,
 }
 
@@ -34,8 +34,8 @@ pub const CATALOGUE: &[Descriptor] = &[
     Descriptor {
         protocol: ConnectionProtocol::Sftp,
         label: "SFTP",
-        // O SFTP é um subsistema do SSH: mesma porta, mesma conexão. Ter
-        // porta própria aqui seria mentir sobre como ele funciona.
+        // SFTP is a subsystem of SSH: same port, same connection. Having its
+        // own port here would be lying about how it works.
         default_port: 22,
         shell: false,
         files: true,
@@ -46,24 +46,24 @@ pub fn describe(protocol: ConnectionProtocol) -> &'static Descriptor {
     CATALOGUE
         .iter()
         .find(|item| item.protocol == protocol)
-        // Enum e tabela saem do mesmo arquivo de domínio; uma variante sem
-        // linha aqui é erro de programação, não de dado.
-        .expect("protocolo sem descricao no catalogo")
+        // Enum and table come from the same domain file; a variant with no
+        // line here is a programming error, not a data error.
+        .expect("protocol without a description in the catalogue")
 }
 
-/// A porta que um protocolo usa quando ninguém escolheu outra.
+/// The port a protocol uses when nobody chose another.
 pub fn default_port(protocol: ConnectionProtocol) -> u16 {
     describe(protocol).default_port
 }
 
-/// O perfil abre terminal em algum dos protocolos que ele suporta?
+/// Does the profile open a terminal in any of the protocols it supports?
 pub fn has_shell(supported: &[ConnectionProtocol]) -> bool {
     CATALOGUE
         .iter()
         .any(|item| item.shell && supported.contains(&item.protocol))
 }
 
-/// E navegar em arquivos?
+/// And browsing files?
 pub fn has_files(supported: &[ConnectionProtocol]) -> bool {
     CATALOGUE
         .iter()
@@ -73,9 +73,9 @@ pub fn has_files(supported: &[ConnectionProtocol]) -> bool {
 mod tests {
     use super::*;
 
-    /// Toda variante do enum TEM de ter linha na tabela: `describe` entra em
-    /// panico sem ela, e o teste e o que garante que acrescentar um
-    /// protocolo nao passe sem acrescentar a descricao.
+    /// Every variant of the enum MUST have a line in the table: `describe` panics
+    /// without one, and the test is what guarantees that adding a
+    /// protocol does not go through without adding the description.
     #[test]
     fn every_protocol_is_described() {
         for protocol in [ConnectionProtocol::Ssh, ConnectionProtocol::Sftp] {
@@ -85,23 +85,23 @@ mod tests {
         }
     }
 
-    /// O SFTP e um subsistema do SSH: mesma porta, de proposito.
+    /// SFTP is a subsystem of SSH: same port, on purpose.
     #[test]
     fn sftp_rides_on_the_ssh_port() {
         assert_eq!(default_port(ConnectionProtocol::Ssh), 22);
         assert_eq!(default_port(ConnectionProtocol::Sftp), 22);
     }
 
-    /// Cada protocolo serve para alguma coisa.
+    /// Each protocol is good for something.
     #[test]
     fn every_protocol_offers_something() {
         for item in CATALOGUE {
-            assert!(item.shell || item.files, "{} nao oferece nada", item.label);
+            assert!(item.shell || item.files, "{} offers nothing", item.label);
         }
     }
 
-    /// `has_shell` e `has_files` respondem pelo CONJUNTO de protocolos de um
-    /// perfil, que e o que decide se ele abre terminal ou so arquivos.
+    /// `has_shell` and `has_files` answer for the SET of protocols of a
+    /// profile, which is what decides whether it opens a terminal or only files.
     #[test]
     fn the_capabilities_come_from_the_set() {
         let only_files = vec![ConnectionProtocol::Sftp];

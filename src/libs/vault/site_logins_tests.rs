@@ -9,7 +9,7 @@ const PASSWORD: &str = "senha-mestra-longa";
 
 fn open_vault() -> (TempDir, VaultManager) {
     let dir = tempdir().expect("temp dir");
-    // O mesmo nome de pasta: os dois aparelhos abrem o mesmo cofre.
+    // The same folder name: both devices open the same vault.
     let mut vault = test_vault_manager(&dir.path().join("cofre"));
     vault.init(PASSWORD.into()).expect("init");
     (dir, vault)
@@ -40,45 +40,45 @@ fn a_login_is_saved_edited_and_deleted() {
     let (_dir, mut vault) = open_vault();
     let saved = vault
         .site_login_save(login("exemplo.com/entrar?x=1"))
-        .expect("criar");
+        .expect("create");
     assert_eq!(saved.uris[0].uri, "https://exemplo.com");
 
-    let mut edited = vault.site_login(&saved.id).expect("ler");
+    let mut edited = vault.site_login(&saved.id).expect("read");
     edited.password = "outra".into();
-    vault.site_login_save(edited).expect("editar");
-    assert_eq!(vault.site_logins_list().expect("lista").len(), 1);
-    let read = vault.site_login(&saved.id).expect("ler");
+    vault.site_login_save(edited).expect("edit");
+    assert_eq!(vault.site_logins_list().expect("list").len(), 1);
+    let read = vault.site_login(&saved.id).expect("read");
     assert_eq!(read.password.expose(), "outra");
 
-    vault.site_login_delete(&saved.id).expect("remover");
-    assert!(vault.site_logins_list().expect("lista").is_empty());
+    vault.site_login_delete(&saved.id).expect("remove");
+    assert!(vault.site_logins_list().expect("list").is_empty());
     assert!(
         vault.site_login_save(saved).is_err(),
-        "salvar não ressuscita"
+        "saving does not resurrect"
     );
 }
 
 #[test]
 fn the_file_is_encrypted_survives_cleanup_and_closes_with_the_vault() {
     let (dir, mut vault) = open_vault();
-    let saved = vault.site_login_save(login("exemplo.com")).expect("criar");
+    let saved = vault.site_login_save(login("exemplo.com")).expect("create");
     let path = dir.path().join("cofre").join(SITE_LOGINS_FILE_NAME);
-    let raw = fs::read(&path).expect("arquivo");
+    let raw = fs::read(&path).expect("file");
     for clear in ["segredo-do-site", "maria", "exemplo.com"] {
         let found = raw
             .windows(clear.len())
             .any(|part| part == clear.as_bytes());
-        assert!(!found, "{clear} em claro no disco");
+        assert!(!found, "{clear} in the clear on disk");
     }
 
     vault.persist().expect("persist");
-    assert!(path.exists(), "a limpeza não pode levar o arquivo");
+    assert!(path.exists(), "the cleanup must not take the file");
 
     vault.lock();
     assert!(vault.site_logins_list().is_err());
     assert!(vault.site_login(&saved.id).is_err());
-    vault.unlock(PASSWORD.into()).expect("abrir");
-    assert_eq!(vault.site_login(&saved.id).expect("ler"), saved);
+    vault.unlock(PASSWORD.into()).expect("open");
+    assert_eq!(vault.site_login(&saved.id).expect("read"), saved);
 }
 
 #[test]
@@ -106,42 +106,42 @@ fn odd_addresses_are_refused_or_reduced_to_the_origin() {
     }
 }
 
-/// Um login criado aqui chega ao outro aparelho, e a remoção também.
+/// A login created here reaches the other device, and so does the removal.
 #[test]
 fn logins_travel_between_devices() {
     let (_a, mut first) = open_vault();
     let (_b, mut second) = open_vault();
-    let saved = first.site_login_save(login("exemplo.com")).expect("criar");
+    let saved = first.site_login_save(login("exemplo.com")).expect("create");
     assert!(deliver(&mut first, &mut second));
-    assert_eq!(second.site_login(&saved.id).expect("chegou"), saved);
+    assert_eq!(second.site_login(&saved.id).expect("arrived"), saved);
 
-    first.site_login_delete(&saved.id).expect("remover");
+    first.site_login_delete(&saved.id).expect("remove");
     deliver(&mut first, &mut second);
-    assert!(second.site_logins_list().expect("lista").is_empty());
+    assert!(second.site_logins_list().expect("list").is_empty());
 }
 
 fn deliver(from: &mut VaultManager, to: &mut VaultManager) -> bool {
-    let session = from.begin_sync().expect("sessao");
+    let session = from.begin_sync().expect("session");
     let batches: Vec<_> = from
         .pending_batches(&session)
-        .expect("lotes")
+        .expect("batches")
         .into_iter()
         .map(|batch| (batch.mutation_id.to_string(), batch))
         .collect();
-    let session = to.begin_sync().expect("sessao");
+    let session = to.begin_sync().expect("session");
     to.ingest_remote(&session, &batches, Vec::new())
-        .expect("receber")
+        .expect("receive")
 }
 
-/// Só o lote que leva login exige aplicativo novo do outro lado.
+/// Only the batch that carries a login requires a new application on the other side.
 #[test]
 fn only_batches_with_logins_ask_for_the_new_schema() {
     let (_dir, mut vault) = open_vault();
-    vault.note_save(note()).expect("nota");
+    vault.note_save(note()).expect("note");
     vault.site_login_save(login("exemplo.com")).expect("login");
 
-    let session = vault.begin_sync().expect("sessao");
-    let batches = vault.pending_batches(&session).expect("lotes");
+    let session = vault.begin_sync().expect("session");
+    let batches = vault.pending_batches(&session).expect("batches");
     let mut with_login = 0;
     for batch in &batches {
         let has_login = batch
@@ -156,25 +156,25 @@ fn only_batches_with_logins_ask_for_the_new_schema() {
     assert!(batches.len() > 1);
 }
 
-/// Aparelho que acabou de atualizar: o diário já tem os logins, o arquivo não.
+/// A device that has just updated: the journal already has the logins, the file does not.
 #[test]
 fn a_missing_file_is_rebuilt_instead_of_deleting_every_login() {
     let (dir, mut vault) = open_vault();
-    let saved = vault.site_login_save(login("exemplo.com")).expect("criar");
-    fs::remove_file(dir.path().join("cofre").join(SITE_LOGINS_FILE_NAME)).expect("apagar");
+    let saved = vault.site_login_save(login("exemplo.com")).expect("create");
+    fs::remove_file(dir.path().join("cofre").join(SITE_LOGINS_FILE_NAME)).expect("erase");
 
     vault.lock();
-    vault.unlock(PASSWORD.into()).expect("abrir");
-    assert_eq!(vault.site_login(&saved.id).expect("voltou"), saved);
+    vault.unlock(PASSWORD.into()).expect("open");
+    assert_eq!(vault.site_login(&saved.id).expect("came back"), saved);
 
-    // E a primeira mudança depois disso não apaga nada.
-    vault.note_save(note()).expect("nota");
-    assert_eq!(vault.site_login(&saved.id).expect("continua"), saved);
-    assert_eq!(vault.notes_list().expect("notas").len(), 1);
+    // And the first change after that erases nothing.
+    vault.note_save(note()).expect("note");
+    assert_eq!(vault.site_login(&saved.id).expect("continues"), saved);
+    assert_eq!(vault.notes_list().expect("notes").len(), 1);
 }
 
-/// Bytes da versão 1. Se este teste quebrar, os cofres existentes não abrem:
-/// crie outro arquivo em vez de mudar a struct.
+/// Bytes of version 1. If this test breaks, the existing vaults do not open:
+/// create another file instead of changing the struct.
 #[test]
 fn the_first_format_keeps_opening() {
     let uri = |uri: &str, matching| SiteUri {
@@ -197,13 +197,13 @@ fn the_first_format_keeps_opening() {
         }],
     };
     let bytes = b"\x01\x01\x01a\x01b\x01c\x01d\x01e\x01f\x02\x01g\x01\x01h\x02\x01\x02\x04";
-    assert_eq!(encode_bin(&payload).expect("codificar"), bytes);
-    let read: SiteLoginsBinPayload = decode_bin(bytes, "v1").expect("ler");
+    assert_eq!(encode_bin(&payload).expect("encode"), bytes);
+    let read: SiteLoginsBinPayload = decode_bin(bytes, "v1").expect("read");
     assert_eq!(read.logins, payload.logins);
 }
 
-/// A tela mostra uma chave só para todos os endereços; editar não pode
-/// nivelar as regras nem ressuscitar um endereço proibido.
+/// The screen shows a single switch for all the addresses; editing must not
+/// flatten the rules or resurrect a forbidden address.
 #[test]
 fn editing_keeps_the_rule_of_each_address() {
     let rules = |login: &SiteLogin| -> Vec<SiteMatch> {

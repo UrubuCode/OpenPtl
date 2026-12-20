@@ -7,9 +7,9 @@ use uuid::Uuid;
 
 use super::{record_key, EntityKind, HlcClock, MutationState, Op, Stamp};
 
-/// Retrato do que o cofre contém agora, já em forma de objeto JSON por
-/// registro. É a entrada do diferenciador: comparar isto com o mapa CRDT diz
-/// exatamente o que foi acrescentado, removido ou alterado.
+/// Snapshot of what the vault holds now, already as one JSON object per
+/// record. It is the differ's input: comparing it with the CRDT map says
+/// exactly what was added, removed or changed.
 #[derive(Debug, Clone, Default)]
 pub struct LogicalSnapshot {
     records: BTreeMap<String, Map<String, Value>>,
@@ -24,9 +24,9 @@ impl LogicalSnapshot {
         }
     }
 
-    /// Acrescenta um registro. O `id` sai do objeto: ele já é a chave, e
-    /// mantê-lo dentro faria toda renomeação de id virar uma alteração de
-    /// campo.
+    /// Adds a record. The `id` comes out of the object: it is already the key,
+    /// and keeping it inside would make every id rename show up as a field
+    /// change.
     pub fn insert<T: Serialize>(&mut self, entity: EntityKind, id: &str, value: &T) -> Result<()> {
         let mut object = match serde_json::to_value(value)? {
             Value::Object(map) => map,
@@ -42,11 +42,11 @@ impl LogicalSnapshot {
     }
 }
 
-/// Compara o retrato atual com o estado do log e devolve só o que mudou.
+/// Compares the current snapshot with the log's state and returns only what changed.
 ///
-/// Cada operação recebe a própria marca, tirada do relógio na ordem em que é
-/// gerada, para que campos alterados no mesmo instante ainda tenham ordem
-/// estável entre si.
+/// Each operation gets its own stamp, taken from the clock in the order it is
+/// generated, so that fields changed at the same instant still have a stable
+/// order among themselves.
 pub fn diff_snapshot(
     state: &MutationState,
     snapshot: &LogicalSnapshot,
@@ -63,9 +63,9 @@ pub fn diff_snapshot(
         let existing = state.records.get(key);
         let live = existing.map(|record| record.is_live()).unwrap_or(false);
 
-        // Registro que o cofre tem mas o log considera removido precisa de um
-        // `Create` declarando a lápide: é assim que a ressurreição fica causal,
-        // em vez de acontecer de lado por um `Set` solto.
+        // A record the vault has but the log considers removed needs a
+        // `Create` declaring the tombstone: that is how resurrection stays causal,
+        // instead of happening sideways through a stray `Set`.
         if !live {
             ops.push(Op::Create {
                 entity,
@@ -95,8 +95,8 @@ pub fn diff_snapshot(
             });
         }
 
-        // Campo que sumiu do modelo vira nulo em vez de ficar preso no mapa;
-        // a materialização descarta nulos antes de desserializar.
+        // A field that disappeared from the model becomes null instead of staying stuck in the map;
+        // materialization discards nulls before deserializing.
         for field in current.keys() {
             if object.contains_key(field) {
                 continue;
@@ -128,8 +128,8 @@ pub fn diff_snapshot(
     ops
 }
 
-/// Só devolve domínios que o retrato declara cobrir: sem isso, um retrato
-/// parcial apagaria tudo o que ele não conhece.
+/// Only returns domains the snapshot declares it covers: without that, a partial
+/// snapshot would erase everything it does not know about.
 fn split_key(key: &str, kinds: &[EntityKind]) -> Option<(EntityKind, String)> {
     let (prefix, id) = key.split_once('/')?;
     let entity = kinds.iter().copied().find(|kind| kind.as_str() == prefix)?;
@@ -178,7 +178,7 @@ mod tests {
         assert!(!first.is_empty());
 
         let second = diff_snapshot(&state, &snapshot, &mut clock, device, 20);
-        assert!(second.is_empty(), "esperado nenhum op, veio {second:?}");
+        assert!(second.is_empty(), "expected no op, got {second:?}");
     }
 
     #[test]
@@ -208,7 +208,7 @@ mod tests {
                 assert_eq!(field, "port");
                 assert_eq!(value, &Value::from(2222));
             }
-            other => panic!("esperado Set, veio {other:?}"),
+            other => panic!("expected Set, got {other:?}"),
         }
     }
 

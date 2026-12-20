@@ -22,10 +22,10 @@ pub struct SyncLoggedUser {
     pub picture_url: Option<String>,
 }
 
-/// Para onde um cofre sincroniza.
+/// Where a vault synchronizes to.
 ///
-/// A ordem das variantes é o formato de `sync_target.bin`: variante nova
-/// entra no fim.
+/// The order of the variants is the format of `sync_target.bin`: a new variant
+/// goes at the end.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum SyncDestination {
     #[default]
@@ -33,25 +33,25 @@ pub enum SyncDestination {
     GitHub,
 }
 
-/// Destino de sincronização escolhido para um cofre.
+/// Synchronization destination chosen for a vault.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct SyncTarget {
     pub destination: SyncDestination,
-    /// `dono/nome` do repositório, quando o destino é o GitHub e a
-    /// instalação do aplicativo libera mais de um.
+    /// `owner/name` of the repository, when the destination is GitHub and the
+    /// application's installation releases more than one.
     pub repository: Option<String>,
 }
 
-/// Conteúdo de `sync_target.bin`. Arquivo próprio porque o formato local é
-/// posicional: um campo a mais em `AppSettings` invalidaria os cofres que já
-/// existem.
+/// Contents of `sync_target.bin`. Its own file because the local format is
+/// positional: one more field in `AppSettings` would invalidate the vaults that
+/// already exist.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SyncTargetBinPayload {
     pub version: u32,
     pub target: SyncTarget,
-    /// O destino foi trocado e ainda não recebeu o estado completo. Os lotes
-    /// já confirmados no destino anterior saíram da fila, então só um
-    /// snapshot leva ao novo o que este aparelho tem.
+    /// The destination was changed and has not yet received the complete state.
+    /// The batches already confirmed at the previous destination left the queue,
+    /// so only a snapshot carries to the new one what this device has.
     pub needs_seed: bool,
 }
 
@@ -90,7 +90,7 @@ impl SyncState {
     }
 }
 
-// A resolução de conflito por arquivo — `SyncConflict*`, `SyncKeepSide` e o
-// resultado da sondagem de recuperação — foi removida junto com o esquema de
-// arquivos fixos no Drive. O log de mutações reconcilia por campo, com o
-// relógio lógico, e não tem pergunta a fazer ao usuário.
+// Per-file conflict resolution — `SyncConflict*`, `SyncKeepSide` and the
+// result of the recovery probe — was removed along with the fixed-file scheme
+// on Drive. The mutation log reconciles field by field, with the logical
+// clock, and has no question to ask the user.

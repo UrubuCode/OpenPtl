@@ -1,7 +1,7 @@
-//! Código de verificação em duas etapas (TOTP, RFC 6238).
+//! Two-step verification code (TOTP, RFC 6238).
 //!
-//! Aceita a chave em base32, como os sites mostram por escrito, ou o endereço
-//! `otpauth://` inteiro, que é o que está dentro do QR code.
+//! Accepts the key in base32, as sites show it in writing, or the whole
+//! `otpauth://` address, which is what is inside the QR code.
 
 use anyhow::{anyhow, Result};
 use hmac::{Hmac, Mac};
@@ -26,7 +26,7 @@ pub struct Totp {
 #[derive(Debug, PartialEq, Eq)]
 pub struct Code {
     pub text: String,
-    /// Segundos até este código vencer.
+    /// Seconds until this code expires.
     pub remaining: u64,
     pub period: u64,
 }
@@ -43,10 +43,10 @@ impl Totp {
             });
         }
 
-        // As mensagens não repetem o texto: ele contém a chave.
-        let url = Url::parse(text).map_err(|_| anyhow!("Endereço 2FA inválido"))?;
+        // The messages do not repeat the text: it contains the key.
+        let url = Url::parse(text).map_err(|_| anyhow!("Invalid 2FA address"))?;
         if url.host_str() != Some("totp") {
-            return Err(anyhow!("Só códigos 2FA por tempo são aceitos"));
+            return Err(anyhow!("Only time-based 2FA codes are accepted"));
         }
         let get = |name: &str| {
             url.query_pairs()
@@ -56,28 +56,28 @@ impl Totp {
         let number = |name: &str, default: u64| match get(name) {
             Some(value) => value
                 .parse::<u64>()
-                .map_err(|_| anyhow!("Endereço 2FA inválido")),
+                .map_err(|_| anyhow!("Invalid 2FA address")),
             None => Ok(default),
         };
         let algorithm = get("algorithm").map(|name| name.to_ascii_uppercase());
         let totp = Self {
-            secret: base32(&get("secret").ok_or_else(|| anyhow!("Endereço 2FA sem a chave"))?)?,
+            secret: base32(&get("secret").ok_or_else(|| anyhow!("2FA address has no key"))?)?,
             digits: u32::try_from(number("digits", 6)?)?,
             period: number("period", 30)?,
             algorithm: match algorithm.as_deref() {
                 None | Some("SHA1") => Algorithm::Sha1,
                 Some("SHA256") => Algorithm::Sha256,
                 Some("SHA512") => Algorithm::Sha512,
-                Some(_) => return Err(anyhow!("Tipo de código 2FA não suportado")),
+                Some(_) => return Err(anyhow!("Unsupported 2FA code type")),
             },
         };
         if !(6..=8).contains(&totp.digits) || !(1..=300).contains(&totp.period) {
-            return Err(anyhow!("Tipo de código 2FA não suportado"));
+            return Err(anyhow!("Unsupported 2FA code type"));
         }
         Ok(totp)
     }
 
-    /// Código que vale no instante `now`, em segundos desde 1970.
+    /// The code valid at the instant `now`, in seconds since 1970.
     pub fn at(&self, now: u64) -> Result<Code> {
         let step = (now / self.period).to_be_bytes();
         let hash = match self.algorithm {
@@ -99,12 +99,12 @@ impl Totp {
 
 fn sign<M: Mac + hmac::digest::KeyInit>(secret: &[u8], message: &[u8]) -> Result<Vec<u8>> {
     let mut mac = <M as hmac::digest::KeyInit>::new_from_slice(secret)
-        .map_err(|_| anyhow!("Chave 2FA inválida"))?;
+        .map_err(|_| anyhow!("Invalid 2FA key"))?;
     mac.update(message);
     Ok(mac.finalize().into_bytes().to_vec())
 }
 
-/// Base32 sem exigir preenchimento; espaço e hífen são enfeite dos sites.
+/// Base32 without requiring padding; spaces and hyphens are decoration from sites.
 fn base32(text: &str) -> Result<Zeroizing<Vec<u8>>> {
     let mut out = Zeroizing::new(Vec::with_capacity(text.len() * 5 / 8));
     let (mut buffer, mut bits) = (0u32, 0u32);
@@ -113,7 +113,11 @@ fn base32(text: &str) -> Result<Zeroizing<Vec<u8>>> {
             letter @ b'A'..=b'Z' => letter - b'A',
             digit @ b'2'..=b'7' => digit - b'2' + 26,
             b' ' | b'-' | b'=' => continue,
-            _ => return Err(anyhow!("A chave 2FA só tem letras e números de 2 a 7")),
+            _ => {
+                return Err(anyhow!(
+                    "The 2FA key only has letters and the digits 2 to 7"
+                ))
+            }
         };
         buffer = (buffer << 5 | u32::from(value)) & 0xfff;
         bits += 5;
@@ -123,7 +127,7 @@ fn base32(text: &str) -> Result<Zeroizing<Vec<u8>>> {
         }
     }
     if out.is_empty() {
-        return Err(anyhow!("A chave 2FA está vazia ou incompleta"));
+        return Err(anyhow!("The 2FA key is empty or incomplete"));
     }
     Ok(out)
 }
@@ -139,7 +143,7 @@ mod tests {
         Totp::parse(&uri).expect("uri")
     }
 
-    /// Apêndice B da RFC 6238.
+    /// Appendix B of RFC 6238.
     #[test]
     fn the_rfc_vectors_match() {
         let sha1 = uri(KEY, "SHA1");
@@ -149,27 +153,24 @@ mod tests {
             (1_234_567_890, "89005924"),
             (20_000_000_000, "65353130"),
         ] {
-            assert_eq!(sha1.at(time).expect("codigo").text, code);
+            assert_eq!(sha1.at(time).expect("code").text, code);
         }
         let sha256 = uri(
             "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZA",
             "SHA256",
         );
-        assert_eq!(sha256.at(59).expect("codigo").text, "46119246");
+        assert_eq!(sha256.at(59).expect("code").text, "46119246");
         let long = "GEZDGNBVGY3TQOJQ".repeat(6) + "GEZDGNA";
-        assert_eq!(
-            uri(&long, "SHA512").at(59).expect("codigo").text,
-            "90693936"
-        );
+        assert_eq!(uri(&long, "SHA512").at(59).expect("code").text, "90693936");
     }
 
     #[test]
     fn a_handwritten_key_uses_the_defaults() {
-        let totp = Totp::parse(" gezd gnbv-gy3t qojq gezd gnbv gy3t qojq ").expect("chave");
-        let code = totp.at(59).expect("codigo");
+        let totp = Totp::parse(" gezd gnbv-gy3t qojq gezd gnbv gy3t qojq ").expect("key");
+        let code = totp.at(59).expect("code");
         assert_eq!(code.text, "287082");
         assert_eq!((code.remaining, code.period), (1, 30));
-        assert_eq!(totp.at(60).expect("codigo").remaining, 30);
+        assert_eq!(totp.at(60).expect("code").remaining, 30);
     }
 
     #[test]

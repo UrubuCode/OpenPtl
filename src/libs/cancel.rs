@@ -1,9 +1,9 @@
-//! Token de cancelamento compartilhado entre o cofre e a sincronização.
+//! Cancel token shared between the vault and synchronization.
 //!
-//! O cofre cancela de forma síncrona, de dentro do `lock()`, enquanto a rodada
-//! de sincronização espera de forma assíncrona em `select!`. Daí o par bandeira
-//! mais `Notify`: a bandeira responde a quem só quer perguntar, e o `Notify`
-//! acorda quem está parado numa chamada de rede.
+//! The vault cancels synchronously, from inside `lock()`, while the sync round
+//! waits asynchronously in `select!`. Hence the pair of flag plus `Notify`: the
+//! flag answers whoever only wants to ask, and the `Notify` wakes whoever is
+//! parked on a network call.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -16,7 +16,7 @@ struct Shared {
     notify: Notify,
 }
 
-/// Cancela um trabalho em voo. Clonar dá outra alça para o mesmo sinal.
+/// Cancels work in flight. Cloning hands out another handle to the same signal.
 #[derive(Debug, Clone, Default)]
 pub struct CancelToken {
     shared: Arc<Shared>,
@@ -29,9 +29,9 @@ impl CancelToken {
 
     pub fn cancel(&self) {
         self.shared.cancelled.store(true, Ordering::SeqCst);
-        // `notify_waiters` não guarda a notificação para quem ainda não está
-        // esperando; a bandeira cobre esse caso, e quem for esperar depois já
-        // a encontra ligada.
+        // `notify_waiters` does not keep the notification for someone who is not yet
+        // waiting; the flag covers that case, and whoever waits later already finds it
+        // set.
         self.shared.notify.notify_waiters();
     }
 
@@ -39,7 +39,7 @@ impl CancelToken {
         self.shared.cancelled.load(Ordering::SeqCst)
     }
 
-    /// Volta quando o token é cancelado. Volta na hora se já estiver.
+    /// Returns when the token is cancelled. Returns at once if it already is.
     pub async fn cancelled(&self) {
         if self.is_cancelled() {
             return;
@@ -57,11 +57,11 @@ impl CancelToken {
     }
 }
 
-/// Cancela o token ao ser descartado.
+/// Cancels the token when dropped.
 ///
-/// É o que garante que trancar o cofre, trocar de cofre ou encerrar o
-/// aplicativo derrube a rodada em voo, sem depender de alguém lembrar de
-/// chamar `cancel`.
+/// It is what guarantees that locking the vault, switching vaults or closing the
+/// application brings down the round in flight, without depending on someone
+/// remembering to call `cancel`.
 #[derive(Debug)]
 pub struct CancelOnDrop {
     token: CancelToken,

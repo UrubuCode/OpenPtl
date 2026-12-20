@@ -1,16 +1,16 @@
-//! O que já foi descoberto sobre cada servidor, lembrado entre sessões.
+//! What has already been discovered about each server, remembered between sessions.
 //!
-//! Fora do cofre, e não dentro: é dado **derivado** — uma conexão nova
-//! redescobre em cinco segundos. Pôr no cofre custaria uma entrada no log de
-//! mutações, que viaja para os outros aparelhos, para guardar algo que cada
-//! aparelho obtém sozinho.
+//! Outside the vault, not inside: it is **derived** data — a new connection
+//! rediscovers it in five seconds. Putting it in the vault would cost an entry in the mutation
+//! log, which travels to the other devices, to keep something each
+//! device obtains on its own.
 //!
-//! Fora de `ConnectionProfile` pela razão de sempre: o formato local é
-//! posicional, e um campo a mais invalidaria todo cofre existente.
+//! Outside `ConnectionProfile` for the usual reason: the local format is
+//! positional, and one more field would invalidate every existing vault.
 //!
-//! A chave é o id da conexão, que é um UUID. O arquivo em claro diz
-//! "o servidor de id tal roda Debian", e não diz qual servidor é esse — sem
-//! o cofre, o id não leva a lugar nenhum.
+//! The key is the connection id, which is a UUID. The clear file says
+//! "the server with such an id runs Debian", and does not say which server that is — without
+//! the vault, the id leads nowhere.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -25,7 +25,7 @@ fn path() -> Option<PathBuf> {
     Some(dirs.config_dir().join(PLATFORMS_FILE_NAME))
 }
 
-/// Tudo o que já se sabe. Arquivo ausente ou ilegível vale vazio: é cache.
+/// Everything that is known. A missing or unreadable file counts as empty: it is a cache.
 pub fn load() -> Known {
     let Some(path) = path() else {
         return Known::new();
@@ -37,15 +37,15 @@ pub fn load() -> Known {
         .unwrap_or_default()
 }
 
-/// O que se sabe de uma conexão.
+/// What is known about a connection.
 pub fn get(connection_id: &str) -> String {
     load().get(connection_id).cloned().unwrap_or_default()
 }
 
-/// Guarda o que foi descoberto.
+/// Stores what was discovered.
 ///
-/// Id vazio ou plataforma vazia não gravam: "não descobri" não é um fato que
-/// valha ocupar disco, e gravá-lo impediria uma tentativa futura de corrigir.
+/// An empty id or empty platform do not get stored: "I did not discover" is not a fact
+/// worth occupying disk, and storing it would prevent a future attempt from correcting it.
 pub fn remember(connection_id: &str, platform_id: &str) {
     if connection_id.is_empty() || platform_id.is_empty() {
         return;
@@ -60,7 +60,7 @@ pub fn remember(connection_id: &str, platform_id: &str) {
     let _ = write(&known);
 }
 
-/// Esquece uma conexão apagada, para o arquivo não crescer para sempre.
+/// Forgets a deleted connection, so the file does not grow forever.
 pub fn forget(connection_id: &str) {
     let mut known = load();
     if known.remove(connection_id).is_some() {

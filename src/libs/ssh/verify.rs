@@ -1,41 +1,42 @@
-//! Verificação da chave de host, em memória, contra a lista do cofre.
+//! Host key verification, in memory, against the vault's list.
 //!
-//! O arquivo `known_hosts` em claro era materializado no disco enquanto o cofre
-//! estava aberto, e qualquer processo do mesmo usuário podia acrescentar uma
-//! linha: a conexão então aceitava aquele host sem perguntar nada, e a captura
-//! aditiva levava a linha para o cofre e para todos os aparelhos.
+//! The plain `known_hosts` file used to be materialized on disk while the vault
+//! was open, and any process of the same user could append a line: the
+//! connection then accepted that host without asking anything, and the
+//! additive capture carried the line into the vault and to every device.
 //!
-//! Aqui não há arquivo. A decisão sai da lista decifrada, e o resultado diz ao
-//! chamador o que fazer — aceitar, perguntar ao usuário, ou recusar.
+//! Here there is no file. The decision comes from the decrypted list, and the
+//! result tells the caller what to do — accept, ask the user, or refuse.
 
 use russh::keys::PublicKey;
 
 use crate::libs::known_hosts::{known_host_token, TrustedHost};
 
-/// O que fazer com a chave que o servidor apresentou.
+/// What to do with the key the server presented.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HostVerdict {
-    /// A chave já está no cofre para este host. Segue sem perguntar.
+    /// The key is already in the vault for this host. Proceeds without asking.
     Trusted,
-    /// Host sem nenhuma chave deste tipo. Precisa da confirmação do usuário.
+    /// A host with no key of this type. Needs the user's confirmation.
     Unknown { fingerprint: String },
-    /// Há chave deste tipo para este host, e é OUTRA.
+    /// There is a key of this type for this host, and it is a DIFFERENT one.
     ///
-    /// Não é "desconhecido": é a situação em que o OpenSSH grita. Pode ser
-    /// rotação legítima da chave do servidor, e pode ser um intermediário. A
-    /// interface precisa dizer qual das duas, e nunca tratar como novidade.
+    /// This is not "unknown": it is the situation where OpenSSH shouts. It may be
+    /// a legitimate rotation of the server's key, and it may be a man in the
+    /// middle. The interface has to say which of the two, and never treat it as
+    /// something new.
     Changed {
         fingerprint: String,
         known_fingerprint: String,
     },
-    /// A chave está marcada como revogada no cofre.
+    /// The key is marked as revoked in the vault.
     Revoked { fingerprint: String },
 }
 
-/// Decide o destino de uma chave de host.
+/// Decides the fate of a host key.
 ///
-/// `hosts` é a lista viva do cofre; `host` e `port` são o destino que o usuário
-/// pediu, não o que o servidor afirma ser.
+/// `hosts` is the vault's live list; `host` and `port` are the destination the
+/// user asked for, not what the server claims to be.
 pub fn verify_host_key(
     hosts: &[TrustedHost],
     host: &str,
@@ -47,8 +48,8 @@ pub fn verify_host_key(
     let encoded = encode_key(presented);
     let fingerprint = fingerprint_of(presented);
 
-    // Só os registros deste host. O casamento é pelo token canônico, então
-    // `[host]:porta` e a porta 22 implícita batem como o OpenSSH espera.
+    // Only the records of this host. Matching is by the canonical token, so
+    // `[host]:port` and the implicit port 22 match the way OpenSSH expects.
     let for_host: Vec<&TrustedHost> = hosts
         .iter()
         .filter(|entry| known_host_token(&entry.host, entry.port) == token)
@@ -64,7 +65,7 @@ pub fn verify_host_key(
         return HostVerdict::Trusted;
     }
 
-    // Mesmo host, mesmo algoritmo, chave diferente: trocou.
+    // Same host, same algorithm, different key: it changed.
     if let Some(other) = for_host.iter().find(|entry| entry.key_type == key_type) {
         return HostVerdict::Changed {
             fingerprint,
@@ -75,11 +76,11 @@ pub fn verify_host_key(
     HostVerdict::Unknown { fingerprint }
 }
 
-/// Ordem de preferência de chave de host para um destino já conhecido.
+/// Preference order of host keys for an already known destination.
 ///
-/// Sem isto, um servidor que o cofre conhece pela ed25519 pode negociar ecdsa e
-/// o usuário ver "host desconhecido" quando a chave na verdade confere. O
-/// OpenSSH faz o mesmo: oferece primeiro o que já está no known_hosts.
+/// Without this, a server the vault knows by its ed25519 key may negotiate
+/// ecdsa and the user sees "unknown host" when the key actually matches.
+/// OpenSSH does the same: it offers first what is already in known_hosts.
 pub fn preferred_key_types(hosts: &[TrustedHost], host: &str, port: u16) -> Vec<String> {
     let token = known_host_token(host, port);
     let mut out: Vec<String> = Vec::new();
@@ -96,7 +97,7 @@ pub fn preferred_key_types(hosts: &[TrustedHost], host: &str, port: u16) -> Vec<
     out
 }
 
-/// O registro a gravar quando o usuário aceita a chave.
+/// The record to write when the user accepts the key.
 pub fn trusted_from(host: &str, port: u16, presented: &PublicKey) -> TrustedHost {
     TrustedHost {
         host: host.to_string(),
@@ -107,13 +108,13 @@ pub fn trusted_from(host: &str, port: u16, presented: &PublicKey) -> TrustedHost
     }
 }
 
-/// Base64 do blob da chave, como ele aparece numa linha de `known_hosts`.
+/// Base64 of the key blob, as it appears on a `known_hosts` line.
 fn encode_key(key: &PublicKey) -> String {
     use base64::{engine::general_purpose::STANDARD, Engine as _};
     STANDARD.encode(key.to_bytes().unwrap_or_default())
 }
 
-/// Impressão digital no formato que o OpenSSH mostra: `SHA256:...`.
+/// Fingerprint in the format OpenSSH shows: `SHA256:...`.
 pub fn fingerprint_of(key: &PublicKey) -> String {
     key.fingerprint(Default::default()).to_string()
 }
@@ -129,16 +130,16 @@ fn fingerprint_of_encoded(key_type: &str, encoded: &str) -> String {
 mod tests {
     use super::*;
 
-    /// Chaves publicas reais e fixas. Nao sao geradas no teste porque o RNG do
-    /// `ssh-key` e de outra versao do `rand_core` que a do projeto, e chave
-    /// publica nao e segredo: fixa-las deixa o teste deterministico.
+    /// Real, fixed public keys. They are not generated in the test because the RNG of
+    /// `ssh-key` is from a different `rand_core` version than the project's, and a
+    /// public key is not a secret: fixing them makes the test deterministic.
     const ED25519_A: &str =
         "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIO4d3EuslwxCa1W83k7OkxvRItjniUVhuLApZquyLkOc";
     const ED25519_B: &str =
         "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEVw/iUK1gjwHK/LKeLv/kqRnp4lcqUDJsMOjS0s/ph8";
 
     fn key(openssh: &str) -> PublicKey {
-        PublicKey::from_openssh(openssh).expect("chave de teste valida")
+        PublicKey::from_openssh(openssh).expect("valid test key")
     }
 
     fn trusted(host: &str, port: u16, openssh: &str) -> TrustedHost {
@@ -154,7 +155,7 @@ mod tests {
         );
     }
 
-    /// Host sem nenhuma chave registrada: tem de perguntar, nunca aceitar.
+    /// A host with no recorded key: it has to ask, never accept.
     #[test]
     fn an_unseen_host_must_be_confirmed() {
         match verify_host_key(&[], "novo.exemplo", 22, &key(ED25519_A)) {
@@ -165,11 +166,11 @@ mod tests {
         }
     }
 
-    /// Chave trocada NAO pode virar "host desconhecido".
+    /// A changed key must NOT become "unknown host".
     ///
-    /// E a situacao em que o OpenSSH grita: pode ser rotacao legitima do
-    /// servidor, pode ser um intermediario. Tratar como novidade faria a
-    /// interface pedir uma confirmacao banal para o caso mais perigoso.
+    /// It is the situation where OpenSSH shouts: it may be a legitimate rotation of
+    /// the server, it may be a man in the middle. Treating it as new would make the
+    /// interface ask for a trivial confirmation in the most dangerous case.
     #[test]
     fn a_changed_key_is_not_reported_as_unknown() {
         let hosts = vec![trusted("srv.exemplo", 22, ED25519_A)];
@@ -186,7 +187,7 @@ mod tests {
         }
     }
 
-    /// A porta faz parte da identidade do host.
+    /// The port is part of the host's identity.
     #[test]
     fn the_port_is_part_of_the_host_identity() {
         let hosts = vec![trusted("srv.exemplo", 22, ED25519_A)];
@@ -201,7 +202,7 @@ mod tests {
         ));
     }
 
-    /// Chave revogada nao e aceita, mesmo estando no cofre.
+    /// A revoked key is not accepted, even though it is in the vault.
     #[test]
     fn a_revoked_key_is_refused() {
         let mut registro = trusted("srv.exemplo", 22, ED25519_A);
@@ -213,7 +214,7 @@ mod tests {
         ));
     }
 
-    /// Chave de OUTRO host nao serve, ainda que esteja no cofre.
+    /// A key of ANOTHER host does not serve, even though it is in the vault.
     #[test]
     fn a_key_from_another_host_does_not_count() {
         let hosts = vec![trusted("outro.exemplo", 22, ED25519_A)];
@@ -223,10 +224,10 @@ mod tests {
         ));
     }
 
-    /// A ordem de preferencia poe primeiro o que o cofre ja conhece.
+    /// The preference order puts first what the vault already knows.
     ///
-    /// Sem isso, um servidor conhecido pela ed25519 podia negociar ecdsa e o
-    /// usuario via "host desconhecido" com a chave conferindo.
+    /// Without this, a server known by its ed25519 key could negotiate ecdsa and
+    /// the user would see "unknown host" with the key matching.
     #[test]
     fn preferred_types_lead_with_what_the_vault_knows() {
         let hosts = vec![trusted("srv.exemplo", 22, ED25519_A)];
@@ -238,7 +239,7 @@ mod tests {
         assert!(preferred_key_types(&hosts, "outro.exemplo", 22).is_empty());
     }
 
-    /// Revogada nao entra na preferencia de negociacao.
+    /// A revoked key does not enter the negotiation preference.
     #[test]
     fn a_revoked_type_is_not_preferred() {
         let mut registro = trusted("srv.exemplo", 22, ED25519_A);
@@ -246,7 +247,7 @@ mod tests {
         assert!(preferred_key_types(&[registro], "srv.exemplo", 22).is_empty());
     }
 
-    /// O que vai para o cofre reproduz a chave apresentada.
+    /// What goes to the vault reproduces the presented key.
     #[test]
     fn the_stored_record_round_trips() {
         let apresentada = key(ED25519_A);

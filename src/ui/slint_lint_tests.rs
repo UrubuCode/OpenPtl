@@ -1,14 +1,15 @@
-//! Verificações sobre os arquivos `.slint`, feitas como teste.
+//! Checks on the `.slint` files, run as tests.
 //!
-//! O Slint aceita em silêncio coisas que só aparecem na tela: componente sem
-//! base vira 0×0 sem aviso, e callback sem handler devolve o padrão do tipo.
-//! Conveniente para compilar página sem backend, caro quando o silêncio esconde
-//! um defeito. Estes testes trocam o silêncio por falha de build.
+//! Slint silently accepts things that only show up on screen: a component with
+//! no base becomes 0×0 without a warning, and a callback with no handler
+//! returns the type's default. Convenient for compiling a page without a
+//! backend, expensive when the silence hides a defect. These tests trade the
+//! silence for a build failure.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// Todo arquivo `.slint` do projeto.
+/// Every `.slint` file in the project.
 fn slint_files() -> Vec<PathBuf> {
     fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
         let Ok(entries) = fs::read_dir(dir) else {
@@ -29,16 +30,16 @@ fn slint_files() -> Vec<PathBuf> {
     out
 }
 
-/// Todo componente declara de quem herda.
+/// Every component declares what it inherits from.
 ///
-/// Sem base, a raiz é o builtin `Empty`, que fora de um layout assume o tamanho
-/// implícito — zero — e é centralizado na janela. Foi assim que `Overlays`
-/// ficou 0×0 e levou junto a modal de conexões, a gaveta do keychain e a
-/// confirmação de chave de host: a propriedade de abertura mudava certo, só não
-/// havia área onde desenhar.
+/// Without a base, the root is the builtin `Empty`, which outside a layout
+/// takes the implicit size — zero — and is centred in the window. That is how
+/// `Overlays` ended up 0×0 and took with it the connections modal, the keychain
+/// drawer and the host key confirmation: the open property changed correctly,
+/// there was just no area to draw in.
 #[test]
 fn every_component_declares_what_it_inherits() {
-    let mut faltando = Vec::new();
+    let mut missing = Vec::new();
 
     for path in slint_files() {
         let Ok(content) = fs::read_to_string(&path) else {
@@ -53,59 +54,59 @@ fn every_component_declares_what_it_inherits() {
             let Some(rest) = declaration else {
                 continue;
             };
-            // `Nome {` sem `inherits` no meio.
+            // `Name {` with no `inherits` in the middle.
             if rest.trim_end().ends_with('{') && !rest.contains(" inherits ") {
-                faltando.push(format!("{}:{}: {}", path.display(), number + 1, trimmed));
+                missing.push(format!("{}:{}: {}", path.display(), number + 1, trimmed));
             }
         }
     }
 
     assert!(
-        faltando.is_empty(),
-        "componente sem `inherits` vira 0x0 e some da tela:\n{}",
-        faltando.join("\n")
+        missing.is_empty(),
+        "a component without `inherits` becomes 0x0 and disappears from the screen:\n{}",
+        missing.join("\n")
     );
 }
 
-/// Toda modal e gaveta recorta o próprio painel.
+/// Every modal and drawer clips its own panel.
 ///
-/// Com `clip`, geometria quebrada faz o painel sumir — sintoma óbvio. Sem ele,
-/// o conteúdo transborda e aparece solto sobre a página, sem fundo atrás, que é
-/// bem mais difícil de ligar à causa.
+/// With `clip`, broken geometry makes the panel vanish — an obvious symptom.
+/// Without it, the content overflows and shows up loose over the page with no
+/// background behind it, which is much harder to tie back to the cause.
 #[test]
 fn modal_and_drawer_clip_their_panel() {
     for name in ["ui/patterns/modal.slint", "ui/patterns/drawer.slint"] {
         let content = fs::read_to_string(name).unwrap_or_default();
         assert!(
             content.contains("clip: true"),
-            "{} precisa recortar o painel: sem isso, geometria quebrada vaza \
-             conteudo em vez de sumir",
+            "{} must clip its panel: without that, broken geometry leaks \
+             content instead of vanishing",
             name
         );
     }
 }
 
-/// Linha de lista deve ter altura mínima, e não só altura.
+/// A list row must declare a minimum height, not just a height.
 ///
-/// Dentro de um layout quem decide é a altura preferida, e um `Rectangle`
-/// cujos filhos estão todos posicionados à mão não tem nenhuma: o layout
-/// esmaga a linha para zero. Foi o que aconteceu com a tabela do explorador
-/// quando o corpo da linha passou a viver dentro de um retângulo próprio,
-/// para poder deslizar e ganhar sombra ao ser segurado.
+/// Inside a layout what decides is the preferred height, and a `Rectangle`
+/// whose children are all positioned by hand has none: the layout crushes the
+/// row to zero. That is what happened to the explorer table when the row body
+/// moved into a rectangle of its own, so it could slide and gain a shadow
+/// when held.
 ///
-/// O Slint recusa `height` e `min-height` juntos, então quem é item de lista
-/// declara só `min-height`. Esta verificação é estreita de propósito: vale
-/// para os componentes que um `for` instancia dentro de um layout.
+/// Slint refuses `height` and `min-height` together, so whatever is a list
+/// item declares only `min-height`. This check is narrow on purpose: it
+/// applies to the components that a `for` instantiates inside a layout.
 #[test]
 fn a_list_row_declares_a_minimum_height() {
     const ROWS: [&str; 1] = ["ui/components/file-line.slint"];
 
     for path in ROWS {
-        let source = fs::read_to_string(path).expect("linha de lista sumiu do projeto");
+        let source = fs::read_to_string(path).expect("the list row went missing from the project");
 
         assert!(
             source.contains("min-height:"),
-            "{path} nao declara min-height: dentro de um layout a linha vira 0px",
+            "{path} does not declare min-height: inside a layout the row becomes 0px",
         );
     }
 }

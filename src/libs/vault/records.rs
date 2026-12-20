@@ -1,16 +1,16 @@
 use super::*;
 
 impl VaultManager {
-    /// Perfis para LISTAR: sem senha e sem chave privada.
+    /// Profiles to LIST: without password and without private key.
     ///
-    /// A regra do projeto diz que lista carrega resumo e que o conteúdo completo
-    /// só sai do cofre para preencher um formulário de edição. O acessor
-    /// devolvia tudo e confiava no mapeador para descartar: cada chamada criava
-    /// uma cópia em claro de todo segredo do cofre, à toa. Quem edita usa
-    /// `profile_by_id`, que é outro caminho.
+    /// The project rule says a list carries a summary and the full content
+    /// only leaves the vault to fill an edit form. The accessor
+    /// returned everything and trusted the mapper to discard: every call created
+    /// a clear copy of every secret in the vault, for nothing. Whoever edits uses
+    /// `profile_by_id`, which is another path.
     ///
-    /// Isto NÃO altera o que vai para o disco: o `persist` lê do payload do
-    /// runtime, não daqui.
+    /// This does NOT change what goes to disk: `persist` reads from the runtime
+    /// payload, not from here.
     pub fn connections_list(&self) -> Result<Vec<ConnectionProfile>> {
         let mut connections = self.payload()?.connections.clone();
         for profile in &mut connections {
@@ -29,7 +29,7 @@ impl VaultManager {
         }
 
         if uuid::Uuid::parse_str(profile.id.trim()).is_err() {
-            return Err(anyhow!("ID de host invalido: deve ser UUID"));
+            return Err(anyhow!("Invalid host ID: must be a UUID"));
         }
 
         if profile.port == 0 {
@@ -64,7 +64,7 @@ impl VaultManager {
         self.connections_delete(&[id.to_string()])
     }
 
-    /// Várias de uma vez, num lote só.
+    /// Several at once, in a single batch.
     pub fn connections_delete(&mut self, ids: &[String]) -> Result<()> {
         self.assert_unlocked()?;
         let payload = self.payload_mut()?;
@@ -85,7 +85,7 @@ impl VaultManager {
             .iter()
             .find(|item| item.id == id)
             .cloned()
-            .ok_or_else(|| anyhow!("Perfil {} nao encontrado", id))?;
+            .ok_or_else(|| anyhow!("Profile {} not found", id))?;
         profile.normalize_protocols();
         Ok(profile)
     }
@@ -96,12 +96,12 @@ impl VaultManager {
             .iter()
             .find(|item| item.id == id)
             .cloned()
-            .ok_or_else(|| anyhow!("Keychain {} nao encontrado", id))
+            .ok_or_else(|| anyhow!("Keychain {} not found", id))
     }
 
-    /// Credenciais para LISTAR: sem senha e sem chave privada.
+    /// Credentials to LIST: without password and without private key.
     ///
-    /// Mesma razão de `connections_list`. Quem edita usa `keychain_by_id`.
+    /// Same reason as `connections_list`. Whoever edits uses `keychain_by_id`.
     pub fn keychain_list(&self) -> Result<Vec<KeychainEntry>> {
         let mut entries = self.payload()?.keychain.clone();
         for entry in &mut entries {
@@ -120,7 +120,7 @@ impl VaultManager {
         }
 
         if uuid::Uuid::parse_str(entry.id.trim()).is_err() {
-            return Err(anyhow!("ID de keychain invalido: deve ser UUID"));
+            return Err(anyhow!("Invalid keychain ID: must be a UUID"));
         }
 
         entry.name = entry.name.trim().to_string();
@@ -130,12 +130,12 @@ impl VaultManager {
         entry.passphrase = normalize_option(entry.passphrase);
 
         if entry.name.is_empty() {
-            return Err(anyhow!("Nome e obrigatorio no keychain"));
+            return Err(anyhow!("Name is required in the keychain"));
         }
 
         if entry.private_key.is_none() && entry.public_key.is_none() && entry.password.is_none() {
             return Err(anyhow!(
-                "Informe ao menos uma credencial no keychain (senha, chave privada ou chave publica)"
+                "Enter at least one credential in the keychain (password, private key or public key)"
             ));
         }
 
@@ -197,13 +197,13 @@ impl VaultManager {
         server.address = server.address.trim().trim_end_matches('/').to_string();
 
         if server.label.is_empty() {
-            return Err(anyhow!("Label e obrigatorio"));
+            return Err(anyhow!("Label is required"));
         }
         if server.address.is_empty() {
-            return Err(anyhow!("Endereco e obrigatorio"));
+            return Err(anyhow!("Address is required"));
         }
         if !server.address.starts_with("http://") && !server.address.starts_with("https://") {
-            return Err(anyhow!("Endereco deve comecar com http:// ou https://"));
+            return Err(anyhow!("Address must start with http:// or https://"));
         }
 
         let payload = self.payload_mut()?;
@@ -220,7 +220,7 @@ impl VaultManager {
     pub fn auth_server_delete(&mut self, id: &str) -> Result<()> {
         self.assert_unlocked()?;
         if id == "default" {
-            return Err(anyhow!("Nao e possivel remover o servidor padrao"));
+            return Err(anyhow!("The default server cannot be removed"));
         }
         let is_remote = self
             .payload()?
@@ -230,7 +230,7 @@ impl VaultManager {
             .map(|s| s.from_remote)
             .unwrap_or(false);
         if is_remote {
-            return Err(anyhow!("Nao e possivel remover servidor remoto"));
+            return Err(anyhow!("A remote server cannot be removed"));
         }
         let payload = self.payload_mut()?;
         payload.auth_servers.retain(|s| s.id != id);
@@ -259,7 +259,7 @@ impl VaultManager {
             .find(|s| s.id == selected_id)
             .cloned()
             .or_else(|| Some(AuthServer::default_server()))
-            .ok_or_else(|| anyhow!("Servidor de auth nao encontrado"))
+            .ok_or_else(|| anyhow!("Auth server not found"))
     }
 
     pub fn settings_get(&self) -> Result<AppSettings> {

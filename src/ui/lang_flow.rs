@@ -129,22 +129,22 @@ mod tests {
         }
     }
 
-    /// A sentence nobody translated must still arrive translated once it is.
     /// Proves the catalogue the binary reads and the one Slint bundled are
     /// the same file, which is the only reason one JSON can serve both.
+    ///
+    /// It asks the catalogue by name instead of putting a language in force:
+    /// the language in force is global, so a test that switched it would race
+    /// every other test running beside it in the same process.
     #[test]
     fn the_domain_reads_the_same_catalogue_the_interface_does() {
         let generated = std::path::Path::new(env!("OUT_DIR")).join("main.rs");
         let source = std::fs::read_to_string(&generated).expect("the generated interface");
 
-        lang::use_language("pt-BR");
-        let translated = lang::tr("Theme");
-        assert_ne!(translated, "Theme", "the domain did not translate");
+        let translated = lang::text_in("pt-BR", "Theme").expect("the domain has the sentence");
+        assert_ne!(translated, "Theme");
         assert!(
-            source.contains(&translated),
+            source.contains(translated),
             "the interface bundled a different text for the same sentence"
         );
-
-        lang::use_language(lang::ENGLISH);
     }
 }

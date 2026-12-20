@@ -12,14 +12,14 @@ use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
 /// The key carrying a catalogue's plural rule rather than a sentence.
-pub const PLURAL_KEY: &str = "@plural";
+pub(super) const PLURAL_KEY: &str = "@plural";
 
 /// A language the binary carries, and its catalogue as raw JSON.
 ///
 /// Listed by hand because `include_str!` takes a literal. A new language is
 /// a file in `lang/` and a line here, and the test below refuses a line
 /// whose catalogue does not parse.
-pub const BUNDLED: &[(&str, &str)] = &[("pt-BR", include_str!("../../lang/pt-BR.json"))];
+pub(super) const BUNDLED: &[(&str, &str)] = &[("pt-BR", include_str!("../../lang/pt-BR.json"))];
 
 /// What English is called, for the picker and for `Language::tag`.
 pub const ENGLISH: &str = "en";
@@ -91,6 +91,16 @@ fn plural_index(rule: &str, count: i64) -> usize {
         "nplurals=2;plural=(n>1);" => usize::from(count > 1),
         _ => usize::from(count != 1),
     }
+}
+
+/// The translation a NAMED language gives a sentence, without putting that
+/// language in force.
+///
+/// For tests. The language in force is global, because the domain renders
+/// sentences off the interface thread; a test that switched it would race
+/// every other test in the same process.
+pub fn text_in(tag: &str, english: &str) -> Option<&'static str> {
+    all().get(tag)?.text(english)
 }
 
 /// Every catalogue, parsed once.

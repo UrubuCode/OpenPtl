@@ -1,8 +1,8 @@
-//! Fluxo de configurações e bloqueio manual do cofre.
+//! Settings flow and manual vault locking.
 //!
-//! O rascunho da interface cobre apenas as preferências cujo comportamento já
-//! existe no binário nativo. As demais continuam guardadas no cofre intactas:
-//! salvar aqui nunca as sobrescreve com valores inventados.
+//! The interface draft covers only the preferences whose behaviour already
+//! exists in the native binary. The others stay in the vault untouched:
+//! saving here never overwrites them with invented values.
 
 use std::sync::Arc;
 
@@ -10,6 +10,7 @@ use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
 use super::{AppWindow, SelectOption, SettingsDraft, SettingsStore};
 use crate::backend::Backend;
+use crate::lang;
 use crate::libs::models::AppSettings;
 
 pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
@@ -33,7 +34,7 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
                 window.global::<SettingsStore>().set_draft(to_draft(&saved));
                 window
                     .global::<SettingsStore>()
-                    .set_message("Preferências salvas.".into());
+                    .set_message(lang::tr("Preferences saved.").into());
             }
             Err(error) => window
                 .global::<SettingsStore>()
@@ -69,8 +70,8 @@ pub fn refresh(window: &AppWindow, backend: &Backend) {
 fn to_draft(settings: &AppSettings) -> SettingsDraft {
     SettingsDraft {
         inactivity_lock_minutes: settings.inactivity_lock_minutes.to_string().into(),
-        // Deste aparelho, nao do cofre: o teto e sobre quem pode chegar
-        // perto desta maquina.
+        // This device's, not the vault's: the ceiling is about who can get
+        // near this machine.
         standby_lock_minutes: crate::libs::preferences::load()
             .standby_lock_minutes
             .to_string()
@@ -83,8 +84,8 @@ fn to_draft(settings: &AppSettings) -> SettingsDraft {
     }
 }
 
-/// Aplica o rascunho sobre as configurações vindas do cofre, preservando todo
-/// campo que a interface ainda não expõe.
+/// Applies the draft over the settings coming from the vault, preserving every
+/// field the interface does not expose yet.
 fn merge(mut settings: AppSettings, draft: &SettingsDraft) -> AppSettings {
     settings.inactivity_lock_minutes = parse_or_keep(
         &draft.inactivity_lock_minutes,
@@ -106,13 +107,13 @@ fn merge(mut settings: AppSettings, draft: &SettingsDraft) -> AppSettings {
     settings
 }
 
-/// Texto inválido mantém o valor atual em vez de zerar a preferência.
+/// Invalid text keeps the current value instead of zeroing the preference.
 fn parse_or_keep(value: &slint::SharedString, current: u32) -> u32 {
     value.trim().parse().unwrap_or(current)
 }
 
-/// Troca de senha mestre. O resultado aparece na própria seção de segurança,
-/// não numa mensagem global: é ali que o usuário está olhando.
+/// Master password change. The result shows in the security section itself,
+/// not in a global message: that is where the user is looking.
 fn bind_master_password(window: &AppWindow, backend: Arc<Backend>) {
     let handle = window.as_weak();
     window.global::<SettingsStore>().on_master_password_changed(
@@ -124,7 +125,7 @@ fn bind_master_password(window: &AppWindow, backend: Arc<Backend>) {
             match backend.change_master_password(&current, &next, &confirmation) {
                 Ok(()) => window
                     .global::<SettingsStore>()
-                    .set_password_message("Senha mestre atualizada.".into()),
+                    .set_password_message(lang::tr("Master password updated.").into()),
                 Err(error) => window
                     .global::<SettingsStore>()
                     .set_password_message(format!("{error}").into()),
@@ -133,7 +134,7 @@ fn bind_master_password(window: &AppWindow, backend: Arc<Backend>) {
     );
 }
 
-/// Tema de cores. Fora de `SettingsDraft` porque vive fora do cofre.
+/// Colour theme. Outside `SettingsDraft` because it lives outside the vault.
 fn bind_theme(window: &AppWindow) {
     super::theme_flow::bind(window);
     window
@@ -153,16 +154,16 @@ fn bind_theme(window: &AppWindow) {
         });
 }
 
-/// Qual editor o duplo clique usa. Fora de `SettingsDraft` porque vive fora
-/// do cofre, pela mesma razão do tema.
+/// Which editor a double click uses. Outside `SettingsDraft` because it lives
+/// outside the vault, for the same reason as the theme.
 fn bind_editor(window: &AppWindow, backend: &Backend) {
     let store = window.global::<SettingsStore>();
 
-    // "Embutido" encabeça a lista e é o padrão: é o único que sempre existe,
-    // e os outros dependem do que a máquina tem instalado.
+    // "Built-in" heads the list and is the default: it is the only one that
+    // always exists, and the others depend on what the machine has installed.
     let mut options = vec![SelectOption {
         id: "".into(),
-        label: "Editor embutido".into(),
+        label: lang::tr("Built-in editor").into(),
     }];
     options.extend(
         backend
@@ -179,9 +180,9 @@ fn bind_editor(window: &AppWindow, backend: &Backend) {
         .iter()
         .find(|option| option.id == chosen.as_str())
         .map(|option| option.label.clone())
-        // O editor escolhido foi desinstalado: dizer isso é melhor do que
-        // mostrar um campo em branco e deixar o usuário adivinhar.
-        .unwrap_or_else(|| "Editor que nao esta mais instalado".into());
+        // The chosen editor was uninstalled: saying so is better than showing
+        // a blank field and leaving the user to guess.
+        .unwrap_or_else(|| lang::tr("Editor that is no longer installed").into());
 
     store.set_editors(ModelRc::new(VecModel::from(options)));
     store.set_editor(chosen.into());

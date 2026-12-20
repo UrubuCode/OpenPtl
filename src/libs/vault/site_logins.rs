@@ -1,8 +1,8 @@
-//! Logins de site, em `site_logins.bin`.
+//! Site logins, in `site_logins.bin`.
 //!
-//! O arquivo é decifrado a cada pedido e zerado ao sair de escopo: ao
-//! contrário dos perfis, estes segredos não ficam na memória enquanto o cofre
-//! está aberto.
+//! The file is decrypted on every request and zeroed on leaving scope: unlike
+//! the profiles, these secrets do not stay in memory while the vault
+//! is open.
 
 use super::*;
 use crate::constants::SITE_LOGINS_FILE_NAME;
@@ -15,7 +15,7 @@ impl VaultManager {
         self.storage_root.join(SITE_LOGINS_FILE_NAME)
     }
 
-    /// Lista por título, sem segredos.
+    /// List by title, without secrets.
     pub fn site_logins_list(&self) -> Result<Vec<SiteLoginSummary>> {
         self.assert_unlocked()?;
         let mut logins: Vec<_> = self
@@ -35,14 +35,14 @@ impl VaultManager {
         Ok(logins)
     }
 
-    /// O login inteiro, com a senha: só para editar ou preencher.
+    /// The whole login, with the password: only to edit or fill in.
     pub fn site_login(&self, id: &str) -> Result<SiteLogin> {
         self.assert_unlocked()?;
         self.read_site_logins_store()?
             .logins
             .into_iter()
             .find(|login| login.id == id)
-            .ok_or_else(|| anyhow!("Login não encontrado"))
+            .ok_or_else(|| anyhow!("Login not found"))
     }
 
     pub fn site_login_save(&mut self, mut login: SiteLogin) -> Result<SiteLogin> {
@@ -57,13 +57,13 @@ impl VaultManager {
             login.created_at = now;
             payload.logins.push(login.clone());
         } else {
-            // Id que sumiu foi removido em outro aparelho: recriar em silêncio
-            // desfaria a remoção.
+            // An id that vanished was removed on another device: recreating it silently
+            // would undo the removal.
             let existing = payload
                 .logins
                 .iter_mut()
                 .find(|item| item.id == login.id)
-                .ok_or_else(|| anyhow!("Este login foi removido. Crie um novo."))?;
+                .ok_or_else(|| anyhow!("This login was removed. Create a new one."))?;
             login.created_at = existing.created_at;
             *existing = login.clone();
         }
@@ -73,20 +73,20 @@ impl VaultManager {
         Ok(login)
     }
 
-    /// Acrescenta vários logins de uma vez.
+    /// Adds several logins at once.
     ///
-    /// Existe porque importar chamando `site_login_save` em laço é
-    /// **quadrático**: cada chamada lê e reescreve o arquivo inteiro e, pior,
-    /// chama `capture_mutations`, que serializa TODO o cofre — conexões,
-    /// chaves, notas, hosts — para comparar com o diário. Mil logins eram mil
-    /// retratos do cofre inteiro. Aqui é uma leitura, uma escrita e um
-    /// retrato, e o tempo passa a crescer em linha reta.
+    /// It exists because importing by calling `site_login_save` in a loop is
+    /// **quadratic**: each call reads and rewrites the whole file and, worse,
+    /// calls `capture_mutations`, which serializes the WHOLE vault — connections,
+    /// keys, notes, hosts — to compare with the journal. A thousand logins were a thousand
+    /// snapshots of the whole vault. Here it is one read, one write and one
+    /// snapshot, and the time grows in a straight line.
     ///
-    /// `on_step` recebe quantos já foram preparados, para a barra andar. Ele
-    /// nunca vê o conteúdo: só o número.
+    /// `on_step` receives how many have been prepared, so the bar moves. It
+    /// never sees the content: only the number.
     ///
-    /// Um login inválido não derruba o lote; ele volta na contagem de
-    /// recusados. Perder noventa importações por causa de uma seria pior.
+    /// An invalid login does not bring the batch down; it comes back in the count of
+    /// refused ones. Losing ninety imports because of one would be worse.
     pub fn site_logins_add_many(
         &mut self,
         logins: Vec<SiteLogin>,
@@ -123,21 +123,21 @@ impl VaultManager {
         let before = payload.logins.len();
         payload.logins.retain(|login| login.id != id);
         if payload.logins.len() == before {
-            return Err(anyhow!("Login não encontrado"));
+            return Err(anyhow!("Login not found"));
         }
         self.write_site_logins_store(&payload)?;
         self.capture_mutations()
     }
 
-    /// Apaga todos os logins, num lote só.
+    /// Deletes all the logins, in a single batch.
     ///
-    /// Em lote pela mesma razão da importação: um a um, cada remoção reescreve
-    /// o arquivo e tira um retrato do cofre inteiro para o diário.
+    /// In a batch for the same reason as the import: one by one, each removal rewrites
+    /// the file and takes a snapshot of the whole vault for the journal.
     ///
-    /// Não passa pela lixeira. A lixeira existe para o clique errado numa
-    /// linha; isto aqui é um pedido explícito, com confirmação na tela, e
-    /// encher a lixeira com tudo o que se quis apagar só atrapalharia quem
-    /// está recomeçando a lista.
+    /// It does not go through the trash. The trash exists for the wrong click on a
+    /// row; this is an explicit request, with confirmation on screen, and
+    /// filling the trash with everything that was meant to be deleted would only get in the way of whoever
+    /// is starting the list over.
     pub fn site_logins_clear(&mut self) -> Result<usize> {
         self.assert_unlocked()?;
         let mut payload = self.read_site_logins_store()?;
@@ -151,11 +151,11 @@ impl VaultManager {
         Ok(removed)
     }
 
-    /// O diário tem logins, mas o arquivo nunca foi escrito aqui.
+    /// The journal has logins, but the file was never written here.
     ///
-    /// Acontece ao atualizar um aparelho que já recebia o estado de outro mais
-    /// novo. Sem reconhecer o caso, a primeira captura compararia "nenhum
-    /// login" com o diário e apagaria todos, em todos os aparelhos.
+    /// It happens when updating a device that was already receiving the state of a newer
+    /// one. Without recognizing the case, the first capture would compare "no
+    /// login" with the journal and delete them all, on every device.
     pub(super) fn site_logins_unwritten(&self, store: &MutationStore) -> bool {
         !self.site_logins_path().exists()
             && !store.state.live_records(EntityKind::SiteLogin).is_empty()
@@ -202,7 +202,7 @@ fn normalize(login: &mut SiteLogin) -> Result<()> {
         }
     }
     login.uris = uris;
-    // Chave ruim aparece agora, e não na hora de entrar no site.
+    // A bad key shows up now, and not when logging in to the site.
     if !login.totp.is_empty() {
         Totp::parse(login.totp.expose())?;
     }
@@ -212,7 +212,7 @@ fn normalize(login: &mut SiteLogin) -> Result<()> {
         let first = login
             .uris
             .first()
-            .ok_or_else(|| anyhow!("Informe um nome ou o endereço do site"))?;
+            .ok_or_else(|| anyhow!("Enter a name or the site address"))?;
         login.title = first
             .uri
             .split_once("://")
@@ -222,18 +222,18 @@ fn normalize(login: &mut SiteLogin) -> Result<()> {
     Ok(())
 }
 
-/// Há uma chave só na tela para todos os endereços: ela está ligada quando
-/// nenhum vale para subdomínio.
+/// There is a single switch on screen for all the addresses: it is on when
+/// none applies to subdomains.
 pub fn sites_are_exact(uris: &[SiteUri]) -> bool {
     let wide = |item: &SiteUri| item.matching == SiteMatch::BaseDomain;
     !uris.is_empty() && !uris.iter().any(wide)
 }
 
-/// Troca os endereços pelos digitados, sem perder a regra de cada um.
+/// Swaps the addresses for the typed ones, without losing each one's rule.
 ///
-/// Só muda a regra de quem já estava lá se o usuário mexeu na chave, e mesmo
-/// assim "nunca" continua "nunca": a tela não o mostra, então ninguém pediu
-/// para tirá-lo.
+/// It only changes the rule of whoever was already there if the user touched the switch, and even
+/// then "never" stays "never": the screen does not show it, so nobody asked
+/// for it to be removed.
 pub fn replace_sites(login: &mut SiteLogin, typed: Vec<String>, exact: bool) {
     let chosen = if exact {
         SiteMatch::Host
@@ -257,16 +257,16 @@ pub fn replace_sites(login: &mut SiteLogin, typed: Vec<String>, exact: bool) {
         .collect();
 }
 
-/// Reduz o que foi digitado à origem: `exemplo.com/entrar` vira
-/// `https://exemplo.com`.
-/// A origem de um endereco digitado: `https://exemplo.com`, sem caminho.
+/// Reduces what was typed to the origin: `example.com/login` becomes
+/// `https://example.com`.
+/// The origin of a typed address: `https://example.com`, with no path.
 ///
-/// Publica porque o importador de navegador precisa da MESMA normalizacao
-/// para saber se um login ja existe. Uma segunda versao dela em outro
-/// arquivo concordaria hoje e divergiria na primeira correcao.
+/// Public because the browser importer needs the SAME normalization
+/// to know whether a login already exists. A second version of it in another
+/// file would agree today and diverge at the first fix.
 pub fn normalize_site(input: &str) -> Result<String> {
     let typed = input.trim();
-    let invalid = || anyhow!("Endereço de site inválido: {typed}");
+    let invalid = || anyhow!("Invalid site address: {typed}");
     let full = if typed.contains("://") {
         typed.to_string()
     } else {
@@ -274,7 +274,7 @@ pub fn normalize_site(input: &str) -> Result<String> {
     };
     let url = reqwest::Url::parse(&full).map_err(|_| invalid())?;
     let web = matches!(url.scheme(), "http" | "https");
-    // `https://banco.com@outro.org` é outro.org, e engana quem lê.
+    // `https://bank.com@other.org` is other.org, and fools whoever reads it.
     if !web || url.host_str().is_none() || !url.username().is_empty() || url.password().is_some() {
         return Err(invalid());
     }

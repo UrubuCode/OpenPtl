@@ -1,4 +1,4 @@
-//! As etapas de uma conexão que ainda não abriu, e o que fazer quando ela para.
+//! The stages of a connection that has not opened yet, and what to do when it stops.
 
 use std::sync::Arc;
 
@@ -6,6 +6,7 @@ use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
 use super::{AppWindow, ConnectLine, ConnectProgress, ConnectionStore, SessionStore};
 use crate::backend::{Backend, ConnectView};
+use crate::lang;
 
 pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
     let store = window.global::<SessionStore>();
@@ -42,7 +43,7 @@ pub(super) fn copy_log(backend: &Backend, id: &str) {
 pub(super) fn publish(window: &AppWindow, backend: &Backend) {
     let store = window.global::<SessionStore>();
     let views = backend.connecting();
-    // Chega a cada saída de qualquer terminal, quase sempre sem nada a mostrar.
+    // Arrives on every output of any terminal, almost always with nothing to show.
     if views.is_empty() && store.get_connecting().row_count() == 0 {
         return;
     }
@@ -60,7 +61,9 @@ pub(super) fn to_progress(view: &ConnectView) -> ConnectProgress {
         label: view.label.as_str().into(),
         stage: view.stage as i32,
         failure: view.failure.clone().unwrap_or_default().into(),
-        hint: view.hint().into(),
+        // `hint` is a `const` sentence in the domain, so the English IS the
+        // catalogue key and the translation happens here, where it is drawn.
+        hint: lang::tr(view.hint()).into(),
         waiting: view.waiting,
         lines: ModelRc::new(VecModel::from_iter(lines)),
     }
@@ -88,7 +91,7 @@ mod tests {
         view.failure = Some("Servidor recusou".into());
         let row = to_progress(&view);
         assert_eq!((row.stage, row.lines.row_count()), (3, 2));
-        assert!(row.hint.contains("senha"));
+        assert!(row.hint.contains("password"));
         let log = view.log();
         assert!(log.starts_with("maria@loja\n") && log.ends_with("Servidor recusou"));
     }

@@ -1,9 +1,9 @@
-//! Armazenamento remoto em memória, só para testes.
+//! In-memory remote storage, for tests only.
 //!
-//! Comporta-se como um destino honesto: ids estáveis e únicos, pasta que só
-//! existe depois de criada e nomes repetidos convivendo, como no Drive. Conta
-//! os downloads para que um teste possa provar que nada foi baixado duas vezes.
-
+//! It behaves like an honest destination: stable, unique ids, a folder that
+//! only exists once created and repeated names living side by side, as on
+//! Drive. It counts the downloads so that a test can prove nothing was
+//! downloaded twice.
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
@@ -30,14 +30,14 @@ impl MemoryStore {
     }
 
     fn with<T>(&self, apply: impl FnOnce(&mut Inner) -> T) -> T {
-        apply(&mut self.inner.lock().expect("armazenamento de teste"))
+        apply(&mut self.inner.lock().expect("test storage"))
     }
 
     pub(crate) fn downloads(&self) -> usize {
         self.with(|inner| inner.downloads)
     }
 
-    /// Nomes dos arquivos de um cofre, em ordem.
+    /// Names of a vault's files, in order.
     pub(crate) fn names(&self, vault_id: &str) -> Vec<String> {
         self.with(|inner| {
             let mut names: Vec<String> = inner
@@ -50,8 +50,8 @@ impl MemoryStore {
         })
     }
 
-    /// Troca o nome de um arquivo sem tocar no conteúdo, como faria alguém
-    /// com acesso de escrita à pasta.
+    /// Renames a file without touching the content, as someone with write
+    /// access to the folder would.
     pub(crate) fn rename(&self, vault_id: &str, from: &str, to: &str) {
         self.with(|inner| {
             for (file, _) in inner.folders.get_mut(vault_id).into_iter().flatten() {
@@ -87,7 +87,7 @@ impl RemoteStore for MemoryStore {
                 .folders
                 .get(folder)
                 .map(|files| files.iter().map(|(file, _)| file.clone()).collect())
-                .ok_or_else(|| anyhow!("pasta inexistente"))
+                .ok_or_else(|| anyhow!("folder does not exist"))
         })
     }
 
@@ -101,7 +101,7 @@ impl RemoteStore for MemoryStore {
             inner
                 .folders
                 .get_mut(folder)
-                .ok_or_else(|| anyhow!("pasta inexistente"))?
+                .ok_or_else(|| anyhow!("folder does not exist"))?
                 .push((file.clone(), content));
             Ok(file)
         })
@@ -116,7 +116,7 @@ impl RemoteStore for MemoryStore {
                 .flatten()
                 .find(|(stored, _)| stored.id == file.id)
                 .map(|(_, content)| content.clone())
-                .ok_or_else(|| anyhow!("arquivo inexistente"))
+                .ok_or_else(|| anyhow!("file does not exist"))
         })
     }
 
@@ -125,7 +125,7 @@ impl RemoteStore for MemoryStore {
             let files = inner
                 .folders
                 .get_mut(folder)
-                .ok_or_else(|| anyhow!("pasta inexistente"))?;
+                .ok_or_else(|| anyhow!("folder does not exist"))?;
             files.retain(|(stored, _)| stored.id != file.id);
             Ok(())
         })

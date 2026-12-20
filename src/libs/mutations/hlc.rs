@@ -1,23 +1,23 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-/// Relógio lógico híbrido.
+/// Hybrid logical clock.
 ///
-/// O `wall` continua legível para o usuário, mas a ordem nunca depende só
-/// dele: dois aparelhos com relógios diferentes ainda produzem uma sequência
-/// coerente porque quem recebe adianta o próprio relógio para o maior valor
-/// visto. Ordenar por data de criação no Drive não serviria — ela marca quando
-/// o arquivo subiu, não quando a mudança aconteceu, e um aparelho que ficou
-/// offline sobreescreveria edições mais novas.
+/// The `wall` stays readable to the user, but the order never depends on it
+/// alone: two devices with different clocks still produce a coherent sequence
+/// because the receiver moves its own clock forward to the largest value
+/// seen. Ordering by creation date on Drive would not work — it records when
+/// the file was uploaded, not when the change happened, and a device that
+/// stayed offline would overwrite newer edits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, Default)]
 pub struct Hlc {
     pub wall: i64,
     pub counter: u32,
 }
 
-/// Marca completa de uma operação. O `device` é o desempate final: sem ele,
-/// dois aparelhos que gerassem o mesmo `Hlc` aplicariam ordens diferentes e o
-/// estado divergiria em silêncio.
+/// Complete stamp of an operation. The `device` is the final tie-break: without it,
+/// two devices generating the same `Hlc` would apply different orders and the
+/// state would diverge silently.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct Stamp {
     pub hlc: Hlc,
@@ -30,17 +30,17 @@ impl Stamp {
     }
 }
 
-/// Quanto um relógio remoto pode estar à frente do nosso e ainda ser aceito.
+/// How far ahead of ours a remote clock may be and still be accepted.
 const MAX_CLOCK_SKEW_SECONDS: i64 = 24 * 60 * 60;
 
-/// Gerador do relógio, guardado junto com o estado local.
+/// Clock generator, kept together with the local state.
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
 pub struct HlcClock {
     last: Hlc,
 }
 
 impl HlcClock {
-    /// Marca uma operação local.
+    /// Stamps a local operation.
     pub fn tick(&mut self, now: i64) -> Hlc {
         if now > self.last.wall {
             self.last = Hlc {
@@ -53,19 +53,19 @@ impl HlcClock {
         self.last
     }
 
-    /// Absorve a marca de um lote recebido. Chamar isto ao aplicar mutações
-    /// remotas é o que garante causalidade: uma edição feita depois de ver a
-    /// mudança do outro aparelho recebe marca maior, mesmo com o relógio de
-    /// parede atrasado.
+    /// Absorbs the stamp of a received batch. Calling this when applying remote
+    /// mutations is what guarantees causality: an edit made after seeing the
+    /// other device's change gets a larger stamp, even with the wall clock
+    /// running behind.
     pub fn observe(&mut self, remote: Hlc, now: i64) -> Hlc {
-        // Um relógio remoto muito à frente arrasta todos os aparelhos com ele:
-        // o `wall` deixa de significar tempo e toda edição local futura nasce
-        // atrás, até o relógio real alcançar. A causalidade sobrevive, a
-        // legibilidade das datas não.
+        // A remote clock far ahead drags every device along with it: the
+        // `wall` stops meaning time and every future local edit is born
+        // behind, until the real clock catches up. Causality survives, the
+        // readability of the dates does not.
         //
-        // Aceitar até um dia à frente cobre fuso mal configurado e relógio
-        // desacertado sem deixar passar 2099. Além disso, o lote é aplicado
-        // (o CRDT é comutativo) mas não adianta o relógio.
+        // Accepting up to a day ahead covers a badly configured time zone and a
+        // clock that is off without letting 2099 through. Beyond that, the batch is applied
+        // (the CRDT is commutative) but does not advance the clock.
         let remote_wall = remote.wall.min(now.saturating_add(MAX_CLOCK_SKEW_SECONDS));
         let remote = Hlc {
             wall: remote_wall,
@@ -128,7 +128,7 @@ mod tests {
         assert_eq!(observed.wall, 9_000);
         assert!(observed.counter > 3);
 
-        // Uma edição local posterior tem de ficar depois do que foi observado.
+        // A later local edit has to end up after what was observed.
         let local = clock.tick(130);
         assert!(local > observed);
     }
@@ -143,11 +143,11 @@ mod tests {
         let high = Stamp::new(hlc, Uuid::from_u128(2));
         assert!(high > low);
     }
-    /// Um relogio remoto absurdamente adiantado nao arrasta o nosso.
+    /// An absurdly advanced remote clock does not drag ours along.
     ///
-    /// Sem o teto, um aparelho com o relogio em 2099 fazia toda edicao local
-    /// dos outros nascer atras ate o tempo real alcancar, e o `wall` deixava
-    /// de significar tempo.
+    /// Without the ceiling, a device with its clock at 2099 made every local
+    /// edit of the others be born behind until real time caught up, and the
+    /// `wall` stopped meaning time.
     #[test]
     fn an_absurdly_fast_remote_clock_is_capped() {
         let agora = 1_700_000_000;
@@ -160,13 +160,13 @@ mod tests {
         let visto = clock.observe(futuro, agora);
         assert!(
             visto.wall <= agora + 24 * 60 * 60,
-            "o relogio local nao pode ir para 2099: {} ",
+            "the local clock must not go to 2099: {} ",
             visto.wall
         );
     }
 
-    /// Desvio pequeno continua sendo absorvido: fuso mal configurado e relogio
-    /// desacertado sao comuns e nao podem travar a convergencia.
+    /// A small drift is still absorbed: a badly configured time zone and an off
+    /// clock are common and must not block convergence.
     #[test]
     fn a_small_skew_is_still_absorbed() {
         let agora = 1_700_000_000;

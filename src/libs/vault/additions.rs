@@ -1,24 +1,24 @@
-//! Acrescentar vários registros de uma vez, numa gravação só.
+//! Add several records at once, in a single write.
 //!
-//! Um por um, cada registro regravaria o cofre e viraria um lote próprio na
-//! sincronização; e uma falha no meio deixaria a importação pela metade.
+//! One by one, each record would rewrite the vault and become a batch of its own in
+//! synchronization; and a failure halfway would leave the import half done.
 
 use super::*;
 use crate::libs::known_hosts::{render_trusted_hosts, TrustedHost};
 use crate::libs::models::{Group, Placement};
 
-/// O que entra. Todo registro já vem com id.
+/// What goes in. Every record already comes with an id.
 #[derive(Default)]
 pub struct Additions {
     pub connections: Vec<ConnectionProfile>,
     pub keychain: Vec<KeychainEntry>,
     pub trusted: Vec<TrustedHost>,
     pub groups: Vec<Group>,
-    /// De conexões novas ou das que já estavam na raiz.
+    /// From new connections or from ones that were already at the root.
     pub places: Vec<Placement>,
-    /// Id e nome novo de conexões que já existem.
+    /// Id and new name of connections that already exist.
     pub renamed: Vec<(String, String)>,
-    /// Usuário e credencial para conexões, por id, que não têm credencial.
+    /// User and credential for connections, by id, that have no credential.
     pub completed: Vec<ConnectionProfile>,
 }
 
@@ -77,8 +77,8 @@ mod tests {
         let mut vault = test_vault_manager(&dir.path().join("cofre"));
         vault.init("senha-mestra-longa".into()).expect("init");
         let batches = |vault: &VaultManager| {
-            let session = vault.begin_sync().expect("sessao");
-            vault.pending_batches(&session).expect("lotes").len()
+            let session = vault.begin_sync().expect("session");
+            vault.pending_batches(&session).expect("batches").len()
         };
         let before = batches(&vault);
 
@@ -107,18 +107,18 @@ mod tests {
             }],
             ..Additions::default()
         };
-        vault.add_all(additions).expect("gravar");
+        vault.add_all(additions).expect("write");
         assert_eq!(batches(&vault), before + 1);
 
         vault.lock();
         assert!(vault.add_all(Additions::default()).is_err());
-        vault.unlock("senha-mestra-longa".into()).expect("abrir");
-        let names: Vec<_> = vault.connections_list().expect("lista");
+        vault.unlock("senha-mestra-longa".into()).expect("open");
+        let names: Vec<_> = vault.connections_list().expect("list");
         let mut names: Vec<_> = names.iter().map(|item| item.name.as_str()).collect();
-        // Reaberto, o cofre lista por id, que é sorteado.
+        // Reopened, the vault lists by id, which is random.
         names.sort_unstable();
         assert_eq!(names, ["A", "B"]);
-        assert_eq!(vault.keychain_list().expect("chaves").len(), 1);
+        assert_eq!(vault.keychain_list().expect("keys").len(), 1);
         assert_eq!(vault.trusted_hosts().expect("hosts").len(), 1);
     }
 }

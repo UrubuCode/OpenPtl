@@ -1,8 +1,8 @@
-//! Atalhos de teclado: publica a lista, grava as trocas e executa.
+//! Keyboard shortcuts: publishes the list, stores the changes and runs them.
 //!
-//! A tabela é `libs/shortcuts.rs`. Aqui só mora o que é de interface: o que
-//! a tela mostra, o que uma tecla faz, e o momento em que o usuário está
-//! gravando uma combinação nova.
+//! The table is `libs/shortcuts.rs`. Only what belongs to the interface lives
+//! here: what the screen shows, what a key does, and the moment the user is
+//! recording a new combination.
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -11,15 +11,16 @@ use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
 use super::WorkspaceStore;
 use super::{AppWindow, ConnectionStore, SettingsStore, ShellStore, ShortcutRow, ShortcutStore};
+use crate::lang;
 use crate::libs::preferences;
 use crate::libs::shortcuts::Shortcut;
 use crate::libs::shortcuts::{self, Binding};
 
 thread_local! {
-    /// O que o usuário trocou. Mantido em memória para a tecla não custar uma
-    /// leitura de disco a cada toque.
+    /// What the user changed. Kept in memory so a key press does not cost a
+    /// disk read.
     static CUSTOM: RefCell<BTreeMap<String, Binding>> = const { RefCell::new(BTreeMap::new()) };
-    /// O atalho que espera uma tecla, se algum.
+    /// The shortcut waiting for a key, if any.
     static CAPTURING: RefCell<Option<Shortcut>> = const { RefCell::new(None) };
 }
 
@@ -70,7 +71,7 @@ pub fn bind(window: &AppWindow) {
             publish(&window);
         });
 
-    // A tecla que ninguem mais quis vira acao do painel, se houver atalho.
+    // A key nobody else wanted becomes a panel action, if there is a shortcut.
     let handle = window.as_weak();
     window
         .global::<ShellStore>()
@@ -81,39 +82,37 @@ pub fn bind(window: &AppWindow) {
         });
 }
 
-/// Grava a combinação que o usuário acabou de pressionar.
+/// Stores the combination the user just pressed.
 fn capture(window: &AppWindow, text: &str, ctrl: bool, shift: bool, alt: bool) {
     let Some(target) = CAPTURING.with(|slot| *slot.borrow()) else {
         return;
     };
 
-    // Escape desiste. Sem saída o usuário ficaria preso num campo que engole
-    // toda tecla que ele tentasse usar para sair dele.
+    // Escape gives up. Without a way out the user would be stuck in a field
+    // that swallows every key they tried to use to leave it.
     if text == "\u{1b}" {
         stop_capturing(window);
         return;
     }
 
     let Some(binding) = Binding::capture(text, ctrl, shift, alt) else {
-        window
-            .global::<ShortcutStore>()
-            .set_message("Use Ctrl ou Alt junto: tecla sozinha pertence ao texto.".into());
+        window.global::<ShortcutStore>().set_message(
+            lang::tr("Use Ctrl or Alt together: a bare key belongs to the text.").into(),
+        );
         return;
     };
 
-    // Dois atalhos do mesmo escopo com a mesma tecla deixariam um deles morto
-    // sem nada na tela dizendo por quê.
+    // Two shortcuts in the same scope with the same key would leave one of
+    // them dead with nothing on screen saying why.
     let taken = current().into_iter().find(|(other, existing)| {
         *other != target && other.scope() == target.scope() && *existing == binding
     });
 
     if let Some((other, _)) = taken {
         window.global::<ShortcutStore>().set_message(
-            format!(
-                "{} ja usa {} em {}.",
-                other.label(),
-                binding.text(),
-                other.scope()
+            lang::tr_args(
+                "{} already uses {} in {}.",
+                &[&other.label(), &binding.text(), &scope_label(other.scope())],
             )
             .into(),
         );
@@ -123,8 +122,9 @@ fn capture(window: &AppWindow, text: &str, ctrl: bool, shift: bool, alt: bool) {
     let is_default = binding == target.default_binding();
     CUSTOM.with(|custom| {
         let mut custom = custom.borrow_mut();
-        // Voltar ao padrao apaga a entrada em vez de grava-la: assim um padrao
-        // que mude numa versao futura ainda alcanca quem nunca trocou nada.
+        // Going back to the default erases the entry instead of storing it: that
+        // way a default that changes in a future version still reaches whoever
+        // never changed anything.
         if is_default {
             custom.remove(target.id());
         } else {
@@ -145,8 +145,8 @@ fn stop_capturing(window: &AppWindow) {
 
 fn store() {
     let snapshot = CUSTOM.with(|custom| custom.borrow().clone());
-    // Falhar ao gravar nao desfaz: o atalho ja vale nesta sessao, e so a
-    // memoria entre sessoes se perde.
+    // Failing to store does not undo anything: the shortcut already applies in
+    // this session, and only the memory between sessions is lost.
     let _ = preferences::set_shortcuts(snapshot);
 }
 
@@ -175,20 +175,20 @@ fn publish(window: &AppWindow) {
         .set_rows(ModelRc::new(VecModel::from(rows)));
 }
 
-/// Uma tecla que ninguém mais quis. Devolve se virou ação.
+/// A key nobody else wanted. Returns whether it became an action.
 ///
-/// Só chega aqui o que o item focado recusou — ver `ui/main.slint`. É o que
-/// impede um Ctrl+W do painel de fechar o bloco enquanto o terminal está
-/// recebendo exatamente essa tecla.
+/// Only what the focused item refused gets here — see `ui/main.slint`. That is
+/// what stops a panel Ctrl+W from closing the block while the terminal is
+/// receiving exactly that key.
 pub fn panel_key(window: &AppWindow, text: &str, ctrl: bool, shift: bool, alt: bool) -> bool {
-    // Gravando uma combinação, toda tecla pertence à gravação.
+    // While recording a combination, every key belongs to the recording.
     if CAPTURING.with(|slot| slot.borrow().is_some()) {
         capture(window, text, ctrl, shift, alt);
         return true;
     }
 
     let bindings = current();
-    let Some(action) = shortcuts::resolve(&bindings, "Painel", text, ctrl, shift, alt) else {
+    let Some(action) = shortcuts::resolve(&bindings, "panel", text, ctrl, shift, alt) else {
         return false;
     };
 
@@ -197,9 +197,9 @@ pub fn panel_key(window: &AppWindow, text: &str, ctrl: bool, shift: bool, alt: b
         Shortcut::NewTab => window.global::<WorkspaceStore>().invoke_tab_created(),
         Shortcut::TidyBlocks => window.global::<WorkspaceStore>().invoke_blocks_tidied(),
         Shortcut::CloseBlock => {
-            // O bloco ativo e o que a propria lista marca: o estado dele
-            // mora no Rust do workspace, e perguntar a lista evita um
-            // segundo lugar guardando quem esta na frente.
+            // The active block is the one the list itself marks: its state
+            // lives in the workspace Rust, and asking the list avoids a
+            // second place keeping track of who is in front.
             let blocks = window.global::<WorkspaceStore>().get_blocks();
             let Some(active) = blocks.iter().find(|row| row.active) else {
                 return false;
@@ -218,7 +218,15 @@ pub fn panel_key(window: &AppWindow, text: &str, ctrl: bool, shift: bool, alt: b
     true
 }
 
-/// A combinação do terminal que esta tecla dispara, se alguma.
+/// The terminal combination this key triggers, if any.
 pub fn terminal_action(text: &str, ctrl: bool, shift: bool, alt: bool) -> Option<Shortcut> {
     shortcuts::resolve(&current(), "Terminal", text, ctrl, shift, alt)
+}
+
+/// The sentence for a scope identifier, for the one message that names one.
+fn scope_label(scope: &str) -> String {
+    match scope {
+        "terminal" => lang::tr("Terminal"),
+        _ => lang::tr("Panel"),
+    }
 }

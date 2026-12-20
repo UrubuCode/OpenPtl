@@ -1,7 +1,7 @@
-//! Navegação remota por SFTP, sobre uma sessão já aberta.
+//! Remote browsing over SFTP, on an already open session.
 //!
-//! Canal novo na MESMA conexão do shell: um painel de arquivos não custa
-//! outro handshake nem outra autenticação.
+//! A new channel on the SAME connection as the shell: a file panel costs
+//! neither another handshake nor another authentication.
 
 use anyhow::{anyhow, Result};
 
@@ -9,48 +9,46 @@ use super::sessions::SessionState;
 use super::Backend;
 use crate::libs::ssh::SshSession;
 
-/// Uma entrada do diretório remoto, como a interface precisa dela.
+/// An entry of the remote directory, as the interface needs it.
 pub struct RemoteEntry {
     pub name: String,
     pub path: String,
     pub is_dir: bool,
     pub size: u64,
     pub modified_at: String,
-    /// Bits de permissao, so os 12 de baixo: o resto diz o tipo da entrada.
+    /// Permission bits, only the low 12: the rest says the entry's type.
     pub mode: u32,
 }
 
 impl Backend {
-    /// A sessão SSH viva de um id, pronta para abrir um canal SFTP.
+    /// The live SSH session for an id, ready to open an SFTP channel.
     ///
-    /// Compartilhada entre listar e transferir: cada operação abrindo a sua
-    /// própria busca faria os estados divergirem no dia em que um deles mudar.
+    /// Shared between listing and transferring: each operation doing its own
+    /// lookup would make the states diverge the day one of them changes.
     pub(crate) fn sftp_session(&self, session_id: &str) -> Result<std::sync::Arc<SshSession>> {
         let sessions = self
             .sessions
             .lock()
-            .map_err(|_| anyhow!("Estado das sessoes ficou inconsistente"))?;
+            .map_err(|_| anyhow!("Session state became inconsistent"))?;
         let open = sessions
             .get(session_id)
-            .ok_or_else(|| anyhow!("Sessao nao esta aberta"))?;
+            .ok_or_else(|| anyhow!("Session is not open"))?;
         match &open.state {
             SessionState::Open(live) => Ok(std::sync::Arc::clone(&live.session)),
             SessionState::Browsing(session) => Ok(std::sync::Arc::clone(session)),
-            SessionState::Connecting => Err(anyhow!("A conexao ainda esta abrindo")),
-            SessionState::AwaitingHost(_) => {
-                Err(anyhow!("Confirme a chave do host antes de navegar"))
-            }
+            SessionState::Connecting => Err(anyhow!("The connection is still opening")),
+            SessionState::AwaitingHost(_) => Err(anyhow!("Confirm the host key before browsing")),
             SessionState::Failed(reason) => Err(anyhow!("{}", reason)),
         }
     }
 }
 
 impl Backend {
-    /// Lista um diretório remoto pela sessão aberta.
+    /// Lists a remote directory through the open session.
     ///
-    /// Usa a MESMA conexão do shell: um canal novo, não uma conexão nova. Sem
-    /// isso cada painel de arquivos custaria outro handshake e outra
-    /// autenticação.
+    /// Uses the SAME connection as the shell: a new channel, not a new
+    /// connection. Without that each file panel would cost another handshake
+    /// and another authentication.
     pub fn sftp_list(&self, session_id: &str, path: &str) -> Result<(String, Vec<RemoteEntry>)> {
         let session = self.sftp_session(session_id)?;
 
@@ -62,9 +60,10 @@ impl Backend {
 
         self.runtime.block_on(async move {
             let sftp = session.open_sftp().await?;
-            // O caminho canonico vem do servidor, e nao e deduzido das entradas:
-            // numa pasta vazia nao ha entrada de onde deduzir, e a barra mostrava
-            // "." enquanto subir levava para a raiz em vez do pai real.
+            // The canonical path comes from the server and is not deduced from
+            // the entries: in an empty folder there is no entry to deduce it
+            // from, and the bar showed "." while going up led to the root
+            // instead of the real parent.
             let canonical = sftp.canonicalize(&requested).await?.to_string();
 
             let mut out = Vec::new();
@@ -96,9 +95,9 @@ impl Backend {
                                 .map(|elapsed| elapsed.as_secs() as i64)
                         })
                         .and_then(|secs| chrono::DateTime::from_timestamp(secs, 0))
-                        // Hora local: o servidor manda UTC, e o usuario le a
-                        // data no fuso dele. No Brasil davam tres horas de
-                        // diferenca em toda linha da tabela.
+                        // Local time: the server sends UTC, and the user reads
+                        // the date in their own timezone. In Brazil that was a
+                        // three-hour difference on every row of the table.
                         .map(|moment| {
                             moment
                                 .with_timezone(&chrono::Local)
@@ -109,8 +108,8 @@ impl Backend {
                 });
             }
 
-            // Pastas antes de arquivos; dentro de cada grupo, ordem alfabetica que
-            // ignora maiuscula: por bytes, `Zebra` vinha antes de `abacate`.
+            // Folders before files; within each group, alphabetical order that
+            // ignores case: by bytes, `Zebra` came before `abacate`.
             out.sort_by(|a, b| {
                 b.is_dir
                     .cmp(&a.is_dir)
@@ -121,7 +120,7 @@ impl Backend {
         })
     }
 
-    /// O diretório pai de um caminho remoto.
+    /// The parent directory of a remote path.
     pub fn sftp_parent(path: &str) -> String {
         match path.trim_end_matches('/').rfind('/') {
             Some(0) | None => "/".to_string(),

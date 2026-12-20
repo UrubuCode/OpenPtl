@@ -1,4 +1,4 @@
-//! Perguntas ao usuário, uma por vez, e a espera pela resposta.
+//! Questions to the user, one at a time, and the wait for the answer.
 
 use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
@@ -7,26 +7,26 @@ use tokio::sync::oneshot;
 
 use super::connections::Stop;
 
-/// Tempo para responder, contado de quando a pergunta aparece.
+/// Time to answer, counted from when the question appears.
 pub(super) const ASK_LIMIT: Duration = Duration::from_secs(2 * 60);
 
-const GONE: &str = "O pedido foi cancelado antes da resposta. Nada foi executado.";
-const REFUSED: &str = "O usuário recusou. Não insista: pergunte a ele.";
-const LATE: &str = "O usuário não respondeu a tempo na janela do OpenPtl. Nada foi executado.";
+const GONE: &str = "The request was cancelled before an answer. Nothing was executed.";
+const REFUSED: &str = "The user refused. Do not insist: ask them.";
+const LATE: &str = "The user did not answer in time in the OpenPtl window. Nothing was executed.";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum QuestionKind {
-    /// `free`: depois de conectar, nenhum comando será perguntado.
+    /// `free`: after connecting, no command will be asked about.
     Connect {
         free: bool,
     },
     Command(String),
-    /// Alterar o cofre: o que muda, linha a linha.
+    /// Changing the vault: what changes, line by line.
     Change {
         detail: String,
         destructive: bool,
     },
-    /// Servidor que este cofre ainda não conhece.
+    /// A server this vault does not know yet.
     Host {
         fingerprint: String,
     },
@@ -36,9 +36,9 @@ pub enum QuestionKind {
 pub struct AgentQuestion {
     pub id: u64,
     pub kind: QuestionKind,
-    /// Nome e endereço: quem responde precisa reconhecer o servidor.
+    /// Name and address: whoever answers has to recognize the server.
     pub server: String,
-    /// O nome que a IA declarou. Nada garante que seja verdade.
+    /// The name the AI declared. Nothing guarantees it is true.
     pub agent: String,
 }
 
@@ -46,13 +46,14 @@ pub struct AgentQuestion {
 pub enum AgentAnswer {
     Refuse,
     Allow,
-    /// Este comando e os próximos desta conexão.
+    /// This command and the next ones of this connection.
     AllowAll,
 }
 
 #[derive(Default)]
 pub(super) struct Questions {
-    /// Quem pergunta espera a vez aqui: outra IA não troca o que está na tela.
+    /// Whoever asks waits its turn here: another AI does not swap what is on
+    /// the screen.
     turn: tokio::sync::Mutex<()>,
     slot: Mutex<Slot>,
 }
@@ -64,7 +65,7 @@ struct Slot {
 }
 
 impl Questions {
-    /// `Err` diz à IA por que não houve um sim.
+    /// `Err` tells the AI why there was no yes.
     pub(super) async fn ask(
         &self,
         kind: QuestionKind,
@@ -109,7 +110,8 @@ impl Questions {
         slot.asked.as_ref().map(|(question, _)| question.clone())
     }
 
-    /// Resposta a uma pergunta que já saiu da tela não vale para a seguinte.
+    /// An answer to a question that already left the screen does not count for
+    /// the next one.
     pub(super) fn answer(&self, id: u64, answer: AgentAnswer) {
         let asked = self.slot().asked.take_if(|(question, _)| question.id == id);
         if let Some((_, reply)) = asked {

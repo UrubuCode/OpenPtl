@@ -1,5 +1,5 @@
-//! As tabelas do IndexedDB do Chromium, guardadas num LevelDB, e os valores
-//! que o V8 gravou nelas. Só o subconjunto que aparece em registros de dados.
+//! The tables of Chromium's IndexedDB, kept in a LevelDB, and the values
+//! that V8 wrote into them. Only the subset that appears in data records.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -9,14 +9,14 @@ use serde_json::{Map, Number, Value};
 
 use super::leveldb::{little, read_all, Reader};
 
-/// Objetos dentro de objetos: dado de verdade tem dois ou três níveis.
+/// Objects inside objects: real data has two or three levels.
 const MAX_DEPTH: usize = 32;
 
 #[derive(Default)]
 pub struct Databases {
-    /// Registros por nome do banco. No Termius, cada um tem uma tabela só.
+    /// Records by database name. In Termius, each one has a single table.
     rows: HashMap<String, Vec<Value>>,
-    /// Registros que não deu para entender, por nome do banco.
+    /// Records that could not be understood, by database name.
     unreadable: HashMap<String, usize>,
 }
 
@@ -34,7 +34,7 @@ impl Databases {
             let Some((id, store, index, primary)) = prefix(key) else {
                 continue;
             };
-            // Índice 1 são os registros; os outros são buscas prontas.
+            // Index 1 holds the records; the others are ready-made searches.
             let (true, Some(name)) = (store != 0 && index == 1, names.get(&id)) else {
                 continue;
             };
@@ -58,8 +58,8 @@ impl Databases {
     }
 }
 
-/// Quando é o navegador que numera o registro, o número fica só na chave da
-/// tabela: ele o devolve ao campo a cada leitura, e aqui se faz o mesmo.
+/// When it is the browser that numbers the record, the number stays only in the key of the
+/// table: it gives it back to the field on every read, and here the same is done.
 fn restore_number(row: &mut Value, primary: &[u8]) {
     const NUMBER: u8 = 3;
     let (Some(row), Some((&NUMBER, digits))) = (row.as_object_mut(), primary.split_first()) else {
@@ -74,7 +74,7 @@ fn restore_number(row: &mut Value, primary: &[u8]) {
     }
 }
 
-/// Banco, tabela e índice a que a chave pertence, e o resto dela.
+/// Database, table and index the key belongs to, and the rest of it.
 fn prefix(key: &[u8]) -> Option<(u64, u64, u64, &[u8])> {
     let (sizes, rest) = key.split_first()?;
     let (database, rest) = rest.split_at_checked(usize::from(sizes >> 5) + 1)?;
@@ -83,7 +83,7 @@ fn prefix(key: &[u8]) -> Option<(u64, u64, u64, &[u8])> {
     Some((little(database), little(store), little(index), rest))
 }
 
-/// A chave que liga o nome de um banco ao número dele.
+/// The key that links the name of a database to its number.
 fn database_name(key: &[u8]) -> Option<String> {
     const DATABASE_NAME: u8 = 201;
     let (0, 0, 0, rest) = prefix(key)? else {
@@ -106,21 +106,21 @@ fn utf16(bytes: &[u8], unit: fn([u8; 2]) -> u16) -> String {
 }
 
 fn strange() -> anyhow::Error {
-    anyhow!("Registro num formato desconhecido")
+    anyhow!("Record in an unknown format")
 }
 
-/// Versão do registro, envelope do Blink e envelope do V8 vêm antes do valor.
+/// Record version, Blink envelope and V8 envelope come before the value.
 fn record(stored: &[u8]) -> Result<Value> {
     let mut reader = Reader(stored);
     reader.varint()?;
     let unpacked;
-    // Valores grandes: 0xFF 0x11 0x02 e o resto comprimido.
+    // Large values: 0xFF 0x11 0x02 and the rest compressed.
     if let [0xff, 0x11, 0x02, packed @ ..] = reader.0 {
         unpacked = snap::raw::Decoder::new().decompress_vec(packed)?;
         reader = Reader(&unpacked);
     }
     let mut version = envelope(&mut reader)?;
-    // A partir da versão 21 o Blink guarda aqui onde fica um apêndice.
+    // From version 21 on, Blink stores here where an appendix is.
     if reader.0.first() == Some(&0xfe) {
         reader.take(13)?;
     }
@@ -146,7 +146,7 @@ fn envelope(reader: &mut Reader) -> Result<u64> {
 
 struct Values<'a> {
     reader: Reader<'a>,
-    /// O V8 grava um objeto repetido como referência ao número dele.
+    /// V8 writes a repeated object as a reference to its number.
     seen: Vec<Value>,
 }
 
@@ -158,7 +158,7 @@ impl Values<'_> {
         loop {
             let tag = self.reader.byte()?;
             return Ok(match tag {
-                // Alinhamento.
+                // Alignment.
                 0 => continue,
                 b'_' | b'0' => Value::Null,
                 b'T' => Value::Bool(true),
@@ -237,7 +237,7 @@ impl Values<'_> {
         Ok(array)
     }
 
-    /// Pares de nome e valor até a marca de fim.
+    /// Pairs of name and value up to the end mark.
     fn fields(&mut self, end: u8, depth: usize, mut keep: impl FnMut(String, Value)) -> Result<()> {
         loop {
             while self.reader.0.first() == Some(&0) {
@@ -279,13 +279,13 @@ pub(super) mod tests {
         [size(units.len()), bytes.collect()].concat()
     }
 
-    /// Como o V8 grava um valor simples.
+    /// How V8 writes a simple value.
     fn v8(value: &Value) -> Vec<u8> {
         match value {
             Value::Null => vec![b'0'],
             Value::Bool(on) => vec![if *on { b'T' } else { b'F' }],
             Value::Number(number) => {
-                let number = number.as_i64().expect("inteiro");
+                let number = number.as_i64().expect("integer");
                 let coded = ((number << 1) ^ (number >> 63)) as usize;
                 [vec![b'I'], size(coded)].concat()
             }
@@ -313,7 +313,7 @@ pub(super) mod tests {
         }
     }
 
-    /// Chaves e valores de um IndexedDB com um banco por nome.
+    /// Keys and values of an IndexedDB with one database per name.
     pub fn encode(databases: &[(&str, Vec<Value>)]) -> Vec<(Vec<u8>, Vec<u8>)> {
         let mut entries = Vec::new();
         for (number, (name, rows)) in (1u8..).zip(databases) {
@@ -337,21 +337,21 @@ pub(super) mod tests {
         ];
         for row in &rows {
             let stored = [vec![200, 1, 0xff, 20, 0xff, 15], v8(row)].concat();
-            assert_eq!(&record(&stored).expect("ler"), row);
-            // Envelope mais novo, com apêndice, e valor comprimido.
+            assert_eq!(&record(&stored).expect("read"), row);
+            // Newer envelope, with appendix, and compressed value.
             let newer = [vec![0xff, 21, 0xfe], vec![0; 12], vec![0xff, 15], v8(row)].concat();
             let stored = [vec![1], newer.clone()].concat();
-            assert_eq!(&record(&stored).expect("ler"), row);
+            assert_eq!(&record(&stored).expect("read"), row);
             let packed = snap::raw::Encoder::new().compress_vec(&newer);
-            let packed = packed.expect("comprimir");
+            let packed = packed.expect("compress");
             let stored = [vec![1, 0xff, 0x11, 0x02], packed].concat();
-            assert_eq!(&record(&stored).expect("ler"), row);
+            assert_eq!(&record(&stored).expect("read"), row);
         }
     }
 
     #[test]
     fn a_repeated_object_and_a_date_are_followed() {
-        // {"a": {"id": 1}, "quando": data, "b": <o mesmo objeto de "a">}
+        // {"a": {"id": 1}, "quando": date, "b": <the same object as "a">}
         let mut stored = vec![1, 0xff, 15, b'o'];
         stored.extend(v8(&json!("a")));
         stored.extend(v8(&json!({ "id": 1 })));
@@ -361,7 +361,7 @@ pub(super) mod tests {
         stored.extend(v8(&json!("b")));
         stored.extend([b'^', 1, b'{', 3]);
         let expected = json!({ "a": { "id": 1 }, "quando": 5.0, "b": { "id": 1 } });
-        assert_eq!(record(&stored).expect("ler"), expected);
+        assert_eq!(record(&stored).expect("read"), expected);
     }
 
     #[test]
@@ -380,6 +380,6 @@ pub(super) mod tests {
             let _ = record(&bad);
         }
         let deep = [vec![1, 0xff, 15], [b'A', 1].repeat(5000)].concat();
-        assert!(record(&deep).is_err(), "aninhado sem fim");
+        assert!(record(&deep).is_err(), "endless nesting");
     }
 }

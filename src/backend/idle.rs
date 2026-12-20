@@ -127,16 +127,16 @@ mod tests {
         let clock = IdleClock::new();
         std::thread::sleep(Duration::from_millis(20));
 
-        let away_before = clock.away_for().expect("relogio");
+        let away_before = clock.away_for().expect("clock");
         clock.touch();
-        let away_after = clock.away_for().expect("relogio");
+        let away_after = clock.away_for().expect("clock");
         assert!(
             away_after >= away_before,
-            "atividade de aplicativo nao pode rejuvenescer o teto",
+            "application activity must not renew the ceiling",
         );
         assert!(
-            clock.idle_for().expect("relogio") < away_after,
-            "mas tem de adiar o relogio curto",
+            clock.idle_for().expect("clock") < away_after,
+            "but it must postpone the short clock",
         );
     }
 
@@ -146,7 +146,10 @@ mod tests {
         std::thread::sleep(Duration::from_millis(20));
 
         clock.touch_present();
-        let away = clock.away_for().expect("relogio");
-        assert!(away < Duration::from_millis(20), "o teto voltou ao zero");
+        let away = clock.away_for().expect("clock");
+        assert!(
+            away < Duration::from_millis(20),
+            "the ceiling went back to zero"
+        );
     }
 }

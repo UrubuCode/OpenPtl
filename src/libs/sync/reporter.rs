@@ -1,15 +1,15 @@
-//! Publicação do andamento da sincronização.
+//! Publishing the progress of synchronization.
 //!
-//! No frontend Tauri isso eram dois eventos, `sync:status` e `sync:progress`,
-//! emitidos por um `AppHandle` que precisava ser carregado por toda a pilha de
-//! sincronização. Aqui o estado fica num registro compartilhado que a interface
-//! lê num temporizador, do mesmo jeito que a fila de transferências.
+//! In the Tauri frontend this was two events, `sync:status` and `sync:progress`,
+//! emitted by an `AppHandle` that had to be carried through the whole
+//! synchronization stack. Here the state lives in a shared registry that the
+//! interface reads on a timer, the same way as the transfer queue.
 
 use std::sync::{Arc, Mutex};
 
 use crate::libs::models::{BackendMessage, SyncState};
 
-/// Andamento de uma etapa longa, como o envio de vários arquivos.
+/// Progress of a long step, such as uploading several files.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Progress {
     pub label: String,
@@ -33,7 +33,7 @@ struct Snapshot {
     progress: Option<Progress>,
 }
 
-/// Canal de mão única entre a sincronização e a interface.
+/// One-way channel between synchronization and the interface.
 #[derive(Clone, Default)]
 pub struct Reporter {
     inner: Arc<Mutex<Snapshot>>,
@@ -58,7 +58,7 @@ impl Reporter {
         });
     }
 
-    /// Encerra a etapa em andamento. O estado final continua legível.
+    /// Ends the step in progress. The final state stays readable.
     pub fn clear_progress(&self) {
         self.update(|snapshot| snapshot.progress = None);
     }
@@ -71,7 +71,7 @@ impl Reporter {
         self.read(|snapshot| snapshot.progress.clone())
     }
 
-    /// Mensagem exibível: o rótulo da etapa quando há uma, senão o estado.
+    /// Displayable message: the step label when there is one, otherwise the state.
     pub fn message(&self) -> BackendMessage {
         self.read(|snapshot| match (&snapshot.progress, &snapshot.state) {
             (Some(progress), _) => BackendMessage::from(progress.label.clone()),

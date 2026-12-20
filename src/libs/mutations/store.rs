@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-/// Quantas rodadas um arquivo ilegível é tentado antes de ser dado como
-/// perdido. Três cobre o upload flagrado no meio sem insistir para sempre.
+/// How many rounds an unreadable file is tried before being given up as
+/// lost. Three covers an upload caught halfway without insisting forever.
 const QUARANTINE_MAX_TRIES: u32 = 3;
 
 use chrono::Utc;
@@ -14,64 +14,64 @@ use super::{
 };
 use crate::constants::{MUTATION_LOGIN_SCHEMA_VERSION, MUTATION_SCHEMA_VERSION};
 
-/// Diário local do dispositivo. Fica cifrado em `mutations.bin` e nunca sobe
-/// para o Drive: o que trafega são os lotes, não este arquivo.
+/// The device's local journal. It stays encrypted in `mutations.bin` and never goes up
+/// to Drive: what travels are the batches, not this file.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MutationStore {
     pub version: u32,
-    /// Identidade deste aparelho. Gerada uma vez e nunca reaproveitada em
-    /// outro, porque é ela que desempata marcas iguais.
+    /// Identity of this device. Generated once and never reused on
+    /// another, because it is what breaks ties between equal stamps.
     pub device_id: Uuid,
     #[serde(default)]
     pub clock: HlcClock,
     #[serde(default)]
     pub state: MutationState,
-    /// Lotes já aplicados localmente e ainda não enviados. É o que torna o
-    /// aplicativo utilizável offline.
+    /// Batches already applied locally and not yet sent. It is what makes the
+    /// application usable offline.
     #[serde(default)]
     pub pending: Vec<MutationBatch>,
-    /// Arquivos do Drive já processados, por id. O id é estável, então o nome
-    /// do arquivo pode ser opaco e ainda assim ninguém baixa duas vezes.
+    /// Drive files already processed, by id. The id is stable, so the file
+    /// name can be opaque and still nobody downloads twice.
     #[serde(default)]
     pub applied_files: BTreeSet<String>,
-    /// Ligado enquanto o cofre está sendo reescrito a partir do log.
+    /// On while the vault is being rewritten from the log.
     ///
-    /// Uma queda no meio deixava o cofre com o dado remoto e o diário sem, e a
-    /// captura seguinte reemitia esse dado como edição local com marca nova,
-    /// vencendo edições concorrentes dos outros aparelhos. Com a marca, o
-    /// próximo desbloqueio refaz a materialização antes de capturar qualquer
+    /// A crash halfway left the vault with the remote data and the journal without, and the
+    /// next capture re-emitted that data as a local edit with a new stamp,
+    /// beating concurrent edits from the other devices. With the mark, the
+    /// next unlock redoes the materialization before capturing anything.
     /// coisa.
     #[serde(default)]
     pub needs_materialize: bool,
-    /// Arquivos que não decifraram, com quantas tentativas já tiveram.
+    /// Files that failed to decrypt, with how many attempts they have had.
     ///
-    /// Antes eles iam para `applied_files` e nunca mais eram baixados. Mas um
-    /// arquivo pode estar ilegível por motivo passageiro — um upload em dois
-    /// passos flagrado no meio, por exemplo — e marcá-lo como visto criava
-    /// divergência permanente entre dois aparelhos honestos. Depois do limite
-    /// de tentativas ele é dado como perdido de vez.
+    /// They used to go into `applied_files` and were never downloaded again. But a
+    /// file can be unreadable for a passing reason — a two-step upload caught
+    /// halfway, for example — and marking it as seen created
+    /// permanent divergence between two honest devices. After the attempt
+    /// limit it is given up as lost for good.
     #[serde(default)]
     pub quarantined: BTreeMap<String, u32>,
-    /// Cabeça da própria história: `own_head.seq + 1` é o próximo lote.
+    /// Head of its own history: `own_head.seq + 1` is the next batch.
     #[serde(default)]
     pub own_head: DeviceHead,
-    /// Até onde a história de cada OUTRO aparelho chegou de forma contígua.
+    /// How far the history of each OTHER device has arrived contiguously.
     #[serde(default)]
     pub heads: BTreeMap<Uuid, DeviceHead>,
-    /// Lotes aplicados além de uma lacuna, por aparelho. O CRDT é comutativo,
-    /// então eles valem; ficam aqui só para fechar a lacuna quando o que
-    /// faltava chegar.
+    /// Batches applied beyond a gap, per device. The CRDT is commutative,
+    /// so they count; they stay here only to close the gap when what
+    /// was missing arrives.
     #[serde(default)]
     pub beyond: BTreeMap<Uuid, BTreeSet<u64>>,
-    /// Arquivos que EU subi e que nenhum snapshot cobriu ainda, por `seq`.
+    /// Files that I uploaded and that no snapshot has covered yet, by `seq`.
     ///
-    /// É a checagem mais forte de retenção: se um deles sumiu da listagem, não
-    /// é suspeita, é certeza — eu mesmo o publiquei.
+    /// It is the strongest withholding check: if one of them vanished from the listing, it
+    /// is not suspicion, it is certainty — I published it myself.
     #[serde(default)]
     pub own_files: BTreeMap<u64, String>,
-    /// Lotes já incorporados, por id. Protege contra o mesmo lote chegar em
-    /// dois arquivos distintos, o que acontece quando um envio é repetido
-    /// depois de a resposta se perder.
+    /// Batches already incorporated, by id. Protects against the same batch arriving in
+    /// two distinct files, which happens when an upload is repeated
+    /// after the response was lost.
     #[serde(default)]
     pub applied_mutations: BTreeSet<Uuid>,
     #[serde(default)]
@@ -104,11 +104,11 @@ impl MutationStore {
         }
     }
 
-    /// Registra o que mudou desde a última chamada. Devolve `None` quando nada
-    /// mudou — chamar isto a cada gravação do cofre é barato por isso.
+    /// Records what changed since the last call. Returns `None` when nothing
+    /// changed — calling this on every vault write is cheap for that reason.
     ///
-    /// O `vault_id` entra no encadeamento: um lote não pode ser apresentado
-    /// como pertencente a outro cofre.
+    /// The `vault_id` goes into the chaining: a batch cannot be presented
+    /// as belonging to another vault.
     pub fn record_local(
         &mut self,
         vault_id: &str,
@@ -149,30 +149,30 @@ impl MutationStore {
         self.pending.push(batch);
         self.pending.last()
     }
-    /// Incorpora um lote vindo de outro aparelho. Devolve `false` quando ele
-    /// já era conhecido.
+    /// Incorporates a batch coming from another device. Returns `false` when it
+    /// was already known.
     pub fn ingest(&mut self, vault_id: &str, batch: &MutationBatch) -> bool {
         if !self.applied_mutations.insert(batch.mutation_id) {
             return false;
         }
-        // Lotes do formato v1 trazem encadeamento. Um `chain` que nao confere
-        // significa historia bifurcada -- o mesmo `device_id` produzindo duas
-        // sequencias, o que acontece se alguem copiar o diretorio do cofre.
-        // Aplicar assim mesmo manteria a convergencia, mas registrar a recusa
-        // e mais honesto que fingir que esta tudo bem.
+        // Batches in the v1 format carry chaining. A `chain` that does not check out
+        // means a forked history -- the same `device_id` producing two
+        // sequences, which happens if someone copies the vault directory.
+        // Applying it anyway would keep convergence, but recording the refusal
+        // is more honest than pretending everything is fine.
         if batch.seq > 0 && batch.chain != batch.expected_chain(vault_id) {
             return false;
         }
-        // Adiantar o relógio antes de aplicar é o que dá causalidade: uma
-        // edição local feita depois disto fica necessariamente à frente.
+        // Advancing the clock before applying is what gives causality: a local
+        // edit made after this necessarily ends up ahead.
         self.clock.observe(batch.stamp.hlc, Utc::now().timestamp());
         self.state.apply_all(&batch.ops);
         self.record_arrival(batch);
         true
     }
 
-    /// Avanca a cabeca do aparelho autor, guardando fora de ordem o que chegou
-    /// adiantado.
+    /// Advances the author device's head, keeping out of order whatever arrived
+    /// ahead of time.
     fn record_arrival(&mut self, batch: &MutationBatch) {
         if batch.seq == 0 {
             return;
@@ -183,7 +183,7 @@ impl MutationStore {
                 seq: batch.seq,
                 chain: batch.chain,
             };
-            // Absorve o que ja tinha chegado adiantado e agora ficou contiguo.
+            // Absorbs what had arrived ahead of time and has now become contiguous.
             if let Some(ahead) = self.beyond.get_mut(&batch.device_id) {
                 while ahead.remove(&(head.seq + 1)) {
                     head.seq += 1;
@@ -200,20 +200,20 @@ impl MutationStore {
         }
     }
 
-    /// Adota um snapshot remoto FUNDINDO, nunca substituindo.
+    /// Adopts a remote snapshot by MERGING, never replacing.
     ///
-    /// Ver `MutationState::merge`: substituir era o que permitia reverter o
-    /// cofre inteiro republicando um snapshot antigo.
+    /// See `MutationState::merge`: replacing was what allowed rolling the
+    /// whole vault back by republishing an old snapshot.
     pub fn adopt(&mut self, snapshot: &RemoteSnapshot) {
         self.state.merge(&snapshot.state);
-        // A base só avança: adotar um snapshot mais antigo não pode fazer o
-        // aparelho esquecer a base que ele já tinha.
+        // The base only moves forward: adopting an older snapshot must not make the
+        // device forget the base it already had.
         let newer = match self.base_snapshot {
             None => true,
-            // UUIDv7 guarda o timestamp nos bits mais significativos, então
-            // comparar numericamente ordena por tempo. Empate no mesmo
-            // milissegundo cai nos bits aleatórios, o que é arbitrário mas
-            // determinístico.
+            // UUIDv7 keeps the timestamp in the most significant bits, so
+            // comparing numerically orders by time. A tie within the same
+            // millisecond falls to the random bits, which is arbitrary but
+            // deterministic.
             Some(current) => snapshot.snapshot_id.as_u128() >= current.as_u128(),
         };
         if newer {
@@ -223,8 +223,8 @@ impl MutationStore {
         if let Some(stamp) = self.state.max_stamp() {
             self.clock.observe(stamp.hlc, Utc::now().timestamp());
         }
-        // Os lotes locais ainda não enviados continuam válidos: eles têm marca
-        // própria e o LWW os reconcilia contra o snapshot.
+        // Local batches not yet sent remain valid: they have their own stamp
+        // and the LWW reconciles them against the snapshot.
         let pending = std::mem::take(&mut self.pending);
         for batch in &pending {
             self.state.apply_all(&batch.ops);
@@ -232,8 +232,8 @@ impl MutationStore {
         self.pending = pending;
     }
 
-    /// Marca um lote como enviado, guardando o id do arquivo criado no Drive
-    /// para que a próxima leitura não o baixe de volta.
+    /// Marks a batch as sent, keeping the id of the file created on Drive
+    /// so the next read does not download it back.
     pub fn mark_pushed(&mut self, mutation_id: Uuid, file_id: &str) {
         self.applied_files.insert(file_id.to_string());
         self.pending
@@ -253,20 +253,20 @@ impl MutationStore {
                 .unwrap_or(false)
     }
 
-    /// Registra que um arquivo nao decifrou. Volta a ser tentado ate o limite.
+    /// Records that a file failed to decrypt. It is tried again up to the limit.
     pub fn quarantine_file(&mut self, file_id: &str) {
         let tries = self.quarantined.entry(file_id.to_string()).or_insert(0);
         *tries = tries.saturating_add(1);
     }
 
-    /// Tira da quarentena: o arquivo finalmente abriu.
+    /// Takes it out of quarantine: the file finally opened.
     pub fn clear_quarantine(&mut self, file_id: &str) {
         self.quarantined.remove(file_id);
     }
 
     pub fn snapshot_now(&self) -> RemoteSnapshot {
-        // A menor versão que conhece o que há aqui: sem os domínios novos, o
-        // aplicativo anterior ainda o lê.
+        // The lowest version that knows what is here: without the new domains, the
+        // previous application can still read it.
         let newer = [
             EntityKind::Passkey,
             EntityKind::Group,
@@ -288,21 +288,21 @@ impl MutationStore {
         }
     }
 
-    /// Ate onde a historia de cada aparelho esta resumida neste estado.
+    /// How far each device's history is summarized in this state.
     ///
-    /// Resume `covered`, que cresce sem limite: um numero por aparelho basta
-    /// para dizer se uma lacuna ja esta coberta.
+    /// It summarizes `covered`, which grows without limit: one number per device is enough
+    /// to say whether a gap is already covered.
     pub fn frontier(&self) -> BTreeMap<Uuid, DeviceHead> {
         let mut frontier = self.heads.clone();
         frontier.insert(self.device_id, self.own_head);
         frontier
     }
 
-    /// Lacunas abertas: aparelhos cuja historia tem buraco ou cauda retida.
+    /// Open gaps: devices whose history has a hole or a withheld tail.
     ///
-    /// O CRDT e comutativo, entao um lote fora de ordem aplica na hora e vai
-    /// para `beyond`. A lacuna nao bloqueia nada: e sinal de integridade, para
-    /// avisar que o Drive deixou de entregar.
+    /// The CRDT is commutative, so an out-of-order batch applies right away and goes
+    /// to `beyond`. The gap blocks nothing: it is an integrity signal, to
+    /// warn that Drive stopped delivering.
     pub fn open_gaps(&self) -> BTreeMap<Uuid, u64> {
         let mut gaps = BTreeMap::new();
         for (device, pending) in &self.beyond {

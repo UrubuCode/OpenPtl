@@ -1,11 +1,11 @@
 #![allow(dead_code)]
 
-//! Modelos serializados do domínio, divididos por área.
+//! Serialized domain models, split by area.
 //!
-//! A ordem dos campos e das variantes de enum define o formato binário dos
-//! arquivos locais do cofre: alterá-la invalida vaults existentes. O que
-//! trafega entre dispositivos é o log de mutações, em JSON cifrado, e esse
-//! não depende de posição.
+//! The order of the fields and of the enum variants defines the binary format
+//! of the vault's local files: changing it invalidates existing vaults. What
+//! travels between devices is the mutation log, in encrypted JSON, and that
+//! does not depend on position.
 
 pub mod agent_access;
 pub mod apps;

@@ -39,7 +39,7 @@ fn list(backend: &Backend, call: &Call) -> Reply {
         return Reply::unknown_app();
     };
     let Ok(profiles) = backend.connections() else {
-        return Reply::bad_request("não deu para ler as conexões");
+        return Reply::bad_request("could not read the connections");
     };
 
     let items: Vec<_> = profiles

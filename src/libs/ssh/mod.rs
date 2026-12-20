@@ -1,4 +1,4 @@
-//! Transporte SSH: verificação de host, sessão e canais.
+//! SSH transport: host verification, session and channels.
 
 mod auth;
 pub mod certificate;

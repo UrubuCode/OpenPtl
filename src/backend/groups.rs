@@ -1,4 +1,4 @@
-//! Pastas de conexões na fachada.
+//! Connection folders on the facade.
 
 use anyhow::Result;
 
@@ -11,17 +11,17 @@ impl Backend {
         self.vault()?.group_tree()
     }
 
-    /// Cria, renomeia ou muda de lugar.
+    /// Creates, renames or moves.
     pub fn group_save(&self, group: Group) -> Result<Group> {
         self.vault()?.group_save(group)
     }
 
-    /// O que está na pasta sobe um nível.
+    /// What is in the folder moves up one level.
     pub fn group_delete(&self, id: &str) -> Result<()> {
         self.vault()?.group_delete(id)
     }
 
-    /// Exclui todas as conexões e pastas.
+    /// Deletes every connection and folder.
     pub fn connections_clear(&self) -> Result<()> {
         self.vault()?.connections_clear()
     }

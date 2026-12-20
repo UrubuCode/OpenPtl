@@ -6,8 +6,8 @@ impl VaultManager {
 
         let header = self.read_openptl_file()?;
 
-        // A chave mestra do disco precisa ser a mesma que está aberta: se o
-        // cabeçalho pertence a outro cofre, recarregar misturaria contextos.
+        // The master key on disk has to be the same one that is open: if the
+        // header belongs to another vault, reloading would mix contexts.
         let master = self.current_master()?;
         let mut payload = self.read_payload_from_disk()?;
         payload.version = CURRENT_PAYLOAD_VERSION;
@@ -24,7 +24,7 @@ impl VaultManager {
 
     pub(super) fn assert_unlocked(&self) -> Result<()> {
         if !self.runtime.unlocked {
-            return Err(anyhow!("Vault bloqueado. Desbloqueie para continuar."));
+            return Err(anyhow!("Vault is locked. Unlock it to continue."));
         }
         Ok(())
     }
@@ -34,7 +34,7 @@ impl VaultManager {
         self.runtime
             .payload
             .as_ref()
-            .ok_or_else(|| anyhow!("Payload do vault indisponivel"))
+            .ok_or_else(|| anyhow!("Vault payload unavailable"))
     }
 
     pub(super) fn payload_mut(&mut self) -> Result<&mut VaultPayload> {
@@ -42,19 +42,19 @@ impl VaultManager {
         self.runtime
             .payload
             .as_mut()
-            .ok_or_else(|| anyhow!("Payload do vault indisponivel"))
+            .ok_or_else(|| anyhow!("Vault payload unavailable"))
     }
 
     pub(super) fn persist(&mut self) -> Result<()> {
         self.assert_unlocked()?;
 
         let key = self.local_file_key()?;
-        // Capturado antes do empréstimo mutável do payload: o AAD precisa do id
-        // do cofre dentro dos laços.
+        // Captured before the mutable borrow of the payload: the AAD needs the vault
+        // id inside the loops.
         let vault_id = self.vault_id();
 
         fs::create_dir_all(&self.storage_root)
-            .with_context(|| format!("Falha ao criar {}", self.storage_root.display()))?;
+            .with_context(|| format!("Failed to create {}", self.storage_root.display()))?;
 
         let now = Utc::now().timestamp();
         let created_at = self.runtime.created_at.unwrap_or(now);
@@ -63,7 +63,7 @@ impl VaultManager {
             .runtime
             .payload
             .as_mut()
-            .ok_or_else(|| anyhow!("Payload do vault indisponivel"))?;
+            .ok_or_else(|| anyhow!("Vault payload unavailable"))?;
 
         for profile in &mut payload.connections {
             if profile.id.trim().is_empty() {
@@ -148,21 +148,21 @@ impl VaultManager {
         )?;
         write_bin_file(&self.profile_path, &profile_encrypted)?;
 
-        // O cabeçalho NÃO é reescrito aqui. Ele guarda a chave mestra
-        // embrulhada, que `persist` não muda; só `init` e a troca de senha o
-        // tocam. Reescrevê-lo a cada gravação era o que deixava o cofre com
-        // cabeçalho novo e dados cifrados pela chave antiga.
+        // The header is NOT rewritten here. It holds the wrapped master key,
+        // which `persist` does not change; only `init` and the password change touch it.
+        // Rewriting it on every save is what left the vault with a new
+        // header and data encrypted by the old key.
 
         self.runtime.created_at = Some(created_at);
         self.cleanup_stale_item_files(&expected_files)?;
-        // O log é alimentado depois de o cofre estar gravado: um lote só pode
-        // descrever um estado que já sobreviveu ao disco.
+        // The log is fed after the vault has been written: a batch can only
+        // describe a state that has already survived to disk.
         self.capture_mutations()
     }
 
     pub(super) fn cleanup_stale_item_files(&self, expected: &HashSet<String>) -> Result<()> {
         let entries = fs::read_dir(&self.storage_root)
-            .with_context(|| format!("Falha ao listar {}", self.storage_root.display()))?;
+            .with_context(|| format!("Failed to list {}", self.storage_root.display()))?;
 
         for entry in entries {
             let entry = entry?;
@@ -187,8 +187,8 @@ impl VaultManager {
                 || name == NOTES_FILE_NAME
                 || name == MUTATIONS_FILE_NAME
                 || name == crate::constants::SYNC_TARGET_FILE_NAME
-                // Sem esta linha a limpeza apagava o `ledger.bin` no primeiro
-                // `persist` depois de ativar, e o Ledger sumia em silêncio.
+                // Without this line the cleanup deleted `ledger.bin` on the first
+                // `persist` after enabling, and the Ledger vanished silently.
                 || name == crate::constants::LEDGER_FILE_NAME
                 || name == crate::constants::AUTO_SYNC_FILE_NAME
                 || name == crate::constants::SITE_LOGINS_FILE_NAME
@@ -206,7 +206,7 @@ impl VaultManager {
             }
 
             fs::remove_file(&path)
-                .with_context(|| format!("Falha ao remover arquivo obsoleto {}", path.display()))?;
+                .with_context(|| format!("Failed to remove stale file {}", path.display()))?;
         }
 
         Ok(())
@@ -236,7 +236,7 @@ impl VaultManager {
 
         if profile_payload.version != CURRENT_PAYLOAD_VERSION {
             return Err(anyhow!(
-                "Versao de profile.bin nao suportada. Atual: {}, encontrada: {}",
+                "Unsupported profile.bin version. Current: {}, found: {}",
                 CURRENT_PAYLOAD_VERSION,
                 profile_payload.version
             ));
@@ -244,7 +244,7 @@ impl VaultManager {
 
         if manifest_payload.version != CURRENT_PAYLOAD_VERSION {
             return Err(anyhow!(
-                "Versao de manifest.bin nao suportada. Atual: {}, encontrada: {}",
+                "Unsupported manifest.bin version. Current: {}, found: {}",
                 CURRENT_PAYLOAD_VERSION,
                 manifest_payload.version
             ));
@@ -257,14 +257,10 @@ impl VaultManager {
             ensure_uuid(&uuid, "host")?;
             let path = self.storage_root.join(format!("{}.bin", uuid));
             let encoded = fs::read(&path)
-                .with_context(|| format!("Falha ao ler arquivo {}", path.display()))?;
-            let encrypted: EncryptedBin = decode_bin(&encoded, "Arquivo de host invalido")?;
-            let mut profile: ConnectionProfile = decrypt_bin_payload(
-                &encrypted,
-                &key,
-                &self.aad_for("host", &uuid),
-                "Arquivo de host",
-            )?;
+                .with_context(|| format!("Failed to read file {}", path.display()))?;
+            let encrypted: EncryptedBin = decode_bin(&encoded, "Host file is invalid")?;
+            let mut profile: ConnectionProfile =
+                decrypt_bin_payload(&encrypted, &key, &self.aad_for("host", &uuid), "Host file")?;
             profile.id = uuid;
             profile.normalize_protocols();
             connections.push(profile);
@@ -274,15 +270,15 @@ impl VaultManager {
             ensure_uuid(&uuid, "keychain")?;
             let path = self.storage_root.join(format!("{}.bin", uuid));
             let encoded = fs::read(&path)
-                .with_context(|| format!("Falha ao ler arquivo {}", path.display()))?;
-            let encrypted: EncryptedBin = decode_bin(&encoded, "Arquivo de keychain invalido")?;
-            // O AAD carrega o id: um arquivo movido de outro registro não
-            // decifra, em vez de ser aceito e rebatizado.
+                .with_context(|| format!("Failed to read file {}", path.display()))?;
+            let encrypted: EncryptedBin = decode_bin(&encoded, "Keychain file is invalid")?;
+            // The AAD carries the id: a file moved from another record does not
+            // decrypt, instead of being accepted and relabelled.
             let mut entry: KeychainEntry = decrypt_bin_payload(
                 &encrypted,
                 &key,
                 &self.aad_for("keychain", &uuid),
-                "Arquivo de keychain",
+                "Keychain file",
             )?;
             entry.id = uuid;
             keychain.push(entry);

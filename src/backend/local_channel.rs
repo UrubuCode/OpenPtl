@@ -1,5 +1,5 @@
-//! Escuta de um canal local: named pipe no Windows, socket de arquivo nos
-//! demais. Quem usa decide o que se fala por ele.
+//! Listening on a local channel: a named pipe on Windows, a file socket
+//! elsewhere. Whoever uses it decides what is spoken over it.
 
 use std::future::Future;
 use std::io;
@@ -13,8 +13,8 @@ pub(super) type Stream = tokio::net::windows::named_pipe::NamedPipeServer;
 #[cfg(unix)]
 pub(super) type Stream = tokio::net::UnixStream;
 
-/// Escuta até o runtime encerrar, com até `limit` conexões ao mesmo tempo. Só
-/// volta se não conseguir abrir o canal.
+/// Listens until the runtime shuts down, with up to `limit` connections at
+/// the same time. Returns only if it cannot open the channel.
 pub(super) async fn listen<F>(
     path: PathBuf,
     limit: usize,
@@ -47,7 +47,7 @@ struct Door {
 #[cfg(windows)]
 impl Door {
     fn open(path: PathBuf) -> io::Result<Self> {
-        // `first_pipe_instance` falha se outro programa já ocupou o nome.
+        // `first_pipe_instance` fails if another program already took the name.
         let server = tokio::net::windows::named_pipe::ServerOptions::new()
             .first_pipe_instance(true)
             .reject_remote_clients(true)
@@ -71,8 +71,8 @@ struct Door(tokio::net::UnixListener);
 impl Door {
     fn open(path: PathBuf) -> io::Result<Self> {
         use std::os::unix::fs::PermissionsExt;
-        // Sobra de uma queda. A trava de instância garante que não é de outro
-        // OpenPtl aberto.
+        // Left over from a crash. The instance lock guarantees it is not
+        // another open OpenPtl's.
         let _ = std::fs::remove_file(&path);
         let listener = tokio::net::UnixListener::bind(&path)?;
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))?;

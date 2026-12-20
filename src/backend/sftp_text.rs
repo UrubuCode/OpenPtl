@@ -1,24 +1,25 @@
-//! Ler e gravar um arquivo remoto como texto, para o editor.
+//! Reading and writing a remote file as text, for the editor.
 //!
-//! Separado de `sftp_ops.rs`, que transfere: lá o conteúdo passa em pedaços
-//! e nunca inteiro na memória; aqui ele precisa estar inteiro, porque é isso
-//! que se edita. É justamente por isso que há um teto.
+//! Separate from `sftp_ops.rs`, which transfers: there the content passes in
+//! pieces and never whole in memory; here it has to be whole, because that is
+//! what gets edited. That is exactly why there is a ceiling.
 
 use anyhow::{anyhow, Result};
 use tokio::io::AsyncReadExt;
 
 use super::Backend;
 
-/// O maior arquivo que o editor abre.
+/// The largest file the editor opens.
 ///
-/// Dois mebibytes. O editor carrega tudo na memória e refaz o realce do
-/// arquivo inteiro a cada tecla: num `access.log` de um gigabyte isso não
-/// fica lento, fica inutilizável, e o usuário descobriria travando a janela.
-/// Recusar com um motivo é melhor do que aceitar e falhar.
+/// Two mebibytes. The editor loads everything into memory and redoes the
+/// highlighting of the whole file on every key: on a one-gigabyte
+/// `access.log` that is not slow, it is unusable, and the user would find out
+/// by freezing the window. Refusing with a reason is better than accepting
+/// and failing.
 pub const EDITOR_MAX_BYTES: u64 = 2 * 1024 * 1024;
 
 impl Backend {
-    /// Lê um arquivo remoto como texto.
+    /// Reads a remote file as text.
     pub fn sftp_read_text(&self, session_id: &str, path: &str) -> Result<String> {
         let session = self.sftp_session(session_id)?;
         let target = path.to_string();
@@ -26,23 +27,21 @@ impl Backend {
         let bytes = self.runtime.block_on(async move {
             let sftp = session.open_sftp().await?;
 
-            // O tamanho é conferido ANTES de ler, para não arrastar um
-            // gigabyte só para então dizer que ele era grande demais.
+            // The size is checked BEFORE reading, so as not to drag in a
+            // gigabyte only to then say it was too big.
             if let Ok(meta) = sftp.metadata(target.clone()).await {
                 if !meta.is_regular() {
-                    return Err(anyhow!("Isto nao e um arquivo comum"));
+                    return Err(anyhow!("This is not a regular file"));
                 }
                 if meta.size.unwrap_or(0) > EDITOR_MAX_BYTES {
-                    return Err(anyhow!(
-                        "Arquivo grande demais para o editor (limite de 2 MiB)"
-                    ));
+                    return Err(anyhow!("File too large for the editor (limit 2 MiB)"));
                 }
             }
 
-            // E conferido nos BYTES tambem. O `stat` pode nao responder, ou
-            // mentir: `/dev/zero` declara tamanho zero e entrega para sempre,
-            // e um servidor hostil enche a memoria ate derrubar o aplicativo
-            // — e o cofre junto.
+            // And checked on the BYTES too. `stat` may not answer, or may
+            // lie: `/dev/zero` declares size zero and delivers forever, and a
+            // hostile server fills memory until it brings the application
+            // down — and the vault with it.
             let mut file = sftp.open(target).await?;
             let mut buffer = Vec::new();
             tokio::io::AsyncReadExt::take(&mut file, EDITOR_MAX_BYTES + 1)
@@ -50,22 +49,20 @@ impl Backend {
                 .await?;
 
             if buffer.len() as u64 > EDITOR_MAX_BYTES {
-                return Err(anyhow!(
-                    "Arquivo grande demais para o editor (limite de 2 MiB)"
-                ));
+                return Err(anyhow!("File too large for the editor (limit 2 MiB)"));
             }
 
             Ok::<Vec<u8>, anyhow::Error>(buffer)
         })?;
 
-        // Texto que não é UTF-8 é recusado em vez de ser remendado: salvar um
-        // arquivo depois de trocar os bytes ilegíveis por `?` destruiria
-        // silenciosamente a parte que o editor não soube ler.
+        // Text that is not UTF-8 is refused instead of patched: saving a
+        // file after swapping the unreadable bytes for `?` would silently
+        // destroy the part the editor could not read.
         String::from_utf8(bytes)
-            .map_err(|_| anyhow!("Este arquivo nao e texto UTF-8; o editor nao abre binario"))
+            .map_err(|_| anyhow!("This file is not UTF-8 text; the editor does not open binary"))
     }
 
-    /// Grava o texto de volta no arquivo remoto.
+    /// Writes the text back to the remote file.
     pub fn sftp_write_text(&self, session_id: &str, path: &str, contents: &str) -> Result<()> {
         let session = self.sftp_session(session_id)?;
         let target = path.to_string();

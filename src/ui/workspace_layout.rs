@@ -1,14 +1,14 @@
-//! Geometria do mosaico do workspace.
+//! Geometry of the workspace tiling.
 //!
-//! Separado de `workspace_flow` porque e calculo puro: entra tamanho do
-//! canvas e quantidade de blocos, sai uma lista de vagas. Da para testar sem
-//! janela nenhuma.
+//! Separate from `workspace_flow` because it is pure calculation: canvas size
+//! and block count go in, a list of slots comes out. It can be tested without
+//! any window.
 
-/// Arruma os blocos da aba ativa em mosaico.
+/// Tiles the blocks of the active tab.
 ///
-/// Os blocos nascem em cascata, que é bom para ver que abriu outro e ruim para
-/// trabalhar com três. O mosaico é em grade quase quadrada: mais colunas que
-/// linhas, porque a tela é mais larga que alta.
+/// Blocks are born in a cascade, which is good for seeing that another one
+/// opened and bad for working with three. The tiling is a nearly square grid:
+/// more columns than rows, because the screen is wider than it is tall.
 pub(crate) fn tidy(
     canvas_width: f32,
     canvas_height: f32,

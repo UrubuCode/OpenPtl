@@ -1,48 +1,48 @@
-//! Navegadores instalados, e onde cada um guarda o botão de exportar senhas.
+//! Installed browsers, and where each one keeps its export-passwords button.
 //!
-//! O OpenPtl **não lê** o banco de senhas de navegador nenhum. Decifrar o
-//! `Login Data` do Chromium com a DPAPI é possível, e é literalmente o que um
-//! ladrão de credenciais faz: mesmo arquivo, mesma chamada, mesma sequência.
-//! A Microsoft criou o App-Bound Encryption para impedir isso, e um antivírus
-//! que marcasse o OpenPtl por fazê-lo estaria certo.
+//! OpenPtl **does not read** any browser's password database. Decrypting
+//! Chromium's `Login Data` with DPAPI is possible, and it is literally what a
+//! credential thief does: same file, same call, same sequence.
+//! Microsoft created App-Bound Encryption to prevent that, and an antivirus
+//! that flagged OpenPtl for doing it would be right.
 //!
-//! O que existe aqui é só a porta da frente: abrir o navegador na página de
-//! senhas dele, explicar o passo a passo, e esperar o arquivo que a pessoa
-//! decidiu exportar. A diferença para o leitor do Termius é que o Termius não
-//! tem exportação nenhuma — quando existe caminho sancionado, usar o outro é
-//! escolha, e não necessidade.
+//! What exists here is only the front door: opening the browser on its
+//! passwords page, explaining the step by step, and waiting for the file the person
+//! decided to export. The difference from the Termius reader is that Termius has
+//! no export at all — when a sanctioned path exists, using the other one is
+//! a choice, not a necessity.
 //!
-//! Chave de acesso não entra: a chave privada nasce no TPM e não sai de lá,
-//! por construção. O caminho para movê-las é o CXF da FIDO Alliance, que o
-//! Windows ainda não implementou. Quando implementar, entra como mais um
-//! formato de arquivo nesta mesma tela.
+//! Passkeys do not come in: the private key is born in the TPM and does not leave it,
+//! by construction. The path to move them is FIDO Alliance's CXF, which
+//! Windows has not implemented yet. When it does, it will come in as one more
+//! file format on this same screen.
 
 use std::path::PathBuf;
 use std::process::Command;
 
 use anyhow::{anyhow, Result};
 
-/// A família decide o passo a passo: os Chromium têm todos a mesma tela.
+/// The family decides the step by step: the Chromiums all have the same screen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Family {
     Chromium,
     Firefox,
 }
 
-/// Um navegador que o programa sabe encontrar.
+/// A browser the program knows how to find.
 pub struct Spec {
-    /// Texto estável. Nunca mude um que já saiu em versão.
+    /// Stable text. Never change one that has shipped in a release.
     pub id: &'static str,
     pub label: &'static str,
     pub family: Family,
-    /// A página de senhas, do próprio navegador. É constante nossa, e nunca
-    /// vem de fora: é argumento de linha de comando para um executável.
+    /// The passwords page, from the browser itself. It is our constant, and never
+    /// comes from outside: it is a command-line argument to an executable.
     pub passwords_url: &'static str,
-    /// Onde procurar, relativo às pastas de programas e à do usuário.
+    /// Where to look, relative to the program folders and the user's.
     pub windows_paths: &'static [&'static str],
 }
 
-/// A tabela. Acrescentar navegador é acrescentar linha.
+/// The table. Adding a browser is adding a line.
 pub const CATALOGUE: &[Spec] = &[
     Spec {
         id: "edge",
@@ -105,18 +105,18 @@ pub const CATALOGUE: &[Spec] = &[
     },
 ];
 
-/// Um navegador achado no disco.
+/// A browser found on disk.
 #[derive(Debug, Clone)]
 pub struct Found {
     pub id: String,
     pub label: String,
     pub executable: PathBuf,
     pub passwords_url: String,
-    /// O caminho até o botão, em palavras, para quem está olhando a tela.
+    /// The path to the button, in words, for whoever is looking at the screen.
     pub steps: Vec<String>,
 }
 
-/// Os que existem neste computador, na ordem da tabela.
+/// The ones that exist on this computer, in the table's order.
 pub fn installed() -> Vec<Found> {
     CATALOGUE.iter().filter_map(locate).collect()
 }
@@ -136,7 +136,7 @@ fn locate(spec: &Spec) -> Option<Found> {
     })
 }
 
-/// Troca `{pf}`, `{pf86}` e `{local}` pelas pastas do sistema.
+/// Replaces `{pf}`, `{pf86}` and `{local}` with the system folders.
 fn expand(pattern: &str) -> Option<String> {
     let var = |name: &str| std::env::var(name).ok();
     let replaced = pattern
@@ -147,50 +147,55 @@ fn expand(pattern: &str) -> Option<String> {
 }
 
 fn steps_for(spec: &Spec) -> Vec<String> {
+    let opens = || {
+        crate::lang::tr_args(
+            "{} opens. Paste {} in the address bar and press Enter — the address is already copied.",
+            &[&spec.label, &spec.passwords_url],
+        )
+    };
     match spec.family {
         Family::Chromium => vec![
-            format!(
-                "O {} abre. Cole {} na barra de endereços e tecle Enter — o endereço já está copiado.",
-                spec.label, spec.passwords_url,
+            opens(),
+            crate::lang::tr(
+                "Click the three dots next to “Saved passwords” and choose “Export passwords”.",
             ),
-            "Clique nos três pontos ao lado de “Senhas salvas” e escolha “Exportar senhas”.".into(),
-            "O Windows vai pedir a sua identificação — é o próprio navegador conferindo que é você."
-                .into(),
-            "Salve o arquivo .csv onde preferir; em seguida escolha esse arquivo aqui.".into(),
+            crate::lang::tr(
+                "Windows will ask for your identification — it is the browser itself checking that it is you.",
+            ),
+            crate::lang::tr("Save the .csv file wherever you like; then pick that file here."),
         ],
         Family::Firefox => vec![
-            format!(
-                "O {} abre. Cole {} na barra de endereços e tecle Enter — o endereço já está copiado.",
-                spec.label, spec.passwords_url,
+            opens(),
+            crate::lang::tr(
+                "Click the three dots in the top right corner and choose “Export logins”.",
             ),
-            "Clique nos três pontos no canto superior direito e escolha “Exportar contas”.".into(),
-            "Confirme; o Firefox vai pedir a senha do Windows.".into(),
-            "Salve o arquivo .csv onde preferir; em seguida escolha esse arquivo aqui.".into(),
+            crate::lang::tr("Confirm; Firefox will ask for your Windows password."),
+            crate::lang::tr("Save the .csv file wherever you like; then pick that file here."),
         ],
     }
 }
 
-/// Traz o navegador para a frente. **Sem** o endereço como argumento.
+/// Brings the browser to the front. **Without** the address as an argument.
 ///
-/// O Chromium ignora de propósito qualquer `chrome://`, `edge://` ou
-/// `brave://` passado na linha de comando — é uma defesa dele, para que
-/// nenhum programa de fora mande o navegador abrir uma página interna. Passar
-/// mesmo assim não dá erro: abre a página inicial, e quem está olhando acha
-/// que o OpenPtl errou o endereço.
+/// Chromium deliberately ignores any `chrome://`, `edge://` or
+/// `brave://` passed on the command line — it is a defence of its own, so that
+/// no outside program can make the browser open an internal page. Passing it
+/// anyway gives no error: it opens the home page, and whoever is looking
+/// thinks OpenPtl got the address wrong.
 ///
-/// Então aqui só se abre o navegador, e a página fica com a pessoa: o
-/// endereço vai para a área de transferência e o primeiro passo manda colar.
-/// É um passo a mais, e é o único caminho que funciona de verdade.
+/// So here the browser is only opened, and the page is left to the person: the
+/// address goes to the clipboard and the first step says to paste.
+/// It is one step more, and it is the only path that really works.
 pub fn open(id: &str) -> Result<()> {
     let found = installed()
         .into_iter()
         .find(|item| item.id == id)
-        .ok_or_else(|| anyhow!("Este navegador não está instalado aqui"))?;
+        .ok_or_else(|| anyhow!("This browser is not installed here"))?;
 
     Command::new(&found.executable)
         .spawn()
         .map(|_| ())
-        .map_err(|error| anyhow!("Não deu para abrir o navegador: {error}"))
+        .map_err(|error| anyhow!("Could not open the browser: {error}"))
 }
 
 #[cfg(test)]
@@ -201,27 +206,27 @@ mod tests {
     fn the_ids_are_unique_and_every_one_has_a_page() {
         let mut seen = std::collections::BTreeSet::new();
         for spec in CATALOGUE {
-            assert!(seen.insert(spec.id), "{} aparece duas vezes", spec.id);
-            assert!(!spec.windows_paths.is_empty(), "{} sem caminho", spec.id);
+            assert!(seen.insert(spec.id), "{} appears twice", spec.id);
+            assert!(!spec.windows_paths.is_empty(), "{} has no path", spec.id);
             assert!(
                 spec.passwords_url.contains("://") || spec.passwords_url.starts_with("about:"),
-                "{} com endereco estranho",
+                "{} has a strange address",
                 spec.id,
             );
         }
     }
 
-    /// Nenhum endereco da tabela pode ser http(s).
+    /// No address in the table may be http(s).
     ///
-    /// Sao todos paginas internas do proprio navegador. Um `https://` aqui
-    /// mandaria a pessoa para um site, que e exatamente o passo que um golpe
-    /// de phishing precisaria.
+    /// They are all internal pages of the browser itself. An `https://` here
+    /// would send the person to a website, which is exactly the step a phishing
+    /// scam would need.
     #[test]
     fn no_page_points_to_the_web() {
         for spec in CATALOGUE {
             assert!(
                 !spec.passwords_url.starts_with("http"),
-                "{} aponta para a web",
+                "{} points to the web",
                 spec.id,
             );
         }
@@ -231,10 +236,10 @@ mod tests {
     fn every_browser_explains_itself() {
         for spec in CATALOGUE {
             let steps = steps_for(spec);
-            assert!(steps.len() >= 3, "{} explica de menos", spec.id);
+            assert!(steps.len() >= 3, "{} explains too little", spec.id);
             assert!(
                 steps.iter().any(|step| step.contains(".csv")),
-                "{} nao diz o que fazer com o arquivo",
+                "{} does not say what to do with the file",
                 spec.id,
             );
         }

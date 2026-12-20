@@ -1,7 +1,7 @@
-//! Fluxo de notas: listar, criar, editar, fixar e excluir.
+//! Notes flow: list, create, edit, pin and delete.
 //!
-//! As notas passam a viver criptografadas no cofre. A lista carrega apenas um
-//! resumo; o conteúdo completo só sai do cofre para preencher o editor.
+//! Notes now live encrypted in the vault. The list carries only a summary; the
+//! full content leaves the vault only to fill the editor.
 
 use std::sync::Arc;
 
@@ -12,7 +12,7 @@ use super::{AppWindow, NoteDraft, NoteRow, NoteStore};
 use crate::backend::Backend;
 use crate::libs::models::{Note, NoteColor};
 
-/// Quantos caracteres do conteúdo aparecem na lista.
+/// How many characters of the content appear in the list.
 const PREVIEW_LIMIT: usize = 90;
 
 pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
@@ -152,7 +152,8 @@ fn from_draft(draft: &NoteDraft) -> Note {
     }
 }
 
-/// Primeira linha do conteúdo, truncada: a lista não deve revelar a nota toda.
+/// First line of the content, truncated: the list must not reveal the whole
+/// note.
 fn preview_of(content: &str) -> String {
     let first_line = content.lines().find(|line| !line.trim().is_empty());
     let Some(line) = first_line else {

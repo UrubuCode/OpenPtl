@@ -1,6 +1,6 @@
-//! Ledger de mentira para os testes: entende os dois APDUs que o cofre usa e
-//! devolve sempre a mesma assinatura, como o aparelho real faz para a mesma
-//! mensagem.
+//! A fake Ledger for the tests: it understands the two APDUs the vault uses and
+//! always returns the same signature, as the real device does for the same
+//! message.
 
 use anyhow::Result;
 use zeroize::Zeroizing;
@@ -12,9 +12,9 @@ pub(crate) const FAKE_ADDRESS: &str = "0x00112233445566778899aabbccddeeff0011223
 
 pub(crate) struct FakeLedger {
     signature: [u8; 64],
-    /// Status devolvido no lugar da assinatura, para simular recusa.
+    /// Status returned in place of the signature, to simulate a refusal.
     pub(crate) sign_status: Option<u16>,
-    /// Mensagens que o "aparelho" assinou, na ordem.
+    /// Messages the "device" signed, in order.
     pub(crate) signed: Vec<String>,
     pending: Vec<u8>,
     remaining: usize,
@@ -43,7 +43,7 @@ impl FakeLedger {
     fn sign(&mut self, p1: u8, data: &[u8]) -> Vec<u8> {
         let body = if p1 == P1_FIRST {
             let path_len = 1 + data[0] as usize * 4;
-            let length: [u8; 4] = data[path_len..path_len + 4].try_into().expect("tamanho");
+            let length: [u8; 4] = data[path_len..path_len + 4].try_into().expect("length");
             self.remaining = u32::from_be_bytes(length) as usize;
             self.pending.clear();
             &data[path_len + 4..]

@@ -5,8 +5,8 @@ use serde_json::{Map, Value};
 
 use super::{EntityKind, Op, Stamp};
 
-/// Chave de um registro dentro do mapa CRDT. Texto porque o estado inteiro é
-/// serializado em JSON, que não aceita chave composta.
+/// Key of a record inside the CRDT map. Text because the whole state is
+/// serialized as JSON, which does not accept a composite key.
 pub fn record_key(entity: EntityKind, id: &str) -> String {
     format!("{}/{}", entity.as_str(), id)
 }
@@ -17,14 +17,14 @@ pub struct FieldValue {
     pub stamp: Stamp,
 }
 
-/// Um registro visto pelo log: cada campo com a marca de quem o escreveu por
-/// último, mais a lápide de remoção, se houver.
+/// A record as seen by the log: each field with the stamp of whoever wrote it
+/// last, plus the removal tombstone, if any.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct RecordState {
-    /// Maior marca de criação vista. Sem ela o registro nunca existiu.
+    /// Largest creation stamp seen. Without it the record never existed.
     #[serde(default)]
     pub created: Option<Stamp>,
-    /// Maior lápide que alguma criação declarou conhecer.
+    /// Largest tombstone that some creation declared it knew about.
     #[serde(default)]
     pub acked: Option<Stamp>,
     #[serde(default)]
@@ -34,22 +34,22 @@ pub struct RecordState {
 }
 
 impl RecordState {
-    /// Um registro existe enquanto algum campo for mais novo que a lápide.
-    /// Isso dá semântica de "reescrever vence a remoção": editar um host que o
-    /// outro aparelho apagou o traz de volta, em vez de perder a edição.
-    /// Vive o que foi criado e cuja lapide ja foi reconhecida por alguma
-    /// criacao posterior.
+    /// A record exists as long as some field is newer than the tombstone.
+    /// That gives "rewriting beats removal" semantics: editing a host the
+    /// other device deleted brings it back, instead of losing the edit.
+    /// What is alive is what was created and whose tombstone has been acknowledged by some
+    /// later creation.
     ///
-    /// Antes bastava um campo ser mais novo que a lapide. Isso ressuscitava o
-    /// registro por uma edicao de quem nunca soube da remocao -- e `to_object`
-    /// descarta os campos anteriores a lapide, entao a credencial voltava com
-    /// o nome novo e o segredo VAZIO. Num gerenciador de segredos isso e pior
-    /// que perder a edicao: o usuario ve uma entrada que parece valida e nao e.
+    /// It used to be enough for a field to be newer than the tombstone. That resurrected the
+    /// record through an edit from someone who never learned of the removal -- and `to_object`
+    /// discards the fields older than the tombstone, so the credential came back with the
+    /// new name and an EMPTY secret. In a secrets manager that is worse
+    /// than losing the edit: the user sees an entry that looks valid and is not.
     pub fn is_live(&self) -> bool {
         self.created.is_some() && self.deleted <= self.acked
     }
 
-    /// Reconstrói o objeto, descartando campos anteriores à lápide.
+    /// Rebuilds the object, discarding fields older than the tombstone.
     pub fn to_object(&self) -> Map<String, Value> {
         let mut object = Map::new();
         for (name, field) in &self.fields {
@@ -64,9 +64,9 @@ impl RecordState {
     }
 }
 
-/// O estado materializado do log. Aplicar as mesmas operações em qualquer
-/// ordem leva sempre a este mesmo mapa — sem isso, dois aparelhos que
-/// recebessem os lotes em ordens diferentes divergiriam.
+/// The materialized state of the log. Applying the same operations in any
+/// order always leads to this same map — without that, two devices that
+/// received the batches in different orders would diverge.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct MutationState {
     #[serde(default)]
@@ -80,8 +80,8 @@ impl MutationState {
 
         match op {
             Op::Create { stamp, over, .. } => {
-                // Registros de máximo: aplicar em qualquer ordem leva ao mesmo
-                // estado, que é o que o CRDT exige.
+                // Maximum registers: applying in any order leads to the same
+                // state, which is what the CRDT requires.
                 if root_is_newer(record.created, *stamp) {
                     record.created = Some(*stamp);
                 }
@@ -127,18 +127,18 @@ impl MutationState {
         }
     }
 
-    /// Funde outro estado neste, campo a campo, pela marca mais alta.
+    /// Merges another state into this one, field by field, by the highest stamp.
     ///
-    /// É o que torna adotar um snapshot seguro. Substituir o estado — que era o
-    /// que `adopt` fazia — deixava qualquer um com escrita na pasta do Drive
-    /// reverter todos os aparelhos: bastava republicar um snapshot antigo, com
-    /// cifra válida, sob um nome maior. Os lotes posteriores já estavam em
-    /// `applied_mutations` e nunca eram reaplicados, então a reversão era
-    /// permanente: credencial rotacionada voltava, host revogado voltava.
+    /// It is what makes adopting a snapshot safe. Replacing the state — which is
+    /// what `adopt` used to do — let anyone with write access to the Drive folder
+    /// roll every device back: it was enough to republish an old snapshot, with a
+    /// valid cipher, under a larger name. The later batches were already in
+    /// `applied_mutations` and were never reapplied, so the rollback was
+    /// permanent: a rotated credential came back, a revoked host came back.
     ///
-    /// Com a fusão, um snapshot antigo é inofensivo: todas as marcas dele
-    /// perdem para as que já estão aqui. O mesmo conserta a divergência sem
-    /// atacante, quando um aparelho aplicou um lote fora do `covered`.
+    /// With the merge, an old snapshot is harmless: all of its stamps
+    /// lose to the ones already here. It also fixes divergence without an
+    /// attacker, when a device applied a batch outside the `covered`.
     pub fn merge(&mut self, other: &MutationState) {
         for (key, incoming) in &other.records {
             let record = self.records.entry(key.clone()).or_default();
@@ -154,8 +154,8 @@ impl MutationState {
                 }
             }
 
-            // `created` e `acked` também são registros de máximo: sem fundi-los,
-            // adotar um snapshot faria o registro parecer nunca criado.
+            // `created` and `acked` are maximum registers too: without merging them,
+            // adopting a snapshot would make the record look like it was never created.
             if let Some(created) = incoming.created {
                 if root_is_newer(record.created, created) {
                     record.created = Some(created);
@@ -176,8 +176,8 @@ impl MutationState {
         }
     }
 
-    /// Registros vivos de um domínio, em ordem estável por id.
-    /// Já houve registro deste domínio, mesmo que removido?
+    /// Live records of a domain, in a stable order by id.
+    /// Has there ever been a record in this domain, even if removed?
     pub fn has_any(&self, entity: EntityKind) -> bool {
         let prefix = record_key(entity, "");
         self.records.keys().any(|key| key.starts_with(&prefix))
@@ -196,7 +196,7 @@ impl MutationState {
             .collect()
     }
 
-    /// Objeto de um domínio de instância única, quando já foi escrito.
+    /// Object of a single-instance domain, once it has been written.
     pub fn singleton(&self, entity: EntityKind) -> Option<Map<String, Value>> {
         let record = self.records.get(&record_key(entity, ""))?;
         if !record.is_live() {
@@ -205,8 +205,8 @@ impl MutationState {
         Some(record.to_object())
     }
 
-    /// Marca mais alta já vista. Usada para adiantar o relógio local depois de
-    /// carregar um snapshot, que não traz os lotes que o originaram.
+    /// Highest stamp ever seen. Used to advance the local clock after
+    /// loading a snapshot, which does not carry the batches that produced it.
     pub fn max_stamp(&self) -> Option<Stamp> {
         self.records
             .values()
@@ -221,7 +221,7 @@ impl MutationState {
     }
 }
 
-/// `true` quando `candidate` deve substituir `current` num registro de máximo.
+/// `true` when `candidate` should replace `current` in a maximum register.
 fn root_is_newer(current: Option<Stamp>, candidate: Stamp) -> bool {
     current.map(|value| candidate > value).unwrap_or(true)
 }
@@ -288,17 +288,17 @@ mod tests {
 
         assert!(!state.records["connection/a"].is_live());
 
-        // Uma escrita anterior à lápide chega atrasada e não deve reviver nada.
+        // A write older than the tombstone arrives late and must not revive anything.
         state.apply(&set("a", "port", "22", stamp(3, 0, 2)));
         assert!(!state.records["connection/a"].is_live());
     }
 
     #[test]
-    /// Editar depois de uma remocao NAO traz o registro de volta.
+    /// Editing after a removal does NOT bring the record back.
     ///
-    /// Era o contrato anterior, e ele ressuscitava a credencial com o nome novo
-    /// e o segredo vazio -- `to_object` descarta os campos anteriores a lapide.
-    /// Num gerenciador de segredos isso e pior que perder a edicao.
+    /// It was the previous contract, and it resurrected the credential with the new name
+    /// and an empty secret -- `to_object` discards the fields older than the tombstone.
+    /// In a secrets manager that is worse than losing the edit.
     fn editing_after_a_delete_does_not_bring_the_record_back() {
         let mut state = MutationState::default();
         state.apply(&Op::Create {
@@ -316,11 +316,11 @@ mod tests {
 
         assert!(
             !state.records["connection/a"].is_live(),
-            "uma edicao de quem nunca viu a remocao nao pode ressuscitar"
+            "an edit from someone who never saw the removal must not resurrect"
         );
     }
 
-    /// Recriar reconhecendo a lapide traz o registro de volta, inteiro.
+    /// Recreating while acknowledging the tombstone brings the record back, whole.
     #[test]
     fn recreating_over_a_known_tombstone_brings_the_record_back() {
         let mut state = MutationState::default();

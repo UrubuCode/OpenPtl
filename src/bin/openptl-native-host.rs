@@ -1,9 +1,9 @@
-//! Ponte entre a extensão do navegador e o OpenPtl aberto.
+//! The bridge between the browser extension and the running OpenPtl.
 //!
-//! O navegador inicia este processo e conversa por stdin/stdout. Aqui só se
-//! repassam quadros para o canal local do aplicativo: nada de trava de
-//! instância, de diretório de dados aberto nem de chave. Nada além do
-//! protocolo pode sair em stdout.
+//! The browser starts this process and talks to it over stdin/stdout. All
+//! that happens here is relaying frames to the application local channel:
+//! no instance lock, no open data directory and no key. Nothing but the
+//! protocol may leave on stdout.
 
 #[path = "../libs/browser_link.rs"]
 mod browser_link;
@@ -23,8 +23,8 @@ fn main() -> io::Result<()> {
     relay(&mut io::stdin().lock(), &mut io::stdout().lock(), connect)
 }
 
-/// Repassa cada pedido e a sua resposta. Sem aplicativo do outro lado, a
-/// própria ponte responde `app_closed`.
+/// Relays each request and its answer. With no application on the other
+/// side, the bridge answers `app_closed` itself.
 fn relay<C: Read + Write>(
     input: &mut impl Read,
     output: &mut impl Write,
@@ -60,9 +60,9 @@ fn closed(request: &[u8]) -> Value {
     reply(id, "state", json!({ "state": "app_closed" }))
 }
 
-/// O mesmo diretório que o `VaultRegistry` usa; aqui só o caminho interessa.
+/// The same directory `VaultRegistry` uses; only the path matters here.
 fn storage_root() -> Option<PathBuf> {
-    // Para testar a extensão com um cofre descartável.
+    // For testing the extension against a throwaway vault.
     #[cfg(debug_assertions)]
     if let Some(dir) = std::env::var_os("OPENPTL_E2E_DIR") {
         return Some(PathBuf::from(dir).join("OpenPtl"));
@@ -74,7 +74,7 @@ fn storage_root() -> Option<PathBuf> {
 #[cfg(windows)]
 fn open_channel(path: &Path) -> io::Result<std::fs::File> {
     use std::os::windows::fs::OpenOptionsExt;
-    /// Quem estiver do outro lado pode nos identificar, não agir por nós.
+    /// Whoever is on the other side may identify us, not act as us.
     const SECURITY_IDENTIFICATION: u32 = 0x0001_0000;
     const ERROR_PIPE_BUSY: i32 = 231;
 
@@ -86,7 +86,7 @@ fn open_channel(path: &Path) -> io::Result<std::fs::File> {
             .security_qos_flags(SECURITY_IDENTIFICATION)
             .open(path);
         match opened {
-            // Outra ponte acabou de tomar a vaga; o aplicativo já abre outra.
+            // Another bridge just took the slot; the application opens one more.
             Err(error) if error.raw_os_error() == Some(ERROR_PIPE_BUSY) && attempts < 20 => {
                 attempts += 1;
                 std::thread::sleep(std::time::Duration::from_millis(50));
@@ -105,7 +105,8 @@ fn open_channel(path: &Path) -> io::Result<std::os::unix::net::UnixStream> {
 mod tests {
     use super::*;
 
-    /// Aplicativo de mentira: guarda o que recebe e devolve o que foi pronto.
+    /// A fake application: it swallows what it receives and returns what was
+    /// prepared.
     struct Fake {
         answers: io::Cursor<Vec<u8>>,
     }
@@ -127,12 +128,12 @@ mod tests {
 
     fn run(connect: impl Fn() -> io::Result<Fake>) -> Value {
         let mut input = Vec::new();
-        write_frame(&mut input, br#"{"v":1,"id":"a","kind":"state"}"#).expect("pedido");
+        write_frame(&mut input, br#"{"v":1,"id":"a","kind":"state"}"#).expect("the request");
         let mut output = Vec::new();
-        relay(&mut input.as_slice(), &mut output, connect).expect("repasse");
+        relay(&mut input.as_slice(), &mut output, connect).expect("the relay");
         let body = read_frame(&mut output.as_slice())
-            .expect("ler")
-            .expect("resposta");
+            .expect("reading the frame")
+            .expect("the answer");
         serde_json::from_slice(&body).expect("json")
     }
 
@@ -154,7 +155,7 @@ mod tests {
         assert_eq!(refused["data"]["state"], "app_closed");
         assert_eq!(refused["id"], "a");
 
-        // Aceitou e caiu antes de responder.
+        // It accepted and then dropped before answering.
         let dropped = run(|| {
             Ok(Fake {
                 answers: io::Cursor::new(Vec::new()),

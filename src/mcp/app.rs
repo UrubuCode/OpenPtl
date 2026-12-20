@@ -1,4 +1,4 @@
-//! O lado da ponte que fala com o OpenPtl aberto.
+//! The side of the bridge that talks to the open OpenPtl.
 
 use std::collections::HashMap;
 use std::future::Future;
@@ -16,23 +16,23 @@ use super::lock;
 use crate::libs::browser_link::AGENT_PROTOCOL_VERSION;
 use crate::libs::cancel::CancelToken;
 
-const CLOSED: &str = "O OpenPtl está fechado. Peça ao usuário para abrir o aplicativo.";
-const DROPPED: &str = "O OpenPtl fechou antes de responder. O comando pode ter sido executado.";
-const OUTDATED: &str = "Esta ponte é de outra versão do OpenPtl. Peça ao usuário para refazer o \
-                        cadastro com o comando da página IA do aplicativo.";
-/// O aplicativo fecha o canal a quem manda uma linha de 64 KiB, e com ele iriam
-/// todas as conexões desta IA.
+const CLOSED: &str = "OpenPtl is closed. Ask the user to open the application.";
+const DROPPED: &str = "OpenPtl closed before answering. The command may have been executed.";
+const OUTDATED: &str = "This bridge is from another version of OpenPtl. Ask the user to redo the \
+                        registration with the command on the application's AI page.";
+/// The application closes the channel on whoever sends a 64 KiB line, and every
+/// connection of this AI would go with it.
 const MAX_REQUEST: usize = 60 * 1024;
-const TOO_BIG: &str = "O pedido é grande demais e não foi enviado. O comando precisa caber na \
-                       tela para o usuário conferir: divida em partes.";
+const TOO_BIG: &str = "The request is too large and was not sent. The command has to fit on the \
+                       screen for the user to check: split it into parts.";
 const HELLO_LIMIT: Duration = Duration::from_secs(5);
 
-/// Abre o canal na primeira vez que precisa, e de novo se ele cair.
+/// Opens the channel the first time it is needed, and again if it drops.
 pub(super) struct App<D> {
     dial: D,
     agent: Mutex<String>,
     line: tokio::sync::Mutex<Option<Line>>,
-    /// Fecha o canal, e com ele tudo o que o aplicativo abriu para esta IA.
+    /// Closes the channel, and with it everything the application opened for this AI.
     over: CancelToken,
 }
 
@@ -42,20 +42,20 @@ struct Line {
     waiting: Waiting,
 }
 
-/// `None` depois que o canal caiu.
+/// `None` after the channel dropped.
 type Waiting = Arc<Mutex<Option<HashMap<u64, oneshot::Sender<Value>>>>>;
 
 impl<D> App<D> {
     pub(super) fn new(dial: D) -> Self {
         Self {
             dial,
-            agent: Mutex::new("IA".into()),
+            agent: Mutex::new("AI".into()),
             line: Default::default(),
             over: CancelToken::new(),
         }
     }
 
-    /// Como a IA se apresentou. Vai para a janela, com a ressalva de lá.
+    /// How the AI introduced itself. It goes to the window, with the caveat shown there.
     pub(super) fn introduce(&self, client: &Value) {
         let name = client["title"].as_str().or(client["name"].as_str());
         if let Some(name) = name {
@@ -67,7 +67,7 @@ impl<D> App<D> {
         self.over.cancel();
     }
 
-    /// `None` se a IA cancelou.
+    /// `None` if the AI cancelled.
     pub(super) async fn ask<S, F>(
         &self,
         mut request: Value,
@@ -135,7 +135,7 @@ impl<D> App<D> {
         let greeting = greet(stream, agent, self.over.clone());
         let line = tokio::time::timeout(HELLO_LIMIT, greeting)
             .await
-            .map_err(|_| "O OpenPtl não respondeu.")??;
+            .map_err(|_| "OpenPtl did not respond.")??;
         *slot = Some(line.clone());
         Ok(line)
     }
@@ -159,7 +159,7 @@ where
     let (send, mut outbox) = mpsc::unbounded_channel::<Value>();
     let waiting: Waiting = Arc::new(Mutex::new(Some(HashMap::new())));
     let routes = Arc::clone(&waiting);
-    // Uma tarefa só com as duas metades: terminar solta o canal de fato.
+    // One task holding both halves: ending it really releases the channel.
     tokio::spawn(async move {
         loop {
             tokio::select! {
@@ -181,7 +181,7 @@ where
                 }
             }
         }
-        // Solta quem espera, que assim fica sabendo da queda.
+        // Release those waiting, so they learn about the drop.
         *lock(&routes) = None;
     });
     Ok(Line { send, waiting })
@@ -194,7 +194,7 @@ pub(super) async fn dial(
     const ERROR_PIPE_BUSY: i32 = 231;
     for _ in 0..20 {
         match tokio::net::windows::named_pipe::ClientOptions::new().open(path) {
-            // Outra ponte acabou de tomar a vaga; o aplicativo já abre outra.
+            // Another bridge just took the slot; the application already opens another.
             Err(error) if error.raw_os_error() == Some(ERROR_PIPE_BUSY) => {
                 tokio::time::sleep(Duration::from_millis(50)).await;
             }

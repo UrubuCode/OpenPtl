@@ -1,47 +1,47 @@
-//! Agrupar logins por domínio, para procurar sem abrir tudo.
+//! Grouping logins by domain, to search without opening everything.
 //!
-//! A lista mostra o domínio e o que há dentro — `2 domínios, 3 contas` — e os
-//! subdomínios e as contas só aparecem ao abrir o grupo.
+//! The list shows the domain and what is inside — `2 domains, 3 accounts` — and the
+//! subdomains and accounts only appear when the group is opened.
 //!
-//! **O índice NÃO fica em claro no disco.** A tentação é essa: domínio e
-//! contagem parecem inofensivos perto de uma senha. Não são. A lista de onde
-//! alguém tem conta diz o banco, o emprego, o plano de saúde — é o que um
-//! invasor procura primeiro, e serve de mapa para phishing dirigido. Então o
-//! agrupamento é calculado em memória, a partir do resumo que o cofre já
-//! devolve decifrado, e nada novo é gravado.
+//! **The index is NOT kept in the clear on disk.** The temptation is there: domain and
+//! count look harmless next to a password. They are not. The list of where
+//! someone has an account says the bank, the job, the health plan — it is what an
+//! attacker looks for first, and it serves as a map for targeted phishing. So the
+//! grouping is computed in memory, from the summary the vault already
+//! returns decrypted, and nothing new is written.
 //!
-//! Isso sai barato porque `site_logins.bin` é UM arquivo: abri-lo custa uma
-//! decifragem, não uma por login. Um índice à parte economizaria quase nada e
-//! custaria um arquivo a mais para vazar.
+//! This comes cheap because `site_logins.bin` is ONE file: opening it costs one
+//! decryption, not one per login. A separate index would save almost nothing and
+//! would cost one more file to leak.
 
 use std::collections::BTreeMap;
 
-/// O domínio que junta um grupo.
+/// The domain that gathers a group.
 ///
-/// Quem decide é a Public Suffix List, pelo `psl`: saber que `com.br` é um
-/// sufixo e `com.br` sozinho não é domínio de ninguém não é regra que se
-/// escreva à mão. A lista tem milhares de entradas, muda sozinha, e toda
-/// tabela caseira acerta o próprio país e erra o resto.
+/// The Public Suffix List decides, through `psl`: knowing that `com.br` is a
+/// suffix and `com.br` alone is nobody's domain is not a rule to
+/// write by hand. The list has thousands of entries, changes on its own, and every
+/// home-made table gets its own country right and the rest wrong.
 ///
-/// Sem resposta — host sem ponto, endereço IP, sufixo puro — o host vale por
-/// si: agrupar de menos é melhor do que juntar o que não é parente.
+/// With no answer — host without a dot, IP address, bare suffix — the host stands for
+/// itself: grouping too little is better than joining what is not related.
 pub fn registrable(host: &str) -> String {
     let host = host.trim().trim_end_matches('.').to_lowercase();
-    // Endereco IP nao tem sufixo publico, e a lista nao sabe disso: ela
-    // devolve os dois ultimos numeros como se fossem dominio e sufixo, e
-    // dois servidores da mesma rede acabariam no mesmo grupo por acidente.
+    // An IP address has no public suffix, and the list does not know that: it
+    // returns the last two numbers as if they were domain and suffix, and
+    // two servers on the same network would end up in the same group by accident.
     if host.parse::<std::net::IpAddr>().is_ok() {
         return host;
     }
     psl::domain_str(&host).map(str::to_string).unwrap_or(host)
 }
 
-/// O host de um endereço guardado.
+/// The host of a stored address.
 ///
-/// O IPv6 vem entre colchetes — `https://[2001:db8::1]:8443` —, e é por isso
-/// que a porta não se corta em qualquer dois-pontos: o endereço é feito
-/// deles. Os colchetes saem, porque quem procura digita o endereço, não a
-/// pontuação da URL.
+/// IPv6 comes in brackets — `https://[2001:db8::1]:8443` —, and that is why
+/// the port is not cut at just any colon: the address is made
+/// of them. The brackets go away, because whoever searches types the address, not the
+/// punctuation of the URL.
 pub fn host_of(uri: &str) -> String {
     let without_scheme = uri.split_once("://").map(|(_, rest)| rest).unwrap_or(uri);
     let authority = without_scheme
@@ -50,15 +50,15 @@ pub fn host_of(uri: &str) -> String {
         .unwrap_or(without_scheme);
 
     let host = match authority.strip_prefix('[') {
-        // Entre colchetes: tudo até o fecho é o endereço, dois-pontos e tudo.
+        // In brackets: everything up to the closing bracket is the address, colons and all.
         Some(rest) => rest.split(']').next().unwrap_or(rest),
-        // Fora deles, o primeiro dois-pontos começa a porta.
+        // Outside them, the first colon starts the port.
         None => authority.split(':').next().unwrap_or(authority),
     };
     host.to_lowercase()
 }
 
-/// Um login, reduzido ao que a busca precisa. Sem senha, como toda lista.
+/// A login, reduced to what the search needs. No password, like every list.
 pub struct Entry {
     pub id: String,
     pub title: String,
@@ -66,10 +66,10 @@ pub struct Entry {
     pub host: String,
 }
 
-/// Um domínio e o que há dentro dele.
+/// A domain and what is inside it.
 pub struct Group {
     pub domain: String,
-    /// Os hosts distintos, em ordem.
+    /// The distinct hosts, in order.
     pub hosts: Vec<String>,
     pub accounts: Vec<Entry>,
 }
@@ -80,12 +80,12 @@ impl Group {
     }
 }
 
-/// Junta os logins por domínio, já filtrados pela busca.
+/// Groups the logins by domain, already filtered by the search.
 ///
-/// A busca casa com o domínio, com o host, com o título e com o usuário.
-/// Procurar pelo subdomínio inteiro tem de achar o grupo dele e mostrar a
-/// conta lá dentro — por isso o filtro roda ANTES do agrupamento, e o grupo
-/// sobrevive se qualquer conta dele casar.
+/// The search matches the domain, the host, the title and the user.
+/// Searching for the whole subdomain must find its group and show the
+/// account inside — that is why the filter runs BEFORE the grouping, and the group
+/// survives if any account of it matches.
 pub fn group(entries: Vec<Entry>, query: &str) -> Vec<Group> {
     let needle = query.trim().to_lowercase();
     let mut buckets: BTreeMap<String, Group> = BTreeMap::new();
@@ -133,7 +133,7 @@ mod tests {
         }
     }
 
-    /// Sufixo de duas partes nao pode virar o dominio do grupo.
+    /// A two-part suffix cannot become the domain of the group.
     #[test]
     fn a_two_part_suffix_is_not_the_domain() {
         assert_eq!(registrable("loja.exemplo.com.br"), "exemplo.com.br");
@@ -147,17 +147,17 @@ mod tests {
         assert_eq!(registrable("exemplo.com"), "exemplo.com");
     }
 
-    /// Sem resposta da lista, o host vale por si.
+    /// With no answer from the list, the host stands for itself.
     #[test]
     fn what_has_no_suffix_stands_alone() {
         assert_eq!(registrable("localhost"), "localhost");
     }
 
-    /// Endereco IP nao se agrupa pelos numeros finais.
+    /// An IP address is not grouped by its final numbers.
     ///
-    /// A lista publica nao conhece IP e devolveria os dois ultimos rotulos
-    /// como se fossem dominio e sufixo: toda a 192.168.0.x cairia num grupo
-    /// chamado "0.10", e vizinhos de rede virariam parentes.
+    /// The public list does not know IP and would return the last two labels
+    /// as if they were domain and suffix: the whole 192.168.0.x would land in a group
+    /// called "0.10", and network neighbours would become relatives.
     #[test]
     fn an_ip_address_is_its_own_group() {
         assert_eq!(registrable("192.168.0.10"), "192.168.0.10");
@@ -166,13 +166,13 @@ mod tests {
         assert_eq!(registrable("::1"), "::1");
     }
 
-    /// O IPv6 vem entre colchetes, e e feito de dois-pontos.
+    /// IPv6 comes in brackets, and is made of colons.
     #[test]
     fn a_bracketed_address_survives_the_port() {
         assert_eq!(host_of("https://[2001:db8::1]:8443/entrar"), "2001:db8::1");
         assert_eq!(host_of("https://[2001:DB8::1]"), "2001:db8::1");
         assert_eq!(host_of("https://[::1]:3000"), "::1");
-        // E continua sendo o proprio grupo depois de extraido.
+        // And it keeps being its own group after being extracted.
         assert_eq!(
             registrable(&host_of("https://[2001:db8::1]:8443")),
             "2001:db8::1"
@@ -201,11 +201,11 @@ mod tests {
         );
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].domain, "exemplo.com.br");
-        assert_eq!(found[0].domain_count(), 2, "dois dominios");
-        assert_eq!(found[0].accounts.len(), 3, "tres contas");
+        assert_eq!(found[0].domain_count(), 2, "two domains");
+        assert_eq!(found[0].accounts.len(), 3, "three accounts");
     }
 
-    /// Procurar pelo subdominio tem de achar o GRUPO dele.
+    /// Searching by the subdomain must find its GROUP.
     #[test]
     fn searching_a_subdomain_finds_its_domain() {
         let found = group(

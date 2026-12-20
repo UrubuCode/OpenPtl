@@ -1,19 +1,19 @@
-//! As duas operações que o cofre usa do app Ethereum.
+//! The two operations the vault uses from the Ethereum app.
 
 use anyhow::{anyhow, Result};
 use zeroize::Zeroizing;
 
 use super::{apdu, Transport};
 
-/// `r || s`, sem o byte `v`.
+/// `r || s`, without the `v` byte.
 const SIGNATURE_LEN: usize = 64;
 
-/// Endereço Ethereum do caminho, como `0x…`. Não pede confirmação no aparelho.
+/// Ethereum address of the path, as `0x…`. Does not ask for confirmation on the device.
 pub fn address(transport: &mut dyn Transport, path: &str) -> Result<String> {
     let response = apdu::payload(transport.exchange(&apdu::get_address(path)?)?)?;
 
-    // Resposta: [tam. da chave pública][chave][tam. do endereço][endereço ASCII].
-    let invalid = || anyhow!("Resposta inválida do Ledger");
+    // Response: [public key length][key][address length][ASCII address].
+    let invalid = || anyhow!("Invalid response from the Ledger");
     let key_len = *response.first().ok_or_else(invalid)? as usize;
     let address_len = *response.get(1 + key_len).ok_or_else(invalid)? as usize;
     let start = 2 + key_len;
@@ -26,11 +26,11 @@ pub fn address(transport: &mut dyn Transport, path: &str) -> Result<String> {
     Ok(format!("0x{}", String::from_utf8_lossy(raw)))
 }
 
-/// Pede o "personal sign" da mensagem e devolve `r || s`.
+/// Asks for the "personal sign" of the message and returns `r || s`.
 ///
-/// Bloqueia até o dono confirmar ou recusar no aparelho. A assinatura é
-/// determinística (RFC 6979): a mesma mensagem no mesmo caminho devolve sempre
-/// os mesmos bytes, e é isso que permite usá-la como chave.
+/// Blocks until the owner confirms or refuses on the device. The signature is
+/// deterministic (RFC 6979): the same message on the same path always returns
+/// the same bytes, and that is what allows using it as a key.
 pub fn sign_personal_message(
     transport: &mut dyn Transport,
     path: &str,
@@ -41,9 +41,9 @@ pub fn sign_personal_message(
         response = apdu::payload(transport.exchange(&apdu)?)?;
     }
 
-    // Resposta: [v][r 32][s 32].
+    // Response: [v][r 32][s 32].
     if response.len() != 1 + SIGNATURE_LEN {
-        return Err(anyhow!("Resposta inválida do Ledger"));
+        return Err(anyhow!("Invalid response from the Ledger"));
     }
     let mut signature = Zeroizing::new([0u8; SIGNATURE_LEN]);
     signature.copy_from_slice(&response[1..]);

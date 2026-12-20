@@ -1,8 +1,8 @@
-//! Leitura completa de um LevelDB parado, sem abri-lo para escrita.
+//! Complete reading of a stopped LevelDB, without opening it for writing.
 //!
-//! Uma biblioteca de LevelDB recuperaria o banco ao abrir, e isso grava na
-//! pasta de outro programa. Aqui só se lê: o manifesto diz quais arquivos valem,
-//! e de cada chave fica a versão mais nova.
+//! A LevelDB library would recover the database on open, and that writes into the
+//! folder of another program. Here we only read: the manifest says which files count,
+//! and of each key the newest version is kept.
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -11,7 +11,7 @@ use std::path::Path;
 use anyhow::{anyhow, Context, Result};
 
 const BLOCK: usize = 32 * 1024;
-/// Muito acima do esperado; evita reservar o que um arquivo corrompido pedir.
+/// Far above what is expected; avoids reserving whatever a corrupted file asks for.
 const MAX_FILE: u64 = 512 * 1024 * 1024;
 
 pub type Entries = Vec<(Vec<u8>, Vec<u8>)>;
@@ -55,7 +55,7 @@ pub fn read_all(folder: &Path) -> Result<Entries> {
 }
 
 fn read(path: &Path) -> Result<Vec<u8>> {
-    let failed = || "Não foi possível ler os dados do Termius. Feche-o e tente de novo.";
+    let failed = || "Could not read the Termius data. Close it and try again.";
     let size = fs::metadata(path).with_context(failed)?.len();
     if size > MAX_FILE {
         return Err(damaged());
@@ -64,10 +64,10 @@ fn read(path: &Path) -> Result<Vec<u8>> {
 }
 
 fn damaged() -> anyhow::Error {
-    anyhow!("Os dados do Termius estão num formato inesperado")
+    anyhow!("The Termius data is in an unexpected format")
 }
 
-/// Cursor sobre bytes, que falha em vez de passar do fim.
+/// Cursor over bytes, which fails instead of going past the end.
 pub(super) struct Reader<'a>(pub &'a [u8]);
 
 impl<'a> Reader<'a> {
@@ -103,7 +103,7 @@ impl<'a> Reader<'a> {
     }
 }
 
-/// Inteiro em ordem crescente de bytes.
+/// Integer in increasing byte order.
 pub(super) fn little(bytes: &[u8]) -> u64 {
     let digits = bytes.iter().rev();
     digits.fold(0, |value, byte| (value << 8) | u64::from(*byte))
@@ -114,8 +114,8 @@ struct Live {
     first_log: u64,
 }
 
-/// Uma tabela já substituída pode continuar na pasta, e lê-la traria de volta
-/// registros excluídos.
+/// A table that has already been replaced may remain in the folder, and reading it would bring back
+/// deleted records.
 fn live_files(folder: &Path) -> Result<Live> {
     let current = read(&folder.join("CURRENT"))?;
     let name = std::str::from_utf8(&current)?.trim();
@@ -155,8 +155,8 @@ fn live_files(folder: &Path) -> Result<Live> {
     Ok(live)
 }
 
-/// Registros de um arquivo de diário. O último pode estar pela metade, se o
-/// programa caiu ao escrever: ele é ignorado, como o LevelDB faz.
+/// Records of a journal file. The last one may be half written, if the
+/// program crashed while writing: it is ignored, as LevelDB does.
 fn log_records(file: &[u8]) -> Vec<Vec<u8>> {
     let mut records = Vec::new();
     let mut partial: Vec<u8> = Vec::new();
@@ -273,7 +273,7 @@ pub(super) mod tests {
         [varint(data.len() as u64), data.to_vec()].concat()
     }
 
-    /// Diário com cada registro partido em pedaços que respeitam os blocos.
+    /// Journal with each record split into pieces that respect the blocks.
     fn log(records: &[Vec<u8>]) -> Vec<u8> {
         let mut file = Vec::new();
         for record in records {
@@ -344,7 +344,7 @@ pub(super) mod tests {
             })
             .collect();
         let data = snap::raw::Encoder::new().compress_vec(&block(&items));
-        let data = data.expect("comprimir");
+        let data = data.expect("compress");
         let handle = [varint(0), varint(data.len() as u64)].concat();
         let index = block(&[(b"z".to_vec(), handle)]);
         let mut file = data.clone();
@@ -360,16 +360,16 @@ pub(super) mod tests {
         file
     }
 
-    /// Banco com as mudanças no diário. Usado também pelos testes de cima.
+    /// Database with the changes in the journal. Also used by the tests above.
     pub fn write_log(folder: &Path, changes: &[Change]) {
         fs::write(folder.join("CURRENT"), "MANIFEST-000001\n").expect("CURRENT");
         let edit = [varint(2), varint(3)].concat();
-        fs::write(folder.join("MANIFEST-000001"), log(&[edit])).expect("manifesto");
-        fs::write(folder.join("000003.log"), log(&[batch(1, changes)])).expect("diario");
+        fs::write(folder.join("MANIFEST-000001"), log(&[edit])).expect("manifest");
+        fs::write(folder.join("000003.log"), log(&[batch(1, changes)])).expect("journal");
     }
 
     fn sorted(folder: &Path) -> Entries {
-        let mut all = read_all(folder).expect("ler");
+        let mut all = read_all(folder).expect("read");
         all.sort();
         all
     }
@@ -388,23 +388,23 @@ pub(super) mod tests {
             [varint(6), varint(0), varint(4)].concat(),
             [new_file(5), varint(2), varint(7)].concat(),
         ];
-        fs::write(folder.join("MANIFEST-000001"), log(&edits)).expect("manifesto");
-        // A 4 saiu de uso: o que só existe nela foi excluído.
+        fs::write(folder.join("MANIFEST-000001"), log(&edits)).expect("manifest");
+        // No. 4 went out of use: whatever exists only in it was deleted.
         let old = table(1, &[(b"aa", Some(b"velho")), (b"ab", Some(b"excluido"))]);
-        fs::write(folder.join("000004.ldb"), old).expect("tabela");
+        fs::write(folder.join("000004.ldb"), old).expect("table");
         let now = table(
             5,
             &[(b"aa", Some(b"novo")), (b"ac", Some(b"c")), (b"ad", None)],
         );
-        fs::write(folder.join("000005.ldb"), now).expect("tabela");
+        fs::write(folder.join("000005.ldb"), now).expect("table");
         let stale = log(&[batch(2, &[(b"ae", Some(b"antigo"))])]);
-        fs::write(folder.join("000006.log"), stale).expect("diario");
+        fs::write(folder.join("000006.log"), stale).expect("journal");
         let big = vec![b'x'; 70_000];
         let recent = [batch(8, &[(b"ac", None), (b"af", Some(&big))])];
         let mut recent = log(&recent);
-        // Queda no meio de uma escrita.
+        // A crash in the middle of a write.
         recent.extend([0, 0, 0, 0, 200, 0, 1, 9]);
-        fs::write(folder.join("000007.log"), recent).expect("diario");
+        fs::write(folder.join("000007.log"), recent).expect("journal");
 
         let expected = [(b"aa".to_vec(), b"novo".to_vec()), (b"af".to_vec(), big)];
         assert_eq!(sorted(folder), expected);
@@ -414,9 +414,9 @@ pub(super) mod tests {
     fn damaged_files_are_errors_and_never_panics() {
         let dir = tempfile::tempdir().expect("temp dir");
         let folder = dir.path();
-        assert!(read_all(folder).is_err(), "sem CURRENT");
+        assert!(read_all(folder).is_err(), "without CURRENT");
         fs::write(folder.join("CURRENT"), "../fora\n").expect("CURRENT");
-        assert!(read_all(folder).is_err(), "nome que sai da pasta");
+        assert!(read_all(folder).is_err(), "name that leaves the folder");
         let good = table(1, &[(b"aa", Some(b"valor"))]);
         for end in 0..good.len() {
             let _ = read_table(&good[..end], &mut Latest::default());

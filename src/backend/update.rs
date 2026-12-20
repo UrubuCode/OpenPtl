@@ -1,18 +1,18 @@
-//! Consulta e download de atualizações expostos à interface.
+//! Update check and download, exposed to the interface.
 //!
-//! O download entrega um instalador verificado; abrir esse instalador é uma
-//! ação separada e explícita do usuário. Nada é instalado por conta própria.
+//! The download hands over a verified installer; opening that installer is a
+//! separate, explicit action by the user. Nothing installs itself.
 
 use anyhow::{Context, Result};
 
 use super::Backend;
 use crate::libs::updater::{read_channel, write_channel, Availability, Channel, Updater};
 
-/// Versão do binário em execução, gravada no build.
+/// Version of the running binary, recorded at build time.
 pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 impl Backend {
-    /// Consulta o manifesto do canal e devolve o resultado pelo callback.
+    /// Queries the channel manifest and returns the result through the callback.
     pub fn update_check<F>(&self, channel: Channel, on_result: F)
     where
         F: FnOnce(Result<Availability>) + Send + 'static,
@@ -26,7 +26,7 @@ impl Backend {
         });
     }
 
-    /// Baixa o instalador e verifica a assinatura antes de gravar em disco.
+    /// Downloads the installer and verifies the signature before writing to disk.
     pub fn update_download<F>(&self, channel: Channel, on_result: F)
     where
         F: FnOnce(Result<std::path::PathBuf>) + Send + 'static,
@@ -42,20 +42,20 @@ impl Backend {
         });
     }
 
-    /// Entrega o instalador ao sistema. O usuário conclui a instalação ali; um
-    /// binário em execução não pode se substituir sozinho com segurança.
+    /// Hands the installer to the system. The user finishes the installation
+    /// there; a running binary cannot safely replace itself.
     pub fn update_open(&self, installer: &std::path::Path) -> Result<()> {
         open::that_detached(installer)
-            .with_context(|| format!("Falha ao abrir {}", installer.display()))
+            .with_context(|| format!("Failed to open {}", installer.display()))
     }
 
-    /// Onde os instaladores baixados ficam: ao lado do cofre, não numa pasta
-    /// temporária que o sistema possa limpar no meio do download.
+    /// Where downloaded installers live: next to the vault, not in a
+    /// temporary folder the system could clean in the middle of the download.
     fn update_directory(&self) -> Result<std::path::PathBuf> {
         Ok(self.vault()?.storage_path().join("updates"))
     }
 
-    /// Canal escolhido, lido do arquivo ao lado do cofre.
+    /// Chosen channel, read from the file next to the vault.
     pub fn update_channel(&self) -> Channel {
         self.vault()
             .map(|vault| read_channel(&vault.storage_path()))

@@ -1,7 +1,8 @@
-//! Consulta, download e abertura do instalador de atualizações.
+//! Checking, downloading and opening the update installer.
 //!
-//! O download só é aceito depois que a assinatura minisign confere, e a
-//! instalação em si é sempre um clique explícito: nada é instalado sozinho.
+//! The download is only accepted after the minisign signature checks out, and
+//! the installation itself is always an explicit click: nothing installs
+//! itself.
 
 use std::cell::RefCell;
 use std::path::PathBuf;
@@ -11,10 +12,11 @@ use slint::{ComponentHandle, SharedString};
 
 use super::{AppWindow, UpdateStore};
 use crate::backend::Backend;
+use crate::lang;
 use crate::libs::updater::Channel;
 
 thread_local! {
-    /// Instalador já baixado e verificado nesta sessão, se houver.
+    /// Installer already downloaded and verified in this session, if any.
     static DOWNLOADED: RefCell<Option<PathBuf>> = const { RefCell::new(None) };
 }
 
@@ -27,20 +29,22 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
         let Some(window) = handle.upgrade() else {
             return;
         };
-        store(&window).set_status("Procurando…".into());
+        store(&window).set_status(lang::tr("Looking…").into());
 
         let deliver = handle.clone();
         checking.update_check(checking.update_channel(), move |outcome| {
             let _ = deliver.upgrade_in_event_loop(move |window| match outcome {
                 Ok(availability) if availability.available => store(&window).set_status(
-                    format!(
-                        "Versão {} disponível. Instalada: {}.",
-                        availability.latest, availability.current
+                    lang::tr_args(
+                        "Version {} available. Installed: {}.",
+                        &[&availability.latest, &availability.current],
                     )
                     .into(),
                 ),
-                Ok(availability) => store(&window)
-                    .set_status(format!("Você já está na versão {}.", availability.current).into()),
+                Ok(availability) => store(&window).set_status(
+                    lang::tr_args("You are already on version {}.", &[&availability.current])
+                        .into(),
+                ),
                 Err(error) => store(&window).set_status(format!("{error}").into()),
             });
         });
@@ -52,7 +56,7 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
         let Some(window) = handle.upgrade() else {
             return;
         };
-        store(&window).set_status("Baixando e conferindo a assinatura…".into());
+        store(&window).set_status(lang::tr("Downloading and checking the signature…").into());
         store(&window).set_ready(false);
 
         let deliver = handle.clone();
@@ -65,7 +69,8 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
                         .unwrap_or_default();
                     DOWNLOADED.with(|slot| *slot.borrow_mut() = Some(path));
                     store(&window).set_status(
-                        format!("Assinatura conferida. {name} pronto para instalar.").into(),
+                        lang::tr_args("Signature verified. {} is ready to install.", &[&name])
+                            .into(),
                     );
                     store(&window).set_ready(true);
                 }
@@ -85,12 +90,13 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
             return;
         };
         let Some(path) = DOWNLOADED.with(|slot| slot.borrow().clone()) else {
-            store(&window).set_status("Baixe a atualização antes de instalar.".into());
+            store(&window).set_status(lang::tr("Download the update before installing.").into());
             return;
         };
 
         match installing.update_open(&path) {
-            Ok(()) => store(&window).set_status("Instalador aberto. Conclua por ele.".into()),
+            Ok(()) => store(&window)
+                .set_status(lang::tr("Installer opened. Finish the installation there.").into()),
             Err(error) => store(&window).set_status(format!("{error}").into()),
         }
     });
@@ -108,7 +114,7 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
 
         match backend.set_update_channel(channel) {
             Ok(()) => {
-                // Trocar de canal invalida o que foi baixado do canal anterior.
+                // Switching channel invalidates what was downloaded from the previous channel.
                 DOWNLOADED.with(|slot| *slot.borrow_mut() = None);
                 store(&window).set_ready(false);
                 store(&window).set_status(SharedString::new());
@@ -123,8 +129,8 @@ fn refresh_channel(window: &AppWindow, backend: &Backend) {
     store(window).set_canary(backend.update_channel() == Channel::Canary);
 }
 
-/// O global é emprestado da janela: não dá para guardá-lo nem movê-lo para
-/// dentro de uma closure, então cada uso o obtém de novo.
+/// The global is borrowed from the window: it cannot be stored or moved into
+/// a closure, so every use obtains it again.
 fn store(window: &AppWindow) -> UpdateStore<'_> {
     window.global::<UpdateStore>()
 }

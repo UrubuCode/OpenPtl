@@ -1,16 +1,16 @@
-//! Testes do ciclo de vida: rotação de senha mestre e higiene ao trancar.
+//! Life cycle tests: master password rotation and hygiene when locking.
 
 use super::tests::test_vault_manager;
 use super::*;
 use crate::libs::models::{Note, NoteColor};
 use tempfile::tempdir;
 
-/// O defeito crítico que a auditoria achou: a troca de senha recifrava só parte
-/// do cofre, deixava notas, diário e known_hosts presos à chave antiga — que já
-/// não existia — e ainda devolvia erro com o disco já rechaveado.
+/// The critical defect the audit found: changing the password re-encrypted only part
+/// of the vault, left notes, journal and known_hosts stuck on the old key — which
+/// no longer existed — and even returned an error with the disk already rekeyed.
 ///
-/// Com a chave mestra embrulhada, trocar a senha toca 32 bytes no cabeçalho e
-/// nenhum arquivo de dado. Este teste existe para que isso nunca regrida.
+/// With the master key wrapped, changing the password touches 32 bytes in the header and
+/// no data file. This test exists so that this never regresses.
 #[test]
 fn changing_the_master_password_keeps_every_file_readable() {
     let temp_dir = tempdir().expect("temp dir");
@@ -43,43 +43,45 @@ fn changing_the_master_password_keeps_every_file_readable() {
             "senha-antiga-longa".to_string(),
             "senha-nova-longa".to_string(),
         )
-        .expect("a troca de senha nao pode falhar");
+        .expect("the password change must not fail");
 
-    // Fecha e reabre com a senha nova: é onde o defeito aparecia.
+    // Close and reopen with the new password: that is where the defect showed up.
     vault.lock();
     vault
         .unlock("senha-nova-longa".to_string())
-        .expect("deve abrir com a senha nova");
+        .expect("must open with the new password");
 
-    let notes = vault.notes_list().expect("notas legiveis apos a troca");
-    assert_eq!(notes.len(), 1, "a nota sumiu na troca de senha");
+    let notes = vault.notes_list().expect("notes readable after the swap");
+    assert_eq!(notes.len(), 1, "the note vanished on the password change");
     assert_eq!(notes[0].id, note.id);
 
-    let hosts = vault.read_known_hosts_store().expect("known_hosts legivel");
+    let hosts = vault
+        .read_known_hosts_store()
+        .expect("known_hosts readable");
     assert!(
         hosts.contains("example.com"),
-        "o known_hosts foi perdido na troca de senha"
+        "known_hosts was lost on the password change"
     );
 
-    // O diário tem de continuar legível, senão todo persist seguinte falha.
+    // The journal must remain readable, otherwise every later persist fails.
     let session = vault
         .begin_sync()
-        .expect("o diario precisa sobreviver a troca de senha");
+        .expect("the journal must survive the password change");
     vault
         .sync_cursor(&session)
-        .expect("o cursor precisa sobreviver a troca de senha");
+        .expect("the cursor must survive the password change");
 
     assert!(
         vault.unlock("senha-antiga-longa".to_string()).is_err() || {
             vault.lock();
             vault.unlock("senha-antiga-longa".to_string()).is_err()
         },
-        "a senha antiga nao deveria mais abrir"
+        "the old password should no longer open"
     );
 }
 
-/// Trancar tira do disco o known_hosts em claro, que é o inventário completo de
-/// servidores.
+/// Locking removes the clear known_hosts from disk, which is the complete inventory of
+/// servers.
 #[test]
 fn locking_removes_the_plaintext_known_hosts() {
     let temp_dir = tempdir().expect("temp dir");
@@ -94,18 +96,18 @@ fn locking_removes_the_plaintext_known_hosts() {
     vault.lock();
     assert!(
         !vault.known_hosts_path().exists(),
-        "o inventario de servidores ficou em claro no disco depois de trancar"
+        "the server inventory stayed in the clear on disk after locking"
     );
 }
 
-/// Trancar derruba a sessão: uma rodada em voo nao escreve mais nada.
+/// Locking drops the session: a round in flight writes nothing more.
 #[test]
 fn locking_invalidates_an_open_sync_session() {
     let temp_dir = tempdir().expect("temp dir");
     let mut vault = test_vault_manager(&temp_dir.path().join("sessao"));
     vault.init("senha-super-longa".to_string()).expect("init");
 
-    let session = vault.begin_sync().expect("sessao");
+    let session = vault.begin_sync().expect("session");
     assert!(vault.sync_cursor(&session).is_ok());
     assert!(!session.cancel.is_cancelled());
 
@@ -113,20 +115,20 @@ fn locking_invalidates_an_open_sync_session() {
 
     assert!(
         session.cancel.is_cancelled(),
-        "trancar precisa cancelar a rodada em voo"
+        "locking must cancel the round in flight"
     );
     assert!(
         vault
             .quarantine_files(&session, &["x".to_string()])
             .is_err(),
-        "sessao vencida nao pode escrever no diario"
+        "an expired session must not write to the journal"
     );
 }
 
-/// O caso que motivou tudo: a sessao do cofre A nao pode escrever no cofre B.
+/// The case that motivated it all: vault A's session cannot write to vault B.
 ///
-/// Antes, trocar de cofre no meio de uma rodada materializava os lotes de A
-/// dentro de B e subia a fila de B para a pasta de A, cifrada com a chave de A.
+/// Before, switching vaults in the middle of a round materialized A's batches
+/// inside B and uploaded B's queue to A's folder, encrypted with A's key.
 #[test]
 fn a_session_from_one_vault_cannot_write_to_another() {
     let temp_dir = tempdir().expect("temp dir");
@@ -135,7 +137,7 @@ fn a_session_from_one_vault_cannot_write_to_another() {
     primeiro
         .init("senha-do-pessoal-longa".to_string())
         .expect("init");
-    let session_a = primeiro.begin_sync().expect("sessao de A");
+    let session_a = primeiro.begin_sync().expect("A's session");
 
     let mut segundo = test_vault_manager(&temp_dir.path().join("trabalho"));
     segundo
@@ -144,21 +146,21 @@ fn a_session_from_one_vault_cannot_write_to_another() {
 
     assert!(
         segundo.sync_cursor(&session_a).is_err(),
-        "a sessao de A nao pode ler o cursor de B"
+        "A's session must not read B's cursor"
     );
     assert!(
         segundo
             .quarantine_files(&session_a, &["x".to_string()])
             .is_err(),
-        "a sessao de A nao pode escrever no diario de B"
+        "A's session must not write to B's journal"
     );
     assert!(
         segundo.snapshot_for_compaction(&session_a).is_err(),
-        "a sessao de A nao pode tirar snapshot de B"
+        "A's session must not take a snapshot of B"
     );
 }
 
-/// Reabrir o mesmo cofre gera sessao nova: a anterior nao vale mais.
+/// Reopening the same vault creates a new session: the previous one is no longer valid.
 #[test]
 fn reopening_the_same_vault_invalidates_the_previous_session() {
     let temp_dir = tempdir().expect("temp dir");
@@ -166,7 +168,7 @@ fn reopening_the_same_vault_invalidates_the_previous_session() {
     let mut vault = test_vault_manager(&storage);
     vault.init("senha-super-longa".to_string()).expect("init");
 
-    let antiga = vault.begin_sync().expect("sessao");
+    let antiga = vault.begin_sync().expect("session");
     vault.lock();
     vault
         .unlock("senha-super-longa".to_string())
@@ -174,17 +176,17 @@ fn reopening_the_same_vault_invalidates_the_previous_session() {
 
     assert!(
         vault.sync_cursor(&antiga).is_err(),
-        "a sessao anterior ao relock nao pode valer"
+        "the session from before the relock must not be valid"
     );
-    let nova = vault.begin_sync().expect("sessao nova");
+    let nova = vault.begin_sync().expect("new session");
     assert!(vault.sync_cursor(&nova).is_ok());
 }
 
-/// Uma materializacao interrompida por queda e refeita no desbloqueio.
+/// A materialization interrupted by a crash is redone on unlock.
 ///
-/// Sem isso, o dado que ja estava no cofre mas nao no diario era reemitido na
-/// captura seguinte como edicao local com marca nova, vencendo edicoes
-/// concorrentes dos outros aparelhos.
+/// Without that, data that was already in the vault but not in the journal was re-emitted on the
+/// next capture as a local edit with a new stamp, beating concurrent
+/// edits from the other devices.
 #[test]
 fn an_interrupted_materialization_is_redone_on_unlock() {
     let temp_dir = tempdir().expect("temp dir");
@@ -202,27 +204,27 @@ fn an_interrupted_materialization_is_redone_on_unlock() {
             created_at: 0,
             updated_at: 0,
         })
-        .expect("nota");
+        .expect("note");
 
-    // Simula a queda: o diario fica com a marca ligada, como estaria se o
-    // processo tivesse morrido entre gravar o diario e reescrever o cofre.
-    let mut store = vault.read_mutation_store().expect("diario");
+    // Simulates the crash: the journal keeps the mark on, as it would be if the
+    // process had died between writing the journal and rewriting the vault.
+    let mut store = vault.read_mutation_store().expect("journal");
     store.needs_materialize = true;
-    vault.write_mutation_store(&store).expect("marcar");
+    vault.write_mutation_store(&store).expect("mark");
 
     vault.lock();
     vault
         .unlock("senha-super-longa".to_string())
-        .expect("desbloqueio refaz a materializacao");
+        .expect("unlock redoes the materialization");
 
-    let recovered = vault.read_mutation_store().expect("diario");
+    let recovered = vault.read_mutation_store().expect("journal");
     assert!(
         !recovered.needs_materialize,
-        "a marca precisa ser desligada apos refazer"
+        "the mark must be switched off after redoing"
     );
     assert_eq!(
-        vault.notes_list().expect("notas").len(),
+        vault.notes_list().expect("notes").len(),
         1,
-        "a nota precisa sobreviver a recuperacao"
+        "the note must survive the recovery"
     );
 }

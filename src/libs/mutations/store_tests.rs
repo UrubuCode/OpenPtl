@@ -1,5 +1,5 @@
-//! Testes do diário de mutações: convergência, rollback e integridade da
-//! corrente de lotes.
+//! Tests of the mutation journal: convergence, rollback and integrity of the
+//! batch chain.
 
 use super::*;
 use crate::libs::mutations::EntityKind;
@@ -100,29 +100,29 @@ fn adopting_a_snapshot_keeps_local_work_that_was_never_sent() {
     assert!(ids.contains(&"b".to_string()));
     assert_eq!(target.pending.len(), 1);
 }
-/// Republicar um snapshot antigo nao pode reverter o aparelho.
+/// Republishing an old snapshot must not roll the device back.
 ///
-/// Era o ataque mais grave do lado do Drive: quem escreve na pasta
-/// reenviava um snapshot anterior, com cifra valida, sob um nome maior.
-/// Como `adopt` substituia o estado e os lotes posteriores ja estavam em
-/// `applied_mutations`, a reversao era permanente em todos os aparelhos.
+/// It was the most serious attack on the Drive side: whoever writes to the folder
+/// resent an earlier snapshot, with a valid cipher, under a larger name.
+/// Since `adopt` replaced the state and the later batches were already in
+/// `applied_mutations`, the rollback was permanent on every device.
 #[test]
 fn an_old_snapshot_cannot_roll_the_device_back() {
     let mut store = MutationStore::new();
 
-    // Estado antigo, publicado como snapshot.
+    // Old state, published as a snapshot.
     store.record_local("cofre-de-teste", &snapshot_of(&[("a", "valor-antigo")]));
     let old_snapshot = store.snapshot_now();
 
-    // A credencial e rotacionada e um host novo aparece depois dele.
+    // The credential is rotated and a new host appears after it.
     store.record_local(
         "cofre-de-teste",
         &snapshot_of(&[("a", "valor-rotacionado"), ("b", "host-novo")]),
     );
 
-    // Esses lotes SAO ENVIADOS: saem da fila e passam a existir so em
-    // `applied_mutations`. E isso que tornava a reversao permanente, porque
-    // `adopt` reaplica a fila local mas nunca os lotes ja aplicados.
+    // These batches ARE SENT: they leave the queue and exist only in
+    // `applied_mutations`. That is what made the rollback permanent, because
+    // `adopt` reapplies the local queue but never the batches already applied.
     let pushed: Vec<_> = store
         .pending
         .iter()
@@ -131,9 +131,9 @@ fn an_old_snapshot_cannot_roll_the_device_back() {
     for (index, mutation_id) in pushed.into_iter().enumerate() {
         store.mark_pushed(mutation_id, &format!("file-{index}"));
     }
-    assert!(store.pending.is_empty(), "a fila precisa estar vazia");
+    assert!(store.pending.is_empty(), "the queue must be empty");
 
-    // O atacante reenvia o snapshot antigo.
+    // The attacker resends the old snapshot.
     store.adopt(&old_snapshot);
 
     let records = store.state.live_records(EntityKind::Connection);
@@ -142,15 +142,15 @@ fn an_old_snapshot_cannot_roll_the_device_back() {
     assert_eq!(
         by_id.get("a").and_then(|fields| fields.get("name")),
         Some(&serde_json::json!("valor-rotacionado")),
-        "o snapshot antigo reverteu a credencial rotacionada"
+        "the old snapshot reverted the rotated credential"
     );
     assert!(
         by_id.contains_key("b"),
-        "o snapshot antigo apagou o host criado depois dele"
+        "the old snapshot erased the host created after it"
     );
 }
 
-/// Adotar um snapshot antigo nao pode recuar a base de compactacao.
+/// Adopting an old snapshot must not move the compaction base backwards.
 #[test]
 fn adopting_an_older_snapshot_keeps_the_newer_base() {
     let mut store = MutationStore::new();
@@ -166,31 +166,37 @@ fn adopting_an_older_snapshot_keeps_the_newer_base() {
 
     assert_eq!(
         store.base_snapshot, base_after_newer,
-        "a base recuou ao adotar um snapshot mais antigo"
+        "the base moved back on adopting an older snapshot"
     );
 }
-/// Um arquivo ilegivel volta a ser tentado ate o limite, e so entao e
-/// dado como perdido.
+/// An unreadable file is tried again up to the limit, and only then is
+/// given up as lost.
 ///
-/// Marca-lo como visto na primeira falha criava divergencia permanente
-/// entre dois aparelhos honestos: bastava um deles flagrar um upload no
-/// meio e baixar zero bytes.
+/// Marking it as seen on the first failure created permanent divergence
+/// between two honest devices: it was enough for one of them to catch an upload
+/// halfway and download zero bytes.
 #[test]
 fn a_quarantined_file_is_retried_before_being_given_up() {
     let mut store = MutationStore::new();
 
     store.quarantine_file("arquivo-a");
-    assert!(!store.has_seen_file("arquivo-a"), "1a falha nao desiste");
+    assert!(
+        !store.has_seen_file("arquivo-a"),
+        "1st failure does not give up"
+    );
     store.quarantine_file("arquivo-a");
-    assert!(!store.has_seen_file("arquivo-a"), "2a falha nao desiste");
+    assert!(
+        !store.has_seen_file("arquivo-a"),
+        "2nd failure does not give up"
+    );
     store.quarantine_file("arquivo-a");
     assert!(
         store.has_seen_file("arquivo-a"),
-        "depois do limite o arquivo e dado como perdido"
+        "after the limit the file is given up as lost"
     );
 }
 
-/// Abrir finalmente zera as tentativas.
+/// Finally opening resets the attempts.
 #[test]
 fn opening_a_quarantined_file_clears_it() {
     let mut store = MutationStore::new();
@@ -201,14 +207,14 @@ fn opening_a_quarantined_file_clears_it() {
     store.quarantine_file("arquivo-b");
     assert!(
         !store.has_seen_file("arquivo-b"),
-        "as tentativas antigas nao podem contar depois de abrir"
+        "the old attempts must not count after opening"
     );
 }
-/// Um lote retido pelo Drive deixa lacuna visivel.
+/// A batch withheld by Drive leaves a visible gap.
 ///
-/// Sem a numeracao por aparelho, perder o lote do meio era indistinguivel
-/// de convergencia: o CRDT aplica o que chegou e nao tem como saber que
-/// faltou algo.
+/// Without the per-device numbering, losing the middle batch was indistinguishable
+/// from convergence: the CRDT applies what arrived and has no way to know
+/// something was missing.
 #[test]
 fn a_withheld_batch_leaves_a_visible_gap() {
     let mut source = MutationStore::new();
@@ -221,7 +227,7 @@ fn a_withheld_batch_leaves_a_visible_gap() {
     let batches = source.pending.clone();
     assert_eq!(batches.len(), 3);
 
-    // O Drive entrega o 1 e o 3, retendo o 2.
+    // Drive delivers 1 and 3, withholding 2.
     let mut target = MutationStore::new();
     assert!(target.ingest("cofre-x", &batches[0]));
     assert!(target.ingest("cofre-x", &batches[2]));
@@ -230,18 +236,18 @@ fn a_withheld_batch_leaves_a_visible_gap() {
     assert_eq!(
         gaps.get(&source.device_id),
         Some(&2),
-        "a lacuna no lote 2 precisa ser detectada"
+        "the gap at batch 2 must be detected"
     );
 
-    // O lote atrasado chega: a lacuna fecha.
+    // The late batch arrives: the gap closes.
     assert!(target.ingest("cofre-x", &batches[1]));
     assert!(
         target.open_gaps().is_empty(),
-        "a lacuna precisa fechar quando o lote atrasado chega"
+        "the gap must close when the late batch arrives"
     );
 }
 
-/// Historia bifurcada e recusada: o mesmo device_id com outra corrente.
+/// A forked history is refused: the same device_id with another chain.
 #[test]
 fn a_forked_history_is_refused() {
     let mut source = MutationStore::new();
@@ -252,11 +258,11 @@ fn a_forked_history_is_refused() {
     let mut target = MutationStore::new();
     assert!(
         !target.ingest("cofre-x", &forged),
-        "lote com encadeamento invalido nao pode ser aplicado"
+        "a batch with invalid chaining must not be applied"
     );
 }
 
-/// Um lote nao pode ser apresentado como pertencente a outro cofre.
+/// A batch cannot be presented as belonging to another vault.
 #[test]
 fn a_batch_does_not_verify_under_another_vault() {
     let mut source = MutationStore::new();

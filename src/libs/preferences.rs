@@ -1,15 +1,15 @@
-//! Preferências da interface que valem antes de o cofre abrir.
+//! Interface preferences that apply before the vault opens.
 //!
-//! Fora do cofre de propósito. O tema precisa estar certo **na tela de
-//! destravar**, e lá a chave ainda não existe — guardá-lo junto dos ajustes
-//! faria o produto piscar escuro e depois claro a cada abertura.
+//! Outside the vault on purpose. The theme has to be right **on the unlock
+//! screen**, and there the key does not exist yet — keeping it with the settings
+//! would make the product flash dark and then light on every launch.
 //!
-//! Também fora de `AppSettings`: o formato local é posicional, e um campo a
-//! mais ali invalidaria todo cofre existente. É a mesma razão que levou
-//! `auto_sync.bin` e `sync_target.bin` a terem arquivo próprio.
+//! Also outside `AppSettings`: the local format is positional, and one more field
+//! there would invalidate every existing vault. It is the same reason that led
+//! `auto_sync.bin` and `sync_target.bin` to have their own file.
 //!
-//! Em texto simples, e não cifrado como aqueles: qual tema alguém escolheu
-//! não diz nada sobre o cofre, e cifrar exigiria a chave que ainda não temos.
+//! In plain text, and not encrypted like those: which theme someone chose
+//! says nothing about the vault, and encrypting would need the key we do not have yet.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -20,10 +20,10 @@ use serde::{Deserialize, Serialize};
 use crate::constants::PREFERENCES_FILE_NAME;
 use crate::libs::shortcuts::Binding;
 
-/// O tema escolhido.
+/// The chosen theme.
 ///
-/// `System` é o padrão: seguir o sistema é o que o usuário já configurou uma
-/// vez, e o produto não tem motivo para discordar sem ser perguntado.
+/// `System` is the default: following the system is what the user already configured
+/// once, and the product has no reason to disagree without being asked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ThemePreference {
@@ -34,9 +34,9 @@ pub enum ThemePreference {
 }
 
 impl ThemePreference {
-    /// O nome que a interface usa. Um texto, e não um enum repetido do lado
-    /// do Slint: são três valores, e dois enums a manter em sincronia custam
-    /// mais do que a comparação de string que eles evitariam.
+    /// The name the interface uses. A text, and not an enum repeated on the Slint
+    /// side: there are three values, and two enums to keep in sync cost
+    /// more than the string comparison they would avoid.
     pub fn as_str(self) -> &'static str {
         match self {
             Self::System => "system",
@@ -58,15 +58,15 @@ impl ThemePreference {
 pub struct Preferences {
     #[serde(default)]
     pub theme: ThemePreference,
-    /// Só o que o usuário trocou. Guardar os padrões também congelaria
-    /// escolhas que ele nunca fez: mudar um padrão depois não chegaria a
-    /// quem já abriu o aplicativo uma vez.
+    /// Only what the user changed. Storing the defaults would also freeze
+    /// choices they never made: changing a default later would not reach
+    /// whoever already opened the application once.
     #[serde(default)]
     pub shortcuts: BTreeMap<String, Binding>,
-    /// O editor que o duplo clique usa. Vazio e o embutido.
+    /// The editor that double-click uses. Empty means the built-in one.
     ///
-    /// Guardado por id e nao por caminho: o executavel muda de lugar numa
-    /// atualizacao do editor, e um caminho gravado apontaria para o nada.
+    /// Stored by id and not by path: the executable moves around on an
+    /// editor update, and a stored path would point at nothing.
     #[serde(default)]
     pub editor: String,
     /// Longest the vault may stay open on THIS machine, in minutes.
@@ -93,7 +93,7 @@ fn default_standby_lock_minutes() -> u32 {
 }
 
 fn path() -> Option<PathBuf> {
-    // Um ensaio não lê nem troca a escolha do usuário.
+    // A rehearsal neither reads nor changes the user's choice.
     #[cfg(debug_assertions)]
     if let Some(dir) = std::env::var_os("OPENPTL_E2E_DIR") {
         return Some(PathBuf::from(dir).join(PREFERENCES_FILE_NAME));
@@ -102,8 +102,8 @@ fn path() -> Option<PathBuf> {
     Some(dirs.config_dir().join(PREFERENCES_FILE_NAME))
 }
 
-/// Lê as preferências. Arquivo ausente, ilegível ou corrompido vale o padrão:
-/// é só aparência, e recusar-se a abrir por causa dela seria desproporcional.
+/// Reads the preferences. A missing, unreadable or corrupted file means the default:
+/// it is only appearance, and refusing to open because of it would be disproportionate.
 pub fn load() -> Preferences {
     let Some(path) = path() else {
         return Preferences::default();
@@ -128,25 +128,25 @@ pub fn save(preferences: &Preferences) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Grava só o tema, preservando o resto.
+/// Writes only the theme, preserving the rest.
 ///
-/// Existe para que nenhum chamador monte um `Preferences` do zero: montar um
-/// e gravar apagaria os atalhos que o outro acabou de escrever. Ler, mudar o
-/// campo e gravar é a única forma correta enquanto for um arquivo só.
+/// It exists so no caller builds a `Preferences` from scratch: building one
+/// and saving it would erase the shortcuts the other one just wrote. Reading, changing the
+/// field and writing is the only correct way while it is a single file.
 pub fn set_theme(theme: ThemePreference) -> anyhow::Result<()> {
     let mut preferences = load();
     preferences.theme = theme;
     save(&preferences)
 }
 
-/// Grava só os atalhos trocados, preservando o resto.
+/// Writes only the changed shortcuts, preserving the rest.
 pub fn set_shortcuts(shortcuts: BTreeMap<String, Binding>) -> anyhow::Result<()> {
     let mut preferences = load();
     preferences.shortcuts = shortcuts;
     save(&preferences)
 }
 
-/// Grava só o editor escolhido, preservando o resto.
+/// Writes only the chosen editor, preserving the rest.
 pub fn set_editor(editor: String) -> anyhow::Result<()> {
     let mut preferences = load();
     preferences.editor = editor;
@@ -176,8 +176,8 @@ mod tests {
         assert_eq!(Preferences::default().theme.as_str(), "system");
     }
 
-    /// Valor desconhecido vira "seguir o sistema", e nao erro: um arquivo
-    /// escrito por uma versao futura nao pode impedir a aplicacao de abrir.
+    /// An unknown value becomes "follow the system", and not an error: a file
+    /// written by a future version cannot keep the application from opening.
     #[test]
     fn an_unknown_theme_falls_back_to_the_system() {
         assert_eq!(ThemePreference::parse("dark"), ThemePreference::Dark);

@@ -1,4 +1,4 @@
-//! Uso por IA: permissões, a pergunta na tela e a atividade.
+//! AI use: permissions, the question on screen and the activity.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -16,8 +16,8 @@ use crate::backend::{
 };
 use crate::libs::models::{AgentAccess, AgentMode, AgentServer, ConnectionProtocol};
 
-/// Pedidos e saída chegam por outra thread; aqui só se consulta se há novidade.
-/// Curto para o terminal da IA parecer ao vivo.
+/// Requests and output arrive on another thread; here we only check whether there
+/// is news. Short so the AI's terminal looks live.
 const CHECK_INTERVAL: Duration = Duration::from_millis(120);
 
 pub fn bind(window: &AppWindow, backend: Arc<Backend>) -> Timer {
@@ -107,7 +107,7 @@ fn answer(backend: &Backend, id: i32, answer: AgentAnswer) {
     }
 }
 
-/// O que a janela já mostra, para só redesenhar o que mudou.
+/// What the window already shows, so only what changed is redrawn.
 #[derive(Default)]
 struct Seen {
     activity: Option<u64>,
@@ -122,13 +122,13 @@ fn check(window: &AppWindow, backend: &Backend, seen: &mut Seen) {
     let mut question = question.unwrap_or_default();
     let shown = store.get_question().id;
     if shown != 0 && shown != question.id {
-        // Uma pergunta nunca vira outra sob o ponteiro: a caixa fecha, e a
-        // próxima abre do começo, com o prazo de segurança inteiro.
+        // A question never turns into another under the pointer: the box closes, and
+        // the next one opens from the start, with the whole safety deadline.
         question = AgentQuestionRow::default();
     }
     if store.get_question().id != question.id {
         if question.kind != AgentAsk::None {
-            // O usuário está olhando a IA, e não esta janela.
+            // The user is looking at the AI, not at this window.
             window.window().with_winit_window(|window| {
                 window.request_user_attention(Some(UserAttentionType::Critical));
             });
@@ -154,8 +154,8 @@ fn check(window: &AppWindow, backend: &Backend, seen: &mut Seen) {
         known_hosts_flow::refresh(window, backend);
         refresh(window, backend);
     }
-    // Sem tela nenhuma não há o que conferir; com alguma, o usuário pode ter
-    // fechado o bloco, e isso não mexe na revisão.
+    // With no screen there is nothing to check; with some, the user may have
+    // closed the block, and that does not touch the revision.
     let revision = backend.agent_screens_revision();
     if seen.screens != Some(revision) || agent_blocks::closed_by_user(&seen.blocks) {
         agent_blocks::sync(window, backend, &mut seen.blocks);
@@ -253,7 +253,7 @@ fn to_event(event: &AgentEvent) -> AgentEventRow {
     }
 }
 
-/// O executável em uso: é ele que fala a mesma versão do canal.
+/// The executable in use: it is the one that speaks the same version of the channel.
 fn register_command() -> String {
     let program = std::env::current_exe().unwrap_or_else(|_| "openptl".into());
     format!("claude mcp add openptl -- \"{}\" mcp", program.display())

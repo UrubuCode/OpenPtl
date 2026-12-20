@@ -1,8 +1,8 @@
-//! Fachada única usada pela UI para alcançar o domínio.
+//! The single facade the UI uses to reach the domain.
 //!
-//! A camada de apresentação nunca toca `VaultManager`, arquivos ou tokio
-//! diretamente: ela troca ações do usuário por chamadas deste módulo e
-//! recebe de volta apenas modelos de domínio.
+//! The presentation layer never touches `VaultManager`, files or tokio
+//! directly: it turns user actions into calls on this module and gets back
+//! only domain models.
 #![allow(dead_code)]
 
 mod agent;
@@ -64,18 +64,18 @@ pub struct Backend {
     runtime: Runtime,
     sync: Arc<AsyncMutex<SyncManager>>,
     sync_reporter: SyncReporter,
-    /// Cancela o login OAuth em voo. Fica fora do mutex do `SyncManager`
-    /// porque o login o segura até o navegador responder.
+    /// Cancels the OAuth login in flight. It sits outside the `SyncManager`
+    /// mutex because the login holds that until the browser answers.
     login_cancel: Arc<Mutex<CancelToken>>,
     journal: Journal,
-    /// Soltar a trava ao encerrar fica a cargo do `Drop`.
+    /// Releasing the lock on shutdown is left to `Drop`.
     #[allow(dead_code)]
     instance_lock: InstanceLock,
-    /// Avisado quando chega saida de terminal. Quem o define e a camada de
-    /// interface, que sabe voltar pelo laco de eventos do Slint -- o backend
-    /// nao conhece Slint, e nenhuma regra do CLAUDE.md permite que conheca.
+    /// Notified when terminal output arrives. The interface layer sets it,
+    /// since it knows how to come back through Slint's event loop -- the
+    /// backend does not know Slint, and no rule in CLAUDE.md allows it to.
     redraw: sessions::Redraw,
-    /// Sessoes SSH abertas, por id.
+    /// Open SSH sessions, by id.
     sessions: sessions::SharedSessions,
     idle: Arc<idle::IdleClock>,
     browser: Arc<browser::BrowserLink>,
@@ -84,7 +84,7 @@ pub struct Backend {
 }
 
 impl Backend {
-    /// Diario de eventos, compartilhado com a interface.
+    /// Event journal, shared with the interface.
     pub fn journal(&self) -> Journal {
         self.journal.clone()
     }
@@ -92,15 +92,15 @@ impl Backend {
     pub fn new() -> Result<Self> {
         let mut registry = VaultRegistry::new()?;
 
-        // Uma instância por máquina. Dois processos liam e regravavam o mesmo
-        // diário de mutações: cada um aplicava a sua mutação sobre o estado que
-        // leu, e o segundo a gravar apagava o lote do primeiro, que nunca subia
-        // para o Drive. A gravação atômica impede arquivo pela metade, não
-        // perda de atualização.
+        // One instance per machine. Two processes read and rewrote the same
+        // mutation journal: each applied its mutation over the state it had
+        // read, and the second to write erased the first one's batch, which
+        // never went up to Drive. Atomic writing prevents a half-written file,
+        // not a lost update.
         let instance_lock = InstanceLock::acquire(registry.storage_root())?;
-        // Sempre existe um cofre selecionado. Um índice vazio só acontece na
-        // primeira execução; criar o cofre padrão aqui deixa a tela de abertura
-        // com o mesmo fluxo de sempre, pedindo a senha mestre.
+        // There is always a selected vault. An empty index only happens on the
+        // first run; creating the default vault here leaves the opening screen
+        // with the same flow as ever, asking for the master password.
         if registry.list().is_empty() {
             registry.create(DEFAULT_VAULT_LABEL)?;
         }
@@ -134,13 +134,13 @@ impl Backend {
             agent,
             auto_sync: autosync::AutoSync::default(),
         };
-        // Só em desenvolvimento até o instalador levar a ponte: versão publicada
-        // não abre um canal que ninguém usa.
+        // Development only until the installer carries the bridge: a published
+        // build does not open a channel nobody uses.
         if cfg!(debug_assertions) {
             backend.serve_browser(&storage_root);
         }
-        // Sempre: a chave que liga o uso por IA está no cofre, e trancado não se
-        // lê. Desligado, o canal só responde isso.
+        // Always: the key that turns on AI use is in the vault, and a locked
+        // vault cannot be read. When off, the channel only answers that.
         backend.serve_agent(&storage_root);
         Ok(backend)
     }
@@ -189,16 +189,16 @@ impl Backend {
         self.vault()?.keychain_delete(id)
     }
 
-    /// Gera um par de chaves FORA da thread da interface.
+    /// Generates a key pair OFF the interface thread.
     ///
-    /// Gerar RSA 4096 custa segundos de CPU. Feito dentro do callback do
-    /// Slint, isso congela a janela inteira — sem repintar, sem responder ao
-    /// mouse —, e o sistema operacional acaba marcando o programa como "não
-    /// está respondendo". O usuário conclui que travou, e tecnicamente ele
-    /// está certo.
+    /// Generating RSA 4096 costs seconds of CPU. Done inside the Slint
+    /// callback, it freezes the whole window — no repainting, no response to
+    /// the mouse — and the operating system ends up marking the program as
+    /// "not responding". The user concludes it hung, and technically they
+    /// are right.
     ///
-    /// Não toca no cofre: a chave volta para o formulário e só é gravada se
-    /// a pessoa clicar em Salvar.
+    /// It does not touch the vault: the key goes back to the form and is only
+    /// stored if the person clicks Save.
     pub fn keychain_generate_key<F>(
         &self,
         algorithm: KeyAlgorithm,
@@ -226,7 +226,7 @@ impl Backend {
         self.notes()?
             .into_iter()
             .find(|note| note.id == id)
-            .ok_or_else(|| anyhow!("Nota nao encontrada"))
+            .ok_or_else(|| anyhow!("Note not found"))
     }
 
     pub fn note_save(&self, note: Note) -> Result<Note> {
@@ -246,18 +246,18 @@ impl Backend {
         known_hosts_list(Some(&path.to_string_lossy()))
     }
 
-    /// Remove um host e devolve o arquivo ao armazenamento protegido, para que
-    /// a revogacao sobreviva ao proximo desbloqueio.
-    /// Revoga um host confiavel.
+    /// Removes a host and returns the file to protected storage, so that the
+    /// revocation survives the next unlock.
+    /// Revokes a trusted host.
     ///
-    /// Nao edita mais o arquivo de trabalho para depois recapturar: a captura
-    /// virou so aditiva, entao remover de la nao removeria do cofre. A remocao
-    /// e operacao do cofre, que regenera o arquivo.
+    /// It no longer edits the working file to recapture afterwards: capture
+    /// became additive only, so removing from there would not remove from the
+    /// vault. Removal is a vault operation, which regenerates the file.
     pub fn known_host_remove(&self, line_raw: &str) -> Result<()> {
         self.vault()?.revoke_known_host(line_raw)
     }
 
-    /// Servidores de autenticação disponíveis.
+    /// Available authentication servers.
     pub fn auth_servers(&self) -> Result<Vec<AuthServer>> {
         self.vault()?.auth_servers_list()
     }
@@ -266,7 +266,7 @@ impl Backend {
         self.vault()?.selected_auth_server()
     }
 
-    /// Escolhe por qual servidor a autenticação passa.
+    /// Chooses which server authentication goes through.
     pub fn select_auth_server(&self, id: &str) -> Result<()> {
         let mut settings = self.settings()?;
         settings.selected_auth_server_id = Some(id.to_owned());
@@ -274,8 +274,8 @@ impl Backend {
         Ok(())
     }
 
-    /// Recaptura o known_hosts de trabalho para o armazenamento protegido.
-    /// Precisa rodar depois de qualquer aceite de host novo.
+    /// Recaptures the working known_hosts into protected storage.
+    /// It has to run after any acceptance of a new host.
     pub fn capture_known_hosts(&self) -> Result<()> {
         self.vault()?.capture_known_hosts()
     }
@@ -283,6 +283,6 @@ impl Backend {
     fn vault(&self) -> Result<MutexGuard<'_, VaultManager>> {
         self.vault
             .lock()
-            .map_err(|_| anyhow!("Estado do cofre ficou inconsistente"))
+            .map_err(|_| anyhow!("Vault state became inconsistent"))
     }
 }

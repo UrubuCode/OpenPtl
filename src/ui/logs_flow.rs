@@ -1,7 +1,7 @@
-//! Página de logs.
+//! The logs page.
 //!
-//! O diário vive no domínio; aqui só o traduzimos para linhas e reagimos ao
-//! pedido de limpar.
+//! The journal lives in the domain; here we only turn it into rows and react
+//! to the request to clear it.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -12,7 +12,7 @@ use super::{AppWindow, LogRow, LogStore};
 use crate::backend::Backend;
 use crate::libs::journal::Entry;
 
-/// Cadência de leitura. O diário muda por ação do usuário, não continuamente.
+/// Reading cadence. The journal changes by user action, not continuously.
 const REFRESH_INTERVAL: Duration = Duration::from_millis(1000);
 
 pub fn bind(window: &AppWindow, backend: Arc<Backend>) -> Timer {

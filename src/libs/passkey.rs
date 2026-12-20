@@ -1,7 +1,7 @@
-//! Chaves de acesso (WebAuthn): monta e assina o que o site confere.
+//! Passkeys (WebAuthn): builds and signs what the site checks.
 //!
-//! Módulo puro. O endereço vem do navegador, e é ele que entra no que se
-//! assina: uma assinatura feita para um site falso não serve no verdadeiro.
+//! Pure module. The address comes from the browser, and it is what goes into what is
+//! signed: a signature made for a fake site is no good on the real one.
 
 use anyhow::{anyhow, Result};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
@@ -16,16 +16,16 @@ use zeroize::Zeroizing;
 use super::browser_channel::{new_key, public_bytes};
 use super::models::{Passkey, SecretString};
 
-/// ES256, o único algoritmo que todo site aceita.
+/// ES256, the only algorithm every site accepts.
 pub const ALGORITHM: i32 = -7;
 
 const USER_PRESENT: u8 = 0x01;
 const USER_VERIFIED: u8 = 0x04;
-/// Sincronizável e sincronizada. O site recusa a chave se isto mudar depois.
+/// Syncable and synced. The site refuses the key if this changes later.
 const BACKED_UP: u8 = 0x08 | 0x10;
 const HAS_CREDENTIAL: u8 = 0x40;
 
-/// Cabeçalho SPKI de uma chave P-256; depois dele vem o ponto.
+/// SPKI header of a P-256 key; the point comes after it.
 const SPKI_PREFIX: [u8; 26] = [
     0x30, 0x59, 0x30, 0x13, 0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01, 0x06, 0x08, 0x2a,
     0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07, 0x03, 0x42, 0x00,
@@ -37,7 +37,7 @@ pub enum Ceremony {
     Get,
 }
 
-/// O que volta ao site ao criar.
+/// What goes back to the site on create.
 pub struct Attestation {
     pub client_data: String,
     pub auth_data: Vec<u8>,
@@ -45,17 +45,17 @@ pub struct Attestation {
     pub public_key: Vec<u8>,
 }
 
-/// O que volta ao site ao entrar.
+/// What goes back to the site on sign-in.
 pub struct Assertion {
     pub client_data: String,
     pub auth_data: Vec<u8>,
     pub signature: Vec<u8>,
 }
 
-/// O domínio a que a chave pertence, ou nada se a página não pode pedi-lo.
+/// The domain the key belongs to, or nothing if the page cannot ask for it.
 ///
-/// `wanted` é o `rp.id` da página: o próprio host ou um pai dele, sem passar do
-/// domínio registrável. Sem isto, `a.github.io` usaria as chaves de `b`.
+/// `wanted` is the page's `rp.id`: the host itself or a parent of it, without going past the
+/// registrable domain. Without this, `a.github.io` would use the keys of `b`.
 pub fn relying_party(origin: &str, wanted: Option<&str>) -> Option<String> {
     let url = Url::parse(origin).ok()?;
     let host = url.domain()?;
@@ -73,7 +73,7 @@ pub fn relying_party(origin: &str, wanted: Option<&str>) -> Option<String> {
     (parent && inside).then(|| wanted.to_string())
 }
 
-/// Par novo. O `id` do registro é também o identificador que o site guarda.
+/// New pair. The record's `id` is also the identifier the site keeps.
 pub fn generate(rp_id: String) -> Passkey {
     let secret = Zeroizing::new(new_key().to_bytes().to_vec());
     Passkey {
@@ -84,7 +84,7 @@ pub fn generate(rp_id: String) -> Passkey {
     }
 }
 
-/// Como o site conhece a chave.
+/// How the site knows the key.
 pub fn credential_id(passkey: &Passkey) -> Result<String> {
     Ok(URL_SAFE_NO_PAD.encode(Uuid::parse_str(&passkey.id)?.as_bytes()))
 }
@@ -100,11 +100,11 @@ pub fn attest(
     let id = Uuid::parse_str(&passkey.id)?;
 
     let mut auth_data = auth_data(&passkey.rp_id, HAS_CREDENTIAL, verified);
-    // Modelo do autenticador: zeros, para não se anunciar ao site.
+    // Authenticator model: zeros, so as not to announce itself to the site.
     auth_data.extend([0; 16]);
     auth_data.extend([0, 16]);
     auth_data.extend(id.as_bytes());
-    // Chave pública em COSE: {1: 2 (EC2), 3: -7, -1: 1 (P-256), -2: x, -3: y}.
+    // Public key in COSE: {1: 2 (EC2), 3: -7, -1: 1 (P-256), -2: x, -3: y}.
     auth_data.extend([0xa5, 0x01, 0x02, 0x03, 0x26, 0x20, 0x01, 0x21, 0x58, 0x20]);
     auth_data.extend(&point[1..33]);
     auth_data.extend([0x22, 0x58, 0x20]);
@@ -144,21 +144,21 @@ pub fn assert(
 
 fn secret_key(passkey: &Passkey) -> Result<SecretKey> {
     let bytes = Zeroizing::new(URL_SAFE_NO_PAD.decode(passkey.secret.expose())?);
-    SecretKey::from_slice(&bytes).map_err(|_| anyhow!("Chave de acesso ilegível"))
+    SecretKey::from_slice(&bytes).map_err(|_| anyhow!("Unreadable passkey"))
 }
 
 fn auth_data(rp_id: &str, extra: u8, verified: bool) -> Vec<u8> {
     let mut data = Sha256::digest(rp_id.as_bytes()).to_vec();
     let checked = if verified { USER_VERIFIED } else { 0 };
     data.push(USER_PRESENT | BACKED_UP | extra | checked);
-    // Contador sempre zero: entre aparelhos sincronizados ele andaria para
-    // trás, e o site tomaria por clone.
+    // Counter always zero: between synced devices it would walk
+    // backwards, and the site would take it for a clone.
     data.extend([0; 4]);
     data
 }
 
 fn client_data(ceremony: Ceremony, origin: &str, challenge: &str) -> Result<String> {
-    /// A ordem dos campos é a da norma.
+    /// The order of the fields is the standard's.
     #[derive(Serialize)]
     #[serde(rename_all = "camelCase")]
     struct ClientData<'a> {
@@ -168,7 +168,7 @@ fn client_data(ceremony: Ceremony, origin: &str, challenge: &str) -> Result<Stri
         cross_origin: bool,
     }
     if challenge.is_empty() || URL_SAFE_NO_PAD.decode(challenge).is_err() {
-        return Err(anyhow!("desafio_invalido"));
+        return Err(anyhow!("invalid_challenge"));
     }
     Ok(serde_json::to_string(&ClientData {
         r#type: match ceremony {
@@ -215,24 +215,27 @@ mod tests {
     #[test]
     fn the_signature_checks_with_the_key_the_site_received() {
         let passkey = generate("exemplo.com.br".into());
-        let made = attest(&passkey, ORIGIN, "ZGVzYWZpbw", false).expect("criar");
+        let made = attest(&passkey, ORIGIN, "ZGVzYWZpbw", false).expect("create");
         assert_eq!(made.auth_data.len(), 37 + 16 + 2 + 16 + 77);
         assert_eq!(made.auth_data[32], 0x59);
         assert!(made.object.ends_with(&made.auth_data));
 
-        let used = assert(&passkey, ORIGIN, "ZGVzYWZpbw", true).expect("usar");
-        assert_eq!(used.auth_data[32], 0x1d, "verificado, e sem credencial");
+        let used = assert(&passkey, ORIGIN, "ZGVzYWZpbw", true).expect("use");
+        assert_eq!(
+            used.auth_data[32], 0x1d,
+            "verified, and without a credential"
+        );
         assert_eq!(
             used.client_data,
             format!(
                 r#"{{"type":"webauthn.get","challenge":"ZGVzYWZpbw","origin":"{ORIGIN}","crossOrigin":false}}"#
             )
         );
-        let key = VerifyingKey::from_sec1_bytes(&made.public_key[26..]).expect("chave");
+        let key = VerifyingKey::from_sec1_bytes(&made.public_key[26..]).expect("key");
         let signature = Signature::from_der(&used.signature).expect("der");
         let mut signed = used.auth_data.clone();
         signed.extend(Sha256::digest(used.client_data.as_bytes()));
-        key.verify(&signed, &signature).expect("assinatura");
+        key.verify(&signed, &signature).expect("signature");
         signed[0] ^= 1;
         assert!(key.verify(&signed, &signature).is_err());
     }

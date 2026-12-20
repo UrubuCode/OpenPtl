@@ -1,5 +1,5 @@
-//! Conexões: a lista da pasta aberta, o formulário, o seletor e o painel de
-//! detalhes.
+//! Connections: the open folder's list, the form, the picker and the details
+//! panel.
 
 use std::sync::Arc;
 
@@ -22,13 +22,13 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
     bind_connection_form(window, backend);
 }
 
-/// Relê tudo o que mostra conexões.
+/// Reloads everything that shows connections.
 pub fn refresh(window: &AppWindow, backend: &Backend) {
     refresh_list(window, backend);
     refresh_picker(window, backend);
 }
 
-/// A pasta da conexão no formulário; sem conexão, a que está aberta.
+/// The connection's folder in the form; with no connection, the one that is open.
 fn put_in_group(
     draft: &mut ConnectionDraft,
     backend: &Backend,
@@ -74,9 +74,9 @@ fn bind_connections(window: &AppWindow, backend: Arc<Backend>) {
             };
             match backend.connection_delete(&id) {
                 Ok(()) => {
-                    // A plataforma descoberta era so cache dessa conexao: sem
-                    // isto o arquivo cresceria para sempre, guardando o
-                    // sistema de servidores que o usuario ja apagou.
+                    // The discovered platform was only a cache of this connection: without this
+                    // the file would grow forever, keeping the server system of a server the user
+                    // already deleted.
                     crate::libs::platform::store::forget(&id);
                     refresh(&window, &backend);
                 }
@@ -94,7 +94,7 @@ fn bind_connection_form(window: &AppWindow, backend: Arc<Backend>) {
         .global::<ConnectionStore>()
         .on_create_requested(move || {
             if let Some(window) = handle.upgrade() {
-                // Nasce na pasta que está aberta.
+                // Born in the folder that is open.
                 let mut draft = empty_draft();
                 put_in_group(&mut draft, &creating, None, &window);
                 open_form(&window, draft);
@@ -168,7 +168,7 @@ fn close_form(window: &AppWindow) {
         .set_form_error(SharedString::new());
 }
 
-/// Quantos cartões cabem por linha da grade.
+/// How many cards fit on a grid row.
 pub const GRID_COLUMNS: usize = 3;
 
 fn refresh_list(window: &AppWindow, backend: &Backend) {
@@ -182,8 +182,8 @@ fn refresh_list(window: &AppWindow, backend: &Backend) {
         }
     };
 
-    // As contagens descrevem o cofre inteiro; a busca e o filtro só decidem o
-    // que aparece na lista.
+    // The counts describe the whole vault; the search and the filter only decide
+    // what appears in the list.
     window
         .global::<ConnectionStore>()
         .set_total(profiles.len() as i32);
@@ -198,7 +198,7 @@ fn refresh_list(window: &AppWindow, backend: &Backend) {
     groups_flow::publish(window, &tree, &profiles, &current);
     let known = crate::libs::platform::store::load();
 
-    // Buscando, vale o cofre inteiro: quem procura não lembra onde guardou.
+    // When searching, the whole vault counts: whoever searches does not remember where they saved it.
     let visible: Vec<ConnectionRow> = profiles
         .iter()
         .filter(|profile| !query.is_empty() || tree.group_of(&profile.id) == current)
@@ -215,17 +215,17 @@ fn refresh_list(window: &AppWindow, backend: &Backend) {
         .set_grid(ModelRc::new(VecModel::from(grid_of(visible))));
 }
 
-/// Agrupa os cartões em linhas. O `for` do Slint percorre um modelo linear e
-/// não sabe montar colunas, então a grade é montada aqui.
+/// Groups the cards into rows. Slint's `for` walks a linear model and does not
+/// know how to build columns, so the grid is built here.
 fn grid_of(rows: Vec<ConnectionRow>) -> Vec<ConnectionGridRow> {
     grid_rows(rows, |cells| ConnectionGridRow { cells })
 }
 
-/// O mesmo agrupamento, para qualquer lista de cartões.
+/// The same grouping, for any list of cards.
 ///
-/// Chaveiro, logins e hosts conhecidos usam a mesma grade de três, e cada um
-/// tem a sua struct de linha porque o Slint não tem genérico. O que eles
-/// compartilham é só o recorte, e é isso que mora aqui.
+/// Keychain, logins and known hosts use the same grid of three, and each has its
+/// own row struct because Slint has no generics. What they share is only the
+/// slicing, and that is what lives here.
 pub fn grid_rows<T, R>(rows: Vec<T>, wrap: impl Fn(ModelRc<T>) -> R) -> Vec<R>
 where
     T: Clone + 'static,
@@ -235,7 +235,7 @@ where
         .collect()
 }
 
-/// Vazio significa todos os protocolos.
+/// Empty means all protocols.
 fn matches_filter(profile: &ConnectionProfile, filter: &str) -> bool {
     match filter {
         "ssh" => profile.supports(ConnectionProtocol::Ssh),
@@ -244,8 +244,8 @@ fn matches_filter(profile: &ConnectionProfile, filter: &str) -> bool {
     }
 }
 
-/// A busca olha nome, host e usuário: é por um deles que alguém procura um
-/// servidor.
+/// The search looks at name, host and user: it is by one of them that someone
+/// looks for a server.
 fn matches_query(profile: &ConnectionProfile, query: &str) -> bool {
     if query.is_empty() {
         return true;
@@ -255,7 +255,7 @@ fn matches_query(profile: &ConnectionProfile, query: &str) -> bool {
         || profile.username.to_lowercase().contains(query)
 }
 
-/// Busca e filtro apenas reconstroem a lista; nada é gravado no cofre.
+/// Search and filter only rebuild the list; nothing is written to the vault.
 fn bind_connection_filters(window: &AppWindow, backend: Arc<Backend>) {
     let handle = window.as_weak();
     let searching = Arc::clone(&backend);
@@ -277,8 +277,8 @@ fn bind_connection_filters(window: &AppWindow, backend: Arc<Backend>) {
         });
 }
 
-/// Escolha da conexão que vira bloco no workspace. A lista é a mesma do cofre,
-/// filtrada só pela busca do próprio seletor.
+/// Choice of the connection that becomes a block in the workspace. The list is
+/// the same as the vault's, filtered only by the picker's own search.
 fn bind_connection_picker(window: &AppWindow, backend: Arc<Backend>) {
     let handle = window.as_weak();
     let searching = Arc::clone(&backend);
@@ -321,7 +321,7 @@ fn refresh_picker(window: &AppWindow, backend: &Backend) {
         .set_picker_rows(ModelRc::new(VecModel::from(rows)));
 }
 
-/// Clicar num cartão abre o painel de detalhes com as ações do perfil.
+/// Clicking a card opens the details panel with the profile's actions.
 fn bind_connection_detail(window: &AppWindow, backend: Arc<Backend>) {
     let handle = window.as_weak();
     window.global::<ConnectionStore>().on_opened(move |id| {

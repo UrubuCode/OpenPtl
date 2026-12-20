@@ -1,7 +1,7 @@
-//! A rodada de sincronização sobre um armazenamento em memória, sem rede.
+//! The synchronization round over an in-memory storage, with no network.
 //!
-//! Cada `Device` é um diário de mutações com a mesma sequência que a fachada
-//! executa: ler, aplicar, enviar e, quando pedido, compactar.
+//! Each `Device` is a mutation journal with the same sequence the facade
+//! runs: read, apply, upload and, when asked, compact.
 
 use std::collections::BTreeSet;
 
@@ -47,7 +47,7 @@ impl Device {
         }
     }
 
-    /// Hosts vivos neste aparelho, como pares `(id, nome)` ordenados.
+    /// Live hosts on this device, as ordered `(id, name)` pairs.
     fn hosts(&self) -> Vec<(String, String)> {
         let mut hosts: Vec<(String, String)> = self
             .log
@@ -67,7 +67,7 @@ impl Device {
         hosts
     }
 
-    /// Grava um host por cima do que o aparelho já tem.
+    /// Writes a host over whatever the device already has.
     fn save(&mut self, id: &str, name: &str) {
         let mut hosts = self.hosts();
         hosts.retain(|(existing, _)| existing != id);
@@ -81,7 +81,7 @@ impl Device {
                     id,
                     &serde_json::json!({ "name": name }),
                 )
-                .expect("registro");
+                .expect("record");
         }
         self.log.record_local(VAULT, &snapshot);
     }
@@ -115,8 +115,8 @@ impl Device {
     }
 
     async fn round(&mut self, store: &dyn RemoteStore) {
-        self.pull(store).await.expect("leitura");
-        self.push(store).await.expect("envio");
+        self.pull(store).await.expect("read");
+        self.push(store).await.expect("upload");
     }
 
     async fn compact(&mut self, store: &dyn RemoteStore) -> anyhow::Result<()> {
@@ -158,12 +158,12 @@ async fn reading_a_vault_that_was_never_sent_creates_nothing() {
     let store = MemoryStore::new();
     let mut device = Device::new();
 
-    let fetch = device.pull(&store).await.expect("leitura");
+    let fetch = device.pull(&store).await.expect("read");
 
     assert!(fetch.batches.is_empty() && fetch.snapshots.is_empty());
     assert!(
-        store.list_vaults().await.expect("cofres").is_empty(),
-        "ler nao pode criar a pasta do cofre"
+        store.list_vaults().await.expect("vaults").is_empty(),
+        "reading must not create the vault folder"
     );
 }
 
@@ -177,10 +177,13 @@ async fn what_one_device_sends_the_other_reads() {
     first.round(&store).await;
     second.round(&store).await;
 
-    assert!(first.log.pending.is_empty(), "o lote enviado sai da fila");
+    assert!(
+        first.log.pending.is_empty(),
+        "the uploaded batch leaves the queue"
+    );
     assert_eq!(second.hosts(), pairs(&[("a", "servidor")]));
     assert_eq!(
-        store.list_vaults().await.expect("cofres"),
+        store.list_vaults().await.expect("vaults"),
         vec![VAULT.to_string()]
     );
 }
@@ -210,14 +213,17 @@ async fn nothing_is_downloaded_twice() {
 
     first.save("a", "servidor");
     first.round(&store).await;
-    second.pull(&store).await.expect("leitura");
+    second.pull(&store).await.expect("read");
     let after_first_read = store.downloads();
 
-    let again = second.pull(&store).await.expect("releitura");
-    let own = first.pull(&store).await.expect("leitura do autor");
+    let again = second.pull(&store).await.expect("re-read");
+    let own = first.pull(&store).await.expect("author read");
 
     assert!(again.batches.is_empty());
-    assert!(own.batches.is_empty(), "o autor nao baixa o proprio lote");
+    assert!(
+        own.batches.is_empty(),
+        "the author does not download its own batch"
+    );
     assert_eq!(store.downloads(), after_first_read);
 }
 
@@ -227,23 +233,23 @@ async fn the_header_is_published_once_and_again_when_it_changes() {
 
     steps::prepare_push(&store, VAULT, &header(1))
         .await
-        .expect("primeiro");
+        .expect("first");
     steps::prepare_push(&store, VAULT, &header(1))
         .await
-        .expect("repetido");
+        .expect("repeated");
     assert_eq!(count_with_prefix(&store, REMOTE_HEADER_PREFIX), 1);
 
-    // Troca de senha: o embrulho muda e um cabecalho novo e publicado, sem
-    // reescrever o antigo.
+    // Password change: the wrapping changes and a new header is published, without
+    // rewriting the old one.
     steps::prepare_push(&store, VAULT, &header(2))
         .await
-        .expect("trocado");
+        .expect("changed");
     assert_eq!(count_with_prefix(&store, REMOTE_HEADER_PREFIX), 2);
 
     let probed = steps::probe(&store, VAULT)
         .await
-        .expect("sondagem")
-        .expect("cabecalho");
+        .expect("probe")
+        .expect("header");
     assert_eq!(
         probed.wrapped_key.ciphertext,
         header(2).wrapped_key.ciphertext
@@ -253,10 +259,7 @@ async fn the_header_is_published_once_and_again_when_it_changes() {
 #[tokio::test]
 async fn probing_a_missing_vault_finds_no_header() {
     let store = MemoryStore::new();
-    assert!(steps::probe(&store, VAULT)
-        .await
-        .expect("sondagem")
-        .is_none());
+    assert!(steps::probe(&store, VAULT).await.expect("probe").is_none());
 }
 
 #[tokio::test]
@@ -270,35 +273,35 @@ async fn compaction_removes_only_what_this_device_absorbed() {
     first.save("b", "dois");
     first.round(&store).await;
 
-    // Publicado depois da ultima leitura de `first`: ele nao absorveu este.
+    // Published after `first`'s last read: it did not absorb this one.
     second.save("c", "tres");
-    second.push(&store).await.expect("envio");
+    second.push(&store).await.expect("upload");
     let unseen = second_batch_name(&store, &first).await;
 
-    first.compact(&store).await.expect("compactacao");
+    first.compact(&store).await.expect("compaction");
 
     let names = store.names(VAULT);
     assert_eq!(count_with_prefix(&store, REMOTE_SNAPSHOT_PREFIX), 1);
     assert!(
         names.contains(&unseen),
-        "um lote que este aparelho nunca leu nao pode ser apagado"
+        "a batch this device never read must not be deleted"
     );
     let batches = names
         .iter()
         .filter(|name| super::batch_id_from_name(name).is_some())
         .count();
-    assert_eq!(batches, 1, "os dois lotes absorvidos saem da pasta");
+    assert_eq!(batches, 1, "the two absorbed batches leave the folder");
 }
 
-/// Nome do unico lote da pasta que `device` ainda nao viu.
+/// Name of the only batch in the folder that `device` has not seen yet.
 async fn second_batch_name(store: &MemoryStore, device: &Device) -> String {
-    let files = store.list(VAULT).await.expect("listagem");
+    let files = store.list(VAULT).await.expect("listing");
     files
         .into_iter()
         .find(|file| {
             super::batch_id_from_name(&file.name).is_some() && !device.log.has_seen_file(&file.id)
         })
-        .expect("lote nao visto")
+        .expect("unseen batch")
         .name
 }
 
@@ -311,13 +314,13 @@ async fn a_new_device_recovers_from_the_snapshot_alone() {
     first.round(&store).await;
     first.save("b", "dois");
     first.round(&store).await;
-    first.compact(&store).await.expect("compactacao");
+    first.compact(&store).await.expect("compaction");
 
     let mut newcomer = Device::new();
-    let fetch = newcomer.pull(&store).await.expect("leitura");
+    let fetch = newcomer.pull(&store).await.expect("read");
 
     assert_eq!(fetch.snapshots.len(), 1);
-    assert!(fetch.batches.is_empty(), "os lotes foram podados");
+    assert!(fetch.batches.is_empty(), "the batches were pruned");
     assert_eq!(newcomer.hosts(), pairs(&[("a", "um"), ("b", "dois")]));
 }
 
@@ -330,20 +333,20 @@ async fn a_file_from_another_key_is_reported_as_unreadable() {
 
     let folder = steps::prepare_push(&store, VAULT, &header(1))
         .await
-        .expect("pasta");
+        .expect("folder");
     let foreign = encrypt_remote_blob(
         &batch,
         &OTHER_KEY,
         &remote_aad(VAULT, RemoteObjectKind::Batch),
     )
-    .expect("cifra");
+    .expect("cipher");
     let created = store
         .create(&folder, &batch.file_name(), foreign)
         .await
-        .expect("arquivo");
+        .expect("file");
 
     let mut reader = Device::new();
-    let fetch = reader.pull(&store).await.expect("leitura");
+    let fetch = reader.pull(&store).await.expect("read");
 
     assert!(fetch.batches.is_empty());
     assert_eq!(fetch.unreadable, vec![created.id]);
@@ -355,7 +358,7 @@ async fn a_renamed_snapshot_is_not_accepted() {
     let mut first = Device::new();
     first.save("a", "um");
     first.round(&store).await;
-    first.compact(&store).await.expect("compactacao");
+    first.compact(&store).await.expect("compaction");
 
     let original = store
         .names(VAULT)
@@ -366,7 +369,7 @@ async fn a_renamed_snapshot_is_not_accepted() {
     store.rename(VAULT, &original, &forged);
 
     let mut reader = Device::new();
-    let fetch = reader.pull(&store).await.expect("leitura");
+    let fetch = reader.pull(&store).await.expect("read");
 
     assert!(fetch.snapshots.is_empty());
     assert_eq!(fetch.unreadable.len(), 1);
@@ -382,13 +385,13 @@ async fn a_batch_from_a_newer_schema_asks_for_an_update() {
 
     let folder = steps::prepare_push(&store, VAULT, &header(1))
         .await
-        .expect("pasta");
+        .expect("folder");
     let bytes = encrypt_remote_blob(&batch, &KEY, &remote_aad(VAULT, RemoteObjectKind::Batch))
-        .expect("cifra");
+        .expect("cipher");
     store
         .create(&folder, &batch.file_name(), bytes)
         .await
-        .expect("arquivo");
+        .expect("file");
 
     let mut reader = Device::new();
     let error = reader.pull(&store).await.expect_err("versao futura");
@@ -414,8 +417,8 @@ async fn a_cancelled_round_stops_before_touching_the_store() {
     for error in [read, sent, compacted] {
         assert_eq!(error.to_string(), "sync_cancelled");
     }
-    assert_eq!(store.names(VAULT), before, "nenhum arquivo novo");
-    assert_eq!(second.log.pending.len(), 1, "o lote continua na fila");
+    assert_eq!(store.names(VAULT), before, "no new file");
+    assert_eq!(second.log.pending.len(), 1, "the batch stays in the queue");
 }
 
 #[tokio::test]
@@ -425,15 +428,15 @@ async fn deleting_the_backup_removes_the_vault_folder() {
     device.save("a", "servidor");
     device.round(&store).await;
 
-    steps::delete_backup(&store, VAULT).await.expect("remocao");
+    steps::delete_backup(&store, VAULT).await.expect("removal");
     steps::delete_backup(&store, VAULT)
         .await
-        .expect("remover de novo nao falha");
+        .expect("removing again does not fail");
 
-    assert!(store.list_vaults().await.expect("cofres").is_empty());
+    assert!(store.list_vaults().await.expect("vaults").is_empty());
     let seen = BTreeSet::new();
     let fetch = steps::fetch_remote(&store, &device.reporter, &KEY, VAULT, &device.cancel, &seen)
         .await
-        .expect("leitura");
+        .expect("read");
     assert_eq!(fetch.remote_batch_count, 0);
 }

@@ -1,7 +1,7 @@
-//! Executar um comando e colher o resultado, sem terminal.
+//! Run a command and collect the result, without a terminal.
 //!
-//! Cada comando abre o próprio canal: pasta e variáveis não passam de um para o
-//! outro, e a saída vem separada dos erros, com o código de saída.
+//! Each command opens its own channel: directory and variables do not pass from
+//! one to the next, and the output comes separate from the errors, with the exit code.
 
 use std::collections::VecDeque;
 use std::time::Duration;
@@ -12,11 +12,11 @@ use russh::{ChannelMsg, Sig};
 use super::SshSession;
 use crate::libs::cancel::CancelToken;
 
-/// Teto guardado de cada fluxo: metade do começo, metade do fim.
+/// Kept ceiling of each stream: half from the start, half from the end.
 pub const OUTPUT_LIMIT: usize = 64 * 1024;
-/// Tempo para o servidor receber o pedido de encerrar antes de fecharmos.
+/// Time for the server to receive the request to end before we close.
 const FAREWELL: Duration = Duration::from_millis(500);
-/// `SSH_EXTENDED_DATA_STDERR`, da RFC 4254.
+/// `SSH_EXTENDED_DATA_STDERR`, from RFC 4254.
 const STDERR: u32 = 1;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -24,7 +24,7 @@ pub enum Ended {
     Finished,
     TimedOut,
     Cancelled,
-    /// A conexão caiu antes de o comando terminar.
+    /// The connection dropped before the command finished.
     Lost,
 }
 
@@ -32,13 +32,13 @@ pub enum Ended {
 pub struct ExecOutput {
     pub stdout: Captured,
     pub stderr: Captured,
-    /// Ausente quando o comando foi cortado ou morto por um sinal.
+    /// Absent when the command was cut off or killed by a signal.
     pub exit_code: Option<u32>,
     pub ended: Ended,
 }
 
-/// Começo e fim de um fluxo, sem guardar o meio. O que explica uma falha
-/// costuma estar numa das pontas.
+/// Start and end of a stream, without keeping the middle. What explains a
+/// failure is usually at one of the ends.
 #[derive(Debug)]
 pub struct Captured {
     half: usize,
@@ -61,7 +61,7 @@ impl Captured {
         let room = self.half - self.head.len();
         let (first, rest) = data.split_at(room.min(data.len()));
         self.head.extend_from_slice(first);
-        // De um bloco maior que o espaço só o final interessa.
+        // Of a block larger than the room, only the end matters.
         let skipped = rest.len().saturating_sub(self.half);
         self.omitted += skipped as u64;
         self.tail.extend(&rest[skipped..]);
@@ -77,11 +77,11 @@ impl Captured {
     pub fn text(&self) -> String {
         let tail: Vec<u8> = self.tail.iter().copied().collect();
         if self.omitted == 0 {
-            // Juntos: um caractere pode estar partido entre as metades.
+            // Together: a character may be split between the halves.
             return String::from_utf8_lossy(&[&self.head[..], &tail].concat()).into_owned();
         }
         format!(
-            "{}\n[... {} bytes omitidos ...]\n{}",
+            "{}\n[... {} bytes omitted ...]\n{}",
             String::from_utf8_lossy(&self.head),
             self.omitted,
             String::from_utf8_lossy(&tail)
@@ -90,12 +90,12 @@ impl Captured {
 }
 
 impl SshSession {
-    /// Executa até terminar, vencer o prazo ou ser cancelado.
+    /// Runs until it finishes, the deadline passes or it is cancelled.
     ///
-    /// `live` recebe cada pedaço assim que chega, e se veio dos erros.
+    /// `live` receives each piece as soon as it arrives, and whether it came from the errors.
     ///
-    /// Cortado, o servidor recebe um pedido de encerrar, mas muitos o ignoram:
-    /// o processo pode continuar lá, e quem mostra o resultado precisa dizer.
+    /// When cut off, the server gets a request to end, but many ignore it:
+    /// the process may keep running there, and whoever shows the result has to say so.
     pub async fn exec(
         &self,
         command: &str,
@@ -112,7 +112,7 @@ impl SshSession {
         let deadline = tokio::time::sleep(limit);
         tokio::pin!(deadline);
 
-        // Abrir o canal também conta: um servidor mudo não pode prender aqui.
+        // Opening the channel counts too: a mute server cannot hold us here.
         let mut channel = tokio::select! {
             biased;
             () = cancel.cancelled() => {
@@ -128,11 +128,11 @@ impl SshSession {
         channel
             .exec(true, command)
             .await
-            .context("Falha ao enviar o comando")?;
+            .context("Failed to send the command")?;
 
         loop {
             let message = tokio::select! {
-                // O corte vem antes: com saída sem parar, ele nunca teria vez.
+                // The cut comes first: with endless output, it would never get a turn.
                 biased;
                 () = cancel.cancelled() => {
                     output.ended = Ended::Cancelled;
@@ -157,7 +157,7 @@ impl SshSession {
                     output.exit_code = Some(exit_status);
                 }
                 Some(ChannelMsg::Failure) => {
-                    return Err(anyhow!("O servidor não aceita executar comandos"));
+                    return Err(anyhow!("The server does not accept running commands"));
                 }
                 Some(ChannelMsg::Close) => return Ok(output),
                 None => {
@@ -188,7 +188,7 @@ mod tests {
     #[test]
     fn short_output_is_kept_whole_even_with_split_characters() {
         let mut captured = Captured::new(6);
-        // O "ã" cai exatamente no meio das duas metades.
+        // The "ã" falls exactly in the middle of the two halves.
         captured.push("ab\u{e3}o".as_bytes());
         assert_eq!((captured.text().as_str(), captured.omitted()), ("abão", 0));
     }
@@ -215,7 +215,7 @@ mod tests {
         let done = session
             .exec("misto", LONG, &CancelToken::new(), |_, _| {})
             .await;
-        let done = done.expect("executar");
+        let done = done.expect("run");
         assert_eq!(done.stdout.text(), "saida");
         assert_eq!(done.stderr.text(), "erro");
         assert_eq!((done.exit_code, done.ended), (Some(3), Ended::Finished));
@@ -230,15 +230,15 @@ mod tests {
             let done = session
                 .exec(command, limit, &CancelToken::new(), |_, _| {})
                 .await;
-            let done = done.expect("executar");
+            let done = done.expect("run");
             assert_eq!((done.exit_code, done.ended), (None, Ended::TimedOut));
             assert!(done.stdout.text().len() < OUTPUT_LIMIT + 100);
         }
-        // A conexão continua servindo.
+        // The connection keeps serving.
         let next = session
             .exec("misto", LONG, &CancelToken::new(), |_, _| {})
             .await;
-        assert_eq!(next.expect("executar").exit_code, Some(3));
+        assert_eq!(next.expect("run").exit_code, Some(3));
     }
 
     #[tokio::test]
@@ -251,6 +251,6 @@ mod tests {
             cancel.cancel();
         };
         let (done, ()) = tokio::join!(session.exec("parado", LONG, &cancel, |_, _| {}), stop);
-        assert_eq!(done.expect("executar").ended, Ended::Cancelled);
+        assert_eq!(done.expect("run").ended, Ended::Cancelled);
     }
 }

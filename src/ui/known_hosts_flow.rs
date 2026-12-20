@@ -1,8 +1,8 @@
-//! Fluxo dos hosts conhecidos: listar e revogar.
+//! Known hosts flow: list and revoke.
 //!
-//! Revogar não é apenas apagar uma linha do arquivo de trabalho: o conteúdo
-//! precisa voltar ao armazenamento protegido, senão a revogação se perde no
-//! próximo desbloqueio do cofre.
+//! Revoking is not just deleting a line from the working file: the content
+//! has to go back to protected storage, otherwise the revocation is lost at
+//! the next unlock of the vault.
 
 use std::sync::Arc;
 

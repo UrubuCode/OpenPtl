@@ -1,4 +1,4 @@
-//! Extensão do navegador: confirmar o pareamento, listar e revogar.
+//! Browser extension: confirm pairing, list and revoke.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -9,7 +9,7 @@ use super::{AppWindow, BrowserRow, BrowserStore, VaultStore};
 use crate::backend::Backend;
 use crate::libs::vault::BrowserPairing;
 
-/// Os pedidos chegam por outra thread; aqui só se consulta se há algum.
+/// Requests arrive on another thread; here we only check whether there are any.
 const CHECK_INTERVAL: Duration = Duration::from_millis(400);
 
 pub fn bind(window: &AppWindow, backend: Arc<Backend>) -> Timer {
@@ -106,7 +106,7 @@ fn check(window: &AppWindow, backend: &Backend) {
         store.set_presence_error(problem.into());
     }
 
-    // A extensão destrancou ou trancou o cofre por fora da janela: acompanha.
+    // The extension unlocked or locked the vault from outside the window: follow along.
     let shown = window.global::<VaultStore>().get_state();
     let Some(open) = backend.is_open_now() else {
         return;

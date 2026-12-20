@@ -1,11 +1,11 @@
-//! Login no GitHub pelo fluxo de dispositivo do GitHub App.
+//! GitHub login through the GitHub App device flow.
 //!
-//! O aplicativo pede um código, mostra-o ao usuário e consulta o GitHub até
-//! ele confirmar em github.com/login/device. Só o `client_id`, que é público,
-//! participa: não há `client_secret` nem servidor intermediário.
+//! The application asks for a code, shows it to the user and polls GitHub until
+//! they confirm at github.com/login/device. Only the `client_id`, which is public,
+//! takes part: there is no `client_secret` and no intermediate server.
 //!
-//! O token de acesso dura horas e fica só em memória. O de renovação vai para
-//! o keychain e é trocado a cada uso — o GitHub invalida o anterior.
+//! The access token lasts hours and stays only in memory. The refresh one goes to
+//! the keychain and is replaced on every use — GitHub invalidates the previous one.
 
 use std::collections::HashMap;
 use std::future::Future;
@@ -29,24 +29,24 @@ use crate::libs::cancel::CancelToken;
 use crate::libs::models::{BackendMessage, SyncLoggedUser, SyncState};
 use crate::libs::secret_store;
 
-const LOGIN_REQUIRED: &str = "Sessão do GitHub ausente ou vencida. Faça login novamente.";
+const LOGIN_REQUIRED: &str = "GitHub session missing or expired. Log in again.";
 const DEVICE_GRANT: &str = "urn:ietf:params:oauth:grant-type:device_code";
 
-/// Onde o fluxo fala. Só os testes usam algo diferente do oficial.
+/// Where the flow talks. Only the tests use anything other than the official one.
 pub(crate) struct Endpoints {
     pub(crate) client_id: String,
     pub(crate) device_code_url: String,
     pub(crate) token_url: String,
 }
 
-/// Valor de uma constante de configuração, se preenchida.
+/// Value of a configuration constant, if filled in.
 fn configured(value: &'static str) -> Option<&'static str> {
     Some(value.trim()).filter(|value| !value.is_empty())
 }
 
 impl Endpoints {
-    /// Endpoints oficiais, ou a explicação de por que o login não existe
-    /// ainda nesta versão.
+    /// Official endpoints, or the explanation of why login does not exist
+    /// yet in this version.
     pub(crate) fn official() -> Result<Self> {
         Self::from_app(GITHUB_APP_CLIENT_ID, GITHUB_APP_INSTALL_URL)
     }
@@ -59,13 +59,13 @@ impl Endpoints {
                 token_url: GITHUB_TOKEN_URL.to_string(),
             }),
             _ => Err(anyhow!(
-                "O login pelo GitHub ainda não está disponível nesta versão: o aplicativo OpenPtl do GitHub não foi registrado."
+                "GitHub login is not available in this version yet: the OpenPtl GitHub app was not registered."
             )),
         }
     }
 }
 
-/// Página de instalação do aplicativo, quando ele já foi registrado.
+/// Installation page of the application, when it has already been registered.
 pub fn install_url() -> Option<&'static str> {
     configured(GITHUB_APP_INSTALL_URL)
 }
@@ -81,8 +81,8 @@ pub(crate) struct DeviceCode {
     pub(crate) interval: Option<u64>,
 }
 
-/// Resposta do endpoint de token: ou os tokens, ou um erro com nome.
-/// Sem `Debug` de propósito, para que nunca vá parar num log.
+/// Response of the token endpoint: either the tokens, or a named error.
+/// Without `Debug` on purpose, so it never ends up in a log.
 #[derive(Deserialize)]
 pub(crate) struct TokenReply {
     #[serde(default)]
@@ -103,11 +103,11 @@ pub(crate) struct Tokens {
     pub(crate) refresh_token: Option<Zeroizing<String>>,
 }
 
-/// O que uma consulta ao endpoint de token significa para a espera.
+/// What a query to the token endpoint means for the wait.
 pub(crate) enum Poll {
     Granted(Tokens),
     Pending,
-    /// O GitHub pediu consultas mais espaçadas, com o intervalo que ele quer.
+    /// GitHub asked for more spaced-out queries, with the interval it wants.
     SlowDown(Option<u64>),
     Failed(String),
 }
@@ -127,19 +127,19 @@ pub(crate) fn classify(reply: TokenReply) -> Poll {
     let reason = match reply.error.as_deref().unwrap_or_default() {
         "authorization_pending" => return Poll::Pending,
         "slow_down" => return Poll::SlowDown(reply.interval),
-        "expired_token" => "O código expirou antes da confirmação. Comece o login de novo.",
-        "access_denied" => "O acesso foi negado no GitHub.",
-        "device_flow_disabled" => "O fluxo de dispositivo está desligado no aplicativo do GitHub.",
-        "incorrect_client_credentials" => "O GitHub não reconheceu o aplicativo OpenPtl.",
+        "expired_token" => "The code expired before confirmation. Start the login again.",
+        "access_denied" => "Access was denied on GitHub.",
+        "device_flow_disabled" => "The device flow is turned off in the GitHub app.",
+        "incorrect_client_credentials" => "GitHub did not recognize the OpenPtl app.",
         "bad_refresh_token" => LOGIN_REQUIRED,
-        // O nome do erro não é repetido: só os conhecidos viram texto.
-        _ => "O GitHub recusou o login.",
+        // The error name is not repeated: only the known ones become text.
+        _ => "GitHub refused the login.",
     };
     Poll::Failed(reason.to_string())
 }
 
-/// Intervalo depois de um `slow_down`: cresce o passo da RFC e nunca fica
-/// abaixo do que o GitHub pediu.
+/// Interval after a `slow_down`: the RFC's step grows and it never falls
+/// below what GitHub asked for.
 pub(crate) fn next_interval(current: Duration, requested: Option<u64>) -> Duration {
     let stepped = current + GITHUB_DEVICE_SLOW_DOWN_STEP;
     requested
@@ -147,10 +147,10 @@ pub(crate) fn next_interval(current: Duration, requested: Option<u64>) -> Durati
         .map_or(stepped, |asked| asked.max(stepped))
 }
 
-/// Espera a confirmação do usuário. `None` quando o login foi cancelado.
+/// Waits for the user's confirmation. `None` when the login was cancelled.
 ///
-/// A primeira consulta só acontece depois de um intervalo: consultar antes
-/// rende um `slow_down` e uma espera maior.
+/// The first query only happens after one interval: querying earlier
+/// earns a `slow_down` and a longer wait.
 pub(crate) async fn wait_for_grant<F, Fut>(
     cancel: &CancelToken,
     mut interval: Duration,
@@ -171,7 +171,7 @@ where
         }
         if Instant::now() >= deadline {
             return Err(anyhow!(
-                "O código expirou antes da confirmação. Comece o login de novo."
+                "The code expired before confirmation. Start the login again."
             ));
         }
 
@@ -183,7 +183,7 @@ where
                 interval = next_interval(interval, requested);
             }
             Ok(Poll::Failed(reason)) => return Err(anyhow!(reason)),
-            // Uma queda de rede no meio da espera não derruba o login.
+            // A network drop in the middle of the wait does not bring the login down.
             Err(error) => {
                 failures += 1;
                 if failures >= GITHUB_DEVICE_MAX_NETWORK_FAILURES {
@@ -202,8 +202,8 @@ fn http_client() -> Client {
         .unwrap_or_else(|_| Client::new())
 }
 
-/// POST de formulário pedindo JSON. O corpo de uma resposta de erro não é
-/// repassado: neste endpoint ele pode trazer token.
+/// Form POST asking for JSON. The body of an error response is not
+/// passed on: on this endpoint it may carry a token.
 async fn post_form<T: serde::de::DeserializeOwned>(
     client: &Client,
     url: &str,
@@ -216,16 +216,16 @@ async fn post_form<T: serde::de::DeserializeOwned>(
         .form(form)
         .send()
         .await
-        .map_err(|_| anyhow!("Falha de rede ao {action} no GitHub"))?;
+        .map_err(|_| anyhow!("Network failure while trying to {action} on GitHub"))?;
 
     let status = response.status();
     if !status.is_success() {
-        return Err(anyhow!("O GitHub respondeu {status} ao {action}"));
+        return Err(anyhow!("GitHub answered {status} while trying to {action}"));
     }
     response
         .json::<T>()
         .await
-        .map_err(|_| anyhow!("Resposta inesperada do GitHub ao {action}"))
+        .map_err(|_| anyhow!("Unexpected response from GitHub while trying to {action}"))
 }
 
 pub(crate) async fn request_device_code(
@@ -236,7 +236,7 @@ pub(crate) async fn request_device_code(
         client,
         &endpoints.device_code_url,
         &[("client_id", endpoints.client_id.as_str())],
-        "pedir o código de login",
+        "request the login code",
     )
     .await
 }
@@ -254,7 +254,7 @@ pub(crate) async fn poll_token(
             ("device_code", device_code),
             ("grant_type", DEVICE_GRANT),
         ],
-        "consultar o login",
+        "poll the login",
     )
     .await?;
     Ok(classify(reply))
@@ -273,7 +273,7 @@ pub(crate) async fn exchange_refresh_token(
             ("grant_type", "refresh_token"),
             ("refresh_token", refresh_token),
         ],
-        "renovar a sessão",
+        "renew the session",
     )
     .await?;
     Ok(classify(reply))
@@ -281,13 +281,13 @@ pub(crate) async fn exchange_refresh_token(
 
 struct Session {
     access_token: Zeroizing<String>,
-    /// `None` quando o aplicativo foi registrado sem expiração de token.
+    /// `None` when the application was registered without token expiry.
     expires_at: Option<Instant>,
 }
 
 static SESSION: OnceLock<StdMutex<Option<Session>>> = OnceLock::new();
-/// Uma renovação por vez: o token de renovação é de uso único, e duas trocas
-/// simultâneas invalidariam uma à outra.
+/// One renewal at a time: the refresh token is single-use, and two
+/// simultaneous exchanges would invalidate each other.
 static REFRESH_GATE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 fn session_slot() -> &'static StdMutex<Option<Session>> {
@@ -303,7 +303,7 @@ fn cached_access_token() -> Option<String> {
     fresh.then(|| session.access_token.to_string())
 }
 
-/// Guarda os tokens: o de acesso em memória, o de renovação no keychain.
+/// Stores the tokens: the access one in memory, the refresh one in the keychain.
 fn remember(tokens: Tokens) -> Result<String> {
     match &tokens.refresh_token {
         Some(refresh_token) => secret_store::set(
@@ -311,7 +311,7 @@ fn remember(tokens: Tokens) -> Result<String> {
             KEYRING_GITHUB_REFRESH_TOKEN,
             refresh_token,
         )
-        .context("Falha ao salvar a sessão do GitHub no keychain")?,
+        .context("Failed to save the GitHub session in the keychain")?,
         None => secret_store::delete(APP_KEYRING_SERVICE, KEYRING_GITHUB_REFRESH_TOKEN),
     }
 
@@ -325,7 +325,7 @@ fn remember(tokens: Tokens) -> Result<String> {
     Ok(access_token)
 }
 
-/// Token de acesso válido, renovando se o guardado venceu.
+/// Valid access token, renewing it if the stored one expired.
 pub(crate) async fn access_token() -> Result<String> {
     if let Some(token) = cached_access_token() {
         return Ok(token);
@@ -333,7 +333,7 @@ pub(crate) async fn access_token() -> Result<String> {
 
     let endpoints = Endpoints::official()?;
     let _gate = REFRESH_GATE.lock().await;
-    // Outra chamada pode ter renovado enquanto esta esperava a vez.
+    // Another call may have renewed while this one waited its turn.
     if let Some(token) = cached_access_token() {
         return Ok(token);
     }
@@ -344,8 +344,8 @@ pub(crate) async fn access_token() -> Result<String> {
     );
     match exchange_refresh_token(&http_client(), &endpoints, &refresh_token).await? {
         Poll::Granted(tokens) => remember(tokens),
-        // O GitHub recusou o token de renovação: ele venceu ou foi revogado,
-        // e guardá-lo só repetiria a recusa.
+        // GitHub refused the refresh token: it expired or was revoked,
+        // and storing it would only repeat the refusal.
         Poll::Failed(_) => {
             clear_session();
             Err(anyhow!(LOGIN_REQUIRED))
@@ -354,7 +354,7 @@ pub(crate) async fn access_token() -> Result<String> {
     }
 }
 
-/// Esquece a sessão do GitHub neste aparelho.
+/// Forgets the GitHub session on this device.
 pub fn clear_session() {
     if let Ok(mut slot) = session_slot().lock() {
         *slot = None;
@@ -363,7 +363,7 @@ pub fn clear_session() {
     secret_store::delete(APP_KEYRING_SERVICE, KEYRING_GITHUB_USER_LOGIN);
 }
 
-/// Conta do GitHub conectada, lida do keychain.
+/// Connected GitHub account, read from the keychain.
 pub fn logged_user() -> Option<SyncLoggedUser> {
     let has_session = cached_access_token().is_some()
         || secret_store::get(APP_KEYRING_SERVICE, KEYRING_GITHUB_REFRESH_TOKEN).is_ok();
@@ -387,14 +387,14 @@ fn login_error(error: &anyhow::Error) -> SyncState {
     SyncState::error(BackendMessage::with_params("sync_login_error", params))
 }
 
-/// Login completo: pede o código, publica-o para a interface, espera a
-/// confirmação e guarda a sessão.
+/// Complete login: asks for the code, publishes it to the interface, waits for
+/// the confirmation and stores the session.
 pub(crate) async fn device_login(cancel: &CancelToken, reporter: &Reporter) -> Result<SyncState> {
     let state = match run_device_login(cancel, reporter).await {
         Ok(Some(state)) => state,
         Ok(None) => super::cancelled_state(),
-        // O erro sobe: virar só estado o escondia do diário e deixava na tela
-        // a chave `sync_login_error`, sem o motivo.
+        // The error rises: turning it into state only hid it from the journal and left on the screen
+        // the `sync_login_error` key, with no reason.
         Err(error) => {
             reporter.status(login_error(&error));
             return Err(error);
@@ -409,13 +409,13 @@ async fn run_device_login(cancel: &CancelToken, reporter: &Reporter) -> Result<O
     let client = http_client();
     let code = request_device_code(&client, &endpoints).await?;
 
-    // O endereço vem da resposta; só um do próprio GitHub é mostrado e aberto.
+    // The address comes from the response; only one from GitHub itself is shown and opened.
     if !code
         .verification_uri
         .starts_with(GITHUB_VERIFICATION_PREFIX)
     {
         return Err(anyhow!(
-            "O GitHub devolveu um endereço de confirmação inesperado"
+            "GitHub returned an unexpected confirmation address"
         ));
     }
 
@@ -430,7 +430,7 @@ async fn run_device_login(cancel: &CancelToken, reporter: &Reporter) -> Result<O
         pending_user_code: Some(code.user_code.clone()),
         verification_url: Some(code.verification_uri.clone()),
     });
-    // Abrir o navegador é conveniência: o código e o endereço já estão na tela.
+    // Opening the browser is a convenience: the code and the address are already on screen.
     let _ = super::open_login_url(&code.verification_uri);
 
     let interval = code
@@ -450,7 +450,7 @@ async fn run_device_login(cancel: &CancelToken, reporter: &Reporter) -> Result<O
     };
     let access_token = Zeroizing::new(remember(tokens)?);
 
-    // O nome da conta é só para exibição: falhar aqui não desfaz o login.
+    // The account name is only for display: failing here does not undo the login.
     let message = match super::github::account_login(&access_token).await {
         Ok(login) => {
             let _ = secret_store::set(APP_KEYRING_SERVICE, KEYRING_GITHUB_USER_LOGIN, &login);

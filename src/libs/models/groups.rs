@@ -1,38 +1,38 @@
 use serde::{Deserialize, Serialize};
 
-/// Um grupo de conexões. Pode ficar dentro de outro.
+/// A group of connections. It can sit inside another one.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
 #[serde(default)]
 pub struct Group {
     pub id: String,
     pub name: String,
-    /// Vazio na raiz.
+    /// Empty at the root.
     pub parent_id: String,
     pub created_at: i64,
-    /// Id da tabela de `libs::group_style`. Vazio e o padrao.
+    /// Id from the `libs::group_style` table. Empty is the default.
     ///
-    /// Vem depois de `created_at` e nunca antes: `groups.bin` e posicional,
-    /// e um campo no meio embaralharia o que ja esta gravado. Aqui da para
-    /// acrescentar porque esse arquivo e derivado do diario de mutacoes, que
-    /// guarda os grupos campo a campo, em JSON, e sabe faltar.
+    /// It comes after `created_at` and never before: `groups.bin` is positional,
+    /// and a field in the middle would scramble what is already written. Adding
+    /// one here works because this file is derived from the mutation log, which
+    /// stores groups field by field, in JSON, and tolerates a missing one.
     pub color: String,
     pub icon: String,
 }
 
-/// Em que pasta está uma conexão. Sem registro, está na raiz.
+/// Which folder a connection is in. With no record, it is at the root.
 ///
-/// Um registro por conexão, e não uma lista dentro da pasta: dois aparelhos que
-/// movem conexões diferentes para a mesma pasta não se sobrescrevem.
+/// One record per connection, not a list inside the folder: two devices that
+/// move different connections into the same folder do not overwrite each other.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
 #[serde(default)]
 pub struct Placement {
-    /// O id da conexão.
+    /// The connection's id.
     pub id: String,
     pub group_id: String,
 }
 
-/// Conteúdo de `groups.bin`. Arquivo próprio porque `ConnectionProfile` é
-/// posicional: um campo a mais invalidaria os cofres que existem.
+/// Contents of `groups.bin`. Its own file because `ConnectionProfile` is
+/// positional: one more field would invalidate the vaults that exist.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
 pub struct GroupsBinPayload {
     pub version: u32,

@@ -24,9 +24,9 @@ impl VaultManager {
         }
         let key = self.local_file_key()?;
         let bytes =
-            fs::read(&path).with_context(|| format!("Falha ao ler arquivo {}", path.display()))?;
+            fs::read(&path).with_context(|| format!("Failed to read file {}", path.display()))?;
         decrypt_remote_blob(&bytes, &key, &self.aad_for(APPS_FILE_NAME, ""))
-            .context("Falha ao decodificar apps.bin")
+            .context("Failed to decode apps.bin")
     }
 
     /// Saves one application, replacing it by key.
@@ -37,7 +37,7 @@ impl VaultManager {
     pub fn app_save(&mut self, mut app: App) -> Result<App> {
         self.assert_unlocked()?;
         if app.key.trim().is_empty() {
-            return Err(anyhow!("Um aplicativo sem chave não tem identidade"));
+            return Err(anyhow!("An application without a key has no identity"));
         }
         app.scopes = crate::permissions::clean(&app.scopes);
         // A server on the list without the scope to use it is noise that
@@ -117,25 +117,29 @@ mod tests {
     #[test]
     fn an_app_survives_a_round_trip() {
         let (_dir, mut vault) = open_vault();
-        vault.app_save(app("ab12")).expect("gravar");
-        let read = vault.apps().expect("ler");
+        vault.app_save(app("ab12")).expect("write");
+        let read = vault.apps().expect("read");
         assert_eq!(read.apps.len(), 1);
-        assert_eq!(read.find("ab12").expect("achar").label, "Cliente");
+        assert_eq!(read.find("ab12").expect("find").label, "Cliente");
     }
 
     #[test]
     fn saving_again_replaces_and_keeps_the_pairing_date() {
         let (_dir, mut vault) = open_vault();
-        let first = vault.app_save(app("ab12")).expect("gravar");
+        let first = vault.app_save(app("ab12")).expect("write");
         let mut again = app("ab12");
         again.label = "Outro nome".into();
         again.paired_at = 0;
-        let second = vault.app_save(again).expect("regravar");
+        let second = vault.app_save(again).expect("rewrite");
 
-        assert_eq!(vault.apps().expect("ler").apps.len(), 1, "nao duplicou");
+        assert_eq!(
+            vault.apps().expect("read").apps.len(),
+            1,
+            "did not duplicate"
+        );
         assert_eq!(
             second.paired_at, first.paired_at,
-            "a data e a do pareamento"
+            "the date is the pairing's"
         );
         assert_eq!(second.label, "Outro nome");
     }
@@ -145,7 +149,7 @@ mod tests {
         let (_dir, mut vault) = open_vault();
         let mut asking = app("ab12");
         asking.scopes = vec!["sites.everything".into(), permissions::SITES_LIST.into()];
-        let saved = vault.app_save(asking).expect("gravar");
+        let saved = vault.app_save(asking).expect("write");
         assert_eq!(saved.scopes, vec![permissions::SITES_LIST.to_string()]);
     }
 
@@ -159,7 +163,7 @@ mod tests {
             connection_id: "c1".into(),
             ask_every_command: true,
         }];
-        let saved = vault.app_save(asking).expect("gravar");
+        let saved = vault.app_save(asking).expect("write");
         assert!(saved.servers.is_empty());
     }
 
@@ -172,10 +176,10 @@ mod tests {
     #[test]
     fn forgetting_takes_it_off_the_list() {
         let (_dir, mut vault) = open_vault();
-        vault.app_save(app("ab12")).expect("gravar");
-        vault.app_forget("ab12").expect("esquecer");
-        assert!(vault.apps().expect("ler").apps.is_empty());
-        // Esquecer o que nao existe nao e erro.
-        vault.app_forget("ab12").expect("de novo");
+        vault.app_save(app("ab12")).expect("write");
+        vault.app_forget("ab12").expect("forget");
+        assert!(vault.apps().expect("read").apps.is_empty());
+        // Forgetting what does not exist is not an error.
+        vault.app_forget("ab12").expect("again");
     }
 }

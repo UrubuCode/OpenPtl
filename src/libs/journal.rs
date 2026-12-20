@@ -1,12 +1,12 @@
-//! Registro de eventos da execução.
+//! Log of what happened during the run.
 //!
-//! A escrita fica sem chamador enquanto o transporte não é reescrito: o diário
-//! é infraestrutura da interface, não do SSH, e volta a ser alimentado quando
-//! as sessões existirem de novo.
+//! The writer has no caller until the transport is rewritten: the journal is
+//! interface infrastructure, not SSH, and it gets fed again once sessions exist
+//! again.
 //!
-//! Guarda o que o aplicativo fez para que uma falha possa ser entendida depois,
-//! sem precisar reproduzir o problema com o log ligado. Vive em memória: nada
-//! vai para disco, porque as mensagens podem citar host e usuário.
+//! Keeps what the application did so a failure can be understood afterwards,
+//! without reproducing the problem with logging turned on. It lives in memory:
+//! nothing goes to disk, because the messages may mention host and user.
 #![allow(dead_code)]
 
 use std::collections::VecDeque;
@@ -14,8 +14,8 @@ use std::sync::{Arc, Mutex};
 
 use chrono::Local;
 
-/// Quantos eventos ficam guardados. Passando disso, o mais antigo sai — um
-/// registro que cresce sem limite acaba comendo a memória de uma sessão longa.
+/// How many events are kept. Past that, the oldest goes — a log that grows
+/// without limit ends up eating the memory of a long session.
 const CAPACITY: usize = 500;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -29,8 +29,8 @@ impl Level {
     pub fn label(self) -> &'static str {
         match self {
             Level::Info => "info",
-            Level::Warning => "aviso",
-            Level::Error => "erro",
+            Level::Warning => "warning",
+            Level::Error => "error",
         }
     }
 }
@@ -42,7 +42,7 @@ pub struct Entry {
     pub message: String,
 }
 
-/// Diário compartilhado entre o domínio e a interface.
+/// Journal shared between the domain and the interface.
 #[derive(Clone, Default)]
 pub struct Journal {
     entries: Arc<Mutex<VecDeque<Entry>>>,
@@ -65,8 +65,8 @@ impl Journal {
         self.push(Level::Error, message.into());
     }
 
-    /// Do mais recente para o mais antigo, que é a ordem em que se procura uma
-    /// falha que acabou de acontecer.
+    /// Most recent first, which is the order in which you look for a failure that
+    /// just happened.
     pub fn snapshot(&self) -> Vec<Entry> {
         let Ok(entries) = self.entries.lock() else {
             return Vec::new();
@@ -82,8 +82,8 @@ impl Journal {
 
     fn push(&self, level: Level, message: String) {
         let time = Local::now().format("%H:%M:%S").to_string();
-        // Espelho no terminal: o diário some ao fechar a janela, e é no
-        // terminal que se depura. Nada de segredo entra aqui, por contrato.
+        // Mirror on the terminal: the journal vanishes when the window closes, and the
+        // terminal is where debugging happens. No secret enters here, by contract.
         eprintln!("{time} [{}] {message}", level.label());
         let Ok(mut entries) = self.entries.lock() else {
             return;
@@ -134,8 +134,8 @@ mod tests {
         journal.warning("cuidado");
 
         let entries = journal.snapshot();
-        assert_eq!(entries[0].level.label(), "aviso");
-        assert_eq!(entries[1].level.label(), "erro");
+        assert_eq!(entries[0].level.label(), "warning");
+        assert_eq!(entries[1].level.label(), "error");
     }
 
     #[test]

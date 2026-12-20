@@ -1,8 +1,8 @@
-//! Navegação remota por SFTP, escrevendo no `FileStore`.
+//! Remote SFTP browsing, writing to the `FileStore`.
 //!
-//! A listagem acontece sobre a sessão aberta — um canal novo na mesma conexão,
-//! nunca um handshake novo. Sem sessão não há o que listar, e a página diz isso
-//! em vez de ficar vazia sem explicação.
+//! Listing happens over the open session — a new channel on the same
+//! connection, never a new handshake. Without a session there is nothing to
+//! list, and the page says so instead of staying empty with no explanation.
 
 use std::cell::RefCell;
 use std::sync::Arc;
@@ -11,6 +11,7 @@ use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 use super::{AppWindow, FileRow, FileStore, SessionStore};
 use crate::backend::Backend;
+use crate::lang;
 
 pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
     let handle = window.as_weak();
@@ -41,27 +42,29 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
     });
 }
 
-/// Uma listagem pronta para a tela: o caminho canônico e as linhas.
+/// A listing ready for the screen: the canonical path and the rows.
 pub(super) struct Listing {
     pub path: String,
     pub rows: Vec<FileRow>,
 }
 
-/// Lê um diretório remoto e monta as linhas.
+/// Reads a remote directory and builds the rows.
 ///
-/// Compartilhada entre o painel e a janela destacada. Cada um guarda o
-/// resultado no seu lugar — o `FileStore` da janela ou as propriedades da
-/// outra —, mas montar a lista duas vezes faria as duas divergirem no dia em
-/// que uma coluna mudar.
+/// Shared between the panel and the detached window. Each one keeps the
+/// result in its own place — the window's `FileStore` or the other's
+/// properties —, but building the list twice would make the two diverge the
+/// day a column changes.
 pub(super) fn listing(backend: &Backend, session: &str, path: &str) -> anyhow::Result<Listing> {
-    // O caminho mostrado e o canonico que o servidor devolveu, nunca o pedido:
-    // publicar o pedido faria "." e links aparecerem na barra.
+    // The path shown is the canonical one the server returned, never the one
+    // requested: publishing the request would make "." and links show up in
+    // the bar.
     let (shown, entries) = backend.sftp_list(session, path)?;
 
     let mut rows = Vec::with_capacity(entries.len() + 1);
 
-    // O ".." e uma linha da lista, e nao so o botao da barra: subir e o gesto
-    // mais frequente do explorador, e e onde todo mundo procura por ele.
+    // The ".." is a row of the list, not just the bar's button: going up is
+    // the most frequent gesture of the explorer, and it is where everybody
+    // looks for it.
     if shown != "/" {
         rows.push(FileRow {
             kind: "folder".into(),
@@ -75,8 +78,8 @@ pub(super) fn listing(backend: &Backend, session: &str, path: &str) -> anyhow::R
         });
     }
     rows.extend(entries.into_iter().map(|entry| FileRow {
-        // Pasta e pasta, mesmo chamando-se `logs.json`: a extensao nao decide
-        // o que ja se sabe pelo tipo da entrada.
+        // A folder is a folder, even when it is called `logs.json`: the
+        // extension does not decide what the entry's type already tells.
         kind: if entry.is_dir {
             "folder".into()
         } else {
@@ -98,23 +101,23 @@ pub(super) fn listing(backend: &Backend, session: &str, path: &str) -> anyhow::R
     Ok(Listing { path: shown, rows })
 }
 
-/// Relista a pasta que está aberta.
+/// Lists the open folder again.
 ///
-/// Depois de criar, apagar ou enviar: sem isto a tela segue mostrando o
-/// diretório como estava antes da operação, e o usuário repete o comando
-/// achando que falhou.
+/// After creating, deleting or uploading: without this the screen keeps
+/// showing the directory as it was before the operation, and the user repeats
+/// the command thinking it failed.
 pub(super) fn reload(window: &AppWindow, backend: &Backend) {
     let current = window.global::<FileStore>().get_path().to_string();
     load(window, backend, &current);
 }
 
-/// Lê um diretório remoto e publica as linhas.
+/// Reads a remote directory and publishes the rows.
 fn load(window: &AppWindow, backend: &Backend, path: &str) {
     let store = window.global::<FileStore>();
     let session = window.global::<SessionStore>().get_active().to_string();
 
     if session.is_empty() {
-        store.set_message("Abra uma conexao para navegar nos arquivos.".into());
+        store.set_message(lang::tr("Open a connection to browse files.").into());
         store.set_rows(ModelRc::new(VecModel::from(Vec::<FileRow>::new())));
         return;
     }
@@ -131,10 +134,10 @@ fn load(window: &AppWindow, backend: &Backend, path: &str) {
     }
 }
 
-/// As permissões no formato `rwxr-xr-x`, como todo cliente SFTP mostra.
+/// Permissions in the `rwxr-xr-x` format, the way every SFTP client shows them.
 ///
-/// Texto e não número porque é o que se lê sem traduzir. O octal continua
-/// existindo para o diálogo de edição, que é onde ele serve.
+/// Text and not a number because it is what reads without translation. The
+/// octal still exists for the edit dialog, which is where it is useful.
 pub(super) fn mode_text(mode: u32, is_dir: bool) -> String {
     let mut out = String::with_capacity(10);
     out.push(if is_dir { 'd' } else { '-' });
@@ -148,7 +151,7 @@ pub(super) fn mode_text(mode: u32, is_dir: bool) -> String {
 
     out
 }
-/// Tamanho legível. Base 1024, como todo cliente SFTP mostra.
+/// Readable size. Base 1024, the way every SFTP client shows it.
 pub(super) fn human_size(bytes: u64) -> String {
     const UNITS: [&str; 5] = ["B", "KiB", "MiB", "GiB", "TiB"];
     let mut value = bytes as f64;
@@ -167,27 +170,28 @@ pub(super) fn human_size(bytes: u64) -> String {
 }
 
 thread_local! {
-    /// A sessão cuja raiz já foi listada.
+    /// The session whose root has already been listed.
     ///
-    /// Antes isso era inferido de "o caminho ou a mensagem não estão vazios",
-    /// e a inferência travava a tela: QUALQUER mensagem — inclusive uma
-    /// passageira, como "a conexão ainda está abrindo" — valia por "já
-    /// listei", e o explorador nunca mais tentava. Ficava preso num texto que
-    /// tinha deixado de ser verdade segundos depois.
+    /// This used to be inferred from "the path or the message are not empty",
+    /// and the inference froze the screen: ANY message — including a passing
+    /// one, like "the connection is still opening" — counted as "already
+    /// listed", and the explorer never tried again. It stayed stuck on a text
+    /// that had stopped being true seconds later.
     static LISTED: RefCell<String> = const { RefCell::new(String::new()) };
 }
 
-/// Lista a raiz assim que a sessão de navegação fica pronta.
+/// Lists the root as soon as the browsing session is ready.
 ///
-/// Chamado a cada aviso de redesenho. Sem isto o bloco de arquivos abria
-/// vazio e esperava um clique em "Recarregar" que o usuário não tinha motivo
-/// para dar: nada na tela dizia que faltava um passo.
+/// Called on every redraw notice. Without this the files block opened empty
+/// and waited for a click on "Reload" that the user had no reason to give:
+/// nothing on the screen said a step was missing.
 pub fn refresh(window: &AppWindow, backend: &Backend) {
     let session = window.global::<SessionStore>().get_active().to_string();
     let store = window.global::<FileStore>();
 
-    // Trocou de sessão: o que está na tela é da anterior. Limpar aqui é o que
-    // impede a listagem de um servidor de sobreviver à troca para outro.
+    // The session changed: what is on screen belongs to the previous one.
+    // Clearing here is what stops one server's listing from surviving the
+    // switch to another.
     if LISTED.with(|listed| *listed.borrow() != session) {
         LISTED.with(|listed| listed.borrow_mut().clear());
         store.set_path("".into());
@@ -195,9 +199,10 @@ pub fn refresh(window: &AppWindow, backend: &Backend) {
         store.set_rows(ModelRc::new(VecModel::from(Vec::<FileRow>::new())));
     }
 
-    // `is_browsing` sozinho nao basta: ele responde pela intencao, e e
-    // verdadeiro desde antes do handshake. Pedir a listagem ali devolvia "a
-    // conexao ainda esta abrindo", e a tentativa ja tinha sido gasta.
+    // `is_browsing` alone is not enough: it answers for the intent, and it is
+    // true from before the handshake. Asking for the listing then returned
+    // "the connection is still opening", and the attempt had already been
+    // spent.
     if session.is_empty()
         || !backend.session_is_browsing(&session)
         || !backend.session_is_live(&session)
@@ -205,7 +210,8 @@ pub fn refresh(window: &AppWindow, backend: &Backend) {
         return;
     }
 
-    // Já listada: relistar a cada quadro inundaria o servidor de pedidos.
+    // Already listed: listing again on every frame would flood the server
+    // with requests.
     if LISTED.with(|listed| *listed.borrow() == session) {
         return;
     }
@@ -218,8 +224,8 @@ pub fn refresh(window: &AppWindow, backend: &Backend) {
 mod tests {
     use super::*;
 
-    /// O formato `rwxr-xr-x` e o que se le sem traduzir; o octal fica para o
-    /// dialogo, que e onde ele serve.
+    /// The `rwxr-xr-x` format is what reads without translation; the octal is
+    /// left to the dialog, which is where it is useful.
     #[test]
     fn permissions_read_the_way_every_client_shows_them() {
         assert_eq!(mode_text(0o755, true), "drwxr-xr-x");
@@ -237,7 +243,8 @@ mod tests {
         assert_eq!(human_size(1024 * 1024 * 3), "3.0 MiB");
     }
 
-    /// O pai da raiz e a raiz: subir alem dela nao pode gerar caminho vazio.
+    /// The parent of the root is the root: going up past it must not produce an
+    /// empty path.
     #[test]
     fn the_parent_of_root_is_root() {
         assert_eq!(Backend::sftp_parent("/"), "/");

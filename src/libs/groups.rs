@@ -1,15 +1,15 @@
-//! A árvore de pastas, a partir dos registros soltos do cofre.
+//! The folder tree, built from the vault's loose records.
 //!
-//! Os registros vêm de vários aparelhos, e a junção deles pode não formar uma
-//! árvore: uma pasta cujo pai outro aparelho excluiu, ou duas que foram postas
-//! uma dentro da outra ao mesmo tempo. Nada pode sumir da tela por isso, então
-//! o que não tem lugar aparece na raiz.
+//! The records come from several devices, and merging them may not form a
+//! tree: a folder whose parent another device deleted, or two that were put
+//! inside each other at the same time. Nothing may vanish from the screen for that, so
+//! whatever has no place shows at the root.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use super::models::{Group, GroupsBinPayload};
 
-/// O id da raiz.
+/// The root's id.
 pub const ROOT: &str = "";
 
 #[derive(Default)]
@@ -45,8 +45,8 @@ impl GroupTree {
         tree
     }
 
-    /// O pai declarado, ou a raiz se ele não existe ou fecha um ciclo. Do ciclo
-    /// só uma pasta sobe, a de menor id, para todo aparelho decidir igual.
+    /// The declared parent, or the root if it does not exist or closes a cycle. Of a cycle
+    /// only one folder rises, the one with the lowest id, so every device decides alike.
     fn sound_parent(&self, id: &str) -> String {
         let declared = |id: &str| {
             let parent = &self.groups.get(id)?.parent_id;
@@ -59,7 +59,7 @@ impl GroupTree {
         let mut seen = HashSet::from([id]);
         let mut at = parent;
         while at != id {
-            // Um ciclo mais acima, do qual esta pasta não faz parte.
+            // A cycle further up, which this folder is not part of.
             if !seen.insert(at) {
                 return parent.into();
             }
@@ -76,7 +76,7 @@ impl GroupTree {
         self.groups.get(id)
     }
 
-    /// Pastas diretamente dentro de `id`, por nome.
+    /// Folders directly inside `id`, by name.
     pub fn children(&self, id: &str) -> Vec<&Group> {
         let inside = self.groups.values().filter(|group| group.parent_id == id);
         let mut inside: Vec<_> = inside.collect();
@@ -84,7 +84,7 @@ impl GroupTree {
         inside
     }
 
-    /// Da raiz até `id`, inclusive.
+    /// From the root down to `id`, inclusive.
     pub fn path(&self, id: &str) -> Vec<&Group> {
         let mut path = Vec::new();
         let mut at = self.groups.get(id);
@@ -95,13 +95,13 @@ impl GroupTree {
         path
     }
 
-    /// `Clientes / Marke`; vazio na raiz.
+    /// `Clients / Marke`; empty at the root.
     pub fn label(&self, id: &str) -> String {
         let names = self.path(id).into_iter().map(|group| group.name.as_str());
         names.collect::<Vec<_>>().join(" / ")
     }
 
-    /// A pasta da conexão, ou a raiz.
+    /// The connection's folder, or the root.
     pub fn group_of(&self, connection_id: &str) -> &str {
         let place = self.places.get(connection_id).map(String::as_str);
         place
@@ -109,12 +109,12 @@ impl GroupTree {
             .unwrap_or(ROOT)
     }
 
-    /// `id` está em `inside`, em qualquer nível, ou é a própria.
+    /// `id` is inside `inside`, at any level, or is itself.
     pub fn is_within(&self, id: &str, inside: &str) -> bool {
         inside == ROOT || self.path(id).iter().any(|group| group.id == inside)
     }
 
-    /// Todas, em ordem de árvore.
+    /// All of them, in tree order.
     pub fn all(&self) -> Vec<&Group> {
         let mut found = Vec::new();
         let mut waiting: Vec<&Group> = self.children(ROOT).into_iter().rev().collect();
@@ -125,7 +125,7 @@ impl GroupTree {
         found
     }
 
-    /// Pasta com este nome dentro de `parent`.
+    /// Folder with this name inside `parent`.
     pub fn find(&self, parent: &str, name: &str) -> Option<&Group> {
         let wanted = name.trim().to_lowercase();
         let mut inside = self.children(parent).into_iter();
@@ -171,17 +171,17 @@ mod tests {
         assert_eq!(ids(tree.all()), ["a", "a1", "x", "a2", "b"]);
         assert_eq!(tree.label("x"), "A / A1 / X");
         assert_eq!(tree.group_of("loja"), "x");
-        assert_eq!(tree.group_of("velha"), ROOT, "a pasta não existe mais");
+        assert_eq!(tree.group_of("velha"), ROOT, "the folder no longer exists");
         assert_eq!(tree.group_of("nunca"), ROOT);
         assert!(tree.is_within("x", "a") && tree.is_within("x", "x"));
         assert!(tree.is_within("x", ROOT) && !tree.is_within("a", "x"));
-        assert_eq!(tree.find("a", " A1 ").expect("achar").id, "a1");
+        assert_eq!(tree.find("a", " A1 ").expect("find").id, "a1");
         assert!(tree.find(ROOT, "a1").is_none());
     }
 
     #[test]
     fn nothing_disappears_when_the_records_do_not_form_a_tree() {
-        // `c` e `d` uma dentro da outra; `e` pendurada no ciclo; `f` sem pai.
+        // `c` and `d` inside each other; `e` hanging off the cycle; `f` with no parent.
         let tree = tree(
             &[
                 ("c", "d"),

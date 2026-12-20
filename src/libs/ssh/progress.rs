@@ -1,25 +1,25 @@
-//! Em que etapa uma conexão está, contada a quem conecta.
+//! Which stage a connection is at, told to whoever is connecting.
 
-/// Na ordem em que acontecem.
+/// In the order they happen.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Stage {
-    /// Ler do cofre com o que entrar.
+    /// Read from the vault what is needed to sign in.
     #[default]
     Credential,
-    /// Achar o servidor e abrir a porta.
+    /// Find the server and open the port.
     Reach,
-    /// Conferir que é ele.
+    /// Check that it is the right one.
     Identity,
-    /// Usuário e credencial.
+    /// User and credential.
     Enter,
-    /// Terminal ou arquivos.
+    /// Terminal or files.
     Open,
 }
 
-/// Recebe cada passo, na hora. O texto nunca traz segredo.
+/// Receives each step, right away. The text never carries a secret.
 pub type Report<'a> = &'a (dyn Fn(Stage, String) + Send + Sync);
 
-/// Para quem não mostra as etapas.
+/// For whoever does not show the steps.
 pub fn silent(_: Stage, _: String) {}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -29,7 +29,7 @@ pub struct Step {
     pub text: String,
 }
 
-/// O que uma conexão já fez.
+/// What a connection has already done.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Progress {
     pub stage: Stage,
@@ -58,13 +58,13 @@ mod tests {
 
     async fn attempt(port: u16, password: &str, server: &TestServer) -> (Progress, Option<String>) {
         let progress = Mutex::new(Progress::default());
-        let report = |stage, text| progress.lock().expect("etapas").add(stage, text);
+        let report = |stage, text| progress.lock().expect("steps").add(stage, text);
         let credential = Credential::Password(SecretString::from(password.to_string()));
         let hosts = std::slice::from_ref(&server.host_key);
         let done =
             SshSession::connect_with("127.0.0.1", port, USER, credential, hosts, &report).await;
         let error = done.err().map(|error| error.to_string());
-        (progress.into_inner().expect("etapas"), error)
+        (progress.into_inner().expect("steps"), error)
     }
 
     #[tokio::test]
@@ -79,16 +79,16 @@ mod tests {
 
         let (refused, error) = attempt(server.port, "errada-de-proposito", &server).await;
         assert_eq!(refused.stage, Stage::Enter);
-        assert!(error.expect("recusa").contains("recusou"));
+        assert!(error.expect("refusal").contains("refused"));
         let text = format!("{refused:?}");
-        assert!(text.contains("O servidor aceita") && !text.contains("errada-de-proposito"));
+        assert!(text.contains("The server accepts") && !text.contains("errada-de-proposito"));
 
-        // Uma porta que estava livre agora há pouco.
-        let free = std::net::TcpListener::bind("127.0.0.1:0").expect("porta");
-        let port = free.local_addr().expect("endereço").port();
+        // A port that was free a moment ago.
+        let free = std::net::TcpListener::bind("127.0.0.1:0").expect("port");
+        let port = free.local_addr().expect("address").port();
         drop(free);
         let (closed, error) = attempt(port, PASSWORD, &server).await;
         assert_eq!(closed.stage, Stage::Reach);
-        assert!(error.expect("fechada").contains("porta"));
+        assert!(error.expect("closed").contains("closed"));
     }
 }

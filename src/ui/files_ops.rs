@@ -1,9 +1,9 @@
-//! Transferências e manutenção no explorador remoto.
+//! Transfers and maintenance in the remote explorer.
 //!
-//! Separado de `files_flow.rs` porque navegar é instantâneo e isto não é: o
-//! trabalho vai para uma thread e volta pelo laço de eventos, que é a regra da
-//! casa — uma transferência de alguns gigabytes dentro do callback congelaria
-//! a janela inteira até terminar.
+//! Separate from `files_flow.rs` because browsing is instant and this is not:
+//! the work goes to a thread and comes back through the event loop, which is
+//! the house rule — a transfer of a few gigabytes inside the callback would
+//! freeze the whole window until it finished.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -12,8 +12,9 @@ use slint::{ComponentHandle, Model, ModelRc, VecModel, Weak};
 
 use super::{AppWindow, FileStore, SessionStore, TransferRow};
 use crate::backend::Backend;
+use crate::lang;
 
-/// O que uma transferência faz, para a linha saber o que escrever.
+/// What a transfer does, so the row knows what to write.
 enum Job {
     Download { path: String },
     Upload { local: PathBuf, dir: String },
@@ -103,7 +104,7 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
     });
 }
 
-/// Põe a linha na fila e manda o trabalho para fora do laço de eventos.
+/// Puts the row in the queue and sends the work off the event loop.
 fn start(window: &AppWindow, backend: Arc<Backend>, job: Job, into: PathBuf) {
     let session = window.global::<SessionStore>().get_active().to_string();
     if session.is_empty() {
@@ -112,13 +113,13 @@ fn start(window: &AppWindow, backend: Arc<Backend>, job: Job, into: PathBuf) {
 
     let id = uuid::Uuid::new_v4().to_string();
     let (name, direction) = match &job {
-        Job::Download { path } => (last_segment(path), "baixando"),
+        Job::Download { path } => (last_segment(path), lang::tr("downloading")),
         Job::Upload { local, .. } => (
             local
                 .file_name()
                 .map(|part| part.to_string_lossy().to_string())
                 .unwrap_or_default(),
-            "enviando",
+            lang::tr("uploading"),
         ),
     };
 
@@ -129,7 +130,7 @@ fn start(window: &AppWindow, backend: Arc<Backend>, job: Job, into: PathBuf) {
             name: name.clone().into(),
             direction: direction.into(),
             progress: 0,
-            detail: "em andamento".into(),
+            detail: lang::tr("in progress").into(),
             failed: false,
             done: false,
         },
@@ -147,7 +148,7 @@ fn start(window: &AppWindow, backend: Arc<Backend>, job: Job, into: PathBuf) {
     });
 }
 
-/// Fecha a linha da fila e, num envio bem-sucedido, relista a pasta.
+/// Closes the queue row and, after a successful upload, lists the folder again.
 fn finish(
     handle: Weak<AppWindow>,
     backend: Arc<Backend>,
@@ -182,7 +183,7 @@ fn finish(
     });
 }
 
-/// Acrescenta uma linha à fila, preservando as que já estão lá.
+/// Appends a row to the queue, keeping the ones already there.
 fn push(window: &AppWindow, row: TransferRow) {
     let store = window.global::<FileStore>();
     let mut rows: Vec<TransferRow> = store.get_transfers().iter().collect();
@@ -198,17 +199,17 @@ pub(super) fn last_segment(path: &str) -> String {
         .to_string()
 }
 
-/// Diálogo do sistema. Modal e bloqueante de propósito: é o usuário escolhendo,
-/// e o trabalho pesado só começa depois que ele escolheu.
+/// System dialog. Modal and blocking on purpose: it is the user choosing, and
+/// the heavy work only starts after they have chosen.
 pub(super) fn pick_file() -> Option<PathBuf> {
     rfd::FileDialog::new()
-        .set_title("Enviar para o servidor")
+        .set_title(lang::tr("Upload to the server"))
         .pick_file()
 }
 
 pub(super) fn pick_folder() -> Option<PathBuf> {
     rfd::FileDialog::new()
-        .set_title("Salvar onde")
+        .set_title(lang::tr("Save where"))
         .pick_folder()
 }
 

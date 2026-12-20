@@ -1,25 +1,25 @@
 use serde::{Deserialize, Serialize};
 
-/// Quando perguntar ao usuário. A ordem define o formato binário de
-/// `agent_access.bin`: variantes novas entram no fim.
+/// When to ask the user. The order defines the binary format of
+/// `agent_access.bin`: new variants go at the end.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, Default, PartialEq, Eq)]
 pub enum AgentMode {
-    /// A cada comando.
+    /// On every command.
     #[default]
     Ask,
-    /// Só ao conectar.
+    /// Only when connecting.
     Free,
 }
 
-/// Servidor que a IA pode ver.
+/// A server the AI may see.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct AgentServer {
     pub connection_id: String,
     pub mode: AgentMode,
 }
 
-/// O que a IA pode neste aparelho. O formato em disco é posicional: campo novo
-/// vai para outro `.bin`.
+/// What the AI may do on this device. The on-disk format is positional: a new
+/// field goes into another `.bin`.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
 pub struct AgentAccess {
     pub version: u32,
@@ -28,7 +28,7 @@ pub struct AgentAccess {
 }
 
 impl AgentAccess {
-    /// O modo do servidor, se ele está liberado e o uso por IA, ligado.
+    /// The server's mode, if it is released and AI use is switched on.
     pub fn mode_of(&self, connection_id: &str) -> Option<AgentMode> {
         let found = self
             .servers

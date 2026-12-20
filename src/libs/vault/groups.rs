@@ -1,4 +1,4 @@
-//! Grupos de conexões, em `groups.bin`.
+//! Groups of connections, in `groups.bin`.
 
 use super::mutations::record_into;
 use super::*;
@@ -12,26 +12,26 @@ impl VaultManager {
         Ok(GroupTree::new(self.read_groups_store()?))
     }
 
-    /// Cria, renomeia ou muda de lugar. `id` vazio cria.
+    /// Creates, renames or moves. An empty `id` creates.
     pub fn group_save(&mut self, mut group: Group) -> Result<Group> {
         let mut payload = self.read_groups_store()?;
         let tree = GroupTree::new(payload.clone());
         group.name = group.name.trim().to_string();
         if group.name.is_empty() {
-            return Err(anyhow!("Dê um nome ao grupo"));
+            return Err(anyhow!("Give the group a name"));
         }
-        // Cor e ícone desconhecidos viram o padrão em vez de erro. Vêm de um
-        // aparelho mais novo, com uma tabela maior; recusar o grupo inteiro
-        // por causa de um enfeite seria perder o que importa pelo que não
-        // importa.
+        // An unknown colour and icon become the default instead of an error. They come from a
+        // newer device, with a bigger table; refusing the whole group
+        // over a decoration would be losing what matters because of what does not
+        // matter.
         group.color = crate::libs::group_style::clean_colour(&group.color);
         group.icon = crate::libs::group_style::clean_icon(&group.icon);
         if group.parent_id != ROOT && tree.get(&group.parent_id).is_none() {
-            return Err(anyhow!("O grupo de destino não existe mais"));
+            return Err(anyhow!("The destination group no longer exists"));
         }
         let twin = tree.find(&group.parent_id, &group.name);
         if twin.is_some_and(|found| found.id != group.id) {
-            return Err(anyhow!("Já há um grupo com esse nome aqui"));
+            return Err(anyhow!("There is already a group with that name here"));
         }
         if group.id.is_empty() {
             group.id = uuid::Uuid::new_v4().to_string();
@@ -39,10 +39,10 @@ impl VaultManager {
             payload.groups.push(group.clone());
         } else {
             if group.parent_id != ROOT && tree.is_within(&group.parent_id, &group.id) {
-                return Err(anyhow!("Um grupo não cabe dentro dele mesmo"));
+                return Err(anyhow!("A group cannot fit inside itself"));
             }
             let saved = payload.groups.iter_mut().find(|item| item.id == group.id);
-            let saved = saved.ok_or_else(|| anyhow!("Este grupo não existe mais"))?;
+            let saved = saved.ok_or_else(|| anyhow!("This group no longer exists"))?;
             group.created_at = saved.created_at;
             *saved = group.clone();
         }
@@ -51,12 +51,12 @@ impl VaultManager {
         Ok(group)
     }
 
-    /// Só o grupo some: o que está nele sobe um nível.
+    /// Only the group goes away: what is in it moves up one level.
     pub fn group_delete(&mut self, id: &str) -> Result<()> {
         let mut payload = self.read_groups_store()?;
         let tree = GroupTree::new(payload.clone());
         let parent = tree.get(id).map(|group| group.parent_id.clone());
-        let parent = parent.ok_or_else(|| anyhow!("Este grupo não existe mais"))?;
+        let parent = parent.ok_or_else(|| anyhow!("This group no longer exists"))?;
         payload.groups.retain(|group| group.id != id);
         for group in &mut payload.groups {
             if group.parent_id == id {
@@ -73,8 +73,8 @@ impl VaultManager {
         self.capture_mutations()
     }
 
-    /// Exclui todas as conexões e grupos, num lote só. Chaves, confiáveis,
-    /// logins e notas ficam.
+    /// Deletes all connections and groups, in a single batch. Keys, trusted hosts,
+    /// logins and notes stay.
     pub fn connections_clear(&mut self) -> Result<()> {
         let mut folders = self.read_groups_store()?;
         folders.groups.clear();
@@ -86,16 +86,16 @@ impl VaultManager {
         self.persist()
     }
 
-    /// Põe a conexão num grupo, ou na raiz.
+    /// Puts the connection in a group, or at the root.
     pub fn connection_place(&mut self, connection_id: &str, group_id: &str) -> Result<()> {
         self.connections_place(&[connection_id.to_string()], group_id)
     }
 
-    /// Várias de uma vez, num lote só.
+    /// Several at once, in a single batch.
     pub fn connections_place(&mut self, ids: &[String], group_id: &str) -> Result<()> {
         let mut payload = self.read_groups_store()?;
         if group_id != ROOT && !payload.groups.iter().any(|group| group.id == group_id) {
-            return Err(anyhow!("O grupo de destino não existe mais"));
+            return Err(anyhow!("The destination group no longer exists"));
         }
         let before = payload.places.clone();
         payload.places.retain(|place| !ids.contains(&place.id));
@@ -113,7 +113,7 @@ impl VaultManager {
         self.capture_mutations()
     }
 
-    /// O grupo deste caminho, criando o que faltar. Vazio é a raiz.
+    /// The group at this path, creating what is missing. Empty is the root.
     pub fn group_at(&mut self, path: &[String]) -> Result<String> {
         let mut parent = ROOT.to_string();
         for name in path {
@@ -133,8 +133,8 @@ impl VaultManager {
         Ok(parent)
     }
 
-    /// O diário tem grupos, mas o arquivo nunca foi escrito aqui. O mesmo caso
-    /// de `site_logins_unwritten`.
+    /// The journal has groups, but the file was never written here. The same case
+    /// as `site_logins_unwritten`.
     pub(super) fn groups_unwritten(&self, store: &MutationStore) -> bool {
         let known = [EntityKind::Group, EntityKind::Placement];
         !self.groups_path().exists()
@@ -166,21 +166,21 @@ impl VaultManager {
         );
         match decoded {
             Ok(payload) => Ok(payload),
-            // Gravado por uma versão que não conhecia `color` e `icon`.
+            // Written by a version that did not know `color` and `icon`.
             //
-            // `groups.bin` é posicional, então um campo a mais o torna
-            // ilegível — mas ele é um cache: o diário de mutações guarda cada
-            // grupo campo a campo, em JSON, e é dele que este arquivo nasce.
-            // Reconstruir devolve a verdade; não é remendo.
+            // `groups.bin` is positional, so one more field makes it
+            // unreadable — but it is a cache: the mutation journal keeps each
+            // group field by field, in JSON, and this file is born from it.
+            // Rebuilding returns the truth; it is not a patch.
             //
-            // Devolver vazio aqui é que seria o desastre: `logical_snapshot`
-            // leria zero grupos, `record_local` emitiria a exclusão de todos
-            // eles, e a organização sumiria também nos outros aparelhos.
+            // Returning empty here is what would be the disaster: `logical_snapshot`
+            // would read zero groups, `record_local` would emit the deletion of all
+            // of them, and the organization would vanish on the other devices too.
             Err(_) => self.groups_from_log(),
         }
     }
 
-    /// Os grupos como o diário os conhece.
+    /// The groups as the journal knows them.
     fn groups_from_log(&self) -> Result<GroupsBinPayload> {
         let state = self.read_mutation_store()?.state;
         let mut groups = Vec::new();
@@ -244,28 +244,30 @@ mod tests {
             host: "10.0.0.1".into(),
             ..ConnectionProfile::default()
         };
-        vault.connection_save(profile).expect("conexao").id
+        vault.connection_save(profile).expect("connection").id
     }
 
     fn deliver(from: &VaultManager, to: &mut VaultManager) {
-        let session = from.begin_sync().expect("sessao");
+        let session = from.begin_sync().expect("session");
         let batches: Vec<_> = from
             .pending_batches(&session)
-            .expect("lotes")
+            .expect("batches")
             .into_iter()
             .map(|batch| (batch.mutation_id.to_string(), batch))
             .collect();
-        let session = to.begin_sync().expect("sessao");
+        let session = to.begin_sync().expect("session");
         to.ingest_remote(&session, &batches, Vec::new())
-            .expect("receber");
+            .expect("receive");
     }
 
     #[test]
     fn folders_are_made_moved_and_protected_from_nonsense() {
         let (_dir, mut vault) = open_vault();
-        let clients = vault.group_save(group(" Clientes ", ROOT)).expect("criar");
+        let clients = vault.group_save(group(" Clientes ", ROOT)).expect("create");
         assert_eq!(clients.name, "Clientes");
-        let shop = vault.group_save(group("Loja", &clients.id)).expect("criar");
+        let shop = vault
+            .group_save(group("Loja", &clients.id))
+            .expect("create");
         assert!(
             vault.group_save(group("clientes", ROOT)).is_err(),
             "repetida"
@@ -276,65 +278,71 @@ mod tests {
 
         let mut inside = clients.clone();
         inside.parent_id = shop.id.clone();
-        assert!(vault.group_save(inside).is_err(), "dentro dela mesma");
+        assert!(vault.group_save(inside).is_err(), "inside itself");
         let mut moved = shop.clone();
         (moved.name, moved.parent_id) = ("Lojas".into(), ROOT.into());
-        vault.group_save(moved).expect("mover e renomear");
-        assert_eq!(vault.group_tree().expect("ler").label(&shop.id), "Lojas");
+        vault.group_save(moved).expect("move and rename");
+        assert_eq!(vault.group_tree().expect("read").label(&shop.id), "Lojas");
     }
 
     #[test]
     fn deleting_a_folder_never_deletes_what_is_in_it() {
         let (_dir, mut vault) = open_vault();
-        let top = vault.group_save(group("Clientes", ROOT)).expect("criar").id;
-        let middle = vault.group_save(group("Marke", &top)).expect("criar").id;
+        let top = vault
+            .group_save(group("Clientes", ROOT))
+            .expect("create")
+            .id;
+        let middle = vault.group_save(group("Marke", &top)).expect("create").id;
         let deep = vault
             .group_save(group("Testes", &middle))
-            .expect("criar")
+            .expect("create")
             .id;
         let id = host(&mut vault, "Servidor");
-        vault.connection_place(&id, &middle).expect("guardar");
+        vault.connection_place(&id, &middle).expect("store");
         assert!(vault.connection_place(&id, "sumiu").is_err());
 
-        vault.group_delete(&middle).expect("excluir");
-        let tree = vault.group_tree().expect("ler");
+        vault.group_delete(&middle).expect("delete");
+        let tree = vault.group_tree().expect("read");
         assert_eq!(tree.group_of(&id), top);
         assert_eq!(tree.label(&deep), "Clientes / Testes");
-        vault.group_delete(&top).expect("excluir");
-        assert_eq!(vault.group_tree().expect("ler").group_of(&id), ROOT);
-        assert_eq!(vault.connections_list().expect("lista").len(), 1);
+        vault.group_delete(&top).expect("delete");
+        assert_eq!(vault.group_tree().expect("read").group_of(&id), ROOT);
+        assert_eq!(vault.connections_list().expect("list").len(), 1);
 
-        // Excluída a conexão, o lugar dela vai junto.
-        vault.connection_place(&id, &deep).expect("guardar");
-        vault.connection_delete(&id).expect("excluir");
-        assert!(vault.read_groups_store().expect("ler").places.is_empty());
+        // Once the connection is deleted, its place goes with it.
+        vault.connection_place(&id, &deep).expect("store");
+        vault.connection_delete(&id).expect("delete");
+        assert!(vault.read_groups_store().expect("read").places.is_empty());
     }
 
     #[test]
     fn clearing_takes_connections_and_folders_and_nothing_else() {
         let (_a, mut first) = open_vault();
         let (_b, mut second) = open_vault();
-        let folder = first.group_save(group("Clientes", ROOT)).expect("criar").id;
+        let folder = first
+            .group_save(group("Clientes", ROOT))
+            .expect("create")
+            .id;
         let id = host(&mut first, "Servidor");
-        first.connection_place(&id, &folder).expect("guardar");
+        first.connection_place(&id, &folder).expect("store");
         let key = KeychainEntry {
             name: "Chave".into(),
             private_key: Some("segredo".into()),
             ..KeychainEntry::default()
         };
-        first.keychain_save(key).expect("chave");
+        first.keychain_save(key).expect("key");
         deliver(&first, &mut second);
-        assert_eq!(second.connections_list().expect("lista").len(), 1);
+        assert_eq!(second.connections_list().expect("list").len(), 1);
 
-        first.connections_clear().expect("limpar");
+        first.connections_clear().expect("clear");
         first.lock();
-        assert!(first.connections_clear().is_err(), "trancado");
-        first.unlock(PASSWORD.into()).expect("abrir");
+        assert!(first.connections_clear().is_err(), "locked");
+        first.unlock(PASSWORD.into()).expect("open");
         deliver(&first, &mut second);
         for vault in [&first, &second] {
-            assert!(vault.connections_list().expect("lista").is_empty());
-            assert!(vault.group_tree().expect("ler").all().is_empty());
-            assert_eq!(vault.keychain_list().expect("chaves").len(), 1);
+            assert!(vault.connections_list().expect("list").is_empty());
+            assert!(vault.group_tree().expect("read").all().is_empty());
+            assert_eq!(vault.keychain_list().expect("keys").len(), 1);
         }
     }
 
@@ -342,49 +350,52 @@ mod tests {
     fn folders_survive_locking_travel_and_are_rebuilt() {
         let (_a, mut first) = open_vault();
         let (dir, mut second) = open_vault();
-        let folder = first.group_save(group("Clientes", ROOT)).expect("criar").id;
+        let folder = first
+            .group_save(group("Clientes", ROOT))
+            .expect("create")
+            .id;
         let id = host(&mut first, "Servidor");
-        first.connection_place(&id, &folder).expect("guardar");
-        first.persist().expect("a limpeza não leva o arquivo");
+        first.connection_place(&id, &folder).expect("store");
+        first.persist().expect("the cleanup does not take the file");
         first.lock();
         assert!(first.group_tree().is_err());
-        first.unlock(PASSWORD.into()).expect("abrir");
+        first.unlock(PASSWORD.into()).expect("open");
 
         deliver(&first, &mut second);
         let label = |vault: &VaultManager| {
-            let tree = vault.group_tree().expect("ler");
+            let tree = vault.group_tree().expect("read");
             tree.label(tree.group_of(&id))
         };
         assert_eq!(label(&second), "Clientes");
-        // Aparelho recém-atualizado: o diário tem, o arquivo não.
-        fs::remove_file(dir.path().join("cofre").join(GROUPS_FILE_NAME)).expect("apagar");
+        // Freshly updated device: the journal has it, the file does not.
+        fs::remove_file(dir.path().join("cofre").join(GROUPS_FILE_NAME)).expect("erase");
         host(&mut second, "Outro");
         assert_eq!(label(&second), "Clientes");
     }
 
-    /// Só quem usa grupos exige o aplicativo novo nos outros aparelhos.
+    /// Only whoever uses groups requires the new application on the other devices.
     #[test]
     fn only_folders_ask_for_the_newest_schema() {
         let (_dir, mut vault) = open_vault();
         host(&mut vault, "Servidor");
-        let session = vault.begin_sync().expect("sessao");
+        let session = vault.begin_sync().expect("session");
         let versions = |vault: &VaultManager| -> Vec<u32> {
-            let batches = vault.pending_batches(&session).expect("lotes");
+            let batches = vault.pending_batches(&session).expect("batches");
             batches.iter().map(|batch| batch.schema_version).collect()
         };
         let before = versions(&vault);
         assert!(before.iter().all(|v| *v == MUTATION_BASE_SCHEMA_VERSION));
         let snapshot = |vault: &VaultManager| {
-            let taken = vault.snapshot_for_compaction(&session).expect("retrato");
+            let taken = vault.snapshot_for_compaction(&session).expect("snapshot");
             taken.schema_version
         };
         assert!(snapshot(&vault) < MUTATION_SCHEMA_VERSION);
-        vault.group_save(group("Clientes", ROOT)).expect("criar");
+        vault.group_save(group("Clientes", ROOT)).expect("create");
         assert_eq!(versions(&vault).last(), Some(&MUTATION_SCHEMA_VERSION));
         assert_eq!(snapshot(&vault), MUTATION_SCHEMA_VERSION);
     }
 
-    /// Como a versão 1 gravava um grupo: quatro campos, sem cor nem ícone.
+    /// How version 1 wrote a group: four fields, with no colour or icon.
     #[derive(serde::Serialize)]
     struct GroupV1 {
         id: String,
@@ -400,11 +411,11 @@ mod tests {
         places: Vec<Placement>,
     }
 
-    /// Os bytes da versão 1 NÃO abrem mais, e isso é esperado: `color` e
-    /// `icon` entraram em `Group`, e o formato é posicional. O que torna isso
-    /// aceitável aqui — e não em `ConnectionProfile` — é que `groups.bin`
-    /// nasce do diário; o teste seguinte prova que nada se perde. Se um dia
-    /// este arquivo deixar de ser derivado, campo novo volta a ser proibido.
+    /// The version 1 bytes no longer open, and that is expected: `color` and
+    /// `icon` entered `Group`, and the format is positional. What makes that
+    /// acceptable here — and not in `ConnectionProfile` — is that `groups.bin`
+    /// is born from the journal; the next test proves nothing is lost. If one day
+    /// this file stops being derived, a new field becomes forbidden again.
     #[test]
     fn the_first_format_no_longer_decodes() {
         let bytes = b"\x01\x01\x01a\x01b\x01c\x02\x01\x01d\x01e";
@@ -415,15 +426,18 @@ mod tests {
         );
     }
 
-    /// Atualizar o programa não pode custar a organização de ninguém.
+    /// Updating the program must not cost anyone their organization.
     #[test]
     fn a_file_from_the_previous_format_is_rebuilt_from_the_log() {
         let (dir, mut vault) = open_vault();
-        let top = vault.group_save(group("Clientes", ROOT)).expect("criar").id;
+        let top = vault
+            .group_save(group("Clientes", ROOT))
+            .expect("create")
+            .id;
         let id = host(&mut vault, "Servidor");
-        vault.connection_place(&id, &top).expect("guardar");
+        vault.connection_place(&id, &top).expect("store");
 
-        // Põe no lugar de `groups.bin` o que a versao anterior teria gravado.
+        // Puts in the place of `groups.bin` what the previous version would have written.
         let old = PayloadV1 {
             version: 1,
             groups: vec![GroupV1 {
@@ -437,31 +451,31 @@ mod tests {
                 group_id: top.clone(),
             }],
         };
-        let key = vault.local_file_key().expect("chave");
+        let key = vault.local_file_key().expect("key");
         let encrypted = encrypt_bin_payload(
             &old,
             &key,
             &vault.aad_for(GROUPS_FILE_NAME, ""),
             Utc::now().timestamp(),
         )
-        .expect("cifrar");
+        .expect("encrypt");
         let path = dir.path().join("cofre").join(GROUPS_FILE_NAME);
-        write_bin_file(&path, &encrypted).expect("gravar");
+        write_bin_file(&path, &encrypted).expect("write");
 
-        // O arquivo nao decodifica, e mesmo assim nada sumiu.
-        let tree = vault.group_tree().expect("ler");
-        assert_eq!(tree.all().len(), 1, "o grupo precisa sobreviver");
-        assert_eq!(tree.group_of(&id), top, "a conexao continua no grupo");
+        // The file does not decode, and still nothing vanished.
+        let tree = vault.group_tree().expect("read");
+        assert_eq!(tree.all().len(), 1, "the group must survive");
+        assert_eq!(tree.group_of(&id), top, "the connection stays in the group");
 
-        // E a proxima gravacao deixa o arquivo no formato novo.
+        // And the next write leaves the file in the new format.
         vault
             .group_save(group("Testes", ROOT))
-            .expect("criar depois");
-        let read = vault.read_groups_store().expect("reler");
+            .expect("create afterwards");
+        let read = vault.read_groups_store().expect("reread");
         assert_eq!(read.groups.len(), 2);
     }
 
-    /// Enfeite desconhecido não derruba o grupo.
+    /// An unknown decoration does not bring the group down.
     #[test]
     fn an_unknown_colour_falls_back_to_the_default() {
         let (_dir, mut vault) = open_vault();
@@ -472,12 +486,12 @@ mod tests {
                 icon: "chip".into(),
                 ..Group::default()
             })
-            .expect("criar");
-        assert_eq!(saved.color, "", "o desconhecido vira o padrao");
-        assert_eq!(saved.icon, "chip", "o conhecido fica");
+            .expect("create");
+        assert_eq!(saved.color, "", "the unknown one becomes the default");
+        assert_eq!(saved.icon, "chip", "the known one stays");
     }
 
-    /// Cor e ícone viajam para os outros aparelhos.
+    /// Colour and icon travel to the other devices.
     #[test]
     fn the_style_travels_in_the_log() {
         let (_a, mut first) = open_vault();
@@ -489,10 +503,10 @@ mod tests {
                 icon: "chip".into(),
                 ..Group::default()
             })
-            .expect("criar");
+            .expect("create");
         deliver(&first, &mut second);
-        let tree = second.group_tree().expect("ler");
-        let arrived = tree.all().first().cloned().expect("chegou");
+        let tree = second.group_tree().expect("read");
+        let arrived = tree.all().first().cloned().expect("arrived");
         assert_eq!(arrived.color, "roxo");
         assert_eq!(arrived.icon, "chip");
     }

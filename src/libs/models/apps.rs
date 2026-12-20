@@ -94,7 +94,7 @@ mod tests {
     fn app() -> App {
         App {
             key: "ab12".into(),
-            label: "Extensão".into(),
+            label: "Extension".into(),
             kind: KIND_BROWSER.into(),
             scopes: vec![crate::permissions::SERVERS_USE.into()],
             servers: vec![AppServer {
@@ -108,7 +108,7 @@ mod tests {
     #[test]
     fn a_released_server_is_found() {
         assert!(app().server("c1").is_some());
-        assert!(app().server("c2").is_none(), "nao liberado");
+        assert!(app().server("c2").is_none(), "not released");
     }
 
     /// The scope alone must not release a server.

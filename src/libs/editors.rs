@@ -1,29 +1,29 @@
-//! Editores externos instalados na máquina.
+//! External editors installed on the machine.
 //!
-//! Um arquivo remoto não se abre direto num editor local: ele é baixado para
-//! um temporário, aberto ali, e reenviado quando muda. Este módulo cuida só
-//! de **quais** editores existem; abrir e vigiar é de quem chama.
+//! A remote file is not opened directly in a local editor: it is downloaded to
+//! a temporary, opened there, and sent back when it changes. This module only
+//! handles **which** editors exist; opening and watching is up to the caller.
 //!
-//! A procura é por caminhos conhecidos e pelo `PATH`, nunca por registro do
-//! sistema: é a mesma lista nas três plataformas, e um editor que não esteja
-//! em nenhum dos dois lugares o usuário aponta à mão nas configurações.
+//! The search is through known paths and the `PATH`, never through the system
+//! registry: it is the same list on all three platforms, and an editor that is not
+//! in either place the user points to by hand in the settings.
 
 use std::path::PathBuf;
 
-/// Um editor que dá para abrir.
+/// An editor that can be opened.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExternalEditor {
-    /// Identificador estável, para gravar a escolha.
+    /// Stable identifier, for storing the choice.
     pub id: String,
     pub label: String,
     pub command: PathBuf,
 }
 
-/// Os editores que procuramos, em ordem de preferência.
+/// The editors we look for, in order of preference.
 ///
-/// O par é (id, nome na tela, executáveis). Vários executáveis por editor
-/// porque o mesmo programa se chama diferente conforme a instalação: o VS
-/// Code é `code` no PATH e `Code.exe` na pasta dele.
+/// The tuple is (id, name on screen, executables). Several executables per editor
+/// because the same program is named differently depending on the install: VS
+/// Code is `code` on the PATH and `Code.exe` in its own folder.
 const KNOWN: [(&str, &str, &[&str]); 6] = [
     ("vscode", "Visual Studio Code", &["code", "code-insiders"]),
     ("zed", "Zed", &["zed", "zeditor"]),
@@ -33,7 +33,7 @@ const KNOWN: [(&str, &str, &[&str]); 6] = [
     ("vim", "Vim", &["vim"]),
 ];
 
-/// Procura os editores instalados.
+/// Looks for the installed editors.
 pub fn detect() -> Vec<ExternalEditor> {
     KNOWN
         .iter()
@@ -49,11 +49,11 @@ pub fn detect() -> Vec<ExternalEditor> {
         .collect()
 }
 
-/// O caminho de um executável, se ele existir.
+/// The path of an executable, if it exists.
 ///
-/// Percorre o `PATH` à mão em vez de chamar `where` ou `which`: lançar um
-/// processo por candidato, seis vezes, a cada abertura do menu, custaria mais
-/// do que ler uma variável de ambiente.
+/// Walks the `PATH` by hand instead of calling `where` or `which`: launching a
+/// process per candidate, six times, every time the menu opens, would cost more
+/// than reading an environment variable.
 fn which(binary: &str) -> Option<PathBuf> {
     let path = std::env::var_os("PATH")?;
 
@@ -69,11 +69,11 @@ fn which(binary: &str) -> Option<PathBuf> {
     None
 }
 
-/// Os nomes de arquivo que um executável pode ter nesta plataforma.
+/// The file names an executable may have on this platform.
 fn candidates(binary: &str) -> Vec<String> {
     if cfg!(windows) {
-        // No Windows o executável raramente é o nome puro: o VS Code instala
-        // um `code.cmd`, e procurar só por `code` não acharia nada.
+        // On Windows the executable is rarely the bare name: VS Code installs
+        // a `code.cmd`, and looking only for `code` would find nothing.
         ["exe", "cmd", "bat", "com"]
             .iter()
             .map(|ext| format!("{binary}.{ext}"))
@@ -88,8 +88,8 @@ fn candidates(binary: &str) -> Vec<String> {
 mod tests {
     use super::*;
 
-    /// No Windows o nome puro quase nunca e o executavel: `code` e um
-    /// `code.cmd`, e procurar so pelo nome nao acharia nada.
+    /// On Windows the bare name is almost never the executable: `code` is a
+    /// `code.cmd`, and looking only for the name would find nothing.
     #[test]
     fn windows_looks_for_the_script_extensions_too() {
         let found = candidates("code");
@@ -102,7 +102,7 @@ mod tests {
         }
     }
 
-    /// Cada editor conhecido tem id unico: a escolha e gravada por id.
+    /// Each known editor has a unique id: the choice is stored by id.
     #[test]
     fn every_known_editor_has_its_own_id() {
         let mut ids: Vec<&str> = KNOWN.iter().map(|(id, _, _)| *id).collect();
@@ -112,7 +112,7 @@ mod tests {
         assert_eq!(ids.len(), total);
     }
 
-    /// Procurar nao pode falhar nem travar, mesmo sem nenhum editor.
+    /// Searching must not fail or hang, even with no editor at all.
     #[test]
     fn detecting_never_panics() {
         let _ = detect();

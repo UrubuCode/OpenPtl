@@ -1,11 +1,11 @@
 use super::*;
 
-/// Driver do Google Drive.
+/// Google Drive driver.
 ///
-/// Não conhece nenhum nome de arquivo do domínio: criar, listar, baixar e
-/// remover, só. O layout remoto vive em `remote.rs`, o que mantém a regra de
-/// negócio fora do transporte — e permitiu trocar o esquema de arquivos fixos
-/// pelo log de mutações sem tocar aqui.
+/// It knows no domain file name: create, list, download and delete, nothing
+/// else. The remote layout lives in `remote.rs`, which keeps the business rule
+/// out of the transport — and allowed replacing the fixed-file scheme with the
+/// mutation log without touching this file.
 pub(crate) async fn ensure_named_folder(
     client: &Client,
     access_token: &str,
@@ -31,9 +31,9 @@ pub(crate) async fn ensure_named_folder(
         ])
         .send()
         .await
-        .context("Falha ao listar pastas no Google Drive")?;
+        .context("Failed to list folders on Google Drive")?;
 
-    let list: DriveFileListResponse = read_json(response, "listar pasta").await?;
+    let list: DriveFileListResponse = read_json(response, "list the folder").await?;
     if let Some(found) = list.files.into_iter().next() {
         return Ok(Some(found.id));
     }
@@ -53,17 +53,17 @@ pub(crate) async fn ensure_named_folder(
         }))
         .send()
         .await
-        .context("Falha ao criar pasta no Google Drive")?;
+        .context("Failed to create a folder on Google Drive")?;
 
-    let created: DriveFileMetadata = read_json(create_response, "criar pasta").await?;
+    let created: DriveFileMetadata = read_json(create_response, "create the folder").await?;
     Ok(Some(created.id))
 }
 
-/// Lista a pasta inteira, seguindo a paginação.
+/// Lists the whole folder, following pagination.
 ///
-/// A versão anterior pedia uma página de mil itens e ignorava o resto; com o
-/// log de mutações a pasta cresce até a compactação, e perder a segunda página
-/// significaria perder alterações em silêncio.
+/// The previous version asked for one page of a thousand items and ignored the
+/// rest; with the mutation log the folder grows until compaction, and losing
+/// the second page would mean losing changes silently.
 pub(crate) async fn list_drive_files(
     client: &Client,
     access_token: &str,
@@ -98,8 +98,8 @@ pub(crate) async fn list_drive_files(
         let response = request
             .send()
             .await
-            .context("Falha ao listar arquivos no Google Drive")?;
-        let list: DriveFileListResponse = read_json(response, "listar arquivos").await?;
+            .context("Failed to list files on Google Drive")?;
+        let list: DriveFileListResponse = read_json(response, "list files").await?;
 
         out.extend(
             list.files
@@ -116,21 +116,21 @@ pub(crate) async fn list_drive_files(
     Ok(out)
 }
 
-/// Cria um arquivo e envia o conteúdo numa tacada.
+/// Creates a file and uploads the content in one go.
 ///
-/// Objetos remotos são imutáveis, então criar é a única escrita que existe:
-/// nunca reescrevemos um arquivo compartilhado, que é como dois aparelhos
-/// perderiam alterações um do outro num Drive sem compare-and-swap.
-/// Cria o arquivo e o conteúdo numa requisição só.
+/// Remote objects are immutable, so creating is the only write that exists:
+/// we never rewrite a shared file, which is how two devices would lose each
+/// other's changes on a Drive with no compare-and-swap.
+/// Creates the file and the content in a single request.
 ///
-/// Antes eram duas: criar o metadado e depois um PATCH com os bytes. Outro
-/// aparelho que listasse a pasta entre as duas baixava 0 bytes, caía em
-/// "objeto remoto truncado" e marcava o arquivo como visto para sempre —
-/// divergência permanente entre dois aparelhos honestos, sem atacante nenhum.
-/// Uma queda no meio deixava um `.bin` vazio na pasta.
+/// It used to be two: create the metadata, then a PATCH with the bytes. Another
+/// device listing the folder between the two downloaded 0 bytes, fell into
+/// "truncated remote object" and marked the file as seen forever —
+/// permanent divergence between two honest devices, with no attacker at all.
+/// A crash in the middle left an empty `.bin` in the folder.
 ///
-/// `uploadType=multipart` manda metadado e conteúdo juntos: o arquivo nunca
-/// existe vazio.
+/// `uploadType=multipart` sends metadata and content together: the file never
+/// exists empty.
 pub(crate) async fn create_drive_object(
     client: &Client,
     access_token: &str,
@@ -148,13 +148,13 @@ pub(crate) async fn create_drive_object(
             "metadata",
             reqwest::multipart::Part::text(metadata.to_string())
                 .mime_str("application/json; charset=UTF-8")
-                .context("Falha ao montar metadata do upload")?,
+                .context("Failed to build the upload metadata")?,
         )
         .part(
             "file",
             reqwest::multipart::Part::bytes(content)
                 .mime_str("application/octet-stream")
-                .context("Falha ao montar conteudo do upload")?,
+                .context("Failed to build the upload content")?,
         );
 
     let response = client
@@ -167,9 +167,9 @@ pub(crate) async fn create_drive_object(
         .multipart(form)
         .send()
         .await
-        .context("Falha ao enviar arquivo ao Drive")?;
+        .context("Failed to upload the file to Drive")?;
 
-    read_json(response, "criar arquivo").await
+    read_json(response, "create the file").await
 }
 
 pub(crate) async fn create_drive_file(
@@ -188,9 +188,9 @@ pub(crate) async fn create_drive_file(
         }))
         .send()
         .await
-        .context("Falha ao criar metadata de arquivo no Drive")?;
+        .context("Failed to create the file metadata on Drive")?;
 
-    read_json(response, "criar arquivo").await
+    read_json(response, "create the file").await
 }
 
 pub(crate) async fn upload_file_bytes(
@@ -215,9 +215,9 @@ pub(crate) async fn upload_file_bytes(
         .body(content)
         .send()
         .await
-        .context("Falha ao enviar arquivo para o Drive")?;
+        .context("Failed to upload the file to Drive")?;
 
-    read_json(response, "enviar arquivo").await
+    read_json(response, "upload the file").await
 }
 
 pub(crate) async fn download_file_bytes(
@@ -233,19 +233,19 @@ pub(crate) async fn download_file_bytes(
         .query(&[("alt", "media")])
         .send()
         .await
-        .context("Falha ao baixar arquivo do Drive")?;
+        .context("Failed to download the file from Drive")?;
 
     let status = response.status();
     if !status.is_success() {
         let body = response.text().await.unwrap_or_default();
-        return Err(anyhow!("Falha no download do Drive ({}): {}", status, body));
+        return Err(anyhow!("Drive download failed ({}): {}", status, body));
     }
 
     response
         .bytes()
         .await
         .map(|bytes| bytes.to_vec())
-        .context("Falha ao ler bytes de download")
+        .context("Failed to read the download bytes")
 }
 
 pub(crate) async fn delete_drive_file(
@@ -259,13 +259,13 @@ pub(crate) async fn delete_drive_file(
         .bearer_auth(access_token)
         .send()
         .await
-        .context("Falha ao remover arquivo no Drive")?;
+        .context("Failed to delete the file on Drive")?;
 
     let status = response.status();
     if !status.is_success() {
         let body = response.text().await.unwrap_or_default();
         return Err(anyhow!(
-            "Falha ao remover arquivo no Drive ({}): {}",
+            "Failed to delete the file on Drive ({}): {}",
             status,
             body
         ));
@@ -282,7 +282,7 @@ async fn read_json<T: serde::de::DeserializeOwned>(
     if !status.is_success() {
         let body = response.text().await.unwrap_or_default();
         return Err(anyhow!(
-            "Falha ao {} no Drive ({}): {}",
+            "Failed to {} on Drive ({}): {}",
             action,
             status,
             body
@@ -292,7 +292,7 @@ async fn read_json<T: serde::de::DeserializeOwned>(
     response
         .json::<T>()
         .await
-        .with_context(|| format!("Falha ao decodificar resposta de {action}"))
+        .with_context(|| format!("Failed to decode the response of {action}"))
 }
 
 #[derive(Debug, Deserialize)]
@@ -325,11 +325,11 @@ impl DriveFileMetadata {
     }
 }
 
-/// Subpastas de um diretório do Drive.
+/// Subfolders of a Drive directory.
 ///
-/// `list_drive_files` exclui pastas de propósito, porque dentro do cofre só há
-/// arquivos. Aqui é o contrário: a raiz `OpenPtl/` só tem pastas, uma por
-/// cofre.
+/// `list_drive_files` excludes folders on purpose, because inside the vault
+/// there are only files. Here it is the opposite: the `OpenPtl/` root has only
+/// folders, one per vault.
 pub(crate) async fn list_drive_folders(
     client: &Client,
     access_token: &str,
@@ -352,19 +352,19 @@ pub(crate) async fn list_drive_folders(
         ])
         .send()
         .await
-        .context("Falha ao listar cofres no Google Drive")?;
+        .context("Failed to list vaults on Google Drive")?;
 
-    let list: DriveFileListResponse = read_json(response, "listar cofres").await?;
+    let list: DriveFileListResponse = read_json(response, "list vaults").await?;
     Ok(list.files)
 }
 
-/// Escapa um valor que entra entre aspas numa consulta do Drive.
+/// Escapes a value that goes between quotes in a Drive query.
 ///
-/// A API usa uma linguagem de consulta própria, e `name='<valor>'` com o valor
-/// interpolado direto deixa uma aspa simples fechar a string e o resto virar
-/// sintaxe. Hoje os valores interpolados são UUIDs gerados aqui, então não há
-/// como explorar — mas deixam de ser quando existirem cofres de origem remota,
-/// e o lugar de consertar é antes disso, não depois.
+/// The API uses its own query language, and `name='<value>'` with the value
+/// interpolated directly lets a single quote close the string and the rest
+/// become syntax. Today the interpolated values are UUIDs generated here, so
+/// there is no way to exploit it — but that stops being true once vaults of
+/// remote origin exist, and the place to fix it is before that, not after.
 fn escape_drive_literal(value: &str) -> String {
     value.replace('\\', "\\\\").replace('\'', "\\'")
 }
@@ -373,14 +373,14 @@ fn escape_drive_literal(value: &str) -> String {
 mod tests {
     use super::*;
 
-    /// Aspa simples no valor nao pode fechar a string da consulta.
+    /// A single quote in the value cannot close the query string.
     #[test]
     fn a_quote_cannot_escape_the_query_literal() {
         assert_eq!(escape_drive_literal("simples"), "simples");
         assert_eq!(
             escape_drive_literal("a' or name='b"),
             "a\\' or name=\\'b",
-            "a aspa precisa sair escapada"
+            "the quote must come out escaped"
         );
         assert_eq!(escape_drive_literal("c:\\dir"), "c:\\\\dir");
     }

@@ -1,8 +1,8 @@
-//! Controles de uma janela sem moldura do sistema.
+//! Controls of a window without a system frame.
 //!
-//! Com `no-frame`, arrastar, minimizar, maximizar, fechar e redimensionar
-//! deixam de ser do gerenciador de janelas e passam a ser responsabilidade da
-//! aplicação. As bordas de redimensionamento vivem em `ui/layout/resize-edges`.
+//! With `no-frame`, dragging, minimizing, maximizing, closing and resizing stop
+//! belonging to the window manager and become the application's
+//! responsibility. The resize edges live in `ui/layout/resize-edges`.
 
 use std::cell::Cell;
 
@@ -11,11 +11,11 @@ use slint::{ComponentHandle, LogicalPosition, LogicalSize};
 
 use super::{AppWindow, WindowStore};
 
-/// Abaixo disto a barra de título e a sidebar deixam de caber.
+/// Below this the title bar and the sidebar no longer fit.
 const MIN_WIDTH: f32 = 880.0;
 const MIN_HEIGHT: f32 = 560.0;
 
-/// Geometria em coordenadas lógicas.
+/// Geometry in logical coordinates.
 #[derive(Clone, Copy, Default)]
 struct Frame {
     x: f32,
@@ -25,12 +25,12 @@ struct Frame {
 }
 
 thread_local! {
-    /// Geometria pretendida enquanto o gesto acontece.
+    /// Intended geometry while the gesture is happening.
     ///
-    /// Ela é mantida aqui em vez de relida da janela a cada evento: `set_size`
-    /// e `set_position` não têm efeito imediato, então reler logo em seguida
-    /// devolvia o valor antigo e o deslocamento entrava duas vezes — era o que
-    /// fazia o redimensionamento tremer.
+    /// It is kept here instead of re-read from the window on every event:
+    /// `set_size` and `set_position` have no immediate effect, so re-reading
+    /// right after returned the old value and the offset was applied twice —
+    /// which is what made resizing shake.
     static GESTURE: Cell<Option<Frame>> = const { Cell::new(None) };
 }
 
@@ -54,8 +54,8 @@ fn bind_move(window: &AppWindow) {
             return;
         };
 
-        // Uma janela maximizada volta ao tamanho normal ao ser arrastada, como
-        // manda o comportamento habitual do sistema.
+        // A maximized window returns to its normal size when dragged, as the
+        // system's usual behaviour dictates.
         if window.window().is_maximized() {
             window.window().set_maximized(false);
             window.global::<WindowStore>().set_maximized(false);
@@ -135,14 +135,15 @@ fn bind_buttons(window: &AppWindow) {
     });
 }
 
-/// O tamanho com que a janela nasce, em `ui/main.slint`.
+/// The size the window is born with, in `ui/main.slint`.
 const BORN: (f64, f64) = (1180.0, 760.0);
 
-/// Centraliza a janela na tela principal. Chamado uma vez, antes de ela abrir.
+/// Centres the window on the main screen. Called once, before it opens.
 pub fn center(window: &AppWindow) {
-    // A janela ainda não existe, e o tamanho dela lê zero: usá-lo punha o canto,
-    // e não o meio, no centro da tela. Este primeiro palpite evita que ela
-    // apareça num lugar e pule para outro na resolução mais comum.
+    // The window does not exist yet, and its size reads zero: using it put the
+    // corner, not the middle, at the centre of the screen. This first guess
+    // keeps it from appearing in one place and jumping to another at the most
+    // common resolution.
     let (x, y) = centered((0.0, 0.0), (1920.0, 1080.0), BORN);
     let guess = slint::PhysicalPosition::new(x as i32, y as i32);
     window.window().set_position(guess);
@@ -173,8 +174,8 @@ pub fn center(window: &AppWindow) {
     drop(placing);
 }
 
-/// Onde fica o canto da janela. Maior que a tela, ela começa na borda: a barra
-/// de título precisa ficar ao alcance.
+/// Where the window's corner goes. Larger than the screen, it starts at the
+/// edge: the title bar has to stay within reach.
 fn centered(at: (f64, f64), area: (f64, f64), size: (f64, f64)) -> (f64, f64) {
     let axis = |at: f64, area: f64, size: f64| at + ((area - size) / 2.0).max(0.0);
     (axis(at.0, area.0, size.0), axis(at.1, area.1, size.1))
@@ -194,9 +195,10 @@ fn frame_of(window: &AppWindow) -> Frame {
     }
 }
 
-/// Aplica o deslocamento de uma borda. Arrastar a esquerda ou o topo encolhe no
-/// sentido inverso e move a janela junto; o limite mínimo é respeitado antes do
-/// deslocamento, senão a janela continuaria andando depois de parar de encolher.
+/// Applies the offset of an edge. Dragging the left or the top shrinks in the
+/// opposite direction and moves the window along; the minimum limit is applied
+/// before the offset, otherwise the window would keep moving after it stopped
+/// shrinking.
 fn resize(frame: Frame, dx: f32, dy: f32, from_left: bool, from_top: bool) -> Frame {
     let width = if from_left {
         frame.width - dx
@@ -227,7 +229,7 @@ mod tests {
     #[test]
     fn the_window_opens_in_the_middle_of_its_screen() {
         assert_eq!(centered((0.0, 0.0), (1920.0, 1080.0), BORN), (370.0, 160.0));
-        // Segunda tela, ao lado e mais baixa.
+        // Second screen, to the side and lower.
         let second = centered((1920.0, 307.0), (1366.0, 768.0), (1180.0, 760.0));
         assert_eq!(second, (2013.0, 311.0));
         assert_eq!(centered((0.0, 0.0), (800.0, 600.0), BORN), (0.0, 0.0));
@@ -246,7 +248,7 @@ mod tests {
     fn dragging_the_right_edge_only_changes_the_width() {
         let next = resize(frame(), 50.0, 0.0, false, false);
         assert_eq!(next.width, 1050.0);
-        assert_eq!(next.x, 100.0, "a janela não deve andar");
+        assert_eq!(next.x, 100.0, "the window must not move");
         assert_eq!(next.height, 700.0);
     }
 
@@ -254,20 +256,20 @@ mod tests {
     fn dragging_the_left_edge_moves_and_resizes_together() {
         let next = resize(frame(), 50.0, 0.0, true, false);
         assert_eq!(next.width, 950.0);
-        assert_eq!(next.x, 150.0, "a borda esquerda acompanha o ponteiro");
+        assert_eq!(next.x, 150.0, "the left edge follows the pointer");
     }
 
     #[test]
     fn the_minimum_stops_the_window_from_sliding() {
-        // Encolher muito além do mínimo pela esquerda: a largura trava e a
-        // posição precisa travar junto.
+        // Shrinking far past the minimum from the left: the width locks and the
+        // position has to lock with it.
         let next = resize(frame(), 5000.0, 0.0, true, false);
         assert_eq!(next.width, MIN_WIDTH);
         assert_eq!(next.x, 100.0 + (1000.0 - MIN_WIDTH));
 
         let further = resize(next, 5000.0, 0.0, true, false);
         assert_eq!(further.width, MIN_WIDTH);
-        assert_eq!(further.x, next.x, "no mínimo a janela para de andar");
+        assert_eq!(further.x, next.x, "at the minimum the window stops moving");
     }
 
     #[test]

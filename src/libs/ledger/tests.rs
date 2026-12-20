@@ -1,4 +1,4 @@
-//! Vetores conhecidos do protocolo: caminho, APDUs e pacotes HID.
+//! Known vectors of the protocol: path, APDUs and HID packets.
 
 use zeroize::Zeroizing;
 
@@ -63,7 +63,7 @@ fn splits_a_long_message_across_apdus() {
     let message = vec![b'a'; 300];
     let apdus = apdu::sign_personal_message(ETH_PATH, &message).unwrap();
 
-    // 150 no primeiro (25 de cabeçalho + 125 de mensagem), depois 150 e 25.
+    // 150 in the first (25 of header + 125 of message), then 150 and 25.
     let sizes: Vec<u8> = apdus.iter().map(|apdu| apdu[4]).collect();
     assert_eq!(sizes, [150, 150, 25]);
     let p1: Vec<u8> = apdus.iter().map(|apdu| apdu[2]).collect();
@@ -90,7 +90,7 @@ fn frames_a_long_apdu_in_sequenced_packets() {
     let framed = packets(&apdu).unwrap();
     assert_eq!(framed.len(), 2);
 
-    // Primeiro: cabeçalho, tamanho total e 57 bytes; segundo: os 43 restantes.
+    // First: header, total size and 57 bytes; second: the remaining 43.
     assert_eq!(hex(&framed[0][..7]), "01010500000064");
     assert_eq!(&framed[0][7..], &apdu[..57]);
     assert_eq!(hex(&framed[1][..5]), "0101050001");
@@ -109,12 +109,12 @@ fn reassembles_a_response_and_ignores_foreign_packets() {
     foreign[..5].copy_from_slice(&[0x02, 0x02, 0x05, 0x00, 0x00]);
     assert!(reassembler.push(&foreign).is_none());
     assert!(!reassembler.started());
-    // Fora de ordem: o segundo pacote antes do primeiro não conta.
+    // Out of order: the second packet before the first does not count.
     assert!(reassembler.push(&framed[1]).is_none());
 
     assert!(reassembler.push(&framed[0]).is_none());
     assert!(reassembler.started());
-    let complete = reassembler.push(&framed[1]).expect("resposta completa");
+    let complete = reassembler.push(&framed[1]).expect("complete response");
     assert_eq!(*complete, response);
 }
 
@@ -124,9 +124,9 @@ fn translates_status_words_without_leaking_the_body() {
     assert_eq!(*ok, [1, 2]);
 
     let cases = [
-        (0x6985u16, "recusada"),
-        (0x5515, "bloqueado"),
-        (0x6d00, "app Ethereum"),
+        (0x6985u16, "rejected"),
+        (0x5515, "locked"),
+        (0x6d00, "Ethereum app"),
         (0x6a80, "0x6a80"),
     ];
     for (status, expected) in cases {
@@ -157,5 +157,5 @@ fn a_refusal_on_the_device_becomes_an_error() {
     let mut ledger = FakeLedger::new(7);
     ledger.sign_status = Some(0x6985);
     let error = sign_personal_message(&mut ledger, ETH_PATH, "oi").unwrap_err();
-    assert!(error.to_string().contains("recusada"));
+    assert!(error.to_string().contains("rejected"));
 }

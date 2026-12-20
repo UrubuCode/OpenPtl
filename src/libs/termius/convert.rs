@@ -1,4 +1,4 @@
-//! Dos registros do Termius para o que o OpenPtl guarda.
+//! From Termius records to what OpenPtl stores.
 
 use std::collections::BTreeMap;
 
@@ -13,13 +13,13 @@ use crate::libs::ssh::certificate::is_certificate;
 
 pub struct FoundHost {
     pub name: String,
-    /// Nomes das pastas, da raiz até a dele.
+    /// Folder names, from the root down to its own.
     pub group: Vec<String>,
     pub host: String,
     pub port: u16,
     pub username: String,
     pub password: Option<SecretString>,
-    /// Posição em `Found::keys`.
+    /// Position in `Found::keys`.
     pub key: Option<usize>,
 }
 
@@ -35,9 +35,9 @@ pub struct Found {
     pub hosts: Vec<FoundHost>,
     pub keys: BTreeMap<usize, FoundKey>,
     pub trusted: Vec<TrustedHost>,
-    /// Registros que não deu para abrir. O usuário precisa saber que faltam.
+    /// Records that could not be opened. The user needs to know they are missing.
     pub unreadable: usize,
-    /// Servidores com chave e senha: aqui cabe uma credencial, e fica a chave.
+    /// Servers with a key and a password: only one credential fits here, and the key stays.
     pub dropped_passwords: usize,
 }
 
@@ -54,7 +54,7 @@ pub(super) fn convert(databases: &Databases, key: &Key) -> Result<Found> {
     let reader = Records { databases, key };
     let total: usize = TABLES.iter().map(|name| databases.rows(name).len()).sum();
     if total == 0 {
-        return Err(anyhow!("Não há dados do Termius que eu saiba ler."));
+        return Err(anyhow!("There is no Termius data this can read."));
     }
     let mut found = Found {
         unreadable: TABLES.iter().map(|name| databases.unreadable(name)).sum(),
@@ -99,7 +99,7 @@ pub(super) fn convert(databases: &Databases, key: &Key) -> Result<Found> {
     Ok(found)
 }
 
-/// Excluído aqui e ainda não na conta: não deve voltar por este caminho.
+/// Deleted here and not yet in the account: it must not come back this way.
 fn is_deleted(record: &Value) -> bool {
     let status = record["status"].as_str().unwrap_or_default();
     status.starts_with("DELETE")
@@ -117,19 +117,19 @@ struct Records<'a> {
 }
 
 impl<'a> Records<'a> {
-    /// O registro a que `reference` aponta. Nem todo registro tem os dois
-    /// números: o local falta no que veio da conta, e o outro, no que ainda não
-    /// subiu.
+    /// The record `reference` points at. Not every record has both
+    /// numbers: the local one is missing on what came from the account, and the other on what has not
+    /// uploaded yet.
     fn follow(&self, table: &str, reference: &Value) -> Option<(usize, &'a Value)> {
         let rows = self.databases.rows(table).iter().enumerate();
         let mut rows = rows.filter(|(_, record)| !is_deleted(record));
         rows.find(|(_, record)| points_to(reference, record))
     }
 
-    /// Com o que se entra no servidor.
+    /// With what the server is entered.
     ///
-    /// A referência da configuração pode apontar para uma identidade que não
-    /// existe mais, e então a que vale está em `ssh_config_identities`.
+    /// The configuration's reference may point to an identity that no longer
+    /// exists, and then the one that counts is in `ssh_config_identities`.
     fn identity(&self, config: &Value) -> Result<Option<&'a Value>> {
         let direct = self.follow("ssh_identities", &config["identity"]);
         let direct = direct.map(|(_, identity)| identity);
@@ -155,9 +155,9 @@ impl<'a> Records<'a> {
         Ok(password_only.or(direct))
     }
 
-    /// O campo, aberto. Vazio quando não existe.
+    /// The field, opened. Empty when it does not exist.
     ///
-    /// Os campos repetem o que está em `content`; este completa os que faltam.
+    /// The fields repeat what is in `content`; this one fills in those that are missing.
     fn text(&self, record: &Value, field: &str) -> Result<String> {
         let direct = self.key.open(&record[field])?;
         if !direct.is_empty() {
@@ -181,7 +181,7 @@ impl<'a> Records<'a> {
     }
 
     fn key(&self, record: &Value) -> Result<Option<FoundKey>> {
-        // Sem a parte privada não há com o que entrar: chave de hardware.
+        // Without the private part there is nothing to enter with: a hardware key.
         let Some(private_key) = self.secret(record, "private_key")? else {
             return Ok(None);
         };
@@ -193,7 +193,7 @@ impl<'a> Records<'a> {
             },
             private_key,
             public_key: match self.certificate(record)? {
-                // O certificado contém a chave pública.
+                // The certificate contains the public key.
                 found if is_certificate(&found) => found,
                 _ => self.text(record, "public_key")?,
             },
@@ -201,14 +201,14 @@ impl<'a> Records<'a> {
         }))
     }
 
-    /// O certificado desta chave, ou vazio.
+    /// The certificate of this key, or empty.
     fn certificate(&self, key: &Value) -> Result<String> {
         let mut all = self.databases.rows("ssh_certificates").iter();
         let found = all.find(|item| !is_deleted(item) && points_to(&item["ssh_key"], key));
         found.map_or(Ok(String::new()), |item| self.text(item, "certificate"))
     }
 
-    /// E se uma senha ficou de fora por haver também uma chave.
+    /// And whether a password was left out because there is also a key.
     fn host(
         &self,
         record: &Value,
@@ -216,7 +216,7 @@ impl<'a> Records<'a> {
     ) -> Result<Option<(FoundHost, bool)>> {
         let address = self.text(record, "address")?.trim().to_string();
         let config = self.follow("ssh_configs", &record["ssh_config"]);
-        // Sem endereço, ou só de telnet.
+        // Without an address, or telnet only.
         let (false, Some((_, config))) = (address.is_empty(), config) else {
             return Ok(None);
         };
@@ -258,7 +258,7 @@ impl<'a> Records<'a> {
             if !label.is_empty() {
                 path.insert(0, label);
             }
-            // Um ciclo não deveria existir, e não pode prender a leitura.
+            // A cycle should not exist, and it must not trap the reading.
             if path.len() > 8 {
                 break;
             }
@@ -267,15 +267,15 @@ impl<'a> Records<'a> {
         Ok(path)
     }
 
-    /// Uma linha de `known_hosts`.
+    /// A line of `known_hosts`.
     fn trusted(&self, record: &Value) -> Result<String> {
         let marker = record["marker"].as_str().unwrap_or_default();
         let names = self.text(record, "hostnames")?;
         let key = self.text(record, "key")?;
         let line = format!("{marker} {} {}", names.trim(), key.trim());
-        // Uma quebra aqui criaria uma segunda linha, com outro servidor.
+        // A line break here would create a second line, with another server.
         if line.contains(['\n', '\r']) {
-            return Err(anyhow!("linha inesperada"));
+            return Err(anyhow!("unexpected line"));
         }
         Ok(line)
     }
@@ -295,7 +295,7 @@ pub(super) mod tests {
         let nonce = [9; 24];
         let cipher = XSalsa20Poly1305::new(&KEY.into());
         let sealed = cipher.encrypt(&nonce.into(), text.as_bytes());
-        let envelope = [&[4, 0][..], &nonce, &sealed.expect("cifrar")].concat();
+        let envelope = [&[4, 0][..], &nonce, &sealed.expect("encrypt")].concat();
         json!(STANDARD.encode(envelope))
     }
 
@@ -308,17 +308,17 @@ pub(super) mod tests {
         leveldb::tests::write_log(folder, &changes);
     }
 
-    /// Um Termius de mentira para o ensaio com a janela.
+    /// A fake Termius for the rehearsal with the window.
     pub fn write_sample(folder: &std::path::Path) {
-        std::fs::create_dir_all(folder).expect("pasta");
+        std::fs::create_dir_all(folder).expect("folder");
         write(folder, &sample());
-        std::fs::write(folder.join("chave"), STANDARD.encode(KEY)).expect("chave");
+        std::fs::write(folder.join("chave"), STANDARD.encode(KEY)).expect("key");
     }
 
     fn load(databases: &[(&str, Vec<Value>)], key: [u8; 32]) -> Result<Found> {
         let dir = tempfile::tempdir().expect("temp dir");
         write(dir.path(), databases);
-        read_with(dir.path(), &Key::new(&STANDARD.encode(key)).expect("chave"))
+        read_with(dir.path(), &Key::new(&STANDARD.encode(key)).expect("key"))
     }
 
     fn sample() -> Vec<(&'static str, Vec<Value>)> {
@@ -334,7 +334,7 @@ pub(super) mod tests {
                 "hosts",
                 vec![
                     host("Loja", "10.0.0.1", reference(1), reference(2)),
-                    // Só o número da conta, e sem nome.
+                    // Only the account number, and no name.
                     host("", "srv.exemplo", json!({ "id": 102 }), Value::Null),
                     host("Só telnet", "10.0.0.3", Value::Null, Value::Null),
                     gone,
@@ -353,7 +353,7 @@ pub(super) mod tests {
                 vec![
                     json!({ "local_id": 1, "username": seal("maria"), "password": seal("senha"),
                             "ssh_key": Value::Null }),
-                    // Chave e senha ao mesmo tempo.
+                    // Key and password at the same time.
                     json!({ "local_id": 2, "password": seal("sobra"), "ssh_key": reference(1),
                             "content": seal(r#"{"username":"joão"}"#) }),
                 ],
@@ -383,7 +383,7 @@ pub(super) mod tests {
 
     #[test]
     fn hosts_come_with_their_group_port_and_credential() {
-        let found = load(&sample(), KEY).expect("ler");
+        let found = load(&sample(), KEY).expect("read");
         let names: Vec<_> = found.hosts.iter().map(|host| host.name.as_str()).collect();
         assert_eq!(names, ["srv.exemplo", "Loja"]);
 
@@ -391,23 +391,23 @@ pub(super) mod tests {
         assert_eq!(shop.group, ["Clientes", "Marke"]);
         assert_eq!((shop.host.as_str(), shop.port), ("10.0.0.1", 2222));
         assert_eq!(shop.username, "maria");
-        assert_eq!(shop.password.as_ref().expect("senha").expose(), "senha");
+        assert_eq!(shop.password.as_ref().expect("password").expose(), "senha");
         let other = &found.hosts[0];
         assert!(other.group.is_empty());
         assert_eq!((other.port, other.username.as_str()), (22, "joão"));
         assert!(other.password.is_none(), "a chave fica no lugar da senha");
         assert_eq!(found.dropped_passwords, 1);
 
-        let key = &found.keys[&other.key.expect("chave")];
+        let key = &found.keys[&other.key.expect("key")];
         assert_eq!(key.name, "Pessoal");
-        assert_eq!(key.passphrase.as_ref().expect("frase").expose(), "frase");
+        assert_eq!(key.passphrase.as_ref().expect("phrase").expose(), "frase");
         let trusted: Vec<_> = found
             .trusted
             .iter()
             .map(|t| (t.host.as_str(), t.port))
             .collect();
         assert_eq!(trusted, [("10.0.0.1", 22), ("srv", 2222)]);
-        assert_eq!(found.unreadable, 1, "a linha com quebra não entra");
+        assert_eq!(found.unreadable, 1, "the line with a break does not get in");
     }
 
     #[test]
@@ -422,31 +422,31 @@ pub(super) mod tests {
         let configs = table(&mut data, "ssh_configs");
         data[configs].1[0]["identity"] = reference(99);
         let link = |config: u32, identity: u32| json!({ "ssh_config": reference(config), "identity": reference(identity) });
-        // A com chave vale mais que a só com senha, em qualquer ordem.
+        // The one with a key is worth more than the one with only a password, in any order.
         data.push(("ssh_config_identities", vec![link(1, 1), link(1, 2)]));
-        let found = load(&data, KEY).expect("ler");
+        let found = load(&data, KEY).expect("read");
         let shop = found.hosts.iter().find(|host| host.name == "Loja");
-        let shop = shop.expect("Loja");
+        let shop = shop.expect("Shop");
         assert_eq!(shop.username, "joão");
         assert!(shop.key.is_some() && shop.password.is_none());
-        assert_eq!(found.keys.values().next().expect("chave").public_key, "");
+        assert_eq!(found.keys.values().next().expect("key").public_key, "");
         let signed = "ssh-ed25519-cert-v01@openssh.com AAAA";
         data.push((
             "ssh_certificates",
             vec![json!({ "ssh_key": reference(1), "certificate": seal(signed) })],
         ));
-        // A ligação não troca a identidade que existe e serve.
+        // The link does not replace the identity that exists and works.
         data[configs].1[0]["identity"] = reference(1);
-        let found = load(&data, KEY).expect("ler");
+        let found = load(&data, KEY).expect("read");
         let shop = found.hosts.iter().find(|host| host.name == "Loja");
-        assert_eq!(shop.expect("Loja").username, "maria");
-        let key = found.keys.values().next().expect("chave");
+        assert_eq!(shop.expect("Shop").username, "maria");
+        let key = found.keys.values().next().expect("key");
         assert_eq!(key.public_key, signed);
     }
 
     #[test]
     fn a_wrong_key_brings_nothing_and_counts_everything() {
-        let found = load(&sample(), [8; 32]).expect("ler");
+        let found = load(&sample(), [8; 32]).expect("read");
         assert!(found.hosts.is_empty() && found.keys.is_empty() && found.trusted.is_empty());
         assert!(found.unreadable >= 5);
         assert!(load(&[("outra_coisa", vec![json!({})])], KEY).is_err());

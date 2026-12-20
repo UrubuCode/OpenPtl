@@ -1,9 +1,9 @@
 use crate::libs::models::*;
 use bincode::config::standard;
 
-// Estes índices são o formato em disco. Se uma asserção aqui falhar, todo cofre
-// já gravado deixa de decodificar. Não "conserte" a falha mudando o índice
-// esperado: preserve a ordem do enum e acrescente variante nova no fim.
+// These indices are the on-disk format. If an assertion here fails, every vault
+// already written stops decoding. Do not "fix" the failure by changing the
+// expected index: preserve the enum's order and add the new variant at the end.
 #[test]
 fn connection_protocol_bincode_indices_are_stable() {
     let cases = [
@@ -55,10 +55,10 @@ fn normalize_empty_profile_falls_back_to_ssh_sftp() {
     );
 }
 
-/// `Debug` nao pode vazar senha nem chave privada.
+/// `Debug` must not leak the password or the private key.
 ///
-/// O derivado imprimia os dois. Bastava alguem acrescentar um `{:?}` num
-/// diagnostico para o segredo sair por ali, sem aparecer na revisao.
+/// The derived one printed both. All it took was someone adding a `{:?}` to a
+/// diagnostic for the secret to leak that way, without showing up in review.
 #[test]
 fn debug_output_never_contains_secrets() {
     let profile = ConnectionProfile {
@@ -75,13 +75,13 @@ fn debug_output_never_contains_secrets() {
     };
 
     let saida = format!("{:?}", profile);
-    assert!(!saida.contains("SENHA-SECRETA"), "a senha vazou: {saida}");
-    assert!(!saida.contains("PRIVATE KEY"), "a chave vazou: {saida}");
     assert!(
-        saida.contains("srv"),
-        "o que nao e segredo precisa aparecer"
+        !saida.contains("SENHA-SECRETA"),
+        "the password leaked: {saida}"
     );
-    assert!(saida.contains("<oculto>"));
+    assert!(!saida.contains("PRIVATE KEY"), "the key leaked: {saida}");
+    assert!(saida.contains("srv"), "what is not secret must show up");
+    assert!(saida.contains("<hidden>"));
 
     let entry = KeychainEntry {
         id: "id-2".to_string(),

@@ -1,4 +1,5 @@
-//! Conexões SSH da IA. São só dela: não vê nem usa os terminais do usuário.
+//! The AI's SSH connections. They are its own: it neither sees nor uses the
+//! user's terminals.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -10,8 +11,8 @@ use crate::libs::ssh::SshSession;
 
 pub(super) const MAX_CONNECTIONS: usize = 4;
 
-/// O que interrompe uma espera: a desistência da IA, o corte do acesso ou o
-/// trancamento do cofre. O que não se aplica fica num sinal que nunca dispara.
+/// What interrupts a wait: the AI giving up, the access being cut or the vault
+/// being locked. What does not apply sits in a signal that never fires.
 #[derive(Default)]
 pub(super) struct Stop {
     pub call: CancelToken,
@@ -36,17 +37,17 @@ impl Stop {
 }
 
 pub(super) struct Connection {
-    /// Como estava ao conectar. Sem credencial.
+    /// As it was when connecting. No credential.
     pub profile: ConnectionProfile,
     pub session: SshSession,
-    /// A ponte que a abriu; outra não a usa.
+    /// The bridge that opened it; another one does not use it.
     pub client: u64,
-    /// O modo que o usuário viu ao confirmar.
+    /// The mode the user saw when confirming.
     pub mode: AgentMode,
-    /// O usuário respondeu "permitir tudo".
+    /// The user answered "allow all".
     pub free: AtomicBool,
     pub cut: CancelToken,
-    /// Um comando por vez.
+    /// One command at a time.
     pub busy: tokio::sync::Mutex<()>,
 }
 
@@ -59,11 +60,11 @@ impl Connection {
 #[derive(Default)]
 pub(super) struct Connections {
     open: Arc<Mutex<HashMap<String, Arc<Connection>>>>,
-    /// Vagas pedidas e ainda não abertas, para o limite valer para as duas.
+    /// Slots requested and not yet opened, so the limit covers both.
     opening: Arc<Mutex<usize>>,
 }
 
-/// Vaga reservada enquanto se conecta.
+/// Slot reserved while connecting.
 pub(super) struct Reserved(Arc<Mutex<usize>>);
 
 impl Drop for Reserved {
@@ -82,8 +83,8 @@ impl Connections {
         Some(Reserved(Arc::clone(&self.opening)))
     }
 
-    /// Guarda e passa a vigiar: qualquer um dos sinais fecha a conexão, sem
-    /// depender de um novo pedido. `closed` roda ao fechar.
+    /// Keeps it and starts watching: any of the signals closes the connection,
+    /// without depending on a new request. `closed` runs on close.
     pub(super) fn keep(
         &self,
         id: String,
@@ -102,7 +103,7 @@ impl Connections {
             }
             connection.cut.cancel();
             lock(&open).remove(&id);
-            // Deixa o comando em curso mandar o pedido de encerrar.
+            // Lets the running command send its request to end.
             drop(connection.busy.lock().await);
             closed();
             connection.session.disconnect().await;
@@ -120,7 +121,7 @@ impl Connections {
         found.filter(|connection| connection.client == client && !connection.cut.is_cancelled())
     }
 
-    /// Corta as que satisfazem a condição e devolve quantas foram.
+    /// Cuts the ones that satisfy the condition and returns how many there were.
     pub(super) fn cut_where(&self, chosen: impl Fn(&Connection) -> bool) -> usize {
         let open = lock(&self.open);
         let mut total = 0;
@@ -140,7 +141,8 @@ impl Connections {
     }
 }
 
-/// Espera a conexão cair sozinha: servidor reiniciado ou rede perdida.
+/// Waits for the connection to drop on its own: server restarted or network
+/// lost.
 async fn dropped(session: &SshSession) {
     while !session.is_closed() {
         tokio::time::sleep(std::time::Duration::from_secs(1)).await;

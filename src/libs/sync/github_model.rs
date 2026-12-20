@@ -1,4 +1,4 @@
-//! Respostas da API do GitHub e as decisões que não dependem de rede.
+//! GitHub API responses and the decisions that do not depend on the network.
 
 use std::time::Duration;
 
@@ -55,7 +55,7 @@ pub(crate) struct Tree {
 #[derive(Debug, Deserialize)]
 pub(crate) struct TreeEntry {
     pub(crate) path: String,
-    /// `blob` para arquivo, `tree` para diretório.
+    /// `blob` for a file, `tree` for a directory.
     #[serde(rename = "type")]
     pub(crate) kind: String,
     pub(crate) sha: String,
@@ -77,7 +77,7 @@ pub(crate) struct Blob {
     pub(crate) encoding: String,
 }
 
-/// Repositório que guarda os cofres, já resolvido.
+/// Repository that holds the vaults, already resolved.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Repository {
     pub(crate) owner: String,
@@ -116,19 +116,19 @@ impl Repository {
     }
 }
 
-/// Escolhe o repositório entre os que a instalação do aplicativo liberou.
+/// Chooses the repository among those the application's installation granted.
 ///
-/// O aplicativo só enxerga o que o usuário escolheu ao instalar, então a
-/// lista normalmente tem um item. Com mais de um, vale o que o cofre guardou
-/// como preferido e, na falta, o de nome sugerido; adivinhar entre vários
-/// publicaria o cofre num repositório que o usuário não apontou.
+/// The application only sees what the user chose at installation, so the
+/// list normally has one item. With more than one, what the vault stored
+/// as preferred wins and, failing that, the one with the suggested name; guessing among several
+/// would publish the vault in a repository the user did not point to.
 pub(crate) fn select_repository(
     granted: Vec<RepositoryInfo>,
     preferred: Option<&str>,
 ) -> Result<Repository> {
     if granted.is_empty() {
         return Err(anyhow!(
-            "O aplicativo OpenPtl não tem acesso a nenhum repositório. Instale-o no GitHub escolhendo o repositório do cofre."
+            "The OpenPtl app does not have access to any repository. Install it on GitHub, choosing the vault repository."
         ));
     }
 
@@ -138,7 +138,7 @@ pub(crate) fn select_repository(
             .find(|repo| repo.full_name.eq_ignore_ascii_case(wanted))
             .ok_or_else(|| {
                 anyhow!(
-                    "O aplicativo OpenPtl não tem acesso ao repositório {wanted}. Revise a instalação no GitHub."
+                    "The OpenPtl app does not have access to the repository {wanted}. Review the installation on GitHub."
                 )
             })?,
         None if granted.len() == 1 => &granted[0],
@@ -150,18 +150,18 @@ pub(crate) fn select_repository(
                 (Some(only), None) => only,
                 _ => {
                     return Err(anyhow!(
-                        "A instalação do OpenPtl libera mais de um repositório. Escolha qual deles guarda o cofre."
+                        "The OpenPtl installation grants more than one repository. Choose which one holds the vault."
                     ))
                 }
             }
         }
     };
 
-    // O cabeçalho remoto traz o salt e a chave embrulhada: num repositório
-    // público qualquer um poderia testar senhas contra ele, sem limite.
+    // The remote header carries the salt and the wrapped key: in a public
+    // repository anyone could test passwords against it, with no limit.
     if !chosen.private {
         return Err(anyhow!(
-            "O repositório {} é público. O cofre só é enviado para um repositório privado.",
+            "The repository {} is public. The vault is only sent to a private repository.",
             chosen.full_name
         ));
     }
@@ -170,7 +170,7 @@ pub(crate) fn select_repository(
         .default_branch
         .clone()
         .filter(|branch| !branch.trim().is_empty())
-        .ok_or_else(|| anyhow!("O GitHub não informou o ramo padrão do repositório"))?;
+        .ok_or_else(|| anyhow!("GitHub did not report the default branch of the repository"))?;
 
     Ok(Repository {
         owner: chosen.owner.login.clone(),
@@ -179,11 +179,11 @@ pub(crate) fn select_repository(
     })
 }
 
-/// Bytes de um blob. O GitHub quebra o base64 em linhas.
+/// Bytes of a blob. GitHub breaks the base64 into lines.
 pub(crate) fn decode_blob(blob: &Blob) -> Result<Vec<u8>> {
     if blob.encoding != "base64" {
         return Err(anyhow!(
-            "O GitHub devolveu o arquivo numa codificação inesperada"
+            "GitHub returned the file in an unexpected encoding"
         ));
     }
     let compact: String = blob
@@ -193,20 +193,20 @@ pub(crate) fn decode_blob(blob: &Blob) -> Result<Vec<u8>> {
         .collect();
     STANDARD
         .decode(compact)
-        .context("Conteúdo de arquivo inválido vindo do GitHub")
+        .context("Invalid file content from GitHub")
 }
 
 pub(crate) fn encode_content(content: &[u8]) -> String {
     STANDARD.encode(content)
 }
 
-/// O que fazer com uma resposta de erro.
+/// What to do with an error response.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Retry {
     No,
-    /// Falha passageira ou disputa de escrita: tentar de novo logo.
+    /// Transient failure or write race: try again right away.
     Soon(Duration),
-    /// Limite de requisições: só adianta depois deste tempo.
+    /// Rate limit: only helps after this time.
     RateLimited(Duration),
 }
 
@@ -214,10 +214,10 @@ fn header_number(headers: Option<&HeaderMap>, name: &str) -> Option<u64> {
     headers?.get(name)?.to_str().ok()?.trim().parse().ok()
 }
 
-/// Decide a espera a partir do status e dos cabeçalhos da resposta.
+/// Decides the wait from the response's status and headers.
 ///
-/// O GitHub sinaliza limite com 429 ou com 403; um 403 comum, de permissão,
-/// não melhora esperando e não pode entrar no laço.
+/// GitHub signals a limit with 429 or with 403; a plain 403, of permission,
+/// does not improve by waiting and must not enter the loop.
 pub(crate) fn retry_for(
     status: u16,
     headers: Option<&HeaderMap>,
@@ -227,7 +227,7 @@ pub(crate) fn retry_for(
 ) -> Retry {
     let backoff = Duration::from_millis(300 * 2u64.pow(attempt.min(5)));
     match status {
-        // Dois envios no mesmo ramo: o segundo perde a corrida e repete.
+        // Two uploads on the same branch: the second loses the race and repeats.
         409 | 502 | 503 | 504 => Retry::Soon(backoff),
         403 | 429 => {
             let retry_after = header_number(headers, "retry-after");

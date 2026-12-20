@@ -1,4 +1,4 @@
-//! Testes de isolamento entre cofres e de arquivos locais.
+//! Tests of isolation between vaults and of local files.
 
 use super::tests::test_vault_manager;
 use super::*;
@@ -26,16 +26,16 @@ fn two_vaults_of_the_same_user_never_see_each_other() {
 
     let mut second =
         VaultManager::open_at(registry.path_of(&empresa.id).expect("path")).expect("open");
-    // Senha mestre propria: um cofre nao herda a chave do outro.
+    // Own master password: one vault does not inherit the other's key.
     second.init("senha-da-empresa".into()).expect("init");
 
     assert!(
         second.connections_list().expect("list").is_empty(),
-        "o cofre novo nasce vazio"
+        "a new vault is born empty"
     );
     assert_eq!(first.connections_list().expect("list").len(), 1);
 
-    // Cada cofre tem o proprio id, que nomeia tambem a pasta remota.
+    // Each vault has its own id, which also names the remote folder.
     assert_eq!(first.vault_id(), pessoal.id);
     assert_eq!(second.vault_id(), empresa.id);
     assert_ne!(first.vault_id(), second.vault_id());
@@ -54,7 +54,7 @@ fn a_vault_never_opens_with_the_password_of_another() {
 
     assert!(
         vault.unlock("senha-do-pessoal".into()).is_err(),
-        "a senha de outro cofre nao pode abrir este"
+        "another vault's password must not open this one"
     );
     assert!(vault.unlock("senha-da-empresa".into()).is_ok());
 }
@@ -75,7 +75,7 @@ fn notes_round_trip_through_encrypted_store() {
         })
         .expect("save");
 
-    assert!(!saved.id.is_empty(), "uma nota nova recebe UUID");
+    assert!(!saved.id.is_empty(), "a new note gets a UUID");
     assert!(saved.created_at > 0);
 
     vault.lock();
@@ -132,15 +132,15 @@ fn pinned_notes_come_first() {
     assert_eq!(notes[0].title, "fixada");
 }
 
-/// Listar nao traz segredo; abrir para editar traz.
+/// Listing brings no secret; opening to edit does.
 ///
-/// A regra do projeto e que lista carrega resumo e que o conteudo completo so
-/// sai do cofre para preencher um formulario. O acessor devolvia tudo e
-/// confiava no mapeador para descartar: cada chamada criava uma copia em claro
-/// de todo segredo do cofre, a toa.
+/// The project rule is that a list carries a summary and the full content only
+/// leaves the vault to fill a form. The accessor returned everything and
+/// trusted the mapper to discard: every call created a clear copy
+/// of every secret in the vault, for nothing.
 ///
-/// O teste tambem confere o que mais importa: isso NAO apaga o segredo do
-/// disco. Listar e salvar depois precisa preservar a credencial.
+/// The test also checks what matters most: this does NOT erase the secret from
+/// disk. Listing and then saving must preserve the credential.
 #[test]
 fn listing_carries_no_secret_but_editing_does() {
     use crate::libs::models::{ConnectionProfile, ConnectionProtocol};
@@ -162,36 +162,42 @@ fn listing_carries_no_secret_but_editing_does() {
             remote_path: None,
             protocols: vec![ConnectionProtocol::Ssh],
         })
-        .expect("salvar");
+        .expect("save");
 
-    let listados = vault.connections_list().expect("listar");
+    let listados = vault.connections_list().expect("list");
     assert_eq!(listados.len(), 1);
-    assert!(listados[0].password.is_none(), "a lista trouxe a senha");
-    assert!(listados[0].private_key.is_none(), "a lista trouxe a chave");
-    assert_eq!(listados[0].name, "srv", "o resumo precisa vir");
+    assert!(
+        listados[0].password.is_none(),
+        "the list brought the password"
+    );
+    assert!(
+        listados[0].private_key.is_none(),
+        "the list brought the key"
+    );
+    assert_eq!(listados[0].name, "srv", "the summary must come");
 
-    let completo = vault.profile_by_id(&salvo.id).expect("abrir para editar");
+    let completo = vault.profile_by_id(&salvo.id).expect("open to edit");
     assert_eq!(
         completo.password.as_ref().map(|v| v.expose()),
         Some("SENHA"),
-        "o formulario de edicao precisa do segredo"
+        "the edit form needs the secret"
     );
 
-    // E o segredo sobrevive a um salvamento depois de listar.
+    // And the secret survives a save after listing.
     vault.lock();
     vault
         .unlock("senha-super-longa".to_string())
-        .expect("reabrir");
-    let depois = vault.profile_by_id(&salvo.id).expect("abrir de novo");
+        .expect("reopen");
+    let depois = vault.profile_by_id(&salvo.id).expect("open again");
     assert_eq!(
         depois.private_key.as_ref().map(|v| v.expose()),
         Some("CHAVE"),
-        "listar nao pode apagar o segredo do disco"
+        "listing must not erase the secret from disk"
     );
 }
 
-/// Receber algo de outro aparelho reescreve o cofre a partir do diário. Host
-/// confirmado que não chegou ao diário sumia nessa hora.
+/// Receiving something from another device rewrites the vault from the journal. A confirmed
+/// host that did not reach the journal vanished at that moment.
 #[test]
 fn trusted_hosts_reach_the_journal_and_survive_a_remote_change() {
     let storage = tempdir().expect("temp dir");
@@ -201,11 +207,11 @@ fn trusted_hosts_reach_the_journal_and_survive_a_remote_change() {
     fs::write(vault.known_hosts_path(), line).expect("write");
     vault.capture_known_hosts().expect("capture");
 
-    let store = vault.read_mutation_store().expect("diario");
-    vault.materialize_from_store(&store).expect("materializar");
+    let store = vault.read_mutation_store().expect("journal");
+    vault.materialize_from_store(&store).expect("materialize");
     let kept = vault.read_known_hosts_store().expect("known_hosts");
     assert!(
         kept.contains("exemplo.com"),
-        "host confirmado sumiu: {kept:?}"
+        "confirmed host vanished: {kept:?}"
     );
 }

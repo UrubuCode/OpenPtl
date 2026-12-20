@@ -1,8 +1,8 @@
-//! Importar senhas de navegador: escolher, ensinar, conferir e guardar.
+//! Import passwords from a browser: choose, teach, check and save.
 //!
-//! Quatro passos porque o terceiro é de outra pessoa: entre "abrir o
-//! navegador" e "ler o arquivo" quem trabalha é o usuário, e a tela precisa
-//! esperar sem fingir que está fazendo algo.
+//! Four steps because the third belongs to someone else: between "open the
+//! browser" and "read the file" the user is the one working, and the screen has
+//! to wait without pretending it is doing something.
 
 use std::cell::RefCell;
 use std::path::PathBuf;
@@ -12,13 +12,14 @@ use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 use super::{AppWindow, BrowserImportStore, ImportBrowserRow, ImportStep, ImportedLoginRow};
 use crate::backend::{Backend, ImportOutcome, ImportPlan};
+use crate::lang;
 
 thread_local! {
-    /// A prévia fica aqui entre conferir e guardar.
+    /// The preview stays here between checking and saving.
     ///
-    /// Não vai para o global do Slint porque carrega as senhas: o que a tela
-    /// recebe é só título, site e usuário. O `CLAUDE.md` manda a lista ter
-    /// resumo, e o segredo só sair do cofre para preencher um formulário.
+    /// It does not go to the Slint global because it carries the passwords: what the
+    /// screen receives is only title, site and username. `CLAUDE.md` says lists carry
+    /// a summary, and the secret leaves the vault only to fill a form.
     static PLAN: RefCell<Option<ImportPlan>> = const { RefCell::new(None) };
 }
 
@@ -56,23 +57,22 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
             .into_iter()
             .find(|item| id == item.id)
         else {
-            store.set_error("Este navegador não está mais instalado".into());
+            store.set_error(lang::tr("This browser is no longer installed").into());
             return;
         };
 
         let steps: Vec<SharedString> = found.steps.iter().map(SharedString::from).collect();
 
-        // O endereco vai para a area de transferencia porque o Chromium NAO
-        // aceita pagina interna na linha de comando — e defesa dele, nao
-        // defeito nosso. Colar e o unico caminho, entao pelo menos nao se
-        // digita.
+        // The address goes to the clipboard because Chromium does NOT accept an
+        // internal page on the command line — and that is its defence, not a defect of
+        // ours. Pasting is the only way, so at least nobody has to type it.
         super::clipboard::copy(&found.passwords_url);
         store.set_chosen_label(found.label.as_str().into());
         store.set_steps(ModelRc::new(VecModel::from(steps)));
         store.set_step(ImportStep::Steps);
 
-        // Abrir falhar não impede nada: a pessoa chega à página sozinha, e o
-        // passo a passo continua na tela.
+        // Failing to open does not stop anything: the person reaches the page alone,
+        // and the step by step stays on screen.
         if let Err(error) = facade.browser_open(&id) {
             store.set_error(format!("{error}").into());
         } else {
@@ -103,16 +103,16 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
             return;
         }
 
-        // Sai do `thread_local` por valor: a gravação acontece noutra thread,
-        // e deixar a cópia com as senhas aqui só aumentaria o tempo em que
-        // elas existem em claro.
+        // Leaves the `thread_local` by value: the write happens on another thread, and
+        // leaving the copy with the passwords here would only lengthen the time they
+        // exist in the clear.
         let Some(plan) = PLAN.with(|slot| slot.borrow_mut().take()) else {
             return;
         };
         store.set_busy(true);
         store.set_progress_done(0);
         store.set_progress_total(plan.fresh() as i32);
-        store.set_progress_label("Preparando…".into());
+        store.set_progress_label(lang::tr("Preparing…").into());
 
         let stepping = handle.clone();
         let deliver = handle.clone();
@@ -120,18 +120,17 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
         facade.browser_csv_import_async(
             plan,
             move |done, total| {
-                // Vem da thread de gravação: tocar num global de fora do laço
-                // de eventos é o erro que o Slint não perdoa.
+                // Comes from the writing thread: touching a Slint global from outside the event
+                // loop is the mistake Slint does not forgive.
                 let _ = stepping.upgrade_in_event_loop(move |window| {
                     let store = window.global::<BrowserImportStore>();
                     store.set_progress_done(done as i32);
-                    // A última etapa é a escrita no cofre, que é uma só e não
-                    // tem passos: dizer o nome dela evita a barra parecer
-                    // travada no fim.
+                    // The last step is the write to the vault, which is a single one and has no
+                    // steps: saying its name keeps the bar from looking stuck at the end.
                     store.set_progress_label(if done >= total {
-                        "Gravando no cofre…".into()
+                        lang::tr("Saving to the vault…").into()
                     } else {
-                        SharedString::from("Preparando…")
+                        SharedString::from(lang::tr("Preparing…"))
                     });
                 });
             },
@@ -165,7 +164,7 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
                 store.set_file_removed(true);
                 store.set_error(SharedString::new());
             }
-            Err(error) => store.set_error(format!("Não deu para apagar: {error}").into()),
+            Err(error) => store.set_error(lang::tr_args("Could not delete: {}", &[&error]).into()),
         }
     });
 
@@ -180,10 +179,10 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
     });
 }
 
-/// Pede a prévia e volta pelo laço de eventos.
+/// Asks for the preview and comes back through the event loop.
 ///
-/// O trabalho sai da thread da interface; a resposta precisa voltar para ela,
-/// porque os globais do Slint só podem ser tocados de lá.
+/// The work leaves the interface thread; the answer has to come back to it,
+/// because Slint globals can only be touched from there.
 fn read_file(window: &AppWindow, backend: &Arc<Backend>, path: PathBuf) {
     window.global::<BrowserImportStore>().set_busy(true);
 
@@ -221,36 +220,56 @@ fn read_file(window: &AppWindow, backend: &Arc<Backend>, path: PathBuf) {
     });
 }
 
-/// Diálogo do sistema. Modal de propósito: é o usuário escolhendo.
+/// System dialog. Modal on purpose: it is the user choosing.
 fn pick_csv() -> Option<PathBuf> {
     rfd::FileDialog::new()
-        .set_title("Escolher o arquivo exportado")
-        .add_filter("CSV de senhas", &["csv"])
+        .set_title(lang::tr("Choose the exported file"))
+        .add_filter(lang::tr("Password CSV"), &["csv"])
         .pick_file()
 }
 
 fn preview_of(total: usize, fresh: usize) -> String {
     let repeated = total.saturating_sub(fresh);
     match (fresh, repeated) {
-        (0, 0) => "O arquivo não trouxe nenhuma senha.".into(),
-        (0, _) => format!("Todas as {repeated} senhas do arquivo já estão no cofre."),
-        (_, 0) => format!("{fresh} senhas para guardar."),
-        _ => format!("{fresh} senhas para guardar; {repeated} já estão no cofre e ficam de fora."),
+        (0, 0) => lang::tr("The file brought no passwords."),
+        (0, _) => lang::tr_n(
+            "The {n} password in the file is already in the vault.",
+            "All {n} passwords in the file are already in the vault.",
+            repeated as i64,
+        ),
+        (_, 0) => lang::tr_n(
+            "{n} password to save.",
+            "{n} passwords to save.",
+            fresh as i64,
+        ),
+        _ => lang::tr_args(
+            "{} passwords to save; {} are already in the vault and are left out.",
+            &[&fresh, &repeated],
+        ),
     }
 }
 
 fn summary_of(outcome: &ImportOutcome) -> String {
     let saved = match outcome.added {
-        0 => "Nada foi guardado.".to_string(),
-        1 => "Uma senha guardada no cofre.".to_string(),
-        count => format!("{count} senhas guardadas no cofre."),
+        0 => lang::tr("Nothing was saved."),
+        count => lang::tr_n(
+            "{n} password saved in the vault.",
+            "{n} passwords saved in the vault.",
+            count as i64,
+        ),
     };
-    // A recusa e dita, e nao engolida: uma linha com endereco que o cofre
-    // nao aceita some em silencio se ninguem contar.
+    // The refusal is told, not swallowed: a line with an address the vault does not
+    // accept disappears in silence if nobody says so.
     match outcome.refused {
         0 => saved,
-        1 => format!("{saved} Uma linha foi recusada por endereco invalido."),
-        many => format!("{saved} {many} linhas foram recusadas por endereco invalido."),
+        count => format!(
+            "{saved} {}",
+            lang::tr_n(
+                "{n} line was refused because of an invalid address.",
+                "{n} lines were refused because of an invalid address.",
+                count as i64,
+            )
+        ),
     }
 }
 
@@ -271,38 +290,38 @@ mod tests {
 
     #[test]
     fn the_preview_counts_what_stays_out() {
-        assert!(preview_of(0, 0).contains("nenhuma"));
-        assert!(preview_of(3, 0).contains("3 senhas do arquivo"));
-        assert!(preview_of(3, 3).contains("3 senhas para guardar"));
+        assert!(preview_of(0, 0).contains("no passwords"));
+        assert!(preview_of(3, 0).contains("All 3 passwords in the file"));
+        assert!(preview_of(3, 3).contains("3 passwords to save"));
         let mixed = preview_of(5, 2);
-        assert!(mixed.contains("2 senhas"), "{mixed}");
-        assert!(mixed.contains("3 já estão"), "{mixed}");
+        assert!(mixed.contains("2 passwords"), "{mixed}");
+        assert!(mixed.contains("3 are already"), "{mixed}");
     }
 
     #[test]
-    fn the_summary_speaks_portuguese_for_one() {
+    fn the_summary_counts_one_and_many() {
         let one = ImportOutcome {
             added: 1,
             refused: 0,
         };
-        assert!(summary_of(&one).contains("Uma senha"));
+        assert!(summary_of(&one).contains("1 password saved"));
         let many = ImportOutcome {
             added: 4,
             refused: 0,
         };
-        assert!(summary_of(&many).starts_with("4 senhas"));
+        assert!(summary_of(&many).starts_with("4 passwords"));
         let none = ImportOutcome {
             added: 0,
             refused: 0,
         };
-        assert!(summary_of(&none).contains("Nada"));
+        assert!(summary_of(&none).contains("Nothing"));
         let mixed = ImportOutcome {
             added: 2,
             refused: 3,
         };
         assert!(
-            summary_of(&mixed).contains("3 linhas"),
-            "conta as recusadas"
+            summary_of(&mixed).contains("3 lines"),
+            "counts the refused ones"
         );
     }
 }

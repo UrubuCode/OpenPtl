@@ -1,8 +1,9 @@
-//! Pedidos de chave de acesso.
+//! Passkey requests.
 //!
-//! O clique do usuário acontece na página, na caixa da extensão. Quando o site
-//! exige verificar a pessoa, isso não basta: a senha mestre é pedida na janela
-//! do aplicativo, e só então a resposta afirma que houve verificação.
+//! The user's click happens on the page, in the extension's box. When the site
+//! requires verifying the person, that is not enough: the master password is
+//! asked for in the application window, and only then does the answer claim
+//! that verification took place.
 
 use std::sync::MutexGuard;
 use std::time::{Duration, Instant};
@@ -19,10 +20,10 @@ use crate::libs::models::{Passkey, SecretString};
 use crate::libs::passkey::{self, relying_party};
 use crate::libs::vault::VaultManager;
 
-/// Tempo para digitar a senha na janela.
+/// Time to type the password in the window.
 const ASK_LIMIT: Duration = Duration::from_secs(2 * 60);
 const WAITING: Answer = ("waiting_verification", Value::Null);
-/// A página não pode pedir este domínio: quem responde é o navegador.
+/// The page may not ask for this domain: the browser is the one that answers.
 const NOT_OURS: Answer = ("passkey_unavailable", Value::Null);
 
 #[derive(Deserialize)]
@@ -60,7 +61,7 @@ enum Progress {
     Refused,
 }
 
-/// Verificação em andamento. Vale só para o desafio que a pediu.
+/// Verification in progress. It only holds for the challenge that asked for it.
 pub(super) struct Presence {
     key: PublicBytes,
     challenge: String,
@@ -71,7 +72,7 @@ pub(super) struct Presence {
 }
 
 impl BrowserLink {
-    /// As chaves que servem a este site. `allowed` vazio é "qualquer uma".
+    /// The keys that serve this site. An empty `allowed` means "any".
     pub(super) fn passkeys_for(
         &self,
         origin: &str,
@@ -101,7 +102,7 @@ impl BrowserLink {
             || account.len() > 64
             || texts.iter().any(|text| text.len() > MAX_FIELD)
         {
-            return Err(anyhow!("conta_invalida"));
+            return Err(anyhow!("invalid_account"));
         }
         for item in self.vault()?.passkeys()? {
             let excluded = asked.excluded.contains(&passkey::credential_id(&item)?);
@@ -109,7 +110,7 @@ impl BrowserLink {
                 return Ok(("passkey_exists", Value::Null));
             }
         }
-        let who = format!("Criar chave de acesso em {rp_id} ({})", asked.username);
+        let who = crate::lang::tr_args("Create a passkey at {} ({})", &[&rp_id, &asked.username]);
         if let Some(pending) = self.verify(key, asked.verify, &asked.challenge, who)? {
             return Ok(pending);
         }
@@ -121,10 +122,10 @@ impl BrowserLink {
             display_name: asked.display_name.clone(),
             ..passkey::generate(rp_id)
         };
-        // Monta antes de guardar: um pedido torto não deixa chave órfã.
+        // Build before storing: a malformed request leaves no orphan key.
         let made = passkey::attest(&fresh, &asked.origin, &asked.challenge, asked.verify)?;
         let saved = self.vault()?.passkey_add(fresh)?;
-        self.changed(&format!("Chave de acesso criada em {}", saved.rp_id));
+        self.changed(&format!("Passkey created at {}", saved.rp_id));
         let dados = json!({
             "id": passkey::credential_id(&saved)?,
             "client_data": encode(made.client_data.as_bytes()),
@@ -147,14 +148,13 @@ impl BrowserLink {
         else {
             return Ok(NOT_FOUND);
         };
-        let who = format!("Entrar em {rp_id} ({})", label(&item));
+        let who = crate::lang::tr_args("Sign in to {} ({})", &[&rp_id, &label(&item)]);
         if let Some(pending) = self.verify(key, asked.verify, &asked.challenge, who)? {
             return Ok(pending);
         }
         let signed = passkey::assert(&item, &asked.origin, &asked.challenge, asked.verify)?;
         self.idle.touch();
-        self.journal
-            .info(format!("Chave de acesso usada em {}", item.rp_id));
+        self.journal.info(format!("Passkey used at {}", item.rp_id));
         let dados = json!({
             "id": passkey::credential_id(&item)?,
             "account": item.user_handle,
@@ -165,7 +165,7 @@ impl BrowserLink {
         Ok(("passkey_used", dados))
     }
 
-    /// `None` libera. Cada verificação serve uma vez, e só ao mesmo desafio.
+    /// `None` lets it through. Each verification serves once, and only the same challenge.
     fn verify(
         &self,
         key: &PublicBytes,
@@ -187,7 +187,7 @@ impl BrowserLink {
                 *slot = None;
                 Ok(answer)
             }
-            // Um pedido por vez: outro não troca o que está na tela.
+            // One request at a time: another one does not replace what is on screen.
             Some(asked) if asked.progress == Progress::Asking => Ok(Some(("busy", Value::Null))),
             _ => {
                 *slot = Some(Presence {
@@ -203,7 +203,7 @@ impl BrowserLink {
         }
     }
 
-    /// O que a janela mostra: o pedido e o erro da última tentativa.
+    /// What the window shows: the request and the error of the last attempt.
     pub(super) fn presence_asked(&self) -> Option<(String, String)> {
         let slot = self.lock_presence().ok()?;
         let asked = slot
@@ -212,8 +212,8 @@ impl BrowserLink {
         Some((asked.label.clone(), asked.error.clone()))
     }
 
-    /// Confere a senha mestre. Demora (Argon2id): não chame da interface. O
-    /// cofre não fica preso enquanto isso.
+    /// Checks the master password. It is slow (Argon2id): do not call it from
+    /// the interface. The vault is not held in the meantime.
     pub(super) fn presence_verify(&self, password: &SecretString) {
         let header = self
             .vault()
@@ -229,7 +229,7 @@ impl BrowserLink {
         };
         match matches {
             Ok(true) => asked.progress = Progress::Verified,
-            Ok(false) => asked.error = "Senha mestre incorreta.".into(),
+            Ok(false) => asked.error = crate::lang::tr("Incorrect master password."),
             Err(error) => asked.error = error.to_string(),
         }
     }
@@ -242,12 +242,12 @@ impl BrowserLink {
         }
     }
 
-    /// Descarta o pedido vencido antes de devolver.
+    /// Discards the expired request before returning.
     fn lock_presence(&self) -> Result<MutexGuard<'_, Option<Presence>>> {
         let mut slot = self
             .presence
             .lock()
-            .map_err(|_| anyhow!("Estado da verificação ficou inconsistente"))?;
+            .map_err(|_| anyhow!("Verification state became inconsistent"))?;
         if slot
             .as_ref()
             .is_some_and(|asked| asked.since.elapsed() > ASK_LIMIT)

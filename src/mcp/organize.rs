@@ -1,8 +1,8 @@
-//! As ferramentas que organizam as conexões do cofre.
+//! The tools that organize the vault's connections.
 
 use serde_json::{json, Value};
 
-/// Ferramentas que viram uma alteração do mesmo nome no aplicativo.
+/// Tools that become a change of the same name in the application.
 const CHANGES: [&str; 7] = [
     "save_connection",
     "move_connections",
@@ -17,16 +17,18 @@ pub(super) fn tools() -> Vec<Value> {
     let path = |description: &str| {
         json!({
             "type": "array", "items": { "type": "string" },
-            "description": format!("{description} Caminho da raiz para dentro, como [\"Clientes\", \"Marke\"]; [] é a raiz."),
+            "description": format!("{description} Path from the root inwards, like [\"Clients\", \"Marketing\"]; [] is the root."),
         })
     };
     let ids = json!({
         "type": "array", "items": { "type": "string" }, "minItems": 1, "maxItems": 500,
-        "description": "Ids vindos de listar_conexoes.",
+        "description": "Ids from list_connections.",
     });
     let text = |description: &str| json!({ "type": "string", "description": description });
     let tool = |name: &str, description: &str, properties: Value, required: &[&str]| {
-        let destructive = name.starts_with("excluir") || name.starts_with("limpar");
+        // The tools were renamed to English and this test was not, so every
+        // destructive tool was advertised as harmless.
+        let destructive = name.starts_with("delete") || name.starts_with("clear");
         json!({
             "name": name,
             "description": description,
@@ -40,69 +42,69 @@ pub(super) fn tools() -> Vec<Value> {
     vec![
         tool(
             "list_connections",
-            "Lista todas as conexões e grupos do cofre, liberadas ou não para conectar. Não traz \
-             senhas, só se há credencial.",
+            "Lists all the vault's connections and groups, released for connecting or not. It does not \
+             include passwords, only whether a credential exists.",
             json!({}),
             &[],
         ),
         tool(
             "save_connection",
-            "Cria uma conexão, ou altera a do id informado; o que não vier fica como está. Não \
-             aceita senha nem chave: o usuário as põe na janela.",
+            "Creates a connection, or edits the one with the given id; whatever is not sent stays as it is. It does not \
+             accept a password or a key: the user enters them in the window.",
             json!({
-                "id": text("Só para alterar."),
-                "name": text("Como aparece na lista."),
-                "address": text("Host ou IP. Obrigatório ao criar."),
+                "id": text("Only when editing."),
+                "name": text("How it appears in the list."),
+                "address": text("Host or IP. Required when creating."),
                 "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
-                "username": text("Usuário do SSH."),
-                "group": path("Onde guardar; é criado se não existir."),
+                "username": text("SSH user."),
+                "group": path("Where to store it; created if it does not exist."),
             }),
             &[],
         ),
         tool(
             "move_connections",
-            "Põe conexões num grupo, criando o grupo se preciso.",
-            json!({ "connections": ids, "group": path("O destino.") }),
+            "Puts connections in a group, creating the group if needed.",
+            json!({ "connections": ids, "group": path("The destination.") }),
             &["connections", "group"],
         ),
         tool(
             "delete_connections",
-            "Exclui conexões, com a senha guardada nelas. Não há como desfazer.",
+            "Deletes connections, along with the password stored in them. This cannot be undone.",
             json!({ "connections": ids }),
             &["connections"],
         ),
         tool(
             "create_group",
-            "Cria um grupo e os que faltarem acima dele.",
-            json!({ "group": path("O grupo nova.") }),
+            "Creates a group and any that are missing above it.",
+            json!({ "group": path("The new group.") }),
             &["group"],
         ),
         tool(
             "edit_group",
-            "Muda o nome de um grupo ou o põe dentro de outro, com tudo o que há nele.",
+            "Renames a group or moves it inside another, with everything in it.",
             json!({
-                "group": path("O grupo de agora."),
-                "name": text("O nome novo."),
-                "inside": path("O grupo que passa a contê-lo."),
+                "group": path("The current group."),
+                "name": text("The new name."),
+                "inside": path("The group that will now contain it."),
             }),
             &["group"],
         ),
         tool(
             "delete_group",
-            "Exclui só o grupo: o que está nele sobe um nível.",
-            json!({ "group": path("O grupo.") }),
+            "Deletes only the group: what is in it moves up one level.",
+            json!({ "group": path("The group.") }),
             &["group"],
         ),
         tool(
             "clear_connections",
-            "Exclui TODAS as conexões e grupos. Não há como desfazer: use só se o usuário pediu.",
+            "Deletes ALL connections and groups. This cannot be undone: use it only if the user asked.",
             json!({}),
             &[],
         ),
         tool(
             "import_termius",
-            "Traz do Termius deste computador os servidores, chaves e grupos que faltam. Não \
-             repete nem substitui. O Termius precisa estar fechado.",
+            "Brings in from this computer's Termius the servers, keys and groups that are missing. It does not \
+             repeat or replace. Termius must be closed.",
             json!({}),
             &[],
         ),
@@ -124,11 +126,11 @@ pub(super) fn to_app(tool: &str, arguments: &Value) -> Option<Value> {
 
 pub(super) fn to_text(tool: &str, data: &Value) -> String {
     match tool {
-        // Como JSON: nome e grupo são texto livre e não podem se confundir com
-        // o resto da linha.
+        // As JSON: name and group are free text and must not be confused with
+        // the rest of the line.
         "list_connections" => data.to_string(),
-        "save_connection" => format!("Feito. Id: {}", data["id"].as_str().unwrap_or_default()),
-        "import_termius" => format!("Importado: {data}"),
-        _ => "Feito.".into(),
+        "save_connection" => format!("Done. Id: {}", data["id"].as_str().unwrap_or_default()),
+        "import_termius" => format!("Imported: {data}"),
+        _ => "Done.".into(),
     }
 }

@@ -1,4 +1,4 @@
-//! Servidor SSH de mentira, em `127.0.0.1` e porta sorteada.
+//! A fake SSH server, on `127.0.0.1` and a random port.
 
 use std::sync::{Arc, Mutex};
 
@@ -22,12 +22,12 @@ pub struct TestServer {
 
 impl TestServer {
     pub async fn start() -> Self {
-        let key = generate(KeyAlgorithm::Ed25519, "teste", None).expect("chave");
-        let key = russh::keys::decode_secret_key(key.private_key.expose(), None).expect("ler");
+        let key = generate(KeyAlgorithm::Ed25519, "test", None).expect("key");
+        let key = russh::keys::decode_secret_key(key.private_key.expose(), None).expect("read");
         let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
             .await
-            .expect("porta");
-        let port = listener.local_addr().expect("endereco").port();
+            .expect("port");
+        let port = listener.local_addr().expect("address").port();
         let host_key = trusted_from("127.0.0.1", port, key.public_key());
         let config = Arc::new(server::Config {
             keys: vec![key],
@@ -45,7 +45,7 @@ impl TestServer {
                 let joined = Arc::clone(&joined);
                 tokio::spawn(async move {
                     if let Ok(running) = server::run_stream(config, stream, handler).await {
-                        joined.lock().expect("clientes").push(running.handle());
+                        joined.lock().expect("clients").push(running.handle());
                         let _ = running.await;
                     }
                 });
@@ -59,9 +59,9 @@ impl TestServer {
         }
     }
 
-    /// Como um servidor que reinicia.
+    /// Like a server that restarts.
     pub async fn drop_all(&self) {
-        let clients = std::mem::take(&mut *self.clients.lock().expect("clientes"));
+        let clients = std::mem::take(&mut *self.clients.lock().expect("clients"));
         for client in clients {
             let reason = russh::Disconnect::ByApplication;
             let _ = client
@@ -75,14 +75,14 @@ impl TestServer {
         let hosts = std::slice::from_ref(&self.host_key);
         SshSession::connect("127.0.0.1", self.port, USER, credential, hosts)
             .await
-            .unwrap_or_else(|error| panic!("conectar: {error}"))
+            .unwrap_or_else(|error| panic!("connect: {error}"))
     }
 
     pub fn commands(&self) -> Vec<String> {
-        self.commands.lock().expect("comandos").clone()
+        self.commands.lock().expect("commands").clone()
     }
 
-    /// Espera o comando chegar.
+    /// Waits for the command to arrive.
     pub async fn received(&self, command: &str) {
         while !self.commands().iter().any(|seen| seen == command) {
             tokio::time::sleep(std::time::Duration::from_millis(5)).await;
@@ -90,7 +90,7 @@ impl TestServer {
     }
 }
 
-/// A autoridade em que o servidor confia.
+/// The authority the server trusts.
 pub fn authority() -> russh::keys::PrivateKey {
     russh::keys::ssh_key::private::Ed25519Keypair::from_seed(&[5; 32]).into()
 }
@@ -108,7 +108,7 @@ impl server::Handler for Handler {
         })
     }
 
-    /// Só certificado assinado por `authority`.
+    /// Only a certificate signed by `authority`.
     async fn auth_openssh_certificate(
         &mut self,
         user: &str,
@@ -132,8 +132,8 @@ impl server::Handler for Handler {
         Ok(())
     }
 
-    /// `derrubar` fecha a conexão; `misto` responde e sai com 3; `parado` não termina; `enxurrada` escreve
-    /// sem parar; `gotas` escreve aos poucos; o resto devolve o próprio comando.
+    /// `derrubar` closes the connection; `misto` answers and exits with 3; `parado` never ends; `enxurrada` writes
+    /// without stopping; `gotas` writes bit by bit; anything else returns the command itself.
     async fn exec_request(
         &mut self,
         channel: ChannelId,
@@ -141,7 +141,7 @@ impl server::Handler for Handler {
         session: &mut Session,
     ) -> Result<(), Self::Error> {
         let command = String::from_utf8_lossy(data).into_owned();
-        self.0.lock().expect("comandos").push(command.clone());
+        self.0.lock().expect("commands").push(command.clone());
         session.channel_success(channel)?;
         let (text, code) = match command.as_str() {
             "parado" => return Ok(()),

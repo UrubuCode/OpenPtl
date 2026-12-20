@@ -1,7 +1,7 @@
-//! Leitura e entrada de uma sessao aberta: cursor, tipo e colagem.
+//! Reading and input of an open session: cursor, kind and paste.
 //!
-//! Separado de `sessions`, que ja cuida do ciclo de vida e passou do limite
-//! de linhas. Aqui so entra o que a interface consulta ou envia.
+//! Separate from `sessions`, which already handles the lifecycle and went
+//! past the line limit. Only what the interface queries or sends goes here.
 
 use std::sync::Arc;
 
@@ -9,7 +9,7 @@ use super::sessions::SessionState;
 use super::Backend;
 
 impl Backend {
-    /// Onde está o cursor da sessão, em (coluna, linha).
+    /// Where the session's cursor is, as (column, row).
     pub fn terminal_cursor(&self, session_id: &str) -> (i32, i32) {
         let emulator = {
             let Ok(sessions) = self.sessions.lock() else {
@@ -26,10 +26,10 @@ impl Backend {
 }
 
 impl Backend {
-    /// A sessão é só de navegação, sem shell?
+    /// Is the session browsing only, with no shell?
     ///
-    /// Decide o tipo do bloco: um perfil só de SFTP abre explorador de
-    /// arquivos, não terminal.
+    /// Decides the block's kind: an SFTP-only profile opens a file browser,
+    /// not a terminal.
     pub fn session_is_browsing(&self, session_id: &str) -> bool {
         self.sessions
             .lock()
@@ -38,13 +38,13 @@ impl Backend {
             .unwrap_or(false)
     }
 
-    /// A sessão está pronta para receber um pedido de SFTP?
+    /// Is the session ready to receive an SFTP request?
     ///
-    /// Diferente de `session_is_browsing`, que responde pela INTENÇÃO: aquele
-    /// é um sinalizador gravado na abertura e já vale verdadeiro antes do
-    /// handshake. Confundir os dois foi o que fez o explorador pedir a
-    /// listagem no instante em que o bloco nasceu, receber "a conexão ainda
-    /// está abrindo" e nunca mais tentar.
+    /// Different from `session_is_browsing`, which answers for INTENT: that
+    /// one is a flag recorded at opening and is already true before the
+    /// handshake. Mixing the two up is what made the browser ask for the
+    /// listing the instant the block was born, get "the connection is still
+    /// opening", and never try again.
     pub fn session_is_live(&self, session_id: &str) -> bool {
         self.sessions
             .lock()
@@ -59,16 +59,16 @@ impl Backend {
             })
             .unwrap_or(false)
     }
-    /// O perfil só faz transferência de arquivos?
+    /// Does the profile only do file transfer?
     ///
-    /// Lido do perfil e não da sessão: o bloco abre antes do handshake
-    /// terminar, então o estado ainda é `Connecting`.
+    /// Read from the profile and not the session: the block opens before the
+    /// handshake finishes, so the state is still `Connecting`.
     pub fn profile_is_browsing(&self, profile_id: &str) -> bool {
         self.connection(profile_id)
             .map(|profile| {
-                // Pergunta a tabela de protocolos, e nao a dois nomes fixos:
-                // quando o RDP entrar, "so arquivos" tera de continuar
-                // significando "nenhum dos protocolos abre terminal".
+                // Asks the protocol table, not two fixed names: when RDP
+                // arrives, "files only" must keep meaning "none of the
+                // protocols opens a terminal".
                 let supported = profile.protocols.clone();
                 crate::libs::protocols::has_files(&supported)
                     && !crate::libs::protocols::has_shell(&supported)
@@ -78,12 +78,13 @@ impl Backend {
 }
 
 impl Backend {
-    /// Cola texto na sessão, entre colchetes quando o programa remoto pediu.
+    /// Pastes text into the session, bracketed when the remote program asked.
     ///
-    /// A colagem entre colchetes é de segurança, não de conforto: envolvida em
-    /// `ESC[200~`/`ESC[201~`, o shell trata o conteúdo como texto e NÃO o
-    /// executa, mesmo que traga uma quebra de linha. Sem isso, colar algo que
-    /// termina em nova linha roda o comando sem o usuário confirmar.
+    /// Bracketed paste is for safety, not comfort: wrapped in
+    /// `ESC[200~`/`ESC[201~`, the shell treats the content as text and does
+    /// NOT execute it, even if it carries a line break. Without it, pasting
+    /// something that ends in a newline runs the command without the user
+    /// confirming.
     pub fn session_paste(&self, id: &str, bytes: Vec<u8>) {
         let emulator = self
             .sessions

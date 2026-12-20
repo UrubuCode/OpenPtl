@@ -1,12 +1,12 @@
-//! Sincronização do cofre por log de mutações, com o Google Drive ou o
-//! GitHub como destino.
+//! Vault synchronization through a mutation log, with Google Drive or
+//! GitHub as the destination.
 //!
-//! O Drive não oferece compare-and-swap, então nada compartilhado é
-//! reescrito: cada alteração vira um arquivo imutável e a convergência sai do
-//! relógio lógico dentro do payload, não da ordem de chegada.
+//! Drive offers no compare-and-swap, so nothing shared is rewritten: each
+//! change becomes an immutable file and convergence comes from the logical
+//! clock inside the payload, not from arrival order.
 //!
-//! Recuperação em aparelho novo (`probe_remote`, `read_remote_header`) e
-//! remoção do backup remoto existem no domínio mas ainda não têm tela.
+//! Recovery on a new device (`probe_remote`, `read_remote_header`) and removal
+//! of the existing remote backup exist in the domain but have no screen yet.
 #![allow(dead_code)]
 
 use crate::libs::cancel::CancelToken;
@@ -90,9 +90,9 @@ fn auth_endpoints_store() -> &'static StdMutex<(String, Vec<String>)> {
     AUTH_ENDPOINTS.get_or_init(|| StdMutex::new((String::new(), Vec::new())))
 }
 
-/// Guarda qual servidor de auth usar. As operações de Drive renovam o token
-/// sozinhas, e passar o endereço em cada chamada só espalharia o mesmo dado
-/// por toda a fachada.
+/// Remembers which auth server to use. The Drive operations renew the token
+/// on their own, and passing the address on every call would only spread the
+/// same piece of data across the whole facade.
 pub(crate) fn set_auth_endpoints(address: String, fallbacks: Vec<String>) {
     if let Ok(mut guard) = auth_endpoints_store().lock() {
         *guard = (address, fallbacks);
@@ -110,20 +110,20 @@ fn cancelled_state() -> SyncState {
     SyncState::idle("sync_cancelled")
 }
 
-/// Estado que a interface mostra depois de um cancelamento.
+/// State the interface shows after a cancellation.
 pub fn cancelled_sync_state() -> SyncState {
     cancelled_state()
 }
 
 #[derive(Default)]
 pub struct SyncManager {
-    /// Destino das próximas operações. Quem escolhe é o cofre aberto; o
-    /// padrão é o Drive.
+    /// Destination of the next operations. Whoever chooses is the open vault; the
+    /// default is Drive.
     target: SyncTarget,
 }
 
-/// Publica o andamento de uma etapa longa. O rótulo já vem pronto para
-/// exibição.
+/// Publishes the progress of a long step. The label already arrives ready to
+/// be displayed.
 fn report_progress(
     reporter: &Reporter,
     stage: &str,

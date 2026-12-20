@@ -1,5 +1,5 @@
-// Troca de senha mestre, reset do cofre e gestão de servidores de auth ainda
-// não têm tela.
+// Changing the master password, vault reset and auth server management still
+// have no screen.
 #![allow(dead_code)]
 
 use std::{
@@ -67,10 +67,10 @@ pub use site_archive::{OldPassword, TrashedLogin};
 pub use site_logins::{normalize_site, replace_sites, sites_are_exact};
 pub(crate) use storage::*;
 
-/// Identidade da sessão aberta, com o token que a derruba.
+/// Identity of the open session, with the token that brings it down.
 ///
-/// O `Drop` cancela: trancar, trocar de cofre ou encerrar o aplicativo
-/// interrompe a rodada sem depender de alguém lembrar de cancelar.
+/// The `Drop` cancels: locking, switching vaults or shutting down the application
+/// interrupts the round without depending on anyone remembering to cancel.
 #[derive(Debug)]
 struct SessionGuard {
     id: uuid::Uuid,
@@ -95,25 +95,25 @@ pub use session::SyncSession;
 
 pub use registry::VaultRegistry;
 
-// Sem `Clone`: a sessão é única por cofre aberto, e clonar o runtime
-// duplicaria a prova de posse.
+// No `Clone`: the session is unique per open vault, and cloning the runtime
+// would duplicate the proof of possession.
 #[derive(Debug, Default)]
 struct VaultRuntime {
     unlocked: bool,
-    /// Chave mestra em claro só enquanto o cofre está aberto.
+    /// Master key in the clear only while the vault is open.
     master: Option<Zeroizing<[u8; 32]>>,
     kdf: Option<KdfParams>,
     payload: Option<VaultPayload>,
     created_at: Option<i64>,
-    /// Trava a captura enquanto o cofre está sendo reescrito a partir do log:
-    /// sem ela, materializar geraria mutações descrevendo o que acabou de
-    /// chegar de outro aparelho.
+    /// Blocks capture while the vault is being rewritten from the log:
+    /// without it, materializing would generate mutations describing what had just
+    /// arrived from another device.
     materializing: bool,
-    /// Prova de que este cofre está destrancado. Trocar de cofre ou trancar
-    /// derruba a sessão, e com ela qualquer rodada de sincronia em voo.
+    /// Proof that this vault is unlocked. Switching vaults or locking
+    /// drops the session, and with it any sync round in flight.
     session: Option<SessionGuard>,
-    /// Dispara só ao trancar. `session` não serve para isso: cancelar uma
-    /// rodada de sincronia também a troca.
+    /// Fires only on locking. `session` will not do for this: cancelling a
+    /// sync round also swaps it.
     open: Option<CancelOnDrop>,
 }
 
@@ -129,18 +129,18 @@ pub struct VaultManager {
     runtime: VaultRuntime,
 }
 
-/// A chave mestra embrulhada pela chave derivada da senha.
+/// The master key wrapped by the key derived from the password.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WrappedKey {
     pub nonce: [u8; 24],
     pub ciphertext: Vec<u8>,
 }
 
-/// Cabeçalho do cofre, em `openptl.bin`. Não é cifrado, mas o AEAD do embrulho
-/// autentica os parâmetros do KDF, então adulterá-los invalida o embrulho em
-/// vez de baratear um ataque.
+/// Header of the vault, in `openptl.bin`. It is not encrypted, but the wrapper's AEAD
+/// authenticates the KDF parameters, so tampering with them invalidates the wrapper
+/// instead of making an attack cheaper.
 ///
-/// Não há verificador de chave: desembrulhar é a verificação.
+/// There is no key verifier: unwrapping is the verification.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct OpenPtlBin {
     version: u32,
@@ -159,12 +159,12 @@ pub(crate) struct EncryptedBin {
 }
 
 impl VaultManager {
-    /// Abre o cofre que vive num diretório. Quem escolhe o diretório é o
-    /// `VaultRegistry`: o gerenciador não sabe que existem outros cofres, o
-    /// que mantém cada um isolado do resto.
+    /// Opens the vault that lives in a directory. Whoever chooses the directory is the
+    /// `VaultRegistry`: the manager does not know other vaults exist, which
+    /// keeps each one isolated from the rest.
     pub fn open_at(storage_root: std::path::PathBuf) -> Result<Self> {
         fs::create_dir_all(&storage_root)
-            .with_context(|| format!("Falha ao criar diretorio {}", storage_root.display()))?;
+            .with_context(|| format!("Failed to create directory {}", storage_root.display()))?;
 
         Ok(Self {
             openptl_path: storage_root.join(OPENPTL_FILE_NAME),
@@ -179,7 +179,7 @@ impl VaultManager {
         })
     }
 
-    /// Pasta onde os arquivos criptografados do cofre vivem.
+    /// Folder where the vault's encrypted files live.
     pub fn storage_path(&self) -> PathBuf {
         self.storage_root.clone()
     }

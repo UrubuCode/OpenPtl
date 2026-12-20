@@ -1,7 +1,8 @@
-//! O bloco de cada conexão da IA, na área de trabalho ou em janela própria.
+//! The block of each AI connection, in the workspace or in its own window.
 //!
-//! Uma regra só: conexão sem bloco é cortada. Fechar o bloco, a aba ou a janela
-//! dá no mesmo, e nunca há uma IA conectada fora da vista do usuário.
+//! One rule: a connection with no block is cut. Closing the block, the tab or
+//! the window all come to the same thing, and an AI is never connected out of
+//! the user's sight.
 
 use std::collections::HashSet;
 
@@ -12,13 +13,13 @@ use super::{detach_flow, session_flow};
 use super::{AgentScreenRow, AgentStore, AppWindow, BlockKind, Section, ShellStore};
 use crate::backend::{AgentScreen, Backend};
 
-/// Conexões que já ganharam bloco.
+/// Connections that already got a block.
 #[derive(Default)]
 pub struct Shown(HashSet<String>);
 
 pub fn sync(window: &AppWindow, backend: &Backend, shown: &mut Shown) {
     let mut screens = backend.agent_screens();
-    // O cofre trancou ou outra conexão tomou o lugar: a tela já não existe.
+    // The vault locked or another connection took its place: the screen no longer exists.
     let gone = |id: &String| !screens.iter().any(|screen| screen.id == *id);
     let lost: Vec<String> = shown.0.iter().filter(|id| gone(id)).cloned().collect();
     for id in &lost {
@@ -49,14 +50,14 @@ pub fn sync(window: &AppWindow, backend: &Backend, shown: &mut Shown) {
     detach_flow::refresh(window, backend);
 }
 
-/// Alguma conexão perdeu o bloco desde a última conferência?
+/// Did any connection lose its block since the last check?
 pub fn closed_by_user(shown: &Shown) -> bool {
     let mut known = shown.0.iter();
     known.any(|id| !has_block(id) && !detach_flow::is_open(id))
 }
 
-/// Troca só o conteúdo quando as telas são as mesmas: um modelo novo recriaria
-/// os elementos a cada pedaço de saída.
+/// Swaps only the content when the screens are the same: a new model would
+/// recreate the elements on every piece of output.
 fn draw(window: &AppWindow, backend: &Backend, screens: &[AgentScreen]) {
     let rows = screens.iter().map(|screen| AgentScreenRow {
         session: screen.id.as_str().into(),

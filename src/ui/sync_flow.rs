@@ -1,8 +1,7 @@
-//! Sincronização do cofre com o Google Drive.
+//! Synchronization of the vault with Google Drive.
 //!
-//! Login, envio e recebimento rodam no runtime; o andamento chega pelo relator
-//! compartilhado, lido num temporizador. Nenhuma etapa longa toca a thread de
-//! desenho.
+//! Login, upload and download run on the runtime; progress arrives through the
+//! shared reporter, read on a timer. No long step touches the drawing thread.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -13,8 +12,8 @@ use super::{AppWindow, ServerRow, SyncStore};
 use crate::backend::Backend;
 use crate::libs::models::{SyncDestination, SyncTarget};
 
-/// Cadência de leitura do andamento. O login espera ação do usuário no
-/// navegador, então uma atualização por segundo basta.
+/// How often progress is read. The login waits for the user to act in the
+/// browser, so one update per second is enough.
 const REFRESH_INTERVAL: Duration = Duration::from_millis(500);
 
 pub fn bind(window: &AppWindow, backend: Arc<Backend>) -> Timer {
@@ -79,7 +78,7 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) -> Timer {
     start_refresh(window, backend)
 }
 
-/// Escolha do destino e páginas do GitHub.
+/// Destination choice and the GitHub pages.
 fn bind_github(window: &AppWindow, backend: Arc<Backend>) {
     let handle = window.as_weak();
     let choosing = Arc::clone(&backend);
@@ -138,10 +137,12 @@ fn bind_github(window: &AppWindow, backend: Arc<Backend>) {
         });
 }
 
-/// Busca a lista oficial no repositório e mescla com os servidores locais.
+/// Fetches the official list from the repository and merges it with the local
+/// servers.
 ///
-/// A consulta é assíncrona e o resultado volta pelo event loop: falhar aqui
-/// não atrapalha nada, o aplicativo segue com o que o cofre já conhece.
+/// The query is asynchronous and the result comes back through the event loop:
+/// failing here disturbs nothing, the application carries on with what the
+/// vault already knows.
 fn refresh_servers_from_repository(window: &AppWindow, backend: &Backend) {
     let handle = window.as_weak();
     backend.refresh_auth_servers(move |outcome| {
@@ -195,7 +196,7 @@ pub fn refresh(window: &AppWindow, backend: &Backend) {
     store.set_install_url(backend.github_install_url().unwrap_or_default().into());
     store.set_status_line(backend.sync_status_line().into());
 
-    // O código só vale enquanto o login espera: conectado, ele some.
+    // The code only matters while the login is waiting: once connected, it goes away.
     let state = reporter.state().filter(|state| github && !state.connected);
     let waiting = state.as_ref().filter(|state| state.status == "running");
     let code = waiting.and_then(|state| state.pending_user_code.clone());
@@ -203,8 +204,8 @@ pub fn refresh(window: &AppWindow, backend: &Backend) {
     store.set_device_code(code.unwrap_or_default().into());
     store.set_device_url(url.unwrap_or_default().into());
 
-    // A chave da mensagem do código não é texto para o usuário: o painel já
-    // mostra o código e o endereço.
+    // The code message's key is not text for the user: the panel already shows
+    // the code and the address.
     let message = reporter.message().message;
     let message = if message == "sync_login_github_code" {
         String::new()
@@ -219,13 +220,13 @@ pub fn refresh(window: &AppWindow, backend: &Backend) {
             .unwrap_or(0),
     );
 
-    // Uma etapa concluída solta os botões: o estado final chega sem progresso.
+    // A finished step releases the buttons: the final state arrives without progress.
     if reporter.current_progress().is_none() {
         window.global::<SyncStore>().set_busy(false);
     }
 }
 
-/// Identificação da conta: o nome quando o servidor manda um, senão o e-mail.
+/// Account identification: the name when the server sends one, otherwise the email.
 fn account_label(user: &crate::libs::models::SyncLoggedUser) -> String {
     let name = user.name.as_deref().unwrap_or_default().trim().to_owned();
     if !name.is_empty() {
@@ -234,16 +235,16 @@ fn account_label(user: &crate::libs::models::SyncLoggedUser) -> String {
     user.email.as_deref().unwrap_or_default().trim().to_owned()
 }
 
-/// Preferência de sincronização automática do cofre que acabou de abrir. Lida
-/// só na abertura e na troca: ler o arquivo cifrado a cada meio segundo seria
-/// trabalho à toa.
+/// Automatic synchronization preference of the vault that just opened. Read
+/// only on opening and on switching: reading the encrypted file every half
+/// second would be wasted work.
 pub fn refresh_auto_sync(window: &AppWindow, backend: &Backend) {
     window
         .global::<SyncStore>()
         .set_auto_sync(backend.auto_sync_enabled());
 }
 
-/// Lista de servidores de autenticação e qual está escolhido.
+/// List of authentication servers and which one is chosen.
 pub fn refresh_servers(window: &AppWindow, backend: &Backend) {
     let Ok(servers) = backend.auth_servers() else {
         return;
@@ -270,8 +271,8 @@ pub fn refresh_servers(window: &AppWindow, backend: &Backend) {
         .set_selected_server(selected.as_str().into());
 }
 
-/// Iniciais mostradas no avatar. O Slint não indexa string, então a montagem
-/// acontece aqui.
+/// Initials shown on the avatar. Slint cannot index a string, so the assembly
+/// happens here.
 fn initials_of(label: &str) -> String {
     let mut parts = label.split_whitespace();
     let first = parts.next().and_then(|part| part.chars().next());

@@ -1,8 +1,8 @@
-//! O que o aplicativo e a ponte do navegador precisam combinar: o formato do
-//! quadro e o endereço do canal local.
+//! What the application and the browser bridge must agree on: the frame
+//! format and the address of the local channel.
 //!
-//! Compilado nos dois binários. Só depende da biblioteca padrão e do resumo,
-//! para a ponte continuar sem conhecer o cofre.
+//! Compiled into both binaries. It depends only on the standard library and the
+//! digest, so the bridge keeps not knowing the vault.
 
 use std::io::{self, ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
@@ -10,23 +10,23 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 pub const PROTOCOL_VERSION: u32 = 1;
-/// Teto de uma mensagem. As nossas têm centenas de bytes; sem teto, um
-/// comprimento forjado reservaria gigabytes.
+/// Ceiling of one message. Ours are hundreds of bytes; without a ceiling, a
+/// forged length would reserve gigabytes.
 pub const MAX_MESSAGE: usize = 64 * 1024;
 
-/// Endereço do canal do aplicativo que usa este diretório de dados.
+/// Address of the channel of the application that uses this data directory.
 ///
-/// Deriva do mesmo diretório que a trava de instância protege: uma instância,
-/// um canal. No Windows os pipes vivem num espaço de nomes único, daí o resumo.
+/// It derives from the same directory the instance lock protects: one instance,
+/// one channel. On Windows pipes live in a single namespace, hence the digest.
 pub fn channel_path(storage_root: &Path) -> PathBuf {
     named_channel(storage_root, "browser")
 }
 
-/// Versão do que se fala no canal da IA, em `backend/agent/server.rs`.
-#[allow(dead_code)] // A ponte do navegador compila este arquivo e não a usa.
+/// Version of what is spoken on the AI channel, in `backend/agent/server.rs`.
+#[allow(dead_code)] // The browser bridge compiles this file and does not use it.
 pub const AGENT_PROTOCOL_VERSION: u32 = 1;
 
-/// Canal separado do da extensão, com o mesmo cuidado de endereço.
+/// Channel separate from the extension's, with the same care over the address.
 #[allow(dead_code)]
 pub fn agent_channel_path(storage_root: &Path) -> PathBuf {
     named_channel(storage_root, "agent")
@@ -45,8 +45,8 @@ fn named_channel(storage_root: &Path, kind: &str) -> PathBuf {
     storage_root.join(format!("{kind}.sock"))
 }
 
-/// Quadro do navegador: comprimento em 4 bytes, na ordem nativa, e JSON em
-/// UTF-8. `None` quando o outro lado fecha entre duas mensagens.
+/// Browser frame: length in 4 bytes, in native order, and JSON in
+/// UTF-8. `None` when the other side closes between two messages.
 pub fn read_frame(input: &mut impl Read) -> io::Result<Option<Vec<u8>>> {
     let mut length = [0u8; 4];
     match input.read_exact(&mut length) {
@@ -72,7 +72,7 @@ pub fn frame_length(prefix: [u8; 4]) -> io::Result<usize> {
     Ok(length)
 }
 
-/// Prefixo e corpo num só bloco, para sair numa escrita.
+/// Prefix and body in a single block, so it goes out in one write.
 pub fn frame(body: &[u8]) -> io::Result<Vec<u8>> {
     if body.len() > MAX_MESSAGE {
         return Err(too_big());
@@ -99,11 +99,11 @@ mod tests {
     #[test]
     fn a_frame_survives_the_round_trip() {
         let mut raw = Vec::new();
-        write_frame(&mut raw, "João".as_bytes()).expect("escrever");
+        write_frame(&mut raw, "João".as_bytes()).expect("write");
         let mut input = raw.as_slice();
-        let body = read_frame(&mut input).expect("ler").expect("quadro");
+        let body = read_frame(&mut input).expect("read").expect("frame");
         assert_eq!(body, "João".as_bytes());
-        assert!(read_frame(&mut input).expect("fim").is_none());
+        assert!(read_frame(&mut input).expect("end").is_none());
     }
 
     #[test]

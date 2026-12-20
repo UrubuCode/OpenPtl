@@ -1,8 +1,8 @@
-//! O explorador remoto dentro de uma janela destacada.
+//! The remote explorer inside a detached window.
 //!
-//! A janela tem a própria lista, e não o `FileStore` do painel: globais não
-//! atravessam janela no Slint, e mesmo que atravessassem, as duas podem estar
-//! em pastas diferentes — um estado só faria uma arrastar a outra.
+//! The window has its own list, not the panel's `FileStore`: globals do not cross
+//! windows in Slint, and even if they did, the two may be in different folders — a
+//! single state would make one drag the other along.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -11,6 +11,7 @@ use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use super::{AppWindow, BlockWindow, FileStore, TransferRow};
 use crate::backend::Backend;
+use crate::lang;
 
 pub fn bind(window: &BlockWindow, main: &AppWindow, backend: Arc<Backend>, session_id: &str) {
     let handle = window.as_weak();
@@ -167,7 +168,7 @@ pub fn bind(window: &BlockWindow, main: &AppWindow, backend: Arc<Backend>, sessi
         };
         let dir = window.get_path().to_string();
         window.set_permissions_open(false);
-        // Preserva setuid, setgid e sticky, que nao estao nas nove chaves.
+        // Preserves setuid, setgid and sticky, which are not in the nine keys.
         let kept = window.get_permissions_bits().max(0) as u32 & 0o7000;
         match facade.sftp_chmod(&id, &path, (mode.max(0) as u32 & 0o777) | kept) {
             Ok(()) => list(&window, &facade, &id, &dir),
@@ -177,9 +178,9 @@ pub fn bind(window: &BlockWindow, main: &AppWindow, backend: Arc<Backend>, sessi
 
     window.on_copy_path_requested(|path| super::clipboard::copy(&path));
 
-    // Abrir no editor volta para a janela principal: o editor rasteriza numa
-    // imagem que vive no `FileStore` dela, e globais nao atravessam janela.
-    // Dois editores, um por janela, seriam dois estados do mesmo arquivo.
+    // Opening in the editor goes back to the main window: the editor rasterizes into
+    // an image that lives in its `FileStore`, and globals do not cross windows. Two
+    // editors, one per window, would be two states of the same file.
     let editing = main.as_weak();
     window.on_edit_requested(move |path| {
         if let Some(main) = editing.upgrade() {
@@ -189,7 +190,7 @@ pub fn bind(window: &BlockWindow, main: &AppWindow, backend: Arc<Backend>, sessi
     });
 }
 
-/// Põe a transferência na fila e devolve o id dela.
+/// Puts the transfer in the queue and returns its id.
 fn queue(window: &BlockWindow, name: &str, direction: &str) -> String {
     let id = uuid::Uuid::new_v4().to_string();
     let mut rows: Vec<TransferRow> = window.get_transfers().iter().collect();
@@ -198,7 +199,7 @@ fn queue(window: &BlockWindow, name: &str, direction: &str) -> String {
         name: name.into(),
         direction: direction.into(),
         progress: 0,
-        detail: "em andamento".into(),
+        detail: lang::tr("In progress").into(),
         failed: false,
         done: false,
     });
@@ -206,7 +207,7 @@ fn queue(window: &BlockWindow, name: &str, direction: &str) -> String {
     id
 }
 
-/// Fecha a linha da fila, de volta no laço de eventos.
+/// Closes the queue row, back on the event loop.
 fn settle(handle: slint::Weak<BlockWindow>, id: String, outcome: anyhow::Result<String>) {
     let _ = handle.upgrade_in_event_loop(move |window| {
         let (detail, failed) = match outcome {
@@ -231,7 +232,7 @@ fn settle(handle: slint::Weak<BlockWindow>, id: String, outcome: anyhow::Result<
     });
 }
 
-/// Lê um diretório remoto e publica as linhas nesta janela.
+/// Reads a remote directory and publishes the rows in this window.
 pub(super) fn list(window: &BlockWindow, backend: &Backend, session_id: &str, path: &str) {
     match super::files_flow::listing(backend, session_id, path) {
         Ok(found) => {

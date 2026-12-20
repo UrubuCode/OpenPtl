@@ -1,4 +1,4 @@
-//! Importar de outro programa, hoje o Termius: a leitura e a gravação rodam fora do laço de eventos.
+//! Importing from another program, today Termius: reading and writing run outside the event loop.
 
 use std::sync::Arc;
 
@@ -8,6 +8,7 @@ use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use super::{connections_flow, keychain_flow, known_hosts_flow};
 use super::{AppWindow, TermiusRow, TermiusStep, TermiusStore};
 use crate::backend::{Backend, TermiusSummary};
+use crate::lang;
 
 pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
     let store = window.global::<TermiusStore>();
@@ -34,7 +35,7 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
     let handle = window.as_weak();
     store.on_dismissed(move || {
         if let Some(window) = handle.upgrade() {
-            // No meio de uma gravação, fechar esconderia o resultado.
+            // In the middle of a write, closing would hide the result.
             if !window.global::<TermiusStore>().get_busy() {
                 reset(&window);
             }
@@ -71,7 +72,7 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
     });
 }
 
-/// Um pedido por vez.
+/// One request at a time.
 fn begin(handle: &slint::Weak<AppWindow>) -> Option<AppWindow> {
     let window = handle.upgrade()?;
     let store = window.global::<TermiusStore>();
@@ -112,7 +113,14 @@ fn show(window: &AppWindow, outcome: Result<TermiusSummary>, step: TermiusStep) 
         .map(|host| TermiusRow {
             name: host.name.as_str().into(),
             address: host.address.as_str().into(),
-            credential: host.credential.into(),
+            // The plan carries an identifier; what the row shows is the
+            // sentence for it, translated here.
+            credential: match host.credential {
+                "ssh_key" => lang::tr("SSH key"),
+                "password" => lang::tr("password"),
+                _ => lang::tr("no credential"),
+            }
+            .into(),
             repeated: host.repeated,
         })
         .collect();
@@ -120,39 +128,40 @@ fn show(window: &AppWindow, outcome: Result<TermiusSummary>, step: TermiusStep) 
 }
 
 fn count(total: usize, one: &str, many: &str) -> String {
-    format!("{total} {}", if total == 1 { one } else { many })
+    lang::tr_n(one, many, total as i64)
 }
 
 fn headline(summary: &TermiusSummary, step: TermiusStep) -> String {
     let parts = [
-        (summary.new_hosts, "servidor", "servidores"),
-        (summary.new_keys, "chave SSH", "chaves SSH"),
+        (summary.new_hosts, "{n} server", "{n} servers"),
+        (summary.new_keys, "{n} SSH key", "{n} SSH keys"),
         (
             summary.new_trusted,
-            "servidor confiável",
-            "servidores confiáveis",
+            "{n} trusted server",
+            "{n} trusted servers",
         ),
     ];
     let parts = parts.into_iter().filter(|(total, ..)| *total > 0);
     let parts: Vec<_> = parts
         .map(|(total, one, many)| count(total, one, many))
         .collect();
-    let verb = match step {
-        TermiusStep::Done => "Importado",
-        _ => "A importar",
-    };
+    let done = matches!(step, TermiusStep::Done);
     match parts.as_slice() {
         [] if summary.completed > 0 => match step {
-            TermiusStep::Done => "Credenciais completadas".into(),
-            _ => "Só falta completar credenciais".into(),
+            TermiusStep::Done => lang::tr("Credentials completed"),
+            _ => lang::tr("Only credentials left to complete"),
         },
         [] if summary.organized > 0 => match step {
-            TermiusStep::Done => "Pastas organizadas".into(),
-            _ => "Só falta organizar as pastas".into(),
+            TermiusStep::Done => lang::tr("Folders organized"),
+            _ => lang::tr("Only folders left to organize"),
         },
-        [] => "Nada novo: o que está no Termius já está neste cofre.".into(),
-        [only] => format!("{verb}: {only}"),
-        [first @ .., last] => format!("{verb}: {} e {last}", first.join(", ")),
+        [] => lang::tr("Nothing new: what is in Termius is already in this vault."),
+        [only] if done => lang::tr_args("Imported: {}", &[only]),
+        [only] => lang::tr_args("Importing: {}", &[only]),
+        [first @ .., last] if done => {
+            lang::tr_args("Imported: {} and {}", &[&first.join(", "), last])
+        }
+        [first @ .., last] => lang::tr_args("Importing: {} and {}", &[&first.join(", "), last]),
     }
 }
 
@@ -160,44 +169,42 @@ fn notes(summary: &TermiusSummary) -> String {
     let repeated = summary.hosts.iter().filter(|host| host.repeated).count();
     let repeated = repeated.saturating_sub(summary.organized + summary.completed);
     let bare = summary.hosts.iter().filter(|host| !host.repeated);
-    let bare = bare
-        .filter(|host| host.credential == "sem credencial")
-        .count();
+    let bare = bare.filter(|host| host.credential == "none").count();
     let lines = [
         (
             summary.completed,
-            "já está no cofre sem credencial e recebe a do Termius.",
-            "já estão no cofre sem credencial e recebem a do Termius.",
+            "{n} is already in the vault without a credential and gets the one from Termius.",
+            "{n} are already in the vault without a credential and get the ones from Termius.",
         ),
         (
             summary.organized,
-            "já está no cofre e vai para a pasta dela.",
-            "já estão no cofre e vão para as pastas delas.",
+            "{n} is already in the vault and moves to its folder.",
+            "{n} are already in the vault and move to their folders.",
         ),
         (
             repeated,
-            "já está no cofre e fica como está.",
-            "já estão no cofre e ficam como estão.",
+            "{n} is already in the vault and stays as it is.",
+            "{n} are already in the vault and stay as they are.",
         ),
         (
             bare,
-            "não tem senha nem chave no Termius: complete depois.",
-            "não têm senha nem chave no Termius: complete depois.",
+            "{n} has no password or key in Termius: complete it later.",
+            "{n} have no password or key in Termius: complete them later.",
         ),
         (
             summary.dropped_passwords,
-            "tinha chave e senha: veio a chave.",
-            "tinham chave e senha: veio a chave.",
+            "{n} had a key and a password: the key came over.",
+            "{n} had keys and passwords: the keys came over.",
         ),
         (
             summary.conflicts,
-            "servidor confiável tem outra identidade neste cofre e não foi trocado.",
-            "servidores confiáveis têm outra identidade neste cofre e não foram trocados.",
+            "{n} trusted server has another identity in this vault and was not replaced.",
+            "{n} trusted servers have another identity in this vault and were not replaced.",
         ),
         (
             summary.unreadable,
-            "registro não pôde ser lido.",
-            "registros não puderam ser lidos.",
+            "{n} record could not be read.",
+            "{n} records could not be read.",
         ),
     ];
     let lines = lines.into_iter().filter(|(total, ..)| *total > 0);
@@ -226,15 +233,12 @@ mod tests {
         };
         assert_eq!(
             headline(&summary, TermiusStep::Preview),
-            "A importar: 22 servidores, 1 chave SSH e 48 servidores confiáveis"
+            "Importing: 22 servers, 1 SSH key and 48 trusted servers"
         );
         assert_eq!(notes(&summary).lines().count(), 2);
         (summary.new_hosts, summary.new_trusted) = (0, 0);
-        assert_eq!(
-            headline(&summary, TermiusStep::Done),
-            "Importado: 1 chave SSH"
-        );
+        assert_eq!(headline(&summary, TermiusStep::Done), "Imported: 1 SSH key");
         summary.new_keys = 0;
-        assert!(headline(&summary, TermiusStep::Preview).starts_with("Nada novo"));
+        assert!(headline(&summary, TermiusStep::Preview).starts_with("Nothing new"));
     }
 }

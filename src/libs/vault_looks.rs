@@ -1,7 +1,7 @@
-//! Imagem, cor e ícone de cada cofre, para reconhecer o cartão de relance.
+//! Image, colour and icon of each vault, so the card is recognized at a glance.
 //!
-//! Mora fora do cofre, ao lado do índice e em claro, porque a tela de abertura
-//! desenha o cartão antes da senha. Fica só neste aparelho.
+//! It lives outside the vault, next to the index and in the clear, because the
+//! opening screen draws the card before the password. It stays on this device only.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -24,8 +24,8 @@ const MAX_SOURCE_SIDE: u32 = 8192;
 pub struct VaultLook {
     pub colour: String,
     pub icon: String,
-    /// Nome do arquivo em `looks/`. Muda a cada troca: o Slint guarda em
-    /// memória a imagem de um caminho já lido.
+    /// File name in `looks/`. It changes on every swap: Slint keeps the image of
+    /// an already-read path in memory.
     pub image: Option<String>,
 }
 
@@ -35,20 +35,18 @@ pub enum ImageChange {
     Set(RgbaImage),
 }
 
-/// Lê qualquer PNG ou JPEG e devolve o selo: quadrado central, reduzido e
-/// recortado em círculo.
+/// Reads any PNG or JPEG and returns the badge: central square, shrunk and
+/// cropped into a circle.
 pub fn badge(source: &Path) -> Result<RgbaImage> {
     let mut reader = ImageReader::open(source)
-        .context("Nao foi possivel abrir a imagem")?
+        .context("Could not open the image")?
         .with_guessed_format()
-        .context("Nao foi possivel ler a imagem")?;
+        .context("Could not read the image")?;
     let mut limits = Limits::default();
     limits.max_image_width = Some(MAX_SOURCE_SIDE);
     limits.max_image_height = Some(MAX_SOURCE_SIDE);
     reader.limits(limits);
-    let full = reader
-        .decode()
-        .context("A imagem precisa ser PNG ou JPEG")?;
+    let full = reader.decode().context("The image must be PNG or JPEG")?;
 
     let mut out = full
         .resize_to_fill(SIDE, SIDE, FilterType::Lanczos3)
@@ -57,7 +55,7 @@ pub fn badge(source: &Path) -> Result<RgbaImage> {
     for (x, y, pixel) in out.enumerate_pixels_mut() {
         let dx = x as f32 + 0.5 - centre;
         let dy = y as f32 + 0.5 - centre;
-        // Um pixel de transição, para a borda não serrilhar.
+        // One transition pixel, so the edge does not look jagged.
         let cover = (centre - dx.hypot(dy)).clamp(0.0, 1.0);
         pixel.0[3] = (f32::from(pixel.0[3]) * cover) as u8;
     }
@@ -65,14 +63,14 @@ pub fn badge(source: &Path) -> Result<RgbaImage> {
 }
 
 pub fn load(root: &Path) -> BTreeMap<String, VaultLook> {
-    // Aparência não é motivo para travar a abertura: arquivo ruim vira padrão.
+    // Appearance is no reason to block opening: a bad file becomes the default.
     fs::read(root.join(FILE_NAME))
         .ok()
         .and_then(|bytes| serde_json::from_slice(&bytes).ok())
         .unwrap_or_default()
 }
 
-/// O caminho da imagem, só se o nome gravado for um nome de arquivo simples.
+/// The path of the image, only if the stored name is a plain file name.
 pub fn image_path(root: &Path, look: &VaultLook) -> Option<PathBuf> {
     let name = look.image.as_deref()?;
     (Path::new(name).file_name()?.to_str()? == name).then(|| root.join(IMAGES_DIR).join(name))
@@ -86,10 +84,10 @@ pub fn save(root: &Path, id: &str, colour: &str, icon: &str, change: ImageChange
         ImageChange::Remove => None,
         ImageChange::Set(pixels) => {
             let name = format!("{}.png", uuid::Uuid::new_v4().simple());
-            fs::create_dir_all(root.join(IMAGES_DIR)).context("Falha ao criar a pasta")?;
+            fs::create_dir_all(root.join(IMAGES_DIR)).context("Failed to create the folder")?;
             pixels
                 .save(root.join(IMAGES_DIR).join(&name))
-                .context("Falha ao gravar a imagem")?;
+                .context("Failed to save the image")?;
             Some(name)
         }
     };
@@ -105,7 +103,7 @@ pub fn save(root: &Path, id: &str, colour: &str, icon: &str, change: ImageChange
     write(root, &looks)
 }
 
-/// Esquece a aparência de um cofre apagado.
+/// Forgets the appearance of a deleted vault.
 pub fn remove(root: &Path, id: &str) -> Result<()> {
     let mut looks = load(root);
     let Some(look) = looks.remove(id) else {
@@ -123,7 +121,7 @@ fn discard_image(root: &Path, look: &VaultLook) {
 
 fn write(root: &Path, looks: &BTreeMap<String, VaultLook>) -> Result<()> {
     let bytes = serde_json::to_vec(looks).map_err(|error| anyhow!(error))?;
-    fs::write(root.join(FILE_NAME), bytes).context("Falha ao gravar a aparencia do cofre")
+    fs::write(root.join(FILE_NAME), bytes).context("Failed to save the vault appearance")
 }
 
 #[cfg(test)]
@@ -134,14 +132,14 @@ mod tests {
         let path = dir.join("larga.png");
         RgbaImage::from_pixel(300, 100, image::Rgba([200, 10, 10, 255]))
             .save(&path)
-            .expect("imagem de teste");
+            .expect("test image");
         path
     }
 
     #[test]
     fn the_badge_is_a_small_circle() {
         let dir = tempfile::tempdir().expect("dir");
-        let out = badge(&source(dir.path())).expect("selo");
+        let out = badge(&source(dir.path())).expect("badge");
 
         assert_eq!(out.dimensions(), (SIDE, SIDE));
         assert_eq!(out.get_pixel(0, 0).0[3], 0, "o canto fica transparente");
@@ -152,7 +150,7 @@ mod tests {
     fn a_file_that_is_not_an_image_is_refused() {
         let dir = tempfile::tempdir().expect("dir");
         let path = dir.path().join("nota.png");
-        fs::write(&path, b"texto").expect("arquivo");
+        fs::write(&path, b"texto").expect("file");
 
         assert!(badge(&path).is_err());
     }
@@ -161,19 +159,19 @@ mod tests {
     fn replacing_and_removing_leave_no_image_behind() {
         let dir = tempfile::tempdir().expect("dir");
         let root = dir.path();
-        let pixels = badge(&source(root)).expect("selo");
+        let pixels = badge(&source(root)).expect("badge");
 
-        save(root, "a", "azul", "chip", ImageChange::Set(pixels.clone())).expect("salvar");
-        let first = image_path(root, &load(root)["a"]).expect("imagem");
-        save(root, "a", "azul", "chip", ImageChange::Keep).expect("manter");
+        save(root, "a", "azul", "chip", ImageChange::Set(pixels.clone())).expect("save");
+        let first = image_path(root, &load(root)["a"]).expect("image");
+        save(root, "a", "azul", "chip", ImageChange::Keep).expect("keep");
         assert!(first.exists());
 
-        save(root, "a", "verde", "chip", ImageChange::Set(pixels)).expect("trocar");
-        let second = image_path(root, &load(root)["a"]).expect("imagem");
+        save(root, "a", "verde", "chip", ImageChange::Set(pixels)).expect("swap");
+        let second = image_path(root, &load(root)["a"]).expect("image");
         assert!(!first.exists());
         assert!(second.exists());
 
-        remove(root, "a").expect("apagar");
+        remove(root, "a").expect("delete");
         assert!(!second.exists());
         assert!(load(root).is_empty());
     }

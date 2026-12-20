@@ -1,4 +1,4 @@
-//! Pareamento: a extensão mostra um código e o usuário o digita no aplicativo.
+//! Pairing: the extension shows a code and the user types it into the application.
 
 use std::time::{Duration, Instant};
 
@@ -8,25 +8,25 @@ use rand::{rngs::OsRng, RngCore};
 use super::BrowserLink;
 use crate::libs::browser_channel::{commitment, pairing_code, public_bytes, PublicBytes};
 
-/// Tempo para digitar o código.
+/// Time to type the code.
 const PENDING_LIMIT: Duration = Duration::from_secs(5 * 60);
-/// Erros de digitação tolerados. Com seis algarismos, três chances ainda
-/// deixam um impostor com 3 em um milhão.
+/// Typing mistakes tolerated. With six digits, three chances still leave an
+/// impostor with 3 in a million.
 const MAX_ATTEMPTS: u32 = 3;
 const MAX_BROWSER_NAME: usize = 40;
 
-/// Aguardando o usuário.
+/// Waiting for the user.
 pub(super) struct Pending {
     key: PublicBytes,
     browser: String,
     code: String,
     attempts: u32,
-    /// Código certo com o cofre trancado: falta a senha mestre, pela extensão.
+    /// Right code with the vault locked: the master password is still missing, through the extension.
     confirmed: bool,
     since: Instant,
 }
 
-/// Entre o compromisso da extensão e a revelação da chave dela.
+/// Between the extension's commitment and the reveal of its key.
 pub(super) struct Offer {
     commitment: [u8; 32],
     challenge: [u8; 32],
@@ -37,7 +37,7 @@ impl Offer {
     pub(super) fn new(commitment: [u8; 32], browser: &str) -> Self {
         let mut challenge = [0u8; 32];
         OsRng.fill_bytes(&mut challenge);
-        // Vem de fora e vai para a tela: só o que é inofensivo.
+        // It comes from outside and goes to the screen: only what is harmless.
         let name: String = browser
             .chars()
             .filter(|c| c.is_alphanumeric() || " .-()".contains(*c))
@@ -60,8 +60,8 @@ impl Offer {
 }
 
 impl BrowserLink {
-    /// A extensão revelou a chave. Se bate com o compromisso, passa a esperar
-    /// o código. Um pedido novo substitui o anterior.
+    /// The extension revealed its key. If it matches the commitment, it starts
+    /// waiting for the code. A new request replaces the previous one.
     pub(super) fn reveal(&self, offer: Offer, key: PublicBytes, salt: &[u8; 32]) -> Result<()> {
         if commitment(&key, salt) != offer.commitment {
             return Err(anyhow!("invalid_commitment"));
@@ -102,19 +102,20 @@ impl BrowserLink {
         let mut slot = self.lock_pending()?;
         let pending = slot
             .as_mut()
-            .ok_or_else(|| anyhow!("O pedido expirou. Pareie de novo pela extensão."))?;
+            .ok_or_else(|| anyhow!("The request expired. Pair again through the extension."))?;
         let digits: String = typed.chars().filter(char::is_ascii_digit).collect();
         if digits != pending.code {
             pending.attempts += 1;
             if pending.attempts >= MAX_ATTEMPTS {
                 *slot = None;
-                return Err(anyhow!("Código errado. Pareie de novo pela extensão."));
+                return Err(anyhow!("Wrong code. Pair again through the extension."));
             }
-            return Err(anyhow!("O código não é o que a extensão mostra."));
+            return Err(anyhow!("The code is not the one the extension shows."));
         }
         if !self.is_open() {
-            // Só passa a poder pedir a senha. A lista de autorizadas fica no
-            // cofre, e entrar nela exige abri-lo por esta extensão.
+            // It only becomes able to ask for the password. The list of
+            // authorized ones lives in the vault, and getting onto it requires
+            // opening the vault through this extension.
             self.known.remember(&pending.key)?;
             pending.confirmed = true;
             pending.since = Instant::now();
@@ -123,13 +124,13 @@ impl BrowserLink {
         self.vault()?.browser_pair(&pending.key, &pending.browser)?;
         self.known.remember(&pending.key)?;
         self.journal
-            .info(format!("Extensão pareada: {}", pending.browser));
+            .info(format!("Extension paired: {}", pending.browser));
         *slot = None;
         Ok(())
     }
 
-    /// A extensão `key` acabou de abrir o cofre: conclui a conexão confirmada
-    /// enquanto ele estava trancado.
+    /// The extension `key` has just opened the vault: completes the connection
+    /// that was confirmed while it was locked.
     pub(super) fn finish_pairing(&self, key: &PublicBytes) -> Result<()> {
         let mut slot = self.lock_pending()?;
         let Some(done) = slot.take_if(|item| item.confirmed && item.key == *key) else {
@@ -138,16 +139,16 @@ impl BrowserLink {
         drop(slot);
         self.vault()?.browser_pair(&done.key, &done.browser)?;
         self.journal
-            .info(format!("Extensão pareada: {}", done.browser));
+            .info(format!("Extension paired: {}", done.browser));
         Ok(())
     }
 
-    /// Descarta o pedido vencido antes de devolver.
+    /// Discards the expired request before returning.
     fn lock_pending(&self) -> Result<std::sync::MutexGuard<'_, Option<Pending>>> {
         let mut pending = self
             .pending
             .lock()
-            .map_err(|_| anyhow!("Estado do pareamento ficou inconsistente"))?;
+            .map_err(|_| anyhow!("Pairing state became inconsistent"))?;
         if pending
             .as_ref()
             .is_some_and(|item| item.since.elapsed() > PENDING_LIMIT)

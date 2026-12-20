@@ -1,29 +1,29 @@
-//! Ciclo de vida do cofre: criar, abrir, trancar e trocar a senha mestre.
+//! Vault life cycle: create, open, lock and change the master password.
 //!
-//! A senha nunca cifra dado. Ela deriva, via Argon2id, uma chave que só
-//! desembrulha a chave mestra aleatória guardada no cabeçalho — e é essa chave
-//! mestra que, por HKDF, gera as subchaves de cada domínio.
+//! The password never encrypts data. It derives, via Argon2id, a key that only
+//! unwraps the random master key stored in the header — and it is that master
+//! key that, through HKDF, generates the subkeys of each domain.
 //!
-//! Essa indireção é o que torna trocar a senha uma operação de 32 bytes no
-//! cabeçalho. Na versão anterior a senha cifrava tudo diretamente, trocar a
-//! senha exigia recifrar o cofre inteiro, e recifrar pela metade era o que
-//! corrompia notas, diário e sincronização.
+//! That indirection is what makes changing the password a 32-byte operation on the
+//! header. In the previous version the password encrypted everything directly, changing the
+//! password required re-encrypting the whole vault, and re-encrypting halfway is what
+//! corrupted notes, journal and synchronization.
 
 use super::*;
 
-/// Mínimo da senha mestre.
+/// Minimum master password length.
 ///
-/// O cabeçalho remoto dá a quem tem a pasta do Drive um alvo para dicionário
-/// offline. O Argon2id encarece cada tentativa, mas não salva uma senha curta.
-/// O piso e de produto: 8 caracteres. A 532 ms por tentativa um dicionario
-/// fica caro, mas senha curta continua sendo o elo fraco deste modelo.
+/// The remote header gives whoever has the Drive folder a target for an offline
+/// dictionary. Argon2id makes each attempt more expensive, but does not save a short password.
+/// The floor is a product decision: 8 characters. At 532 ms per attempt a dictionary
+/// becomes expensive, but a short password remains the weak link of this model.
 pub const MIN_MASTER_PASSWORD: usize = 8;
 
 impl VaultManager {
     pub fn init(&mut self, password: String) -> Result<VaultStatus> {
         let password = Zeroizing::new(password);
         if self.vault_initialized() {
-            return Err(anyhow!("Vault ja foi inicializado"));
+            return Err(anyhow!("Vault is already initialized"));
         }
 
         let pass = normalized_password(&password)?;
@@ -59,14 +59,14 @@ impl VaultManager {
     pub fn unlock(&mut self, password: String) -> Result<VaultStatus> {
         let password = Zeroizing::new(password);
         if !self.vault_initialized() {
-            return Err(anyhow!("Vault ainda nao foi inicializado"));
+            return Err(anyhow!("Vault is not initialized yet"));
         }
 
         let header = self.read_supported_header()?;
 
         let pass = password.trim();
         if pass.is_empty() {
-            return Err(anyhow!("Senha mestre obrigatoria para este vault"));
+            return Err(anyhow!("Master password required for this vault"));
         }
 
         let wrapping = derive_wrapping_key(pass, &header.kdf)?;
@@ -84,7 +84,7 @@ impl VaultManager {
         let header = self.read_openptl_file()?;
         if header.version != CURRENT_STORAGE_VERSION {
             return Err(anyhow!(
-                "Versao de openptl.bin nao suportada. Atual: {}, encontrada: {}",
+                "Unsupported openptl.bin version. Current: {}, found: {}",
                 CURRENT_STORAGE_VERSION,
                 header.version
             ));
@@ -92,15 +92,15 @@ impl VaultManager {
         Ok(header)
     }
 
-    /// Abre o cofre com a chave mestra já desembrulhada, venha ela da senha ou
-    /// do Ledger.
+    /// Opens the vault with the master key already unwrapped, whether it came from the password or
+    /// from the Ledger.
     pub(super) fn open_with_master(
         &mut self,
         master: Zeroizing<[u8; 32]>,
         header: &OpenPtlBin,
     ) -> Result<VaultStatus> {
-        // O desembrulho já autenticou a senha: o AEAD falha se ela estiver
-        // errada ou se o cabeçalho tiver sido adulterado.
+        // Unwrapping already authenticated the password: the AEAD fails if it is
+        // wrong or if the header was tampered with.
         self.runtime = VaultRuntime {
             unlocked: true,
             master: Some(master),
@@ -123,20 +123,20 @@ impl VaultManager {
         ensure_default_server(&mut payload.auth_servers);
         self.runtime.payload = Some(payload);
 
-        // Uma materialização interrompida por queda é refeita ANTES de
-        // qualquer captura: sem isto, o dado que já estava no cofre mas não no
-        // diário seria reemitido como edição local com marca nova, vencendo
-        // edições concorrentes dos outros aparelhos.
+        // A materialization interrupted by a crash is redone BEFORE any
+        // capture: without this, data that was already in the vault but not in the
+        // journal would be re-emitted as a local edit with a new stamp, beating concurrent
+        // edits from the other devices.
         self.recover_interrupted_materialization()?;
         self.apply_known_hosts_after_load()?;
         self.status()
     }
 
-    /// Cria um cofre vazio já alinhado com o cofre remoto.
+    /// Creates an empty vault already aligned with the remote vault.
     ///
-    /// Um aparelho novo precisa do mesmo cabeçalho para chegar à mesma chave
-    /// mestra — sem isso ele não abriria nenhum lote. O conteúdo chega depois,
-    /// pelo log; aqui só nasce o cofre local.
+    /// A new device needs the same header to reach the same master key
+    /// — without it it would open no batch. The content arrives later,
+    /// through the log; here only the local vault is born.
     pub fn init_from_remote_header(
         &mut self,
         password: &str,
@@ -144,7 +144,7 @@ impl VaultManager {
     ) -> Result<VaultStatus> {
         let pass = password.trim();
         if pass.is_empty() {
-            return Err(anyhow!("Senha mestre obrigatoria para o cofre remoto"));
+            return Err(anyhow!("Master password required for the remote vault"));
         }
 
         let wrapping = derive_wrapping_key(pass, &header.kdf)?;
@@ -154,7 +154,7 @@ impl VaultManager {
             &self.vault_id(),
             &header.kdf,
         )
-        .map_err(|_| anyhow!("Senha mestre invalida para o cofre remoto"))?;
+        .map_err(|_| anyhow!("Invalid master password for the remote vault"))?;
 
         self.clear_local_storage()?;
 
@@ -170,15 +170,15 @@ impl VaultManager {
             kdf: Some(header.kdf.clone()),
             payload: Some(payload),
             created_at: Some(header.created_at),
-            // Nada de gerar mutações para o cofre vazio: elas apagariam no
-            // Drive tudo o que ainda vai ser baixado.
+            // No generating mutations for the empty vault: they would erase on
+            // Drive everything that is still going to be downloaded.
             materializing: true,
             session: Some(SessionGuard::new()),
             open: Some(CancelOnDrop::new(CancelToken::new())),
         };
 
-        // O cabeçalho local reaproveita o embrulho remoto: é o mesmo segredo,
-        // e re-embrulhar geraria um cabeçalho divergente sem necessidade.
+        // The local header reuses the remote wrapper: it is the same secret,
+        // and rewrapping would produce a divergent header for no reason.
         self.write_header_from_parts(&header.kdf, &header.wrapped_key, header.created_at)?;
         self.persist()?;
         self.runtime.materializing = false;
@@ -187,9 +187,9 @@ impl VaultManager {
     }
 
     pub fn lock(&mut self) -> VaultStatus {
-        // O known_hosts de trabalho sai do disco junto: ele é o inventário de
-        // servidores em claro, e deixá-lo entrega a lista a quem ler o disco ou
-        // um backup.
+        // The working known_hosts leaves the disk along with it: it is the inventory of
+        // servers in the clear, and leaving it hands the list to whoever reads the disk or
+        // a backup.
         let _ = self.discard_working_known_hosts();
         self.runtime = VaultRuntime::default();
         VaultStatus {
@@ -210,7 +210,7 @@ impl VaultManager {
 
         let normalized = password.trim();
         if normalized.is_empty() {
-            return Err(anyhow!("Informe a senha mestre atual"));
+            return Err(anyhow!("Enter the current master password"));
         }
 
         let header = self.read_openptl_file()?;
@@ -221,17 +221,17 @@ impl VaultManager {
             &self.vault_id(),
             &header.kdf,
         )
-        .map_err(|_| anyhow!("Senha mestre atual invalida"))?;
+        .map_err(|_| anyhow!("Current master password is invalid"))?;
         Ok(())
     }
 
-    /// Troca a senha mestre reembrulhando a chave mestra.
+    /// Changes the master password by rewrapping the master key.
     ///
-    /// Nenhum arquivo de dado é tocado, porque nenhum deles é cifrado com a
-    /// chave da senha. Isso também é o limite da operação: quem já copiou o
-    /// cabeçalho antigo continua abrindo o cofre com a senha antiga. Revogar de
-    /// verdade exige trocar a chave mestra e recifrar tudo, que é outra
-    /// operação e precisa de outro botão.
+    /// No data file is touched, because none of them is encrypted with the
+    /// password key. That is also the limit of the operation: whoever already copied the
+    /// old header keeps opening the vault with the old password. Really revoking
+    /// requires changing the master key and re-encrypting everything, which is another
+    /// operation and needs another button.
     pub fn change_master_password(
         &mut self,
         old_password: String,
@@ -244,16 +244,16 @@ impl VaultManager {
 
         let pass = normalized_password(&new_password)?;
 
-        // Endurece o KDF de cofres antigos de graça: a troca de senha é o único
-        // momento em que reescrever os parâmetros não custa nada.
+        // Hardens the KDF of old vaults for free: changing the password is the only
+        // moment when rewriting the parameters costs nothing.
         let kdf = KdfParams::recommended(random_salt());
         self.write_header(&pass, &kdf)?;
         self.runtime.kdf = Some(kdf);
         self.status()
     }
 
-    /// Cofre de teste que o aplicativo aceita abrir: ele recusa o perfil barato
-    /// da suíte.
+    /// Test vault the application agrees to open: it refuses the suite's cheap
+    /// profile.
     #[cfg(test)]
     pub fn use_release_kdf(&self, password: &str) -> Result<()> {
         let kdf = KdfParams {
@@ -265,7 +265,7 @@ impl VaultManager {
         self.write_header(password, &kdf)
     }
 
-    /// Grava o cabeçalho embrulhando a chave mestra corrente.
+    /// Writes the header wrapping the current master key.
     fn write_header(&self, password: &str, kdf: &KdfParams) -> Result<()> {
         let master = self.current_master()?;
         let wrapping = derive_wrapping_key(password, kdf)?;
@@ -298,9 +298,30 @@ fn normalized_password(password: &str) -> Result<Zeroizing<String>> {
     let pass = password.trim();
     if pass.chars().count() < MIN_MASTER_PASSWORD {
         return Err(anyhow!(
-            "A senha mestre deve ter ao menos {} caracteres",
+            "The master password must have at least {} characters",
             MIN_MASTER_PASSWORD
         ));
     }
     Ok(Zeroizing::new(pass.to_string()))
+}
+
+#[cfg(test)]
+mod minimum_tests {
+    use super::MIN_MASTER_PASSWORD;
+
+    /// The screen promised six characters while the code demanded eight, so
+    /// the only way to learn the real rule was to be refused by it.
+    ///
+    /// Reading the interface source is the cheap way to keep one number in
+    /// two places honest: Slint has no access to this constant, and a
+    /// sentence is not worth a property on every window to carry it.
+    #[test]
+    fn the_unlock_screen_states_the_real_minimum() {
+        let page = include_str!("../../../ui/pages/vault.slint");
+        let promised = format!("Minimum of {MIN_MASTER_PASSWORD} characters");
+        assert!(
+            page.contains(&promised),
+            "ui/pages/vault.slint does not say {promised:?}"
+        );
+    }
 }

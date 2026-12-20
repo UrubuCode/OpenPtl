@@ -1,8 +1,8 @@
-//! Enquadramento HID da Ledger: um APDU viaja em pacotes de 64 bytes.
+//! Ledger's HID framing: an APDU travels in 64-byte packets.
 //!
-//! Cada pacote começa com canal (2 bytes), a marca `0x05` e o número de
-//! sequência (2 bytes). O primeiro traz ainda o tamanho total do APDU em 2
-//! bytes; o que sobra do último pacote é preenchido com zeros.
+//! Each packet starts with a channel (2 bytes), the `0x05` mark and the
+//! sequence number (2 bytes). The first one also carries the APDU's total size in 2
+//! bytes; whatever is left of the last packet is filled with zeros.
 
 use anyhow::{anyhow, Result};
 use zeroize::{Zeroize, Zeroizing};
@@ -13,16 +13,16 @@ const CHANNEL: u16 = 0x0101;
 const TAG: u8 = 0x05;
 const HEADER_LEN: usize = 5;
 
-/// Fatia um APDU em pacotes HID.
+/// Slices an APDU into HID packets.
 pub fn packets(apdu: &[u8]) -> Result<Vec<[u8; PACKET_LEN]>> {
-    let total = u16::try_from(apdu.len()).map_err(|_| anyhow!("APDU longo demais"))?;
+    let total = u16::try_from(apdu.len()).map_err(|_| anyhow!("APDU too long"))?;
     let mut data = Zeroizing::new(Vec::with_capacity(2 + apdu.len()));
     data.extend_from_slice(&total.to_be_bytes());
     data.extend_from_slice(apdu);
 
     let mut out = Vec::new();
     for (sequence, chunk) in data.chunks(PACKET_LEN - HEADER_LEN).enumerate() {
-        let sequence = u16::try_from(sequence).map_err(|_| anyhow!("APDU longo demais"))?;
+        let sequence = u16::try_from(sequence).map_err(|_| anyhow!("APDU too long"))?;
         let mut packet = [0u8; PACKET_LEN];
         packet[0..2].copy_from_slice(&CHANNEL.to_be_bytes());
         packet[2] = TAG;
@@ -33,7 +33,7 @@ pub fn packets(apdu: &[u8]) -> Result<Vec<[u8; PACKET_LEN]>> {
     Ok(out)
 }
 
-/// Remonta a resposta a partir dos pacotes que chegam.
+/// Reassembles the response from the packets that arrive.
 #[derive(Default)]
 pub struct Reassembler {
     total: Option<usize>,
@@ -42,15 +42,15 @@ pub struct Reassembler {
 }
 
 impl Reassembler {
-    /// Já chegou o primeiro pacote da resposta?
+    /// Has the first packet of the response arrived yet?
     pub fn started(&self) -> bool {
         self.sequence > 0
     }
 
-    /// Recebe um pacote; devolve a resposta quando ela fica completa.
+    /// Receives a packet; returns the response when it becomes complete.
     ///
-    /// Pacote de outro canal ou fora de sequência é ignorado, como faz a
-    /// biblioteca oficial: pode ser resto de uma conversa anterior.
+    /// A packet from another channel or out of sequence is ignored, as the
+    /// official library does: it may be left over from a previous conversation.
     pub fn push(&mut self, packet: &[u8]) -> Option<Zeroizing<Vec<u8>>> {
         if packet.len() < HEADER_LEN
             || u16::from_be_bytes([packet[0], packet[1]]) != CHANNEL

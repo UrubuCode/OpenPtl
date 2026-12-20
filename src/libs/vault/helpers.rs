@@ -1,12 +1,12 @@
-//! Utilitários do cofre que não são criptografia.
+//! Vault utilities that are not cryptography.
 
 use super::*;
 
 /// Android/iOS have no such file, so this is desktop-only.
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub(crate) fn legacy_known_hosts_content() -> Option<String> {
-    // Teste nunca lê o ~/.ssh de quem roda a suíte: o resultado dependeria da
-    // máquina e os hosts reais vazariam para a saída do teste.
+    // A test never reads the ~/.ssh of whoever runs the suite: the result would depend on the
+    // machine and the real hosts would leak into the test output.
     if cfg!(test) {
         return None;
     }
@@ -30,7 +30,7 @@ pub(crate) fn ensure_default_server(servers: &mut Vec<AuthServer>) {
 
 pub(crate) fn ensure_uuid(value: &str, kind: &str) -> Result<()> {
     if uuid::Uuid::parse_str(value).is_err() {
-        return Err(anyhow!("ID de {} invalido: {}", kind, value));
+        return Err(anyhow!("Invalid {} ID: {}", kind, value));
     }
     Ok(())
 }

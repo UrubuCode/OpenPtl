@@ -26,7 +26,7 @@ fn list(backend: &Backend, call: &Call) -> Reply {
         return refusal;
     }
     let Ok(logins) = backend.site_logins() else {
-        return Reply::bad_request("não deu para ler os logins");
+        return Reply::bad_request("could not read the logins");
     };
     let items: Vec<_> = logins
         .iter()

@@ -1,8 +1,8 @@
-//! Destino de sincronização do cofre, em `sync_target.bin`.
+//! The vault's synchronization destination, in `sync_target.bin`.
 //!
-//! Cada cofre escolhe um destino. A escolha é deste aparelho e não viaja pelo
-//! log: outro aparelho pode entrar no mesmo cofre por outro caminho, e o
-//! nome do repositório não é dado do cofre.
+//! Each vault chooses a destination. The choice belongs to this device and does not travel through the
+//! log: another device may join the same vault by another route, and the
+//! repository name is not vault data.
 
 use super::*;
 use crate::constants::SYNC_TARGET_FILE_NAME;
@@ -13,19 +13,19 @@ impl VaultManager {
         self.storage_root.join(SYNC_TARGET_FILE_NAME)
     }
 
-    /// Destino escolhido. Sem arquivo vale o Drive, que é o que todo cofre
-    /// anterior a esta escolha já usava.
+    /// Chosen destination. With no file it is Drive, which is what every vault
+    /// prior to this choice already used.
     pub fn sync_target(&self) -> Result<SyncTarget> {
         Ok(self.read_sync_target()?.target)
     }
 
-    /// Diz se o destino atual ainda espera o estado completo deste aparelho.
+    /// Says whether the current destination still awaits this device's complete state.
     pub fn sync_needs_seed(&self) -> Result<bool> {
         Ok(self.read_sync_target()?.needs_seed)
     }
 
-    /// Troca o destino. Trocar de verdade marca a semeadura: o destino novo
-    /// não tem nada do que já foi confirmado no anterior.
+    /// Changes the destination. Really changing it marks the seeding: the new destination
+    /// has none of what was already confirmed at the previous one.
     pub fn set_sync_target(&mut self, target: SyncTarget) -> Result<()> {
         self.assert_unlocked()?;
         let target = SyncTarget {
@@ -42,7 +42,7 @@ impl VaultManager {
         })
     }
 
-    /// O destino recebeu o estado completo.
+    /// The destination received the complete state.
     pub fn mark_sync_seeded(&mut self) -> Result<()> {
         let mut payload = self.read_sync_target()?;
         if !payload.needs_seed {

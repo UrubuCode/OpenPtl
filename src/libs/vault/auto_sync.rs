@@ -1,8 +1,8 @@
-//! Preferência de sincronização automática, em `auto_sync.bin`.
+//! Automatic synchronization preference, in `auto_sync.bin`.
 //!
-//! Arquivo próprio porque o formato local é posicional: um campo a mais em
-//! `AppSettings` invalidaria os cofres existentes. Cifrado como os demais,
-//! mesmo sendo um booleano, para o disco não dizer nada sobre o cofre.
+//! Its own file because the local format is positional: one more field in
+//! `AppSettings` would invalidate the existing vaults. Encrypted like the others,
+//! even though it is a boolean, so the disk says nothing about the vault.
 
 use super::*;
 use crate::constants::AUTO_SYNC_FILE_NAME;
@@ -12,7 +12,7 @@ impl VaultManager {
         self.storage_root.join(AUTO_SYNC_FILE_NAME)
     }
 
-    /// Sincronizar sozinho com o cofre aberto. Sem arquivo, ligado.
+    /// Synchronize by itself while the vault is open. With no file, on.
     pub fn auto_sync_enabled(&self) -> Result<bool> {
         let path = self.auto_sync_path();
         if !path.exists() {
@@ -51,10 +51,10 @@ mod tests {
         let dir = tempdir().expect("temp dir");
         let mut vault = test_vault_manager(&dir.path().join("auto"));
         vault.init("senha-mestra-longa".to_string()).expect("init");
-        assert!(vault.auto_sync_enabled().expect("padrao"));
+        assert!(vault.auto_sync_enabled().expect("default"));
 
-        vault.set_auto_sync(false).expect("desligar");
+        vault.set_auto_sync(false).expect("switch off");
         vault.persist().expect("persist");
-        assert!(!vault.auto_sync_enabled().expect("desligado sobrevive"));
+        assert!(!vault.auto_sync_enabled().expect("switched off survives"));
     }
 }

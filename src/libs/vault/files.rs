@@ -1,37 +1,37 @@
 use super::*;
 
 impl VaultManager {
-    /// Chave mestra em claro. Só existe enquanto o cofre está destrancado.
+    /// Master key in the clear. It only exists while the vault is unlocked.
     pub(crate) fn current_master(&self) -> Result<Zeroizing<[u8; 32]>> {
         self.runtime
             .master
             .clone()
-            .ok_or_else(|| anyhow!("Chave do vault indisponivel"))
+            .ok_or_else(|| anyhow!("Vault key unavailable"))
     }
 
-    /// Subchave dos arquivos `.bin` locais.
+    /// Subkey of the local `.bin` files.
     pub(crate) fn local_file_key(&self) -> Result<Zeroizing<[u8; 32]>> {
         Ok(subkey(&*self.current_master()?, KeyDomain::LocalFile))
     }
 
-    /// Subchave do diário local (`mutations.bin`).
+    /// Subkey of the local journal (`mutations.bin`).
     pub(crate) fn journal_key(&self) -> Result<Zeroizing<[u8; 32]>> {
         Ok(subkey(&*self.current_master()?, KeyDomain::Journal))
     }
 
-    /// Subchave dos lotes e snapshots publicados no Drive.
+    /// Subkey of the batches and snapshots published on Drive.
     pub fn remote_object_key(&self) -> Result<Zeroizing<[u8; 32]>> {
         Ok(subkey(&*self.current_master()?, KeyDomain::RemoteObject))
     }
 
-    /// AAD de um arquivo deste cofre.
+    /// AAD of a file of this vault.
     pub(crate) fn aad_for(&self, kind: &str, record_id: &str) -> Vec<u8> {
         file_aad(&self.vault_id(), kind, record_id)
     }
 
     pub fn decrypt_manifest_bytes(&self, encrypted_bytes: &[u8]) -> Result<ManifestBinPayload> {
         let key = self.local_file_key()?;
-        let encrypted: EncryptedBin = decode_bin(encrypted_bytes, "manifest.bin invalido")?;
+        let encrypted: EncryptedBin = decode_bin(encrypted_bytes, "manifest.bin is invalid")?;
         decrypt_bin_payload(
             &encrypted,
             &key,
@@ -47,7 +47,7 @@ impl VaultManager {
             return Ok(None);
         }
         let bytes =
-            fs::read(&path).with_context(|| format!("Falha ao ler arquivo {}", path.display()))?;
+            fs::read(&path).with_context(|| format!("Failed to read file {}", path.display()))?;
         Ok(Some(bytes))
     }
 
@@ -62,7 +62,7 @@ impl VaultManager {
         let path = self.storage_root.join(&normalized);
         if path.exists() {
             fs::remove_file(&path)
-                .with_context(|| format!("Falha ao remover arquivo {}", path.display()))?;
+                .with_context(|| format!("Failed to remove file {}", path.display()))?;
         }
         Ok(())
     }
@@ -73,7 +73,7 @@ impl VaultManager {
         }
 
         let entries = fs::read_dir(&self.storage_root)
-            .with_context(|| format!("Falha ao listar {}", self.storage_root.display()))?;
+            .with_context(|| format!("Failed to list {}", self.storage_root.display()))?;
         let mut files = Vec::new();
         for entry in entries {
             let entry = entry?;
@@ -91,7 +91,7 @@ impl VaultManager {
                 continue;
             }
             let bytes = fs::read(&path)
-                .with_context(|| format!("Falha ao ler arquivo {}", path.display()))?;
+                .with_context(|| format!("Failed to read file {}", path.display()))?;
             files.push((name, bytes));
         }
         files.sort_by(|a, b| a.0.cmp(&b.0));
@@ -101,7 +101,7 @@ impl VaultManager {
     pub fn replace_local_files(&mut self, files: &HashMap<String, Vec<u8>>) -> Result<()> {
         self.clear_local_storage()?;
         fs::create_dir_all(&self.storage_root)
-            .with_context(|| format!("Falha ao criar {}", self.storage_root.display()))?;
+            .with_context(|| format!("Failed to create {}", self.storage_root.display()))?;
 
         for (name, bytes) in files {
             let normalized = normalize_bin_file_name(name)?;
@@ -122,29 +122,29 @@ impl VaultManager {
         }
 
         let entries = fs::read_dir(&self.storage_root)
-            .with_context(|| format!("Falha ao listar {}", self.storage_root.display()))?;
+            .with_context(|| format!("Failed to list {}", self.storage_root.display()))?;
         for entry in entries {
             let entry = entry?;
             let path = entry.path();
             if path.is_dir() {
                 fs::remove_dir_all(&path)
-                    .with_context(|| format!("Falha ao remover pasta {}", path.display()))?;
+                    .with_context(|| format!("Failed to remove folder {}", path.display()))?;
             } else {
                 fs::remove_file(&path)
-                    .with_context(|| format!("Falha ao remover arquivo {}", path.display()))?;
+                    .with_context(|| format!("Failed to remove file {}", path.display()))?;
             }
         }
         Ok(())
     }
 
-    /// Confere a senha contra um `openptl.bin` vindo do backup, sem abrir o
-    /// cofre. Desembrulhar a chave mestra É a verificação.
+    /// Checks the password against an `openptl.bin` coming from the backup, without opening the
+    /// vault. Unwrapping the master key IS the verification.
     pub fn validate_password_for_openptl_bytes(
         &self,
         openptl_bytes: &[u8],
         password: &str,
     ) -> Result<bool> {
-        let header: OpenPtlBin = decode_bin(openptl_bytes, "openptl.bin invalido")?;
+        let header: OpenPtlBin = decode_bin(openptl_bytes, "openptl.bin is invalid")?;
         let wrapping = derive_wrapping_key(password.trim(), &header.kdf)?;
         Ok(unwrap_master_key(
             &wrapping,

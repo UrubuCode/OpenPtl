@@ -1,4 +1,4 @@
-//! O que a importação acrescenta ao cofre, sem repetir nem trocar nada.
+//! What the import adds to the vault, without repeating or replacing anything.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -10,43 +10,43 @@ use crate::libs::models::{
 };
 use crate::libs::vault::Additions;
 
-/// O que já há no cofre.
+/// What is already in the vault.
 #[derive(Default)]
 pub struct Existing {
-    /// Com as credenciais, para saber a quais falta.
+    /// With the credentials, to know which ones are missing.
     pub connections: Vec<ConnectionProfile>,
-    /// Com as chaves privadas, para reconhecer as repetidas.
+    /// With the private keys, to recognize the repeated ones.
     pub keychain: Vec<KeychainEntry>,
     pub trusted: Vec<TrustedHost>,
     pub groups: GroupTree,
 }
 
-/// Um servidor na prévia.
+/// A server in the preview.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlannedHost {
-    /// Com a pasta na frente: `Clientes / Loja`.
+    /// With the folder in front: `Clients / Shop`.
     pub name: String,
     pub address: String,
     pub credential: &'static str,
-    /// Já há conexão com este endereço, porta e usuário.
+    /// There is already a connection with this address, port and user.
     pub repeated: bool,
 }
 
 pub struct Plan {
     pub additions: Additions,
     pub hosts: Vec<PlannedHost>,
-    /// Servidores que o cofre já confia com outra chave. Ficam como estão: pode
-    /// ser troca legítima ou não, e quem decide é o usuário ao conectar.
+    /// Servers the vault already trusts with another key. They stay as they are: it may
+    /// be a legitimate change or not, and the user decides when connecting.
     pub conflicts: usize,
     pub unreadable: usize,
     pub dropped_passwords: usize,
-    /// Conexões que já estavam no cofre e vão para a pasta delas.
+    /// Connections that were already in the vault and go to their folder.
     pub organized: usize,
-    /// Conexões que estavam no cofre sem com que entrar.
+    /// Connections that were in the vault with nothing to enter with.
     pub completed: usize,
 }
 
-/// Acha ou cria a pasta de um caminho.
+/// Finds or creates the folder of a path.
 struct Folders<'a> {
     tree: &'a GroupTree,
     made: HashMap<(String, String), String>,
@@ -68,9 +68,9 @@ impl Folders<'_> {
                         name: name.clone(),
                         parent_id: parent,
                         created_at: chrono::Utc::now().timestamp(),
-                        // Importado entra com o padrão: o Termius não guarda
-                        // cor nem ícone de grupo, e inventar um aqui seria
-                        // dizer que a escolha veio de lá.
+                        // Imported entries come in with the default: Termius does not store
+                        // a colour or an icon for a group, and inventing one here would be
+                        // saying the choice came from there.
                         ..Group::default()
                     });
                     self.made.insert(place, id.clone());
@@ -135,7 +135,7 @@ pub fn plan(found: Found, existing: &Existing) -> Plan {
         let full_name = host.group.iter().chain([&host.name]);
         let full_name = full_name.cloned().collect::<Vec<_>>().join(" / ");
         let keychain_id = host.key.and_then(|index| key_ids.get(&index).cloned());
-        // Já está no cofre, mas sem credencial, e talvez sem usuário.
+        // Already in the vault, but with no credential, and maybe with no user.
         let has_credential = keychain_id.is_some() || host.password.is_some();
         let lacking = connections.iter().find(|item| {
             let same_user = item.username == host.username
@@ -158,9 +158,9 @@ pub fn plan(found: Found, existing: &Existing) -> Plan {
             });
         }
         let repeated = !places.insert(spot.clone()) || lacking.is_some();
-        // Veio de uma importação anterior, que punha o grupo no nome, ou tem o
-        // nome do Termius e está solta: vai para a pasta. Se o usuário já a
-        // renomeou ou guardou, fica como ele deixou.
+        // Came from an earlier import, which put the group in the name, or has the
+        // Termius name and is loose: it goes to the folder. If the user already
+        // renamed or stored it, it stays as they left it.
         let mine = known.get(&spot).copied().or(lacking).filter(|item| {
             let loose = groups.group_of(&item.id) == ROOT && !host.group.is_empty();
             loose && (item.name == full_name || item.name == host.name)
@@ -178,9 +178,13 @@ pub fn plan(found: Found, existing: &Existing) -> Plan {
             name: full_name,
             address: format!("{}@{}:{}", host.username, host.host, host.port),
             credential: match (&keychain_id, &host.password) {
-                (Some(_), _) => "chave SSH",
-                (None, Some(_)) => "senha",
-                (None, None) => "sem credencial",
+                // Identifiers, not labels: the interface compares them and
+                // translates them where it draws them. They used to be the
+                // Portuguese sentence itself, so the comparison and the text
+                // were the same string and neither could change alone.
+                (Some(_), _) => "ssh_key",
+                (None, Some(_)) => "password",
+                (None, None) => "none",
             },
             repeated,
         });
@@ -297,7 +301,7 @@ mod tests {
         }
     }
 
-    /// O cofre depois de importar.
+    /// The vault after importing.
     fn after(added: &Additions) -> Existing {
         Existing {
             connections: added.connections.clone(),
@@ -333,13 +337,13 @@ mod tests {
         let again = plan(found(), &vault);
         assert!(again.additions.groups.is_empty() && again.additions.places.is_empty());
 
-        // Como a primeira versão importava: o grupo no nome, sem pasta.
+        // As the first version imported: the group in the name, with no folder.
         let mut old = after(&first);
         old.groups = GroupTree::default();
         old.connections[0].name = "Clientes / Marke / A".into();
         old.connections[1].name = "Meu nome".into();
         let fixed = plan(found(), &old);
-        assert_eq!(fixed.organized, 1, "a renomeada pelo usuário fica");
+        assert_eq!(fixed.organized, 1, "the one renamed by the user stays");
         let renamed = &fixed.additions.renamed;
         assert_eq!(renamed, &[(old.connections[0].id.clone(), "A".to_string())]);
         assert!(fixed.additions.connections.is_empty());
@@ -363,7 +367,7 @@ mod tests {
         assert!(first.username == "maria" && first.keychain_id.is_some());
         assert!(second.password.is_some());
 
-        // Com outro nome e sem usuário, não dá para saber que é a mesma.
+        // With another name and no user, there is no way to know it is the same.
         vault.connections[0].name = "Outra".into();
         assert_eq!(plan(found(), &vault).additions.connections.len(), 1);
     }
@@ -379,7 +383,7 @@ mod tests {
         assert_eq!(key.passphrase.as_deref(), Some("frase"));
         assert!(key.public_key.is_none());
         let password = added.connections[1].password.as_ref();
-        assert_eq!(password.expect("senha").expose(), "senha");
+        assert_eq!(password.expect("password").expose(), "senha");
         let repeated: Vec<_> = plan.hosts.iter().map(|host| host.repeated).collect();
         assert_eq!(repeated, [false, false, true]);
     }
@@ -400,7 +404,7 @@ mod tests {
             },
         );
         assert_eq!((changed.conflicts, changed.additions.trusted.len()), (1, 1));
-        // A chave já estava no cofre: a conexão usa a que existe.
+        // The key was already in the vault: the connection uses the one that exists.
         let mine = plan(
             found(),
             &Existing {

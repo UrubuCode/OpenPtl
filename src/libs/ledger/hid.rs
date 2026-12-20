@@ -1,4 +1,4 @@
-//! Transporte USB-HID, só no computador.
+//! USB-HID transport, on the computer only.
 
 use anyhow::{anyhow, Result};
 use hidapi::{HidApi, HidDevice};
@@ -10,7 +10,7 @@ use super::Transport;
 const LEDGER_VENDOR_ID: u16 = 0x2c97;
 const LEDGER_USAGE_PAGE: u16 = 0xffa0;
 
-/// A primeira leitura espera o dono confirmar no aparelho.
+/// The first read waits for the owner to confirm on the device.
 const CONFIRMATION_TIMEOUT_MS: i32 = 120_000;
 const PACKET_TIMEOUT_MS: i32 = 5_000;
 
@@ -20,7 +20,7 @@ pub struct HidTransport {
 
 impl HidTransport {
     pub fn open() -> Result<Self> {
-        let api = HidApi::new().map_err(|_| anyhow!("Não foi possível acessar o USB"))?;
+        let api = HidApi::new().map_err(|_| anyhow!("Could not access the USB"))?;
         let info = api
             .device_list()
             .find(|device| {
@@ -28,11 +28,11 @@ impl HidTransport {
                     && (device.usage_page() == LEDGER_USAGE_PAGE || device.interface_number() == 0)
             })
             .ok_or_else(|| {
-                anyhow!("Ledger não encontrado: conecte, desbloqueie e abra o app Ethereum")
+                anyhow!("Ledger not found: connect it, unlock it and open the Ethereum app")
             })?;
         let device = info
             .open_device(&api)
-            .map_err(|_| anyhow!("Não foi possível abrir o Ledger"))?;
+            .map_err(|_| anyhow!("Could not open the Ledger"))?;
         Ok(Self { device })
     }
 }
@@ -40,12 +40,12 @@ impl HidTransport {
 impl Transport for HidTransport {
     fn exchange(&mut self, apdu: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
         for packet in packets(apdu)? {
-            // O byte 0 é o report id, sempre zero no Ledger.
+            // Byte 0 is the report id, always zero on the Ledger.
             let mut report = [0u8; PACKET_LEN + 1];
             report[1..].copy_from_slice(&packet);
             self.device
                 .write(&report)
-                .map_err(|_| anyhow!("Falha ao enviar dados ao Ledger"))?;
+                .map_err(|_| anyhow!("Failed to send data to the Ledger"))?;
         }
 
         let mut reassembler = Reassembler::default();
@@ -55,15 +55,15 @@ impl Transport for HidTransport {
             let read = self
                 .device
                 .read_timeout(buffer.as_mut(), timeout)
-                .map_err(|_| anyhow!("Falha ao ler a resposta do Ledger"))?;
+                .map_err(|_| anyhow!("Failed to read the response from the Ledger"))?;
             if read == 0 {
-                return Err(anyhow!("O Ledger não respondeu (tempo esgotado)"));
+                return Err(anyhow!("The Ledger did not respond (timed out)"));
             }
             if let Some(response) = reassembler.push(&buffer[..read]) {
                 return Ok(response);
             }
-            // Só depois de a resposta começar o prazo encurta: um pacote
-            // velho ignorado não pode cortar a espera pela confirmação.
+            // Only after the response starts does the deadline shorten: an old
+            // ignored packet must not cut short the wait for the confirmation.
             if reassembler.started() {
                 timeout = PACKET_TIMEOUT_MS;
             }

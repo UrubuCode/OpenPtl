@@ -1,4 +1,4 @@
-//! Geração de senha de site.
+//! Site password generation.
 
 use rand::rngs::OsRng;
 use rand::seq::SliceRandom;
@@ -6,7 +6,7 @@ use rand::seq::SliceRandom;
 use super::models::SecretString;
 
 const LENGTH: usize = 20;
-/// Os mesmos símbolos da extensão: aceitos pela maioria dos sites.
+/// The same symbols as the extension: accepted by most sites.
 const SETS: [&[u8]; 4] = [
     b"ABCDEFGHIJKLMNOPQRSTUVWXYZ",
     b"abcdefghijklmnopqrstuvwxyz",
@@ -14,38 +14,38 @@ const SETS: [&[u8]; 4] = [
     b"!@#$%&*?",
 ];
 
-/// Vinte caracteres, com ao menos um de cada grupo.
+/// Twenty characters, with at least one of each group.
 pub fn generate() -> SecretString {
     let all = SETS.concat();
-    let pick = |set: &[u8]| char::from(*set.choose(&mut OsRng).expect("grupo com caracteres"));
+    let pick = |set: &[u8]| char::from(*set.choose(&mut OsRng).expect("group with characters"));
 
     let mut chars: Vec<char> = SETS.iter().map(|set| pick(set)).collect();
     chars.extend((SETS.len()..LENGTH).map(|_| pick(&all)));
-    // Senão os primeiros seriam sempre um de cada grupo, em ordem.
+    // Otherwise the first ones would always be one of each group, in order.
     chars.shuffle(&mut OsRng);
     chars.into_iter().collect::<String>().into()
 }
 
-/// Bytes de um segredo gerado: 32, que é o piso de quem leva isto a sério.
+/// Bytes of a generated secret: 32, which is the floor for anyone who takes this seriously.
 const SECRET_BYTES: usize = 32;
-/// O alfabeto de um segredo. Sem símbolos e sem os caracteres que se
-/// confundem: um segredo quase sempre vai parar num cabeçalho, numa URL ou
-/// num arquivo de configuração, onde `/`, `+` e `=` precisam de escape e
-/// `l`, `1`, `O` e `0` fazem alguém digitar errado às cegas.
+/// The alphabet of a secret. No symbols and none of the characters that get
+/// confused: a secret almost always ends up in a header, a URL or a
+/// configuration file, where `/`, `+` and `=` need escaping and
+/// `l`, `1`, `O` and `0` make someone mistype when typing blind.
 const SECRET_ALPHABET: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
 
-/// Um segredo opaco, para token de API, webhook ou chave de serviço.
+/// An opaque secret, for an API token, webhook or service key.
 ///
-/// Não é a mesma coisa que uma senha, e por isso não reaproveita `generate`.
-/// Uma senha é feita para uma pessoa digitar e para passar na regra de um
-/// site; um segredo é copiado e colado por uma máquina, então vale mais
-/// entropia e menos símbolo.
+/// It is not the same thing as a password, and that is why it does not reuse `generate`.
+/// A password is made for a person to type and to pass a site's rules;
+/// a secret is copied and pasted by a machine, so it is worth more
+/// entropy and fewer symbols.
 pub fn generate_secret() -> SecretString {
     let mut chars = String::with_capacity(SECRET_BYTES * 2);
     for _ in 0..SECRET_BYTES * 2 {
         let byte = SECRET_ALPHABET
             .choose(&mut OsRng)
-            .expect("alfabeto com caracteres");
+            .expect("alphabet with characters");
         chars.push(char::from(*byte));
     }
     chars.into()
@@ -64,7 +64,7 @@ mod tests {
             for letter in text.chars() {
                 assert!(
                     SECRET_ALPHABET.contains(&(letter as u8)),
-                    "{letter} nao pertence ao alfabeto",
+                    "{letter} does not belong to the alphabet",
                 );
             }
         }

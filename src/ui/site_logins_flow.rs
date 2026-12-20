@@ -1,6 +1,6 @@
-//! Fluxo dos logins de site: listar, criar, editar e excluir.
+//! Site logins flow: list, create, edit and delete.
 //!
-//! A lista não carrega senha. Ela só sai do cofre para o formulário de edição.
+//! The list carries no password. It leaves the vault only for the edit form.
 
 use std::sync::Arc;
 
@@ -11,6 +11,7 @@ use super::{
     AppWindow, OldPasswordRow, SiteLoginDraft, SiteLoginGridRow, SiteLoginRow, SiteLoginStore,
 };
 use crate::backend::Backend;
+use crate::lang;
 use crate::libs::models::{Passkey, SiteLogin, SiteLoginSummary, SiteUri};
 use crate::libs::vault::{replace_sites, sites_are_exact, OldPassword, TrashedLogin};
 
@@ -28,8 +29,8 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
             Ok(_) => {
                 store.set_clear_open(false);
                 store.set_clear_error(SharedString::new());
-                // O dominio aberto e a senha a mostra apontavam para o que
-                // acabou de sumir.
+                // The open domain and the password on display pointed at what
+                // just vanished.
                 super::login_groups::forget();
                 refresh(&window, &clearing);
             }
@@ -181,7 +182,7 @@ fn close_form(window: &AppWindow) {
     store.set_error(SharedString::new());
 }
 
-/// `https://` é o normal e só ocupa espaço; `http://` continua à vista.
+/// `https://` is the norm and only takes up space; `http://` stays visible.
 fn join_sites(uris: &[SiteUri], separator: &str) -> SharedString {
     let sites: Vec<&str> = uris
         .iter()
@@ -202,7 +203,7 @@ fn to_trash_row(item: &TrashedLogin) -> SiteLoginRow {
         id: item.login.id.as_str().into(),
         title: item.login.title.as_str().into(),
         username: item.login.username.as_str().into(),
-        sites: format!("excluído em {}", date(item.deleted_at)).into(),
+        sites: lang::tr_args("deleted on {}", &[&date(item.deleted_at)]).into(),
     }
 }
 
@@ -215,7 +216,7 @@ fn to_passkey_row(item: &Passkey) -> SiteLoginRow {
         id: item.id.as_str().into(),
         title: name.into(),
         username: item.username.as_str().into(),
-        sites: format!("{}, criada em {}", item.rp_id, date(item.created_at)).into(),
+        sites: lang::tr_args("{}, created on {}", &[&item.rp_id, &date(item.created_at)]).into(),
     }
 }
 
@@ -241,7 +242,7 @@ fn to_draft(login: &SiteLogin) -> SiteLoginDraft {
     }
 }
 
-/// Parte do que está no cofre, para não perder os campos que não têm tela.
+/// Starts from what is in the vault, so the fields that have no screen are not lost.
 fn from_draft(backend: &Backend, draft: &SiteLoginDraft) -> anyhow::Result<SiteLogin> {
     let mut login = if draft.id.is_empty() {
         SiteLogin::default()

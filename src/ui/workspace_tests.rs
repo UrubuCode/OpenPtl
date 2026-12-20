@@ -1,4 +1,4 @@
-//! Testes da geometria dos blocos: cascata, foco e limites do canvas.
+//! Tests of the block geometry: cascade, focus and canvas limits.
 
 use super::*;
 
@@ -73,7 +73,7 @@ mod tidy_tests {
         assert!(tidy(1000.0, 800.0, 0).is_empty());
     }
 
-    /// Um bloco sozinho ocupa o canvas, menos a folga.
+    /// A lone block fills the canvas, minus the gap.
     #[test]
     fn a_single_block_fills_the_canvas() {
         let slots = tidy(1000.0, 800.0, 1);
@@ -83,8 +83,8 @@ mod tidy_tests {
         assert_eq!(slots[0].2, 976.0);
     }
 
-    /// Nenhum bloco se sobrepoe: arrumar que deixa dois em cima do outro nao
-    /// arrumou nada.
+    /// No block overlaps another: a tidy that leaves two on top of each other
+    /// tidied nothing.
     #[test]
     fn tidied_blocks_never_overlap() {
         for count in 1..=9 {
@@ -94,13 +94,13 @@ mod tidy_tests {
                 for b in slots.iter().skip(i + 1) {
                     let apart_x = a.0 + a.2 <= b.0 + 0.01 || b.0 + b.2 <= a.0 + 0.01;
                     let apart_y = a.1 + a.3 <= b.1 + 0.01 || b.1 + b.3 <= a.1 + 0.01;
-                    assert!(apart_x || apart_y, "blocos {} e outro se sobrepoem", i);
+                    assert!(apart_x || apart_y, "block {} overlaps another", i);
                 }
             }
         }
     }
 
-    /// Canvas minusculo nao gera bloco de tamanho negativo nem invisivel.
+    /// A tiny canvas yields neither a negative-size block nor an invisible one.
     #[test]
     fn a_tiny_canvas_still_yields_usable_blocks() {
         for (x, y, w, h) in tidy(200.0, 100.0, 6) {

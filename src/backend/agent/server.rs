@@ -1,5 +1,6 @@
-//! A conversa com uma ponte: uma linha de JSON por mensagem, com vários pedidos
-//! ao mesmo tempo. A ponte que sai leva junto os pedidos e as conexões dela.
+//! The conversation with a bridge: one line of JSON per message, with several
+//! requests at the same time. A bridge that leaves takes its requests and
+//! connections with it.
 
 use std::collections::HashMap;
 use std::io;
@@ -21,14 +22,15 @@ use crate::libs::cancel::{CancelOnDrop, CancelToken};
 const MAX_BRIDGES: usize = 8;
 const MAX_LINE: u64 = 64 * 1024;
 const MAX_NAME: usize = 40;
-/// Pedidos abertos de uma ponte.
+/// Open requests of one bridge.
 const MAX_CALLS: usize = 16;
 
 pub(super) async fn serve(path: PathBuf, link: Arc<AgentLink>) -> io::Result<()> {
     listen(path, MAX_BRIDGES, |stream| {
         let link = Arc::clone(&link);
         async move {
-            // Ponte que some ou manda lixo só perde a própria conexão.
+            // A bridge that vanishes or sends garbage only loses its own
+            // connection.
             let _ = converse(stream, link).await;
         }
     })
@@ -73,7 +75,7 @@ where
     }
     let _ = send.send(json!({ "kind": "hello" }));
 
-    // Sair daqui, por qualquer motivo, derruba o que é desta ponte.
+    // Leaving here, for any reason, brings down what belongs to this bridge.
     let gone = CancelOnDrop::new(CancelToken::new());
     let client = Arc::new(Client {
         id: CLIENTS.fetch_add(1, Ordering::Relaxed),
@@ -96,7 +98,7 @@ where
             break;
         };
         let Ok(slot) = Arc::clone(&slots).try_acquire_owned() else {
-            let _ = send.send(json!({ "id": id, "error": "Pedidos demais ao mesmo tempo." }));
+            let _ = send.send(json!({ "id": id, "error": "Too many requests at the same time." }));
             continue;
         };
         let call = calls.begin(id);
@@ -106,7 +108,7 @@ where
             let _slot = slot;
             let answer = match serde_json::from_value::<Request>(message) {
                 Ok(request) => link.handle(&client, request, call).await,
-                Err(_) => Err(Refusal::from("Pedido inválido.")),
+                Err(_) => Err(Refusal::from("Invalid request.")),
             };
             let _ = send.send(match answer {
                 Ok(data) => json!({ "id": id, "data": data }),
@@ -118,7 +120,7 @@ where
     Ok(())
 }
 
-/// Pedidos em andamento.
+/// Requests in progress.
 #[derive(Clone, Default)]
 struct Calls(Arc<Mutex<HashMap<u64, CancelToken>>>);
 
@@ -139,7 +141,7 @@ impl Calls {
     }
 }
 
-/// Cancela o que sobrou quando a conversa termina, por qualquer motivo.
+/// Cancels what is left when the conversation ends, for any reason.
 struct CancelAll(Calls);
 
 impl Drop for CancelAll {
@@ -159,19 +161,19 @@ async fn read_line(input: &mut (impl AsyncBufReadExt + Unpin)) -> io::Result<Opt
     match line.last() {
         Some(b'\n') => Ok(Some(line)),
         None => Ok(None),
-        // Cortada ou grande demais.
+        // Cut off or too large.
         Some(_) => Err(io::ErrorKind::InvalidData.into()),
     }
 }
 
-/// Vem de fora e vai para a tela.
+/// Comes from outside and goes to the screen.
 fn harmless(name: &str) -> String {
     let kept = name
         .chars()
         .filter(|c| c.is_alphanumeric() || " .-_()".contains(*c));
     let name: String = kept.take(MAX_NAME).collect();
     match name.trim() {
-        "" => "IA sem nome".to_string(),
+        "" => "Unnamed AI".to_string(),
         name => name.to_string(),
     }
 }

@@ -1,15 +1,15 @@
-//! Tradução de tecla para os bytes que o terminal remoto espera.
+//! Translation of a key into the bytes the remote terminal expects.
 //!
-//! O Slint entrega o texto da tecla, e para as especiais entrega um ponto de
-//! código da área de uso privado — seta para cima é `U+F700`, não uma sequência
-//! de escape. Mandar isso cru produz o `?` que aparece no shell: o servidor
-//! recebe UTF-8 de um caractere que não significa nada para ele.
+//! Slint delivers the key's text, and for the special ones it delivers a
+//! private-use-area code point — arrow up is `U+F700`, not an escape
+//! sequence. Sending that raw produces the `?` that shows up in the shell: the server
+//! receives UTF-8 of a character that means nothing to it.
 //!
-//! Combinações com Ctrl já chegam resolvidas. Transformá-las de novo foi o que
-//! gerou lixo no lugar do `^C`: aplicar "letra menos 64" sobre um `U+0003` que
-//! já era o caractere de controle dá 195, que inicia uma sequência UTF-8.
+//! Ctrl combinations already arrive resolved. Transforming them again is what
+//! produced garbage in place of `^C`: applying "letter minus 64" to a `U+0003` that
+//! was already the control character gives 195, which starts a UTF-8 sequence.
 
-/// Códigos que o Slint usa para as teclas sem texto.
+/// Codes Slint uses for the keys that have no text.
 mod key {
     pub const BACKSPACE: char = '\u{0008}';
     pub const TAB: char = '\u{0009}';
@@ -26,27 +26,27 @@ mod key {
     pub const END: char = '\u{F72B}';
     pub const PAGE_UP: char = '\u{F72C}';
     pub const PAGE_DOWN: char = '\u{F72D}';
-    /// F1 é o primeiro; as demais vêm em sequência.
+    /// F1 is the first; the rest follow in sequence.
     pub const F1: char = '\u{F704}';
 }
 
-/// Os bytes a enviar pelo canal.
+/// The bytes to send over the channel.
 ///
-/// Devolve vazio quando a tecla não produz nada — um modificador sozinho, por
-/// exemplo.
+/// Returns empty when the key produces nothing — a lone modifier, for
+/// example.
 pub fn encode(text: &str, ctrl: bool, alt: bool) -> Vec<u8> {
     let Some(first) = text.chars().next() else {
         return Vec::new();
     };
 
-    // Teclas especiais viram sequência ANSI. O terminal remoto não entende
-    // outra coisa, e é isso que faz as setas andarem no histórico.
+    // Special keys become an ANSI sequence. The remote terminal understands
+    // nothing else, and that is what makes the arrows walk through the history.
     if let Some(sequence) = special(first) {
         return with_alt(sequence.as_bytes().to_vec(), alt);
     }
 
-    // Ctrl+letra: o Slint já entrega o caractere de controle na maioria dos
-    // sistemas. Só traduzimos quando ainda veio a letra.
+    // Ctrl+letter: Slint already delivers the control character on most
+    // systems. We only translate when the letter still came through.
     if ctrl {
         if (first as u32) < 0x20 {
             return with_alt(text.as_bytes().to_vec(), alt);
@@ -59,7 +59,7 @@ pub fn encode(text: &str, ctrl: bool, alt: bool) -> Vec<u8> {
     with_alt(text.as_bytes().to_vec(), alt)
 }
 
-/// A sequência de escape de uma tecla especial.
+/// The escape sequence of a special key.
 fn special(key: char) -> Option<&'static str> {
     Some(match key {
         key::UP => "\x1b[A",
@@ -72,8 +72,8 @@ fn special(key: char) -> Option<&'static str> {
         key::DELETE => "\x1b[3~",
         key::PAGE_UP => "\x1b[5~",
         key::PAGE_DOWN => "\x1b[6~",
-        // Backspace manda DEL, não BS: é o que o OpenSSH e o readline esperam,
-        // e mandar BS faz a tecla não apagar nada em muitos shells.
+        // Backspace sends DEL, not BS: that is what OpenSSH and readline expect,
+        // and sending BS makes the key erase nothing in many shells.
         key::BACKSPACE => "\x7f",
         key::TAB => "\t",
         key::RETURN => "\r",
@@ -83,7 +83,7 @@ fn special(key: char) -> Option<&'static str> {
     })
 }
 
-/// F1 a F12.
+/// F1 to F12.
 fn function_key(key: char) -> Option<&'static str> {
     let index = (key as u32).checked_sub(key::F1 as u32)?;
     Some(match index {
@@ -103,7 +103,7 @@ fn function_key(key: char) -> Option<&'static str> {
     })
 }
 
-/// O caractere de controle de uma letra: Ctrl+A é 1, Ctrl+C é 3.
+/// The control character of a letter: Ctrl+A is 1, Ctrl+C is 3.
 fn control_code(key: char) -> Option<u8> {
     let upper = key.to_ascii_uppercase();
     match upper {
@@ -116,7 +116,7 @@ fn control_code(key: char) -> Option<u8> {
     }
 }
 
-/// Alt é ESC antes da sequência, que é como o terminal o transmite.
+/// Alt is ESC before the sequence, which is how the terminal transmits it.
 fn with_alt(mut bytes: Vec<u8>, alt: bool) -> Vec<u8> {
     if alt && !bytes.is_empty() {
         let mut out = Vec::with_capacity(bytes.len() + 1);
@@ -137,10 +137,10 @@ mod tests {
         assert_eq!(encode("ç", false, false), "ç".as_bytes());
     }
 
-    /// As setas viram sequencia ANSI, nao o ponto de codigo privado do Slint.
+    /// The arrows become an ANSI sequence, not Slint's private code point.
     ///
-    /// Mandar `U+F700` cru era o que fazia o shell mostrar `?` e nao andar no
-    /// historico.
+    /// Sending `U+F700` raw was what made the shell show `?` and not walk through
+    /// the history.
     #[test]
     fn arrows_become_ansi_sequences() {
         assert_eq!(encode("\u{F700}", false, false), b"\x1b[A");
@@ -149,18 +149,18 @@ mod tests {
         assert_eq!(encode("\u{F702}", false, false), b"\x1b[D");
     }
 
-    /// Ctrl+C que JA chegou resolvido nao pode ser transformado de novo.
+    /// A Ctrl+C that ALREADY arrived resolved must not be transformed again.
     ///
-    /// Era o defeito do lixo na tela: "letra menos 64" sobre um `U+0003` da
-    /// 195, que inicia uma sequencia UTF-8 e sai como dois caracteres de
-    /// substituicao.
+    /// It was the garbage-on-screen defect: "letter minus 64" on a `U+0003` gives
+    /// 195, which starts a UTF-8 sequence and comes out as two replacement
+    /// characters.
     #[test]
     fn an_already_resolved_control_char_is_not_touched() {
         assert_eq!(encode("\u{3}", true, false), vec![3]);
         assert_eq!(encode("\u{1}", true, false), vec![1]);
     }
 
-    /// Ctrl+letra que chegou como letra vira o codigo de controle.
+    /// Ctrl+letter that arrived as a letter becomes the control code.
     #[test]
     fn ctrl_with_a_letter_becomes_a_control_code() {
         assert_eq!(encode("c", true, false), vec![3]);
@@ -169,14 +169,14 @@ mod tests {
         assert_eq!(encode("d", true, false), vec![4]);
     }
 
-    /// Alt poe ESC na frente.
+    /// Alt puts ESC in front.
     #[test]
     fn alt_prefixes_escape() {
         assert_eq!(encode("b", false, true), vec![0x1b, b'b']);
         assert_eq!(encode("\u{F702}", false, true), b"\x1b\x1b[D");
     }
 
-    /// Backspace manda DEL: BS nao apaga nada em muitos shells.
+    /// Backspace sends DEL: BS erases nothing in many shells.
     #[test]
     fn backspace_sends_del() {
         assert_eq!(encode("\u{0008}", false, false), vec![0x7f]);
@@ -194,7 +194,7 @@ mod tests {
         assert_eq!(encode("\u{F70F}", false, false), b"\x1b[24~");
     }
 
-    /// Tecla sem texto nao manda nada: um modificador sozinho nao e entrada.
+    /// A key without text sends nothing: a lone modifier is not input.
     #[test]
     fn an_empty_key_sends_nothing() {
         assert!(encode("", false, false).is_empty());
@@ -202,8 +202,8 @@ mod tests {
     }
 }
 
-// A escolha entre "atalho do aplicativo" e "entrada para o shell" vivia aqui,
-// numa função `resolve` com as combinações fixas no código. Saiu para
-// `libs/shortcuts.rs` quando os atalhos passaram a ser configuráveis: duas
-// tabelas, uma fixa aqui e outra editável lá, dariam ao usuário um campo que
-// promete trocar uma tecla que outro arquivo continuaria interceptando.
+// The choice between "application shortcut" and "input for the shell" used to live here,
+// in a `resolve` function with the combinations fixed in code. It moved to
+// `libs/shortcuts.rs` when shortcuts became configurable: two
+// tables, one fixed here and another editable there, would give the user a field that
+// promises to change a key that another file would keep intercepting.

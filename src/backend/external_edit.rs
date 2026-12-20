@@ -1,9 +1,10 @@
-//! Abrir um arquivo remoto num editor instalado na máquina.
+//! Opening a remote file in an editor installed on the machine.
 //!
-//! Não existe "editar direto": o editor local só sabe abrir arquivo local.
-//! O caminho é baixar para um temporário, abrir ali, vigiar a data de
-//! modificação e reenviar quando ela mudar. É o que todo cliente de SFTP faz,
-//! e é por isso que fechar o editor sem salvar não manda nada.
+//! There is no "edit directly": a local editor only knows how to open a
+//! local file. The way is to download to a temporary file, open it there,
+//! watch the modification time and upload again when it changes. It is what
+//! every SFTP client does, and it is why closing the editor without saving
+//! sends nothing.
 
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver};
@@ -14,31 +15,33 @@ use anyhow::{anyhow, Result};
 use super::Backend;
 use crate::libs::editors::{self, ExternalEditor};
 
-/// De quanto em quanto tempo o temporário é conferido.
+/// How often the temporary file is checked.
 ///
-/// Dois segundos: rápido o bastante para parecer imediato depois de um
-/// Ctrl+S, e devagar o bastante para não custar nada. Vigiar com evento do
-/// sistema de arquivos traria uma dependência inteira para ganhar um segundo.
+/// Two seconds: fast enough to feel immediate after a Ctrl+S, and slow
+/// enough to cost nothing. Watching with file system events would bring in a
+/// whole dependency to gain a second.
 const WATCH_INTERVAL: Duration = Duration::from_secs(2);
 
-/// Quanto tempo o vigia sobrevive sem nenhuma mudança.
+/// How long the watcher survives without any change.
 ///
-/// Oito horas. Sem teto, cada arquivo aberto deixaria uma thread viva até o
-/// aplicativo fechar, e quem edita dezenas por dia acumularia dezenas delas.
+/// Eight hours. Without a ceiling, each open file would leave a thread alive
+/// until the application closes, and someone who edits dozens a day would
+/// accumulate dozens of them.
 const WATCH_LIMIT: Duration = Duration::from_secs(8 * 60 * 60);
 
 impl Backend {
-    /// Os editores instalados nesta máquina.
+    /// The editors installed on this machine.
     pub fn external_editors(&self) -> Vec<ExternalEditor> {
         editors::detect()
     }
 
-    /// Baixa o arquivo, abre no editor escolhido e reenvia quando ele mudar.
+    /// Downloads the file, opens it in the chosen editor and uploads it again
+    /// when it changes.
     ///
-    /// Devolve um canal com os avisos do vigia, para a interface dizer o que
-    /// aconteceu sem precisar perguntar.
-    /// `Arc<Self>` e nao `&self`: o vigia vive numa thread propria e precisa
-    /// segurar o backend enquanto o arquivo estiver aberto no editor.
+    /// Returns a channel with the watcher's notices, so the interface can say
+    /// what happened without having to ask.
+    /// `Arc<Self>` and not `&self`: the watcher lives on its own thread and
+    /// has to hold the backend while the file is open in the editor.
     pub fn edit_externally(
         self: &std::sync::Arc<Self>,
         session_id: &str,
@@ -56,7 +59,7 @@ impl Backend {
         std::process::Command::new(&editor.command)
             .arg(&local)
             .spawn()
-            .map_err(|error| anyhow!("Nao consegui abrir {}: {error}", editor.label))?;
+            .map_err(|error| anyhow!("Could not open {}: {error}", editor.label))?;
 
         let (sender, receiver) = mpsc::channel();
         let facade = std::sync::Arc::clone(self);
@@ -71,10 +74,11 @@ impl Backend {
             loop {
                 std::thread::sleep(WATCH_INTERVAL);
 
-                // O arquivo sumiu: o editor foi fechado e limpou, ou alguém
-                // apagou. Parar é melhor do que reenviar um vazio.
+                // The file is gone: the editor was closed and cleaned up, or
+                // someone deleted it. Stopping is better than uploading an empty
+                // one.
                 let Some(current) = modified_at(&local) else {
-                    let _ = sender.send(format!("Parei de vigiar {name}."));
+                    let _ = sender.send(format!("Stopped watching {name}."));
                     return;
                 };
 
@@ -82,20 +86,20 @@ impl Backend {
                     last = Some(current);
                     let message = match std::fs::read_to_string(&local) {
                         Ok(text) => match facade.sftp_write_text(&session, &remote, &text) {
-                            Ok(()) => format!("{name} enviado de volta."),
-                            Err(error) => format!("Nao consegui enviar {name}: {error}"),
+                            Ok(()) => format!("{name} uploaded back."),
+                            Err(error) => format!("Could not upload {name}: {error}"),
                         },
-                        Err(error) => format!("Nao consegui ler {name}: {error}"),
+                        Err(error) => format!("Could not read {name}: {error}"),
                     };
 
-                    // Receptor fechado significa que a janela se foi.
+                    // A closed receiver means the window is gone.
                     if sender.send(message).is_err() {
                         return;
                     }
                 }
 
                 if started.elapsed().unwrap_or_default() > WATCH_LIMIT {
-                    let _ = sender.send(format!("Parei de vigiar {name} por inatividade."));
+                    let _ = sender.send(format!("Stopped watching {name} due to inactivity."));
                     return;
                 }
             }
@@ -105,21 +109,21 @@ impl Backend {
     }
 }
 
-/// Onde o arquivo baixado fica.
+/// Where the downloaded file goes.
 ///
-/// Numa pasta por execução, dentro do temporário do sistema, e com o nome
-/// original: o editor mostra o nome na aba e escolhe o realce pela extensão,
-/// e um nome aleatório perderia os dois.
+/// In one folder per run, inside the system temporary directory, and with the
+/// original name: the editor shows the name on the tab and picks highlighting
+/// by extension, and a random name would lose both.
 fn scratch_path(remote_path: &str) -> Result<PathBuf> {
     let name = remote_path
         .trim_end_matches('/')
         .rsplit('/')
         .next()
         .filter(|name| !name.is_empty() && *name != "." && *name != "..")
-        .ok_or_else(|| anyhow!("Caminho remoto sem nome de arquivo"))?;
+        .ok_or_else(|| anyhow!("Remote path has no file name"))?;
 
-    // O nome vem do servidor: sanear é obrigatório, senão um `..` escolhido
-    // por ele escreveria fora da pasta temporária.
+    // The name comes from the server: sanitizing is mandatory, otherwise a
+    // `..` chosen by it would write outside the temporary folder.
     let safe: String = name
         .chars()
         .map(|ch| {
@@ -155,8 +159,8 @@ fn modified_at(path: &Path) -> Option<SystemTime> {
 mod tests {
     use super::*;
 
-    /// O nome vem do servidor: um `..` escolhido por ele nao pode escapar da
-    /// pasta temporaria.
+    /// The name comes from the server: a `..` chosen by it cannot escape the
+    /// temporary folder.
     #[test]
     fn a_hostile_remote_name_stays_inside_the_scratch_folder() {
         let path = scratch_path("/etc/nginx.conf").unwrap();
@@ -169,7 +173,7 @@ mod tests {
         assert!(scratch_path("..").is_err());
     }
 
-    /// Duas aberturas do mesmo arquivo nao disputam o mesmo temporario.
+    /// Two openings of the same file do not fight over the same temporary.
     #[test]
     fn each_opening_gets_its_own_folder() {
         let first = scratch_path("/etc/hosts").unwrap();

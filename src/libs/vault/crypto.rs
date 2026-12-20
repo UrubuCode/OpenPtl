@@ -1,16 +1,16 @@
 use super::*;
 
-/// Parâmetros do Argon2id, gravados no cabeçalho e autenticados pelo AEAD que
-/// embrulha a chave mestra.
+/// Argon2id parameters, stored in the header and authenticated by the AEAD that
+/// wraps the master key.
 ///
-/// Ficam no arquivo, e não fixos no código, para que endurecer o KDF depois
-/// não exija quebrar o formato: um cofre antigo abre com os parâmetros dele e
-/// é reembrulhado com os novos na próxima troca de senha.
+/// They live in the file, rather than fixed in the code, so that hardening the KDF later
+/// does not require breaking the format: an old vault opens with its own parameters and
+/// is rewrapped with the new ones on the next password change.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct KdfParams {
-    /// Memória em KiB.
+    /// Memory in KiB.
     pub m_cost: u32,
-    /// Número de passes.
+    /// Number of passes.
     pub t_cost: u32,
     /// Lanes.
     pub p_cost: u32,
@@ -20,11 +20,11 @@ pub struct KdfParams {
 impl KdfParams {
     /// 256 MiB, 3 passes, 1 lane.
     ///
-    /// O piso do OWASP (19 MiB) é calibrado para servidor que autentica
-    /// milhares de vezes por segundo. Aqui o custo é pago uma vez por
-    /// desbloqueio, e o cabeçalho remoto dá ao atacante um alvo para dicionário
-    /// offline, então vale gastar. `p=1` porque o crate `argon2` 0.5 roda as
-    /// lanes em sequência: subir `p` custaria tempo sem ganhar paralelismo.
+    /// The OWASP floor (19 MiB) is calibrated for a server that authenticates
+    /// thousands of times per second. Here the cost is paid once per
+    /// unlock, and the remote header gives an attacker a target for an offline
+    /// dictionary, so it is worth spending. `p=1` because the `argon2` 0.5 crate runs
+    /// the lanes in sequence: raising `p` would cost time without gaining parallelism.
     #[cfg(not(test))]
     pub fn recommended(salt: [u8; 16]) -> Self {
         Self {
@@ -35,10 +35,10 @@ impl KdfParams {
         }
     }
 
-    /// Perfil barato para a suite de testes.
+    /// Cheap profile for the test suite.
     ///
-    /// Sem isto cada `init` custaria um Argon2 de 256 MiB e a suite levaria
-    /// minutos. O piso real continua coberto por teste proprio.
+    /// Without it every `init` would cost a 256 MiB Argon2 and the suite would take
+    /// minutes. The real floor is still covered by a test of its own.
     #[cfg(test)]
     pub fn recommended(salt: [u8; 16]) -> Self {
         Self {
@@ -49,28 +49,28 @@ impl KdfParams {
         }
     }
 
-    /// Recusa parâmetros abaixo do piso. Sem isto, quem escreve no cabeçalho
-    /// poderia baixar o custo para 8 KiB e tornar o dicionário trivial — e o
-    /// cabeçalho remoto fica numa pasta do Drive que não controlamos.
+    /// Refuses parameters below the floor. Without this, whoever writes to the header
+    /// could lower the cost to 8 KiB and make the dictionary trivial — and the
+    /// remote header sits in a Drive folder we do not control.
     fn validated(&self) -> Result<Params> {
         self.enforce_bounds()?;
         Params::new(self.m_cost, self.t_cost, self.p_cost, Some(32))
-            .map_err(|error| anyhow!("Parametros Argon2id invalidos: {}", error))
+            .map_err(|error| anyhow!("Invalid Argon2id parameters: {}", error))
     }
 
-    /// Limites aceitos para os parâmetros vindos do cabeçalho.
+    /// Limits accepted for the parameters coming from the header.
     ///
-    /// O piso impede que quem escreve no cabeçalho — e o cabeçalho remoto fica
-    /// numa pasta do Drive que não controlamos — baixe o custo para 8 KiB e
-    /// torne o dicionário trivial.
+    /// The floor stops whoever writes to the header — and the remote header sits
+    /// in a Drive folder we do not control — from lowering the cost to 8 KiB and
+    /// making the dictionary trivial.
     ///
-    /// O TETO impede o contrário: um cabeçalho hostil pedindo gigabytes ao
-    /// Argon2id derruba o aplicativo por falta de memória. Ele vale sempre,
-    /// inclusive em teste.
+    /// The CEILING stops the opposite: a hostile header asking Argon2id for gigabytes
+    /// takes the application down for lack of memory. It always applies,
+    /// in tests too.
     pub(crate) fn enforce_bounds(&self) -> Result<()> {
-        // Em teste o piso é menor, para que a suíte não pague 256 MiB por
-        // `init`. A regra continua sendo aplicada: ela não é desligada, só
-        // aceita um perfil barato.
+        // In tests the floor is lower, so the suite does not pay 256 MiB per
+        // `init`. The rule is still applied: it is not switched off, it just
+        // accepts a cheap profile.
         #[cfg(not(test))]
         const MIN_M_COST: u32 = 64 * 1024;
         #[cfg(test)]
@@ -80,14 +80,14 @@ impl KdfParams {
         #[cfg(test)]
         const MIN_T_COST: u32 = 1;
 
-        /// 1 GiB. Acima disso é negação de serviço, não endurecimento.
+        /// 1 GiB. Above that it is denial of service, not hardening.
         const MAX_M_COST: u32 = 1024 * 1024;
         const MAX_T_COST: u32 = 16;
         const MAX_P_COST: u32 = 8;
 
         if self.m_cost < MIN_M_COST || self.t_cost < MIN_T_COST {
             return Err(anyhow!(
-                "Parametros de KDF abaixo do minimo aceito (m={} KiB, t={})",
+                "KDF parameters below the accepted minimum (m={} KiB, t={})",
                 self.m_cost,
                 self.t_cost
             ));
@@ -95,7 +95,7 @@ impl KdfParams {
 
         if self.m_cost > MAX_M_COST || self.t_cost > MAX_T_COST || self.p_cost > MAX_P_COST {
             return Err(anyhow!(
-                "Parametros de KDF acima do maximo aceito (m={} KiB, t={}, p={})",
+                "KDF parameters above the accepted maximum (m={} KiB, t={}, p={})",
                 self.m_cost,
                 self.t_cost,
                 self.p_cost
@@ -106,16 +106,16 @@ impl KdfParams {
     }
 }
 
-/// Deriva do segredo do usuário a chave que apenas DESEMBRULHA a chave mestra.
+/// Derives from the user's secret the key that only UNWRAPS the master key.
 ///
-/// Ela nunca cifra dado: é isso que torna a troca de senha barata e segura.
-/// Trocar a senha reembrulha 32 bytes no cabeçalho; antes, era preciso
-/// recifrar o cofre inteiro, e recifrar pela metade foi o que corrompia o
-/// cofre.
+/// It never encrypts data: that is what makes changing the password cheap and safe.
+/// Changing the password rewraps 32 bytes in the header; before, the whole vault
+/// had to be re-encrypted, and re-encrypting halfway is what corrupted the
+/// vault.
 ///
-/// A senha entra em NFC: o mesmo "ç" pode chegar composto ou decomposto
-/// conforme o sistema e o teclado, e sem normalizar o cofre criado num
-/// aparelho não abriria no outro.
+/// The password goes in as NFC: the same "ç" can arrive composed or decomposed
+/// depending on the system and the keyboard, and without normalizing, a vault created
+/// on one device would not open on another.
 pub(crate) fn derive_wrapping_key(password: &str, kdf: &KdfParams) -> Result<Zeroizing<[u8; 32]>> {
     use unicode_normalization::UnicodeNormalization;
     let password = Zeroizing::new(password.nfc().collect::<String>());
@@ -124,31 +124,31 @@ pub(crate) fn derive_wrapping_key(password: &str, kdf: &KdfParams) -> Result<Zer
     let mut key = Zeroizing::new([0u8; 32]);
     argon
         .hash_password_into(password.as_bytes(), &kdf.salt, key.as_mut())
-        .map_err(|error| anyhow!("Falha ao derivar chave via Argon2id: {}", error))?;
+        .map_err(|error| anyhow!("Failed to derive key via Argon2id: {}", error))?;
     Ok(key)
 }
 
-/// Subchave por domínio, para que nenhuma chave cifre dois tipos de coisa.
+/// One subkey per domain, so that no key encrypts two kinds of thing.
 ///
-/// Sem isto, a mesma chave cifrava arquivo local, diário e objeto remoto, e
-/// nada impedia apresentar um ao decifrador do outro.
+/// Without this, the same key encrypted local files, the journal and remote
+/// objects, and nothing prevented presenting one to the other's decryptor.
 pub(crate) fn subkey(master: &[u8; 32], domain: KeyDomain) -> Zeroizing<[u8; 32]> {
     let hkdf = Hkdf::<Sha256>::new(None, master);
     let mut out = Zeroizing::new([0u8; 32]);
     hkdf.expand(domain.info(), out.as_mut())
-        .expect("HKDF de 32 bytes nunca excede o limite de saida");
+        .expect("A 32-byte HKDF never exceeds the output limit");
     out
 }
 
-/// Para que servem as subchaves. O rótulo entra no HKDF, então mudar um texto
-/// aqui invalida os arquivos daquele domínio.
+/// What the subkeys are for. The label goes into the HKDF, so changing a text
+/// here invalidates the files of that domain.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KeyDomain {
-    /// Arquivos `.bin` do cofre no disco.
+    /// The vault's `.bin` files on disk.
     LocalFile,
-    /// `mutations.bin`, o diário local.
+    /// `mutations.bin`, the local journal.
     Journal,
-    /// Lotes e snapshots publicados no Drive.
+    /// Batches and snapshots published on Drive.
     RemoteObject,
 }
 
@@ -162,11 +162,11 @@ impl KeyDomain {
     }
 }
 
-/// Dados associados: amarram o ciphertext ao lugar a que ele pertence.
+/// Associated data: they bind the ciphertext to the place it belongs to.
 ///
-/// Sem AAD, trocar `<idA>.bin` por `<idB>.bin` passava despercebido, e o
-/// conteúdo ainda era rebatizado com o id do nome. Com AAD, o arquivo só
-/// decifra no cofre, no tipo e no id corretos.
+/// Without AAD, swapping `<idA>.bin` for `<idB>.bin` went unnoticed, and the
+/// content was even relabelled with the id from the name. With AAD, the file only
+/// decrypts in the right vault, kind and id.
 pub(crate) fn file_aad(vault_id: &str, kind: &str, record_id: &str) -> Vec<u8> {
     let mut aad = Vec::with_capacity(vault_id.len() + kind.len() + record_id.len() + 24);
     aad.extend_from_slice(b"openptl/v1|");
@@ -178,10 +178,10 @@ pub(crate) fn file_aad(vault_id: &str, kind: &str, record_id: &str) -> Vec<u8> {
     aad
 }
 
-/// Embrulha a chave mestra com a chave derivada da senha.
+/// Wraps the master key with the key derived from the password.
 ///
-/// Os parâmetros do KDF entram como AAD: baixar `m_cost` no arquivo passa a
-/// invalidar o embrulho em vez de baratear o ataque.
+/// The KDF parameters go in as AAD: lowering `m_cost` in the file now
+/// invalidates the wrapper instead of making the attack cheaper.
 pub(crate) fn wrap_master_key(
     wrapping_key: &[u8; 32],
     master: &[u8; 32],
@@ -191,9 +191,9 @@ pub(crate) fn wrap_master_key(
     seal_master_key(wrapping_key, master, &kdf_aad(vault_id, kdf))
 }
 
-/// Desembrulha a chave mestra. O AEAD falhando É a verificação da senha: não há
-/// verificador separado em disco, e por isso nada derivado da chave vaza no
-/// cabeçalho que sobe para o Drive.
+/// Unwraps the master key. The AEAD failing IS the password check: there is no
+/// separate verifier on disk, and so nothing derived from the key leaks in the
+/// header that goes up to Drive.
 pub(crate) fn unwrap_master_key(
     wrapping_key: &[u8; 32],
     wrapped: &WrappedKey,
@@ -201,11 +201,11 @@ pub(crate) fn unwrap_master_key(
     kdf: &KdfParams,
 ) -> Result<Zeroizing<[u8; 32]>> {
     open_master_key(wrapping_key, wrapped, &kdf_aad(vault_id, kdf))
-        .map_err(|_| anyhow!("Senha mestre invalida"))
+        .map_err(|_| anyhow!("Invalid master password"))
 }
 
-/// O AEAD de todo embrulho da chave mestra, seja pela senha ou pelo Ledger:
-/// XChaCha20-Poly1305 com nonce aleatório. Só o AAD muda de um para o outro.
+/// The AEAD of every master key wrapper, whether by password or by Ledger:
+/// XChaCha20-Poly1305 with a random nonce. Only the AAD differs between the two.
 pub(crate) fn seal_master_key(
     wrapping_key: &[u8; 32],
     master: &[u8; 32],
@@ -216,7 +216,7 @@ pub(crate) fn seal_master_key(
     let msg = master.as_ref();
     let ciphertext = cipher
         .encrypt(XNonce::from_slice(&nonce), Payload { msg, aad })
-        .map_err(|_| anyhow!("Falha ao embrulhar a chave mestra"))?;
+        .map_err(|_| anyhow!("Failed to wrap the master key"))?;
 
     Ok(WrappedKey { nonce, ciphertext })
 }
@@ -231,10 +231,10 @@ pub(crate) fn open_master_key(
     let plaintext = cipher
         .decrypt(XNonce::from_slice(&wrapped.nonce), Payload { msg, aad })
         .map(Zeroizing::new)
-        .map_err(|_| anyhow!("Embrulho da chave mestra invalido"))?;
+        .map_err(|_| anyhow!("Invalid master key wrapper"))?;
 
     if plaintext.len() != 32 {
-        return Err(anyhow!("Chave mestra com tamanho invalido"));
+        return Err(anyhow!("Master key has an invalid length"));
     }
 
     let mut master = Zeroizing::new([0u8; 32]);
@@ -242,11 +242,11 @@ pub(crate) fn open_master_key(
     Ok(master)
 }
 
-/// AAD do embrulho da chave mestra.
+/// AAD of the master key wrapper.
 ///
-/// Inclui o `vault_id` para que o cabeçalho de um cofre não desembrulhe em
-/// outro: sem ele, trocar `openptl.bin` entre dois cofres do mesmo usuário era
-/// aceito pelo AEAD, e os parâmetros do KDF eram a única coisa amarrada.
+/// It includes the `vault_id` so that one vault's header does not unwrap in
+/// another: without it, swapping `openptl.bin` between two vaults of the same user was
+/// accepted by the AEAD, and the KDF parameters were the only thing bound.
 fn kdf_aad(vault_id: &str, kdf: &KdfParams) -> Vec<u8> {
     let mut aad = Vec::with_capacity(96);
     aad.extend_from_slice(b"openptl/v1/kdf|");
@@ -272,17 +272,17 @@ pub(crate) fn random_salt() -> [u8; 16] {
 }
 
 ///
-/// A versão anterior derivava o nonce do próprio conteúdo, o que revelava
-/// quando dois arquivos guardavam a mesma coisa e não sobreviveria ao log de
-/// mutações, onde lotes distintos podem ter conteúdo igual.
+/// The previous version derived the nonce from the content itself, which revealed
+/// when two files held the same thing and would not survive the mutation
+/// log, where distinct batches can have identical content.
 pub(crate) fn random_nonce() -> [u8; 24] {
     let mut nonce = [0u8; 24];
     OsRng.fill_bytes(&mut nonce);
     nonce
 }
 
-/// Cifra um arquivo do cofre. `aad` amarra o conteúdo ao cofre, ao tipo e ao
-/// id: sem ele, trocar um `.bin` por outro passava despercebido.
+/// Encrypts a vault file. `aad` binds the content to the vault, the kind and the
+/// id: without it, swapping one `.bin` for another went unnoticed.
 pub(crate) fn encrypt_bin_payload<T: Serialize>(
     payload: &T,
     key: &[u8; 32],
@@ -301,7 +301,7 @@ pub(crate) fn encrypt_bin_payload<T: Serialize>(
                 aad,
             },
         )
-        .map_err(|_| anyhow!("Falha ao criptografar payload"))?;
+        .map_err(|_| anyhow!("Failed to encrypt payload"))?;
 
     Ok(EncryptedBin {
         version: CURRENT_STORAGE_VERSION,
@@ -319,7 +319,7 @@ pub(crate) fn decrypt_bin_payload<T: DeserializeOwned>(
 ) -> Result<T> {
     if file.version != CURRENT_STORAGE_VERSION {
         return Err(anyhow!(
-            "Versao de arquivo nao suportada. Atual: {}, encontrada: {}",
+            "Unsupported file version. Current: {}, found: {}",
             CURRENT_STORAGE_VERSION,
             file.version
         ));
@@ -334,28 +334,25 @@ pub(crate) fn decrypt_bin_payload<T: DeserializeOwned>(
                 aad,
             },
         )
-        .map_err(|_| anyhow!("Falha ao descriptografar {}", context_message))?;
+        .map_err(|_| anyhow!("Failed to decrypt {}", context_message))?;
 
-    decode_bin(
-        &plaintext,
-        &format!("Falha ao decodificar {}", context_message),
-    )
+    decode_bin(&plaintext, &format!("Failed to decode {}", context_message))
 }
 
-/// Envelope dos objetos que vão para o Drive: `[nonce 24][ciphertext]`.
+/// Envelope of the objects that go to Drive: `[nonce 24][ciphertext]`.
 ///
-/// O corpo é JSON, não bincode: lotes e snapshots atravessam versões
-/// diferentes do aplicativo, e um formato posicional faria um campo novo
-/// invalidar o histórico já publicado pelos outros aparelhos.
+/// The body is JSON, not bincode: batches and snapshots cross different
+/// versions of the application, and a positional format would make a new field
+/// invalidate the history already published by the other devices.
 ///
-/// A chave aqui é a subchave `RemoteObject`, nunca a mestra: assim o decifrador
-/// de arquivo local não aceita um objeto remoto, nem o contrário.
+/// The key here is the `RemoteObject` subkey, never the master: that way the local file
+/// decryptor does not accept a remote object, nor the other way around.
 pub fn encrypt_remote_blob<T: Serialize>(
     payload: &T,
     key: &[u8; 32],
     aad: &[u8],
 ) -> Result<Vec<u8>> {
-    let body = serde_json::to_vec(payload).context("Falha ao serializar objeto remoto")?;
+    let body = serde_json::to_vec(payload).context("Failed to serialize remote object")?;
     let plaintext = pad_to_band(&body)?;
     let nonce = random_nonce();
 
@@ -368,7 +365,7 @@ pub fn encrypt_remote_blob<T: Serialize>(
                 aad,
             },
         )
-        .map_err(|_| anyhow!("Falha ao criptografar objeto remoto"))?;
+        .map_err(|_| anyhow!("Failed to encrypt remote object"))?;
 
     let mut out = Vec::with_capacity(nonce.len() + ciphertext.len());
     out.extend_from_slice(&nonce);
@@ -382,7 +379,7 @@ pub fn decrypt_remote_blob<T: DeserializeOwned>(
     aad: &[u8],
 ) -> Result<T> {
     if bytes.len() <= 24 {
-        return Err(anyhow!("Objeto remoto truncado"));
+        return Err(anyhow!("Remote object truncated"));
     }
     let (nonce, ciphertext) = bytes.split_at(24);
 
@@ -395,9 +392,8 @@ pub fn decrypt_remote_blob<T: DeserializeOwned>(
                 aad,
             },
         )
-        .map_err(|_| anyhow!("Falha ao descriptografar objeto remoto"))?;
-    serde_json::from_slice(unpad_from_band(&plaintext)?)
-        .context("Falha ao decodificar objeto remoto")
+        .map_err(|_| anyhow!("Failed to decrypt remote object"))?;
+    serde_json::from_slice(unpad_from_band(&plaintext)?).context("Failed to decode remote object")
 }
 
 pub(crate) fn touch_local_change(payload: &mut VaultPayload) {
@@ -410,11 +406,11 @@ pub(crate) fn normalize_option(input: Option<String>) -> Option<String> {
         .filter(|value| !value.is_empty())
 }
 
-/// AAD dos objetos publicados no Drive.
+/// AAD of the objects published on Drive.
 ///
-/// Separa lote de snapshot por desenho, e não por acaso do formato JSON: antes,
-/// só não se confundiam porque as structs eram diferentes. Também amarra o
-/// objeto ao cofre, então um lote de outro cofre não decifra.
+/// It separates batch from snapshot by design, not by accident of the JSON format: before,
+/// they were only never confused because the structs were different. It also binds the
+/// object to the vault, so a batch from another vault does not decrypt.
 pub fn remote_aad(vault_id: &str, kind: RemoteObjectKind) -> Vec<u8> {
     let mut aad = Vec::with_capacity(vault_id.len() + 32);
     aad.extend_from_slice(b"openptl/v1/remote|");
@@ -439,17 +435,17 @@ impl RemoteObjectKind {
     }
 }
 
-/// Faixa de preenchimento dos objetos remotos.
+/// Padding band of the remote objects.
 ///
-/// Sem ela o tamanho do arquivo conta o que ele é: "editei um campo" tem alguns
-/// bytes e "guardei uma chave privada" tem alguns milhares. Quem vê a pasta não
-/// lê o conteúdo, mas lê o tamanho — e com o nome do arquivo já opaco, o
-/// tamanho vira o último metadado legível.
+/// Without it the file size says what it is: "edited a field" is a few
+/// bytes and "stored a private key" is a few thousand. Whoever sees the folder does not
+/// read the content, but reads the size — and with the file name already opaque, the
+/// size becomes the last readable metadata.
 const REMOTE_PAD_BAND: usize = 4096;
 
-/// Prefixa o tamanho real e completa até o próximo múltiplo da faixa.
+/// Prefixes the real length and pads up to the next multiple of the band.
 fn pad_to_band(body: &[u8]) -> Result<Vec<u8>> {
-    let len = u32::try_from(body.len()).map_err(|_| anyhow!("Objeto remoto grande demais"))?;
+    let len = u32::try_from(body.len()).map_err(|_| anyhow!("Remote object too large"))?;
 
     let framed = 4 + body.len();
     let padded = framed.div_ceil(REMOTE_PAD_BAND) * REMOTE_PAD_BAND;
@@ -461,13 +457,13 @@ fn pad_to_band(body: &[u8]) -> Result<Vec<u8>> {
     Ok(out)
 }
 
-/// Desfaz `pad_to_band`.
+/// Undoes `pad_to_band`.
 fn unpad_from_band(padded: &[u8]) -> Result<&[u8]> {
     if padded.len() < 4 {
-        return Err(anyhow!("Objeto remoto truncado"));
+        return Err(anyhow!("Remote object truncated"));
     }
     let len = u32::from_le_bytes([padded[0], padded[1], padded[2], padded[3]]) as usize;
     padded
         .get(4..4 + len)
-        .ok_or_else(|| anyhow!("Tamanho declarado maior que o objeto remoto"))
+        .ok_or_else(|| anyhow!("Declared length is larger than the remote object"))
 }

@@ -1,9 +1,9 @@
-//! Realce de sintaxe, do syntect para os atributos do `cosmic-text`.
+//! Syntax highlighting, from syntect to `cosmic-text` attributes.
 //!
-//! Escrito à mão porque o `SyntaxEditor` do cosmic-text liga o syntect com as
-//! features padrão, que trazem o Oniguruma — biblioteca C. Aqui o syntect
-//! entra com `regex-fancy`, que é Rust puro, e a tradução de estilo para
-//! `AttrsList` fica por nossa conta.
+//! Written by hand because cosmic-text's `SyntaxEditor` wires up syntect with the
+//! default features, which bring Oniguruma — a C library. Here syntect
+//! comes in with `regex-fancy`, which is pure Rust, and the translation of style into
+//! `AttrsList` is left to us.
 
 use cosmic_text::{Attrs, AttrsList, Buffer, Color, Family, FontSystem, Shaping, Style, Weight};
 use syntect::easy::HighlightLines;
@@ -11,7 +11,7 @@ use syntect::highlighting::{FontStyle, ThemeSet};
 use syntect::parsing::SyntaxSet;
 use syntect::util::LinesWithEndings;
 
-/// As cores que o editor usa fora do realce.
+/// The colours the editor uses outside the highlighting.
 #[derive(Clone, Copy)]
 pub struct Palette {
     pub background: Color,
@@ -21,20 +21,20 @@ pub struct Palette {
     pub selected_text: Color,
 }
 
-/// Decide a cor de cada trecho de cada linha.
+/// Decides the colour of each run of each line.
 pub struct Highlighter {
     syntaxes: SyntaxSet,
     themes: ThemeSet,
-    /// Qual tema usar. Trocado quando o produto troca de claro para escuro.
+    /// Which theme to use. Switched when the product goes from light to dark.
     dark: bool,
 }
 
 impl Highlighter {
     pub fn new() -> Self {
         Self {
-            // Os conjuntos embutidos cobrem o que se edita por SSH: conf,
-            // ini, json, yaml, shell, e as linguagens comuns. Carregar
-            // gramáticas de disco seria uma pasta a distribuir.
+            // The built-in sets cover what is edited over SSH: conf,
+            // ini, json, yaml, shell, and the common languages. Loading
+            // grammars from disk would be a folder to distribute.
             syntaxes: SyntaxSet::load_defaults_newlines(),
             themes: ThemeSet::load_defaults(),
             dark: true,
@@ -50,9 +50,9 @@ impl Highlighter {
     }
 
     fn theme_name(&self) -> &'static str {
-        // Dois temas embutidos, um para cada fundo: o realce claro sobre
-        // fundo escuro perde contraste nos comentários, que é justamente o
-        // que já é discreto de propósito.
+        // Two built-in themes, one for each background: the light highlighting on a
+        // dark background loses contrast on comments, which are precisely
+        // what is already discreet on purpose.
         if self.dark {
             "base16-ocean.dark"
         } else {
@@ -60,18 +60,18 @@ impl Highlighter {
         }
     }
 
-    /// Aplica o realce ao buffer inteiro.
+    /// Applies the highlighting to the whole buffer.
     ///
-    /// Linha a linha, com o estado do parser atravessando: um comentário de
-    /// bloco aberto numa linha pinta as seguintes, e reiniciar o parser a
-    /// cada linha perderia exatamente isso.
+    /// Line by line, with the parser state carried across: a block
+    /// comment opened on one line paints the following ones, and restarting the parser on
+    /// every line would lose exactly that.
     pub fn apply(&mut self, path: &str, buffer: &mut Buffer, fonts: &mut FontSystem) {
         let syntax = self
-            // `find_syntax_for_file` ABRE o caminho no disco LOCAL quando a
-            // extensao nao basta. O caminho vem do servidor: no Windows um
-            // `//atacante/share` viraria um caminho UNC, e abri-lo dispara
-            // autenticacao SMB — o hash da conta sai da maquina. Aqui so se
-            // olha o nome, nunca o disco.
+            // `find_syntax_for_file` OPENS the path on the LOCAL disk when the
+            // extension is not enough. The path comes from the server: on Windows a
+            // `//attacker/share` would become a UNC path, and opening it triggers
+            // SMB authentication — the account's hash leaves the machine. Here only the
+            // name is looked at, never the disk.
             .syntaxes
             .find_syntax_by_extension(extension(path))
             .or_else(|| {
@@ -88,8 +88,8 @@ impl Highlighter {
             let text = line.text().to_string();
             let mut attrs = AttrsList::new(&base);
 
-            // O syntect espera a quebra de linha para fechar o que a linha
-            // abre; o buffer guarda as linhas sem ela.
+            // syntect expects the line break to close what the line
+            // opens; the buffer keeps the lines without it.
             let with_ending = format!("{text}\n");
             let mut cursor = 0usize;
 
@@ -108,8 +108,8 @@ impl Highlighter {
             }
 
             line.set_attrs_list(attrs);
-            // Sem isto a linha mantém a forma antiga e as cores novas não
-            // chegam à tela.
+            // Without this the line keeps its old shape and the new colours do not
+            // reach the screen.
             line.reset_shaping();
         }
 
@@ -118,7 +118,7 @@ impl Highlighter {
     }
 }
 
-/// Traduz um estilo do syntect para atributos do cosmic-text.
+/// Translates a syntect style into cosmic-text attributes.
 fn paint<'a>(base: &Attrs<'a>, style: syntect::highlighting::Style) -> Attrs<'a> {
     let colour = style.foreground;
     let mut attrs = base.clone().color(Color::rgb(colour.r, colour.g, colour.b));
@@ -133,19 +133,19 @@ fn paint<'a>(base: &Attrs<'a>, style: syntect::highlighting::Style) -> Attrs<'a>
     attrs
 }
 
-/// Gramática aproximada para extensões que o syntect não conhece.
+/// Approximate grammar for extensions syntect does not know.
 ///
-/// Justamente as mais editadas por SSH ficam de fora dos conjuntos
-/// embutidos: `ini`, `conf`, `cfg`, `env`, `service`, `toml`. Todas são
-/// `chave = valor` com `#` de comentário, que é o que "Java Properties"
-/// descreve — não é a gramática certa, é a mais próxima, e colore comentário,
-/// chave e valor, que é o que importa aqui.
+/// Precisely the ones most edited over SSH are left out of the built-in
+/// sets: `ini`, `conf`, `cfg`, `env`, `service`, `toml`. All of them are
+/// `key = value` with `#` for comments, which is what "Java Properties"
+/// describes — it is not the right grammar, it is the closest, and it colours comments,
+/// key and value, which is what matters here.
 ///
-/// `ts` cai em JavaScript pelo mesmo critério: TypeScript é JavaScript com
-/// anotações, e o realce erra pouco.
+/// `ts` falls into JavaScript by the same criterion: TypeScript is JavaScript with
+/// annotations, and the highlighting is rarely wrong.
 ///
-/// Mapa explícito e não heurística: errar a gramática pinta o arquivo inteiro
-/// de uma cor só, e é melhor cair em texto puro do que em algo errado.
+/// An explicit map and not a heuristic: getting the grammar wrong paints the whole file
+/// a single colour, and it is better to fall back to plain text than to something wrong.
 fn fallback_grammar(ext: &str) -> Option<&'static str> {
     match ext {
         "ini" | "conf" | "cfg" | "env" | "service" | "socket" | "timer" | "toml" | "properties"
@@ -155,7 +155,7 @@ fn fallback_grammar(ext: &str) -> Option<&'static str> {
         _ => None,
     }
 }
-/// A extensão, para quando o nome inteiro não disser nada ao syntect.
+/// The extension, for when the whole name tells syntect nothing.
 fn extension(path: &str) -> &str {
     let name = path.rsplit('/').next().unwrap_or(path);
     match name.rsplit_once('.') {
@@ -168,7 +168,7 @@ fn extension(path: &str) -> &str {
 mod tests {
     use super::*;
 
-    /// Um oculto sem extensao nao tem extensao: o ponto e parte do nome.
+    /// A hidden file without an extension has no extension: the dot is part of the name.
     #[test]
     fn a_leading_dot_is_not_an_extension() {
         assert_eq!(extension("/etc/nginx.conf"), "conf");
@@ -177,8 +177,8 @@ mod tests {
         assert_eq!(extension("a.b.c"), "c");
     }
 
-    /// O realce tem de achar gramatica para o que se edita por SSH.
-    /// O que se edita por SSH precisa de realce, nem que seja aproximado.
+    /// The highlighting must find a grammar for what is edited over SSH.
+    /// What is edited over SSH needs highlighting, even if approximate.
     #[test]
     fn the_usual_remote_files_all_resolve_to_a_grammar() {
         let syntaxes = SyntaxSet::load_defaults_newlines();
@@ -188,23 +188,23 @@ mod tests {
         ] {
             assert!(
                 syntaxes.find_syntax_by_extension(ext).is_some(),
-                "sem gramatica propria para .{ext}",
+                "no grammar of its own for .{ext}",
             );
         }
 
-        // Estas o syntect nao conhece, e sao as mais editadas por SSH: tem
-        // de cair numa aproximacao, nunca em texto puro.
+        // These syntect does not know, and they are the most edited over SSH: they have
+        // to fall into an approximation, never into plain text.
         for ext in ["ini", "conf", "cfg", "env", "service", "toml", "ts"] {
             let name =
-                fallback_grammar(ext).unwrap_or_else(|| panic!("sem aproximacao para .{ext}"));
+                fallback_grammar(ext).unwrap_or_else(|| panic!("no approximation for .{ext}"));
             assert!(
                 syntaxes.find_syntax_by_name(name).is_some(),
-                "a aproximacao de .{ext} aponta para {name}, que nao existe",
+                "the approximation for .{ext} points to {name}, which does not exist",
             );
         }
     }
 
-    /// Os dois temas embutidos que o editor escolhe existem de fato.
+    /// The two built-in themes the editor chooses do exist.
     #[test]
     fn both_themes_are_present() {
         let themes = ThemeSet::load_defaults();

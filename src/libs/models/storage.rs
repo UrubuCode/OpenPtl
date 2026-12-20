@@ -65,20 +65,21 @@ pub struct VaultPayload {
     pub window_state: Option<WindowState>,
 }
 
-/// Um cofre do usuário. O `id` nomeia o diretório local e a pasta remota, e
-/// por isso nunca muda; o rótulo é só apresentação e pode ser reescrito.
+/// One of the user's vaults. The `id` names the local directory and the remote
+/// folder, and for that reason never changes; the label is presentation only
+/// and may be rewritten.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct VaultEntry {
     pub id: String,
     pub label: String,
     pub created_at: i64,
-    /// Se o cofre já foi inicializado. Um cofre recém-criado existe no índice
-    /// antes de ter senha mestre.
+    /// Whether the vault has been initialized yet. A newly created vault exists in
+    /// the index before it has a master password.
     #[serde(default)]
     pub initialized: bool,
 }
 
-/// Conteúdo de `vaults.bin`.
+/// Contents of `vaults.bin`.
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct VaultsBinPayload {
     pub version: u32,
@@ -119,12 +120,12 @@ pub struct ProfileBinPayload {
     pub window_state: Option<WindowState>,
 }
 
-/// Índice dos registros gravados em arquivo próprio.
+/// Index of the records saved in their own file.
 ///
-/// Guardava um hash de conteúdo por item para detectar divergência entre
-/// dispositivos; o log de mutações passou a resolver isso, e o AEAD de cada
-/// arquivo já autentica o conteúdo. Sobrou o que ele sempre foi de fato: a
-/// lista de ids que a leitura precisa percorrer.
+/// It used to keep a content hash per item to detect divergence between
+/// devices; the mutation log took over that job, and each file's AEAD already
+/// authenticates the content. What is left is what it always really was: the
+/// list of ids that reading has to walk through.
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct ManifestBinPayload {
     pub version: u32,

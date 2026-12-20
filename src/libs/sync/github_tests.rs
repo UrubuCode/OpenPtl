@@ -1,7 +1,7 @@
-//! O armazenamento do GitHub contra um servidor local que imita a API.
+//! The GitHub storage against a local server that imitates the API.
 //!
-//! O servidor guarda arquivos em memória e responde no formato documentado
-//! dos endpoints usados: instalações, árvores, blobs e conteúdo.
+//! The server keeps files in memory and answers in the documented format
+//! of the endpoints used: installations, trees, blobs and contents.
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
@@ -21,15 +21,15 @@ const TOKEN: &str = "ghu_token-de-teste";
 
 #[derive(Default)]
 struct Fake {
-    /// `cofre/arquivo` → conteúdo.
+    /// `vault/file` → content.
     files: BTreeMap<String, Vec<u8>>,
     repositories: Vec<Value>,
-    /// Respostas forçadas, consumidas antes do roteamento normal.
+    /// Forced responses, consumed before the normal routing.
     forced: Vec<(u16, String, Value)>,
-    /// `MÉTODO caminho` de cada requisição recebida.
+    /// `METHOD path` of each request received.
     seen: Vec<String>,
     authorizations: Vec<String>,
-    /// O repositório criado pelo app NÃO entra na instalação.
+    /// The repository created by the app does NOT enter the installation.
     created_not_granted: bool,
 }
 
@@ -122,7 +122,7 @@ fn respond(fake: &mut Fake, method: &str, path: &str, body: &[u8]) -> (u16, Stri
         let Some(content) = fake.files.values().find(|content| sha_of(content) == sha) else {
             return missing();
         };
-        // Como o GitHub: base64 quebrado em linhas.
+        // Like GitHub: base64 broken into lines.
         let encoded = STANDARD.encode(content);
         let wrapped: Vec<&str> = encoded
             .as_bytes()
@@ -213,7 +213,7 @@ async fn serve(listener: TcpListener, shared: Shared) {
                 .to_string();
 
             let (status, extra, body) = {
-                let mut fake = shared.lock().expect("servidor de teste");
+                let mut fake = shared.lock().expect("test server");
                 fake.seen.push(format!("{method} {path}"));
                 fake.authorizations.push(authorization);
                 respond(&mut fake, &method, &path, &raw[head_end..])
@@ -234,8 +234,8 @@ async fn start(repositories: Vec<Value>) -> (Shared, String) {
         repositories,
         ..Fake::default()
     }));
-    let listener = TcpListener::bind("127.0.0.1:0").await.expect("porta");
-    let address = format!("http://{}", listener.local_addr().expect("endereco"));
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("port");
+    let address = format!("http://{}", listener.local_addr().expect("address"));
     tokio::spawn(serve(listener, Arc::clone(&shared)));
     (shared, address)
 }
@@ -246,12 +246,12 @@ async fn connect(address: &str) -> anyhow::Result<GitHubStore> {
 
 async fn connected() -> (Shared, GitHubStore) {
     let (shared, address) = start(vec![repository("openptl-vault", true)]).await;
-    let store = connect(&address).await.expect("conexao");
+    let store = connect(&address).await.expect("connection");
     (shared, store)
 }
 
 fn info(name: &str, private: bool) -> RepositoryInfo {
-    serde_json::from_value(repository(name, private)).expect("repositorio")
+    serde_json::from_value(repository(name, private)).expect("repository")
 }
 
 #[tokio::test]
@@ -259,47 +259,47 @@ async fn files_round_trip_through_the_api() {
     let (shared, store) = connected().await;
     assert_eq!(store.repository(), "dona/openptl-vault");
 
-    // Repositorio recem-criado, ainda sem commit.
-    assert!(store.list_vaults().await.expect("cofres").is_empty());
+    // A freshly created repository, still with no commit.
+    assert!(store.list_vaults().await.expect("vaults").is_empty());
     assert_eq!(
         store
             .ensure_vault_folder(VAULT, false)
             .await
-            .expect("pasta"),
+            .expect("folder"),
         None
     );
 
     let folder = store
         .ensure_vault_folder(VAULT, true)
         .await
-        .expect("pasta")
-        .expect("criada");
+        .expect("folder")
+        .expect("created");
     let content: Vec<u8> = (0..=255u8).cycle().take(5000).collect();
     let created = store
         .create(&folder, "lote.bin", content.clone())
         .await
-        .expect("envio");
+        .expect("upload");
     store
         .create(&folder, "notas.txt", b"fora do layout".to_vec())
         .await
-        .expect("envio");
+        .expect("upload");
 
-    let listed = store.list(&folder).await.expect("listagem");
-    assert_eq!(listed, vec![created.clone()], "so os .bin entram");
+    let listed = store.list(&folder).await.expect("listing");
+    assert_eq!(listed, vec![created.clone()], "only the .bin files enter");
     assert_eq!(store.download(&created).await.expect("download"), content);
     assert_eq!(
-        store.list_vaults().await.expect("cofres"),
+        store.list_vaults().await.expect("vaults"),
         vec![VAULT.to_string()]
     );
 
-    store.delete(&folder, &created).await.expect("remocao");
+    store.delete(&folder, &created).await.expect("removal");
     store
         .delete(&folder, &created)
         .await
-        .expect("apagar o que ja sumiu nao e erro");
-    assert!(store.list(&folder).await.expect("listagem").is_empty());
+        .expect("deleting what is already gone is not an error");
+    assert!(store.list(&folder).await.expect("listing").is_empty());
 
-    let fake = shared.lock().expect("servidor");
+    let fake = shared.lock().expect("server");
     assert!(fake
         .authorizations
         .iter()
@@ -312,14 +312,14 @@ async fn a_file_that_already_arrived_is_adopted_instead_of_failing() {
     let earlier = b"envio cuja resposta se perdeu".to_vec();
     shared
         .lock()
-        .expect("servidor")
+        .expect("server")
         .files
         .insert(format!("{VAULT}/lote.bin"), earlier.clone());
 
     let adopted = store
         .create(VAULT, "lote.bin", b"nova tentativa".to_vec())
         .await
-        .expect("o lote ja esta la");
+        .expect("the batch is already there");
 
     assert_eq!(adopted.id, sha_of(&earlier));
     assert_eq!(store.download(&adopted).await.expect("download"), earlier);
@@ -328,7 +328,7 @@ async fn a_file_that_already_arrived_is_adopted_instead_of_failing() {
 #[tokio::test]
 async fn a_lost_write_race_is_retried() {
     let (shared, store) = connected().await;
-    shared.lock().expect("servidor").forced.push((
+    shared.lock().expect("server").forced.push((
         409,
         String::new(),
         json!({ "message": "is at 1 but expected 2" }),
@@ -337,9 +337,9 @@ async fn a_lost_write_race_is_retried() {
     store
         .create(VAULT, "lote.bin", b"conteudo".to_vec())
         .await
-        .expect("a segunda tentativa passa");
+        .expect("the second attempt goes through");
 
-    let fake = shared.lock().expect("servidor");
+    let fake = shared.lock().expect("server");
     let writes = fake
         .seen
         .iter()
@@ -351,26 +351,26 @@ async fn a_lost_write_race_is_retried() {
 #[tokio::test]
 async fn a_short_rate_limit_is_waited_out() {
     let (shared, store) = connected().await;
-    shared.lock().expect("servidor").forced.push((
+    shared.lock().expect("server").forced.push((
         429,
         "retry-after: 1\r\n".to_string(),
         json!({ "message": "API rate limit exceeded" }),
     ));
 
-    assert!(store.list_vaults().await.expect("cofres").is_empty());
+    assert!(store.list_vaults().await.expect("vaults").is_empty());
 }
 
 #[tokio::test]
 async fn a_long_rate_limit_fails_with_the_reason() {
     let (shared, store) = connected().await;
-    shared.lock().expect("servidor").forced.push((
+    shared.lock().expect("server").forced.push((
         403,
         "retry-after: 3600\r\n".to_string(),
         json!({ "message": "You have exceeded a secondary rate limit" }),
     ));
 
     let error = store.list(VAULT).await.expect_err("limite");
-    assert!(error.to_string().contains("Limite de requisições"));
+    assert!(error.to_string().contains("request limit"));
 }
 
 #[tokio::test]
@@ -383,21 +383,21 @@ async fn a_missing_grant_points_to_the_installation_and_hides_the_token() {
 
     let message = store.download(&ghost).await.expect_err("404").to_string();
 
-    assert!(message.contains("instalação"), "{message}");
+    assert!(message.contains("installation"), "{message}");
     assert!(!message.contains(TOKEN));
 }
 
 #[tokio::test]
 async fn a_chosen_repository_that_lost_access_is_not_recreated() {
-    // O cofre já escolheu um repositório: perder o acesso a ele é problema de
-    // instalação, e criar outro dividiria o cofre em dois lugares.
+    // The vault already chose a repository: losing access to it is an
+    // installation problem, and creating another would split the vault in two places.
     let (shared, address) = start(Vec::new()).await;
-    let client = build_client(TOKEN, Some(&address)).expect("cliente");
+    let client = build_client(TOKEN, Some(&address)).expect("client");
     let message = match GitHubStore::connect_to(client, Some("dona/openptl-vault")).await {
-        Ok(_) => panic!("nao ha repositorio liberado"),
+        Ok(_) => panic!("there is no granted repository"),
         Err(error) => error.to_string(),
     };
-    assert!(message.contains("Instale-o"), "{message}");
+    assert!(message.contains("Install it"), "{message}");
     let fake = shared.lock().expect("fake");
     assert!(!fake.seen.iter().any(|seen| seen == "POST /user/repos"));
 }
@@ -405,7 +405,7 @@ async fn a_chosen_repository_that_lost_access_is_not_recreated() {
 #[test]
 fn a_public_repository_is_refused() {
     let error = select_repository(vec![info("openptl-vault", false)], None).expect_err("publico");
-    assert!(error.to_string().contains("público"));
+    assert!(error.to_string().contains("public"));
 }
 
 #[test]
@@ -413,12 +413,12 @@ fn several_granted_repositories_need_a_choice() {
     let granted = vec![info("codigo", true), info("outro", true)];
     assert!(select_repository(granted.clone(), None).is_err());
 
-    let chosen = select_repository(granted.clone(), Some("Dona/Outro")).expect("preferido");
+    let chosen = select_repository(granted.clone(), Some("Dona/Outro")).expect("preferred");
     assert_eq!(chosen.full_name(), "dona/outro");
     assert!(select_repository(granted, Some("dona/ausente")).is_err());
 
     let suggested = vec![info("codigo", true), info("openptl-vault", true)];
-    let chosen = select_repository(suggested, None).expect("nome sugerido");
+    let chosen = select_repository(suggested, None).expect("suggested name");
     assert_eq!(chosen.name, "openptl-vault");
     assert_eq!(chosen.branch, "main");
 }
@@ -441,14 +441,14 @@ fn a_blob_is_decoded_across_line_breaks() {
 #[test]
 fn only_rate_limits_and_races_are_retried() {
     let mut limited = http::HeaderMap::new();
-    limited.insert("x-ratelimit-remaining", "0".parse().expect("cabecalho"));
-    limited.insert("x-ratelimit-reset", "1030".parse().expect("cabecalho"));
+    limited.insert("x-ratelimit-remaining", "0".parse().expect("header"));
+    limited.insert("x-ratelimit-reset", "1030".parse().expect("header"));
 
     assert_eq!(retry_for(404, None, "Not Found", 1000, 1), Retry::No);
     assert_eq!(
         retry_for(403, None, "Resource not accessible by integration", 1000, 1),
         Retry::No,
-        "403 de permissao nao melhora esperando"
+        "a permission 403 does not improve by waiting"
     );
     assert_eq!(
         retry_for(403, Some(&limited), "", 1000, 1),
@@ -467,7 +467,7 @@ async fn with_nothing_granted_the_vault_repository_is_created_private() {
     let (shared, address) = start(Vec::new()).await;
     let store = connect(&address)
         .await
-        .expect("conexao criando o repositorio");
+        .expect("connection creating the repository");
     assert_eq!(store.repository(), "dona/openptl-vault");
 
     let fake = shared.lock().expect("fake");
@@ -480,16 +480,18 @@ async fn a_created_repository_outside_the_installation_asks_to_add_it() {
     let (shared, address) = start(Vec::new()).await;
     shared.lock().expect("fake").created_not_granted = true;
     let Err(error) = connect(&address).await else {
-        panic!("conectou sem acesso ao repositorio criado");
+        panic!("connected without access to the created repository");
     };
-    assert!(error.to_string().contains("instalação"), "{error}");
+    assert!(error.to_string().contains("installation"), "{error}");
 }
 
 #[tokio::test]
 async fn with_other_repositories_granted_the_vault_repository_is_still_created() {
     let (shared, address) =
         start(vec![repository("codigo", true), repository("site", false)]).await;
-    let store = connect(&address).await.expect("cria ao lado dos outros");
+    let store = connect(&address)
+        .await
+        .expect("creates alongside the others");
     assert_eq!(store.repository(), "dona/openptl-vault");
     let fake = shared.lock().expect("fake");
     assert!(fake.seen.iter().any(|seen| seen == "POST /user/repos"));

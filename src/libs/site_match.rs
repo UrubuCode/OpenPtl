@@ -1,20 +1,20 @@
-//! Decide se um login guardado vale para o site aberto.
+//! Decides whether a stored login applies to the open site.
 //!
-//! Módulo puro: recebe texto, devolve sim ou não. Errar aqui entrega senha a
-//! site falso, então na dúvida a resposta é não.
+//! Pure module: takes text, returns yes or no. A mistake here hands a password to
+//! a fake site, so when in doubt the answer is no.
 
 use reqwest::Url;
 
 use super::models::{SiteMatch, SiteUri};
 
-/// O `origin` é o da aba, lido pela extensão na API do navegador.
+/// The `origin` is the tab's, read by the extension from the browser API.
 pub fn matches(saved: &SiteUri, origin: &str) -> bool {
     let (Ok(site), Ok(page)) = (Url::parse(&saved.uri), Url::parse(origin)) else {
         return false;
     };
     let secure = match page.scheme() {
         "https" => true,
-        // Sem criptografia, só para quem foi guardado assim.
+        // Without encryption, only for whoever was stored that way.
         "http" => site.scheme() == "http",
         _ => false,
     };
@@ -28,14 +28,14 @@ pub fn matches(saved: &SiteUri, origin: &str) -> bool {
             SiteMatch::Host => exact,
             SiteMatch::BaseDomain => match (registrable(&site), registrable(&page)) {
                 (Some(left), Some(right)) => left == right,
-                // IP, `localhost` e sufixo público não têm domínio base.
+                // IP, `localhost` and public suffix have no base domain.
                 _ => exact,
             },
         }
 }
 
-/// `conta.exemplo.com.br` → `exemplo.com.br`, pela lista pública de sufixos,
-/// com a seção privada: `a.github.io` e `b.github.io` são donos diferentes.
+/// `account.example.com.br` → `example.com.br`, by the public suffix list,
+/// with the private section: `a.github.io` and `b.github.io` have different owners.
 fn registrable(url: &Url) -> Option<&str> {
     let host = url.domain()?;
     host.contains('.').then(|| psl::domain_str(host))?

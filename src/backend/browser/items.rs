@@ -1,5 +1,5 @@
-//! Pedidos da extensão sobre os logins. Só chega aqui extensão pareada, com o
-//! cofre aberto.
+//! The extension's requests about logins. Only a paired extension gets here,
+//! with the vault open.
 
 use std::sync::atomic::Ordering;
 
@@ -16,7 +16,7 @@ use crate::libs::vault::{replace_sites, sites_are_exact};
 
 pub(super) type Answer = (&'static str, Value);
 
-/// O formulário da extensão. `item` vazio é login novo.
+/// The extension's form. An empty `item` is a new login.
 #[derive(Deserialize)]
 pub(super) struct Draft {
     #[serde(default)]
@@ -51,8 +51,8 @@ impl BrowserLink {
         Ok(("logins", json!(found)))
     }
 
-    /// O cofre inteiro, para a busca: nomes, usuários e endereços. A senha de
-    /// cada um continua atrás da comparação de origem ou da confirmação.
+    /// The whole vault, for search: names, usernames and addresses. Each
+    /// one's password stays behind the origin comparison or the confirmation.
     pub(super) fn list_all(&self) -> Result<Answer> {
         let logins = self.vault()?.site_logins_list()?;
         let all: Vec<Value> = logins
@@ -72,8 +72,8 @@ impl BrowserLink {
         Ok(("logins", json!(all)))
     }
 
-    /// O que foi digitado no site já está no cofre? A resposta nunca traz a
-    /// senha guardada, nem diz por que não é igual.
+    /// Is what was typed on the site already in the vault? The answer never
+    /// carries the stored password, nor says why it is not the same.
     pub(super) fn compare(
         &self,
         origin: &str,
@@ -87,7 +87,7 @@ impl BrowserLink {
             .filter(|login| allowed(&login.uris, origin))
             .collect();
         let same_user = |name: &str| name.trim().eq_ignore_ascii_case(username.trim());
-        // Só senha na tela: com um login só para o site, é dele.
+        // Only a password on screen: with a single login for the site, it is that one's.
         let alone = username.trim().is_empty() && here.len() == 1;
         let known = here
             .iter()
@@ -119,11 +119,11 @@ impl BrowserLink {
             return Ok(NOT_FOUND);
         };
         if password.is_empty() || password.expose().len() > MAX_FIELD {
-            return Err(anyhow!("senha_invalida"));
+            return Err(anyhow!("invalid_password"));
         }
         login.password = password;
         self.vault()?.site_login_save(login)?;
-        self.changed("Senha atualizada pela extensão");
+        self.changed("Password updated by the extension");
         Ok(("saved", json!({ "item": id })))
     }
 
@@ -135,11 +135,11 @@ impl BrowserLink {
         login.favorite = favorite;
         vault.site_login_save(login)?;
         drop(vault);
-        self.changed("Favorito mudado pela extensão");
+        self.changed("Favorite changed by the extension");
         Ok(("saved", json!({ "item": id })))
     }
 
-    /// Compara a origem de novo: ter aparecido na lista não autoriza a senha.
+    /// Compares the origin again: having appeared in the list does not authorize the password.
     fn login_for(&self, origin: &str, id: &str) -> Result<Option<SiteLogin>> {
         let found = self.vault()?.site_login(id).ok();
         Ok(found.filter(|login| allowed(&login.uris, origin)))
@@ -197,7 +197,7 @@ impl BrowserLink {
         Ok(("history", json!(list)))
     }
 
-    /// Tudo o que o formulário de edição mostra.
+    /// Everything the edit form shows.
     pub(super) fn editable(&self, origin: &str, id: &str) -> Result<Answer> {
         let Some(login) = self.login_for(origin, id)? else {
             return Ok(NOT_FOUND);
@@ -209,7 +209,7 @@ impl BrowserLink {
             "title": login.title,
             "username": login.username,
             "password": login.password.expose(),
-            // A chave do 2FA não sai daqui; a tela só precisa saber se há.
+            // The 2FA key does not leave here; the screen only needs to know whether there is one.
             "has_code": !login.totp.is_empty(),
             "notes": login.notes.expose(),
             "sites": sites,
@@ -236,11 +236,11 @@ impl BrowserLink {
         login.notes = draft.notes;
         replace_sites(&mut login, draft.sites, draft.exact);
 
-        // Campo recusado é assunto do formulário, não falha do canal.
+        // A refused field is the form's business, not a channel failure.
         let saved = self.vault()?.site_login_save(login);
         match saved {
             Ok(login) => {
-                self.changed("Login salvo pela extensão");
+                self.changed("Login saved by the extension");
                 Ok(("saved", json!({ "item": login.id })))
             }
             Err(error) => Ok(("invalid", json!({ "message": error.to_string() }))),
@@ -252,17 +252,17 @@ impl BrowserLink {
             return Ok(NOT_FOUND);
         }
         self.vault()?.site_login_delete(id)?;
-        self.changed("Login excluído pela extensão");
+        self.changed("Login deleted by the extension");
         Ok(("deleted", Value::Null))
     }
 
     fn delivered(&self, origin: &str) {
         self.idle.touch();
         self.journal
-            .info(format!("Login entregue ao navegador: {origin}"));
+            .info(format!("Login delivered to the browser: {origin}"));
     }
 
-    /// Avisa a janela do aplicativo que a lista dela ficou velha.
+    /// Tells the application window that its list has gone stale.
     pub(super) fn changed(&self, message: &str) {
         self.idle.touch();
         self.revision.fetch_add(1, Ordering::Relaxed);
@@ -276,7 +276,7 @@ fn allowed(uris: &[SiteUri], origin: &str) -> bool {
     uris.iter().any(|uri| site_match::matches(uri, origin))
 }
 
-/// A extensão só manda texto curto; o que passa disso é erro ou abuso.
+/// The extension only sends short text; anything beyond that is a mistake or abuse.
 pub(super) const MAX_FIELD: usize = 10_000;
 
 impl Draft {
@@ -289,7 +289,7 @@ impl Draft {
         let too_big = self.sites.len() > 50 || all.any(|text| text.len() > MAX_FIELD);
         drop(all);
         if too_big {
-            return Err(anyhow!("formulario_grande_demais"));
+            return Err(anyhow!("form_too_large"));
         }
         Ok(self)
     }

@@ -1,40 +1,40 @@
 use super::*;
 
-/// Busca a lista oficial de servidores de autenticação publicada no
-/// repositório.
+/// Fetches the official list of authentication servers published in the
+/// repository.
 ///
-/// É consultada a cada login para que uma troca de endereço ou de `client_id`
-/// chegue aos aparelhos sem exigir atualização do aplicativo. O resultado é
-/// mesclado com o que o usuário cadastrou: a lista oficial acrescenta e
-/// atualiza, nunca apaga o que é local.
+/// It is queried on every login so that a change of address or `client_id`
+/// reaches the devices without requiring an application update. The result is
+/// merged with what the user registered: the official list adds and updates,
+/// and never deletes what is local.
 pub async fn fetch_official_servers() -> Result<Vec<AuthServer>> {
     let client = Client::builder()
         .timeout(AUTH_SERVERS_TIMEOUT)
         .build()
-        .context("Falha ao preparar cliente HTTP")?;
+        .context("Failed to prepare the HTTP client")?;
 
     let response = client
         .get(AUTH_SERVERS_URL)
         .header("User-Agent", RELEASE_USER_AGENT)
         .send()
         .await
-        .context("Falha ao consultar a lista oficial de servidores")?;
+        .context("Failed to query the official server list")?;
 
     let status = response.status();
     if !status.is_success() {
-        return Err(anyhow!("Lista oficial respondeu {}", status));
+        return Err(anyhow!("The official list answered {}", status));
     }
 
     let servers: Vec<AuthServer> = response
         .json()
         .await
-        .context("Lista oficial de servidores em formato inválido")?;
+        .context("The official server list is in an invalid format")?;
 
     Ok(servers.into_iter().filter_map(normalize).collect())
 }
 
-/// Descarta entradas malformadas em vez de deixar a lista inteira falhar: um
-/// item quebrado no repositório não pode impedir o login.
+/// Discards malformed entries instead of letting the whole list fail: one
+/// broken item in the repository must not prevent login.
 fn normalize(mut server: AuthServer) -> Option<AuthServer> {
     server.id = server.id.trim().to_string();
     server.label = server.label.trim().to_string();
@@ -43,9 +43,9 @@ fn normalize(mut server: AuthServer) -> Option<AuthServer> {
     if server.id.is_empty() || server.label.is_empty() {
         return None;
     }
-    // Só `https`. O endereço recebe o refresh token do Drive; aceitar `http`
-    // entregava a credencial a quem estivesse no caminho, e a lista de
-    // servidores vem em parte do repositório oficial.
+    // `https` only. The address receives the Drive refresh token; accepting `http`
+    // handed the credential to whoever was on the path, and the server list
+    // comes in part from the official repository.
     if !server.address.starts_with("https://") {
         return None;
     }
@@ -85,8 +85,8 @@ mod tests {
     #[test]
     fn an_entry_without_a_usable_address_is_dropped() {
         assert!(normalize(server("default", "ftp://auth")).is_none());
-        // `http` tambem cai: o endereco recebe o refresh token do Drive, e a
-        // lista vem em parte do repositorio oficial.
+        // `http` also fails: the address receives the Drive refresh token, and the
+        // list comes in part from the official repository.
         assert!(normalize(server("default", "http://auth.exemplo")).is_none());
         assert!(normalize(server("", "https://auth")).is_none());
     }

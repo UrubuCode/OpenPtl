@@ -15,7 +15,7 @@ impl VaultManager {
         }
         write_atomic(&self.known_hosts_path, content.as_bytes()).with_context(|| {
             format!(
-                "Falha ao escrever known_hosts em {}",
+                "Failed to write known_hosts at {}",
                 self.known_hosts_path.display()
             )
         })
@@ -45,23 +45,23 @@ impl VaultManager {
         )?;
         write_bin_file(&self.known_hosts_bin_path, &encrypted)
     }
-    /// Materializa o arquivo de trabalho a partir do cofre.
+    /// Materializes the working file from the vault.
     ///
-    /// A leitura NAO usa `unwrap_or_default`: uma falha de decifragem virava
-    /// conteudo vazio, e o `~/.ssh/known_hosts` do sistema era entao importado
-    /// por cima, apagando em silencio os hosts confirmados no cofre.
+    /// The read does NOT use `unwrap_or_default`: a decryption failure became
+    /// empty content, and the system `~/.ssh/known_hosts` was then imported
+    /// on top, silently erasing the hosts confirmed in the vault.
     pub(super) fn apply_known_hosts_after_load(&mut self) -> Result<()> {
         let content = self.read_known_hosts_store()?;
         self.write_known_hosts_file(&content)
     }
 
-    /// Importa UMA vez o `~/.ssh/known_hosts` do sistema, na criação do cofre.
+    /// Imports the system `~/.ssh/known_hosts` ONCE, when the vault is created.
     ///
-    /// Antes isso acontecia em todo desbloqueio sempre que o cofre estava
-    /// vazio: revogar o último host trazia o arquivo do sistema inteiro de
-    /// volta na abertura seguinte. As linhas entram como confiáveis porque não
-    /// há como saber quais o usuário confirmou — é o preço de não perder o que
-    /// ele já tinha.
+    /// Before, this happened on every unlock whenever the vault was
+    /// empty: revoking the last host brought the whole system file back on the
+    /// next open. The lines come in as trusted because there is no
+    /// way to know which ones the user confirmed — it is the price of not losing what
+    /// they already had.
     pub(super) fn import_system_known_hosts(&mut self) -> Result<()> {
         if !self.read_known_hosts_store()?.trim().is_empty() {
             return Ok(());
@@ -73,17 +73,17 @@ impl VaultManager {
         self.write_known_hosts_file(&legacy)
     }
     ///
-    /// Nunca infere remoção da ausência de uma linha. Duas razões: a leitura do
-    /// arquivo usava `unwrap_or_default`, então uma falha virava conteúdo vazio
-    /// e, com um registro por host, isso seria revogação em massa permanente; e
-    /// o arquivo de trabalho não é a fonte da verdade, o cofre é.
+    /// Never infers removal from the absence of a line. Two reasons: reading the
+    /// file used `unwrap_or_default`, so a failure became empty content
+    /// and, with one record per host, that would be permanent mass revocation; and
+    /// the working file is not the source of truth, the vault is.
     ///
-    /// Revogar é operação explícita: `revoke_known_host`.
+    /// Revoking is an explicit operation: `revoke_known_host`.
     pub fn capture_known_hosts(&mut self) -> Result<()> {
         self.assert_unlocked()?;
 
         let Ok(content) = fs::read_to_string(&self.known_hosts_path) else {
-            // Não conseguir ler não é motivo para mexer no cofre.
+            // Not being able to read is no reason to touch the vault.
             return Ok(());
         };
 
@@ -111,11 +111,11 @@ impl VaultManager {
         self.capture_mutations()
     }
 
-    /// Revoga um host: lápide no registro, e o arquivo de trabalho é regenerado
-    /// sem ele.
+    /// Revokes a host: tombstone on the record, and the working file is regenerated
+    /// without it.
     ///
-    /// Lápide e não um campo `revoked` porque um booleano reabriria LWW sobre a
-    /// revogação, e todo consumidor teria de lembrar de filtrar.
+    /// A tombstone and not a `revoked` field because a boolean would reopen LWW over the
+    /// revocation, and every consumer would have to remember to filter.
     pub fn revoke_known_host(&mut self, line_raw: &str) -> Result<()> {
         self.assert_unlocked()?;
 
@@ -124,7 +124,7 @@ impl VaultManager {
             .map(|host| host.record_id())
             .collect();
         if doomed.is_empty() {
-            return Err(anyhow!("Linha de known_hosts invalida"));
+            return Err(anyhow!("Invalid known_hosts line"));
         }
 
         let kept: Vec<_> = parse_trusted_hosts(&self.read_known_hosts_store()?)
@@ -138,11 +138,11 @@ impl VaultManager {
         self.capture_mutations()
     }
 
-    /// Hosts confiaveis do cofre, ja decifrados.
+    /// Trusted hosts of the vault, already decrypted.
     ///
-    /// E isto que a verificacao de chave de host consome: a decisao sai daqui,
-    /// nao de um arquivo em disco que outro processo do mesmo usuario pode
-    /// editar durante a sessao.
+    /// This is what the host key verification consumes: the decision comes from here,
+    /// not from a file on disk that another process of the same user can
+    /// edit during the session.
     pub fn trusted_hosts(&self) -> Result<Vec<crate::libs::known_hosts::TrustedHost>> {
         self.assert_unlocked()?;
         Ok(crate::libs::known_hosts::parse_trusted_hosts(
@@ -150,9 +150,9 @@ impl VaultManager {
         ))
     }
 
-    /// Grava um host que o usuario acabou de confirmar.
+    /// Stores a host the user has just confirmed.
     ///
-    /// Aditivo: nunca remove o que ja estava la. Remover e `revoke_known_host`.
+    /// Additive: never removes what was already there. Removing is `revoke_known_host`.
     pub fn trust_host(&mut self, host: &crate::libs::known_hosts::TrustedHost) -> Result<()> {
         self.assert_unlocked()?;
 
@@ -171,18 +171,18 @@ impl VaultManager {
         self.capture_mutations()
     }
 
-    /// Apaga o arquivo de trabalho em claro.
+    /// Deletes the working file in the clear.
     ///
-    /// Ele é o inventário completo de servidores — nomes, portas e chaves de
-    /// host — e ficava no disco depois de trancar o cofre, à disposição de quem
-    /// lesse o disco ou um backup. Chamado no `lock`.
+    /// It is the complete inventory of servers — names, ports and host
+    /// keys — and it stayed on disk after locking the vault, within reach of whoever
+    /// read the disk or a backup. Called in `lock`.
     pub(super) fn discard_working_known_hosts(&self) -> Result<()> {
         match fs::remove_file(&self.known_hosts_path) {
             Ok(()) => Ok(()),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
             Err(error) => Err(error).with_context(|| {
                 format!(
-                    "Falha ao remover known_hosts de trabalho {}",
+                    "Failed to remove working known_hosts {}",
                     self.known_hosts_path.display()
                 )
             }),

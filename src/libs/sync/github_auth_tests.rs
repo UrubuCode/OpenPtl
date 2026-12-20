@@ -1,5 +1,5 @@
-//! O fluxo de dispositivo sem o GitHub: as decisões puras e a espera, com um
-//! servidor local de uma resposta só para conferir o que é enviado.
+//! The device flow without GitHub: the pure decisions and the wait, with a
+//! one-response local server to check what is sent.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
@@ -18,7 +18,7 @@ const TICK: Duration = Duration::from_millis(5);
 const LONG: Duration = Duration::from_secs(30);
 
 fn reply(json: &str) -> Poll {
-    classify(serde_json::from_str::<TokenReply>(json).expect("resposta"))
+    classify(serde_json::from_str::<TokenReply>(json).expect("response"))
 }
 
 fn granted() -> Poll {
@@ -27,16 +27,16 @@ fn granted() -> Poll {
     )
 }
 
-/// Atende uma requisição com `body` e devolve o que recebeu.
+/// Serves one request with `body` and returns what it received.
 async fn one_shot(body: &'static str) -> (String, tokio::task::JoinHandle<String>) {
-    let listener = TcpListener::bind("127.0.0.1:0").await.expect("porta");
-    let address = format!("http://{}", listener.local_addr().expect("endereco"));
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("port");
+    let address = format!("http://{}", listener.local_addr().expect("address"));
     let received = tokio::spawn(async move {
-        let (mut stream, _) = listener.accept().await.expect("conexao");
+        let (mut stream, _) = listener.accept().await.expect("connection");
         let mut raw = Vec::new();
         let mut chunk = [0u8; 4096];
         loop {
-            let read = stream.read(&mut chunk).await.expect("leitura");
+            let read = stream.read(&mut chunk).await.expect("read");
             raw.extend_from_slice(&chunk[..read]);
             let text = String::from_utf8_lossy(&raw).to_string();
             let Some((head, sent)) = text.split_once("\r\n\r\n") else {
@@ -63,7 +63,7 @@ async fn one_shot(body: &'static str) -> (String, tokio::task::JoinHandle<String
         stream
             .write_all(response.as_bytes())
             .await
-            .expect("resposta");
+            .expect("response");
         let _ = stream.shutdown().await;
         String::from_utf8_lossy(&raw).to_string()
     });
@@ -86,15 +86,15 @@ fn login_is_refused_while_the_app_is_not_registered() {
         ("  ", "https://github.com/apps/x"),
     ] {
         let message = match Endpoints::from_app(client_id, install_url) {
-            Ok(_) => panic!("configuracao incompleta nao pode liberar o login"),
+            Ok(_) => panic!("an incomplete configuration cannot allow login"),
             Err(error) => error.to_string(),
         };
-        assert!(message.contains("não foi registrado"), "{message}");
+        assert!(message.contains("was not registered"), "{message}");
     }
     assert!(Endpoints::from_app("Iv23-teste", "https://github.com/apps/x").is_ok());
 }
 
-/// Enquanto as constantes estiverem vazias, a versão publicada recusa o login.
+/// While the constants are empty, the shipped version refuses login.
 #[test]
 fn the_shipped_configuration_matches_the_constants() {
     let registered = !crate::constants::GITHUB_APP_CLIENT_ID.trim().is_empty()
@@ -121,7 +121,7 @@ fn replies_are_classified_by_their_error_name() {
                 Some("ghr_b")
             );
         }
-        _ => panic!("deveria conceder"),
+        _ => panic!("should grant"),
     }
     for name in [
         "expired_token",
@@ -130,12 +130,12 @@ fn replies_are_classified_by_their_error_name() {
         "qualquer_outro",
     ] {
         let Poll::Failed(reason) = reply(&format!(r#"{{"error":"{name}"}}"#)) else {
-            panic!("{name} deveria falhar");
+            panic!("{name} should fail");
         };
         assert!(!reason.is_empty());
         assert!(
             !reason.contains("qualquer_outro"),
-            "erro desconhecido nao e repetido"
+            "an unknown error is not repeated"
         );
     }
 }
@@ -148,7 +148,7 @@ fn slow_down_always_widens_the_interval() {
     assert_eq!(
         next_interval(five, Some(1)),
         Duration::from_secs(10),
-        "nunca abaixo do passo da RFC"
+        "never below the RFC step"
     );
 }
 
@@ -162,8 +162,8 @@ async fn the_wait_ends_when_the_user_confirms() {
         })
     })
     .await
-    .expect("espera")
-    .expect("confirmado");
+    .expect("wait")
+    .expect("confirmed");
 
     assert_eq!(tokens.access_token.as_str(), "ghu_a");
     assert_eq!(polls.load(Ordering::SeqCst), 3);
@@ -178,8 +178,8 @@ async fn slow_down_delays_the_next_poll() {
         Ok(Poll::SlowDown(None))
     });
 
-    // Depois do primeiro `slow_down` o intervalo passa de 5 s: em 200 ms só
-    // uma consulta pode ter acontecido.
+    // After the first `slow_down` the interval goes past 5 s: in 200 ms only
+    // one query can have happened.
     assert!(tokio::time::timeout(Duration::from_millis(200), wait)
         .await
         .is_err());
@@ -201,7 +201,7 @@ async fn cancelling_stops_the_wait_without_polling() {
         Ok(Poll::Pending)
     })
     .await
-    .expect("espera");
+    .expect("wait");
 
     assert!(outcome.is_none());
     assert_eq!(polls.load(Ordering::SeqCst), 0);
@@ -219,7 +219,7 @@ async fn a_denied_or_expired_login_fails() {
         Ok(Poll::Pending)
     })
     .await;
-    assert!(expired.is_err(), "o codigo vencido encerra a espera");
+    assert!(expired.is_err(), "the expired code ends the wait");
 }
 
 #[tokio::test]
@@ -250,8 +250,8 @@ async fn the_device_code_request_sends_only_the_client_id() {
 
     let code = request_device_code(&Client::new(), &endpoints(&address))
         .await
-        .expect("codigo");
-    let request = received.await.expect("requisicao");
+        .expect("code");
+    let request = received.await.expect("request");
 
     assert_eq!(code.user_code, "WDJB-MJHT");
     assert_eq!(code.interval, Some(5));
@@ -267,8 +267,8 @@ async fn polling_and_refreshing_use_the_right_grants() {
     let (address, received) = one_shot(r#"{"error":"authorization_pending"}"#).await;
     let poll = poll_token(&Client::new(), &endpoints(&address), "dc-1")
         .await
-        .expect("consulta");
-    let request = received.await.expect("requisicao");
+        .expect("poll");
+    let request = received.await.expect("request");
     assert!(matches!(poll, Poll::Pending));
     assert!(request.contains("device_code=dc-1"));
     assert!(request.contains("grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Adevice_code"));
@@ -278,8 +278,8 @@ async fn polling_and_refreshing_use_the_right_grants() {
         one_shot(r#"{"access_token":"ghu_n","expires_in":28800,"refresh_token":"ghr_n"}"#).await;
     let renewed = exchange_refresh_token(&Client::new(), &endpoints(&address), "ghr_velho")
         .await
-        .expect("renovacao");
-    let request = received.await.expect("requisicao");
+        .expect("renewal");
+    let request = received.await.expect("request");
     assert!(matches!(renewed, Poll::Granted(_)));
     assert!(request.contains("grant_type=refresh_token"));
     assert!(request.contains("refresh_token=ghr_velho"));

@@ -18,7 +18,7 @@ struct World {
     dir: tempfile::TempDir,
     link: Arc<AgentLink>,
     server: TestServer,
-    /// "Loja", liberado. "Escondido" existe e não está.
+    /// "Loja", released. "Escondido" exists and is not.
     id: String,
 }
 
@@ -26,7 +26,7 @@ impl World {
     async fn new(mode: AgentMode) -> Self {
         let server = TestServer::start().await;
         let dir = tempfile::tempdir().expect("temp dir");
-        let mut vault = VaultManager::open_at(dir.path().join("cofre")).expect("abrir");
+        let mut vault = VaultManager::open_at(dir.path().join("cofre")).expect("open");
         vault.init(MASTER.into()).expect("init");
         let [id, _] = ["Loja", "Escondido"].map(|name| {
             let profile = ConnectionProfile {
@@ -37,7 +37,7 @@ impl World {
                 password: Some(PASSWORD.into()),
                 ..ConnectionProfile::default()
             };
-            vault.connection_save(profile).expect("perfil").id
+            vault.connection_save(profile).expect("profile").id
         });
         vault.trust_host(&server.host_key).expect("host");
         let link = AgentLink::new(Arc::new(Mutex::new(vault)), Journal::new());
@@ -61,21 +61,21 @@ impl World {
             enabled: true,
             servers: servers.into_iter().collect(),
         };
-        self.link.save_access(&access).expect("permitir");
+        self.link.save_access(&access).expect("allow");
     }
 
     fn edit(&self, change: impl FnOnce(&mut ConnectionProfile)) {
-        let mut vault = self.link.vault().expect("cofre");
-        let mut profile = vault.profile_by_id(&self.id).expect("perfil");
+        let mut vault = self.link.vault().expect("vault");
+        let mut profile = vault.profile_by_id(&self.id).expect("profile");
         change(&mut profile);
-        vault.connection_save(profile).expect("editar");
+        vault.connection_save(profile).expect("edit");
     }
 
     fn trust_only(&self, hosts: &[TrustedHost]) {
-        let mut vault = self.link.vault().expect("cofre");
+        let mut vault = self.link.vault().expect("vault");
         for host in vault.trusted_hosts().expect("hosts") {
             let line = render_trusted_hosts(&[host]);
-            vault.revoke_known_host(line.trim()).expect("tirar");
+            vault.revoke_known_host(line.trim()).expect("remove");
         }
         for host in hosts {
             vault.trust_host(host).expect("host");
@@ -112,7 +112,7 @@ impl World {
         json!({ "kind": "connect", "server": self.id })
     }
 
-    /// Ponte já conectada no servidor.
+    /// A bridge already connected to the server.
     async fn connected(&self) -> (Bridge, String) {
         let mut bridge = self.bridge().await;
         bridge.send(1, self.connect()).await;
@@ -134,7 +134,7 @@ async fn wait<T>(mut ready: impl FnMut() -> Option<T>) -> T {
         }
     };
     let found = tokio::time::timeout(Duration::from_secs(10), search).await;
-    found.expect("tempo esgotado")
+    found.expect("timed out")
 }
 
 struct Bridge {
@@ -156,7 +156,7 @@ impl Bridge {
     async fn write(&mut self, message: Value) {
         let line = format!("{message}\n");
         let sent = self.output.write_all(line.as_bytes()).await;
-        sent.expect("enviar");
+        sent.expect("send");
     }
 
     async fn send(&mut self, id: u64, mut request: Value) {
@@ -164,12 +164,12 @@ impl Bridge {
         self.write(request).await;
     }
 
-    /// `Null` quando o outro lado fechou.
+    /// `Null` when the other side closed.
     async fn read(&mut self) -> Value {
         let mut line = String::new();
         let reading = self.input.read_line(&mut line);
         let read = tokio::time::timeout(Duration::from_secs(10), reading).await;
-        read.expect("tempo esgotado").expect("ler");
+        read.expect("timed out").expect("read");
         serde_json::from_str(&line).unwrap_or_default()
     }
 
@@ -203,22 +203,22 @@ async fn off_or_locked_the_channel_says_only_that() {
     assert_eq!(found["data"], expected);
 
     let off = AgentAccess::default();
-    world.link.save_access(&off).expect("desligar");
-    refused(&bridge.ask(list.clone()).await, "desligado");
-    world.link.vault().expect("cofre").lock();
-    refused(&bridge.ask(list).await, "trancado");
+    world.link.save_access(&off).expect("turn off");
+    refused(&bridge.ask(list.clone()).await, "turned off");
+    world.link.vault().expect("vault").lock();
+    refused(&bridge.ask(list).await, "locked");
 }
 
 #[tokio::test]
 async fn a_server_that_was_not_released_does_not_exist() {
     let world = World::new(AgentMode::Free).await;
-    let all = world.link.vault().expect("cofre").connections_list();
-    let all = all.expect("lista");
-    let hidden = all.iter().find(|p| p.name == "Escondido").expect("perfil");
+    let all = world.link.vault().expect("vault").connections_list();
+    let all = all.expect("list");
+    let hidden = all.iter().find(|p| p.name == "Escondido").expect("profile");
     let mut bridge = world.bridge().await;
     for id in [hidden.id.as_str(), "inventado"] {
         let request = json!({ "kind": "connect", "server": id });
-        refused(&bridge.ask(request).await, "não liberado");
+        refused(&bridge.ask(request).await, "not released");
     }
     assert!(world.link.questions.current().is_none());
 }
@@ -229,10 +229,10 @@ async fn each_command_is_confirmed_and_a_no_never_reaches_the_server() {
     let mut bridge = world.bridge().await;
     bridge.send(1, world.connect()).await;
     let question = world.question().await;
-    assert_eq!(question.agent, "Claude Codeb", "sem truque de exibição");
+    assert_eq!(question.agent, "Claude Codeb", "no display trick");
     assert_eq!(question.kind, QuestionKind::Connect { free: false });
     assert!(question.server.contains("maria@127.0.0.1"));
-    // Resposta a uma pergunta antiga não vale para esta.
+    // An answer to an old question does not count for this one.
     let old = question.id - 1;
     world.link.questions.answer(old, AgentAnswer::Allow);
     assert_eq!(world.question().await.id, question.id);
@@ -244,7 +244,7 @@ async fn each_command_is_confirmed_and_a_no_never_reaches_the_server() {
     bridge.send(2, run(id, tricky)).await;
     let asked = world.reply(AgentAnswer::Refuse).await;
     assert_eq!(asked, QuestionKind::Command(tricky.into()));
-    refused(&bridge.read().await, "recusou");
+    refused(&bridge.read().await, "refused");
     assert!(world.server.commands().is_empty());
 
     bridge.send(3, run(id, "misto")).await;
@@ -253,14 +253,15 @@ async fn each_command_is_confirmed_and_a_no_never_reaches_the_server() {
     assert_eq!(done["data"]["exit_code"], 3);
     assert_eq!(done["data"]["output"]["text"], "saida");
     assert_eq!(done["data"]["errors"]["text"], "erro");
-    // "Permitir tudo" vale aqui, sem nova pergunta, e só nesta conexão.
+    // "Allow all" applies here, with no new question, and only on this
+    // connection.
     assert_eq!(bridge.ask(run(id, "uptime")).await["data"]["exit_code"], 0);
     let (mut other, second) = world.connected().await;
     other.send(4, run(&second, "df")).await;
     world.reply(AgentAnswer::Refuse).await;
-    refused(&other.read().await, "recusou");
-    // Uma ponte não usa a conexão de outra.
-    refused(&other.ask(run(id, "df")).await, "inexistente");
+    refused(&other.read().await, "refused");
+    // A bridge does not use another one's connection.
+    refused(&other.ask(run(id, "df")).await, "does not exist");
     assert_eq!(world.server.commands(), ["misto", "uptime"]);
 
     let seen = world.link.activity.events();
@@ -275,7 +276,7 @@ async fn a_question_without_answer_runs_nothing() {
     let limit = Duration::from_millis(50);
     let kind = QuestionKind::Command("ls".into());
     let asked = questions.ask(kind, "s", "a", limit, &Stop::default()).await;
-    assert!(asked.is_err_and(|text| text.contains("a tempo")));
+    assert!(asked.is_err_and(|text| text.contains("in time")));
     assert!(questions.current().is_none());
 }
 
@@ -286,7 +287,7 @@ async fn giving_up_takes_the_question_away_and_stops_the_command() {
     bridge.send(5, run(&id, "parado")).await;
     let question = world.question().await;
     bridge.cancel(5).await;
-    refused(&bridge.read().await, "cancelado");
+    refused(&bridge.read().await, "cancelled");
     world.link.questions.answer(question.id, AgentAnswer::Allow);
     assert!(world.server.commands().is_empty());
 
@@ -295,15 +296,16 @@ async fn giving_up_takes_the_question_away_and_stops_the_command() {
     world.server.received("parado").await;
     bridge.cancel(6).await;
     let stopped = bridge.read().await["data"]["result"].to_string();
-    assert!(stopped.contains("interrompido"), "{stopped}");
+    assert!(stopped.contains("interrupted"), "{stopped}");
 
-    // A ponte some com uma pergunta na tela.
+    // The bridge vanishes with a question on screen.
     bridge.send(7, run(&id, "df")).await;
     world.question().await;
     drop(bridge);
     world.idle().await;
 
-    // E com a de conectar, quando ainda não há conexão para cair junto.
+    // And with the connect question, when there is no connection yet to fall
+    // with it.
     let mut bridge = world.bridge().await;
     bridge.send(1, world.connect()).await;
     world.question().await;
@@ -311,24 +313,24 @@ async fn giving_up_takes_the_question_away_and_stops_the_command() {
     world.idle().await;
 }
 
-/// Todos os jeitos de perder o acesso, com um comando em andamento.
+/// Every way of losing access, with a command in progress.
 #[tokio::test]
 async fn losing_access_closes_the_connection_at_once() {
     type Cut = fn(&World);
     let cuts: [(&str, Cut); 5] = [
-        ("botão", |world| world.link.cut()),
-        ("trancar", |world| {
-            world.link.vault().expect("cofre").lock();
+        ("button", |world| world.link.cut()),
+        ("lock", |world| {
+            world.link.vault().expect("vault").lock();
         }),
-        ("trocar de cofre", |world| {
+        ("switch vault", |world| {
             let path = world.dir.path().join("outro");
-            let mut vault = world.link.vault().expect("cofre");
-            *vault = VaultManager::open_at(path).expect("outro");
+            let mut vault = world.link.vault().expect("vault");
+            *vault = VaultManager::open_at(path).expect("other");
         }),
-        ("tirar a liberação", |world| world.allow(None)),
-        ("desligar", |world| {
+        ("remove the release", |world| world.allow(None)),
+        ("turn off", |world| {
             let off = AgentAccess::default();
-            world.link.save_access(&off).expect("desligar");
+            world.link.save_access(&off).expect("turn off");
         }),
     ];
     for (name, cut) in cuts {
@@ -352,7 +354,7 @@ async fn the_user_watches_it_live_and_closing_the_screen_cuts() {
     let (mut bridge, id) = world.connected().await;
     let screens = world.link.screens.all();
     assert_eq!(screens.len(), 1);
-    assert!(screens[0].id == id && screens[0].title.starts_with("IA · Loja"));
+    assert!(screens[0].id == id && screens[0].title.starts_with("AI · Loja"));
     let shows = |text: &str| {
         let rows = world.link.screens.rows(&id);
         let line = |row: &crate::libs::terminal::Row| -> String {
@@ -362,7 +364,7 @@ async fn the_user_watches_it_live_and_closing_the_screen_cuts() {
             .any(|row| line(row).contains(text))
             .then_some(())
     };
-    // Ainda está rodando, e a saída já aparece.
+    // It is still running, and the output already shows.
     bridge.send(2, run(&id, "enxurrada")).await;
     wait(|| shows("xxxxxxxx")).await;
     assert_eq!(world.link.connections.names(), ["Loja"]);
@@ -372,7 +374,7 @@ async fn the_user_watches_it_live_and_closing_the_screen_cuts() {
     world.idle().await;
     assert!(world.link.screens.all().is_empty());
 
-    // Encerrada pela IA, a tela fica para o usuário ler, até trancar.
+    // Ended by the AI, the screen stays for the user to read, until the lock.
     let (mut bridge, id) = world.connected().await;
     bridge.ask(run(&id, "misto")).await;
     bridge
@@ -380,10 +382,10 @@ async fn the_user_watches_it_live_and_closing_the_screen_cuts() {
         .await;
     let ended = || {
         let rows = format!("{:?}", world.link.screens.rows(&id));
-        (rows.contains("saida") && rows.contains("Conexão encerrada")).then_some(())
+        (rows.contains("saida") && rows.contains("Connection closed")).then_some(())
     };
     wait(ended).await;
-    world.link.vault().expect("cofre").lock();
+    world.link.vault().expect("vault").lock();
     assert!(world.link.screens.all().is_empty());
 }
 
@@ -396,11 +398,11 @@ async fn losing_access_while_connecting_leaves_nothing_behind() {
         world.question().await;
         assert_eq!(world.link.activity.events().len(), 1);
         if locks {
-            world.link.vault().expect("cofre").lock();
+            world.link.vault().expect("vault").lock();
         } else {
             world.link.cut();
         }
-        refused(&bridge.read().await, "cancelado");
+        refused(&bridge.read().await, "cancelled");
         world.idle().await;
         assert_eq!(world.link.activity.events().is_empty(), locks);
     }
@@ -411,7 +413,7 @@ async fn an_edited_server_asks_to_connect_again() {
     let world = World::new(AgentMode::Free).await;
     let (mut bridge, id) = world.connected().await;
     world.edit(|profile| profile.host = "10.0.0.1".into());
-    refused(&bridge.ask(run(&id, "df")).await, "mudou");
+    refused(&bridge.ask(run(&id, "df")).await, "changed");
     assert!(world.server.commands().is_empty());
 }
 
@@ -425,11 +427,11 @@ async fn an_unknown_host_is_asked_and_a_changed_one_is_refused() {
     let first = world.reply(AgentAnswer::Allow).await;
     assert_eq!(first, QuestionKind::Connect { free: true });
     let QuestionKind::Host { fingerprint } = world.reply(AgentAnswer::Allow).await else {
-        panic!("esperava a identidade do servidor");
+        panic!("expected the server's identity");
     };
     assert!(fingerprint.contains("SHA256:"));
     assert!(bridge.read().await["data"]["connection"].is_string());
-    let hosts = world.link.vault().expect("cofre").trusted_hosts();
+    let hosts = world.link.vault().expect("vault").trusted_hosts();
     assert_eq!(hosts.expect("hosts").len(), 1);
 
     let mut changed = TestServer::start().await.host_key;
@@ -437,7 +439,7 @@ async fn an_unknown_host_is_asked_and_a_changed_one_is_refused() {
     world.trust_only(&[changed]);
     bridge.send(2, world.connect()).await;
     world.reply(AgentAnswer::Allow).await;
-    refused(&bridge.read().await, "identidade deste servidor mudou");
+    refused(&bridge.read().await, "identity changed");
     assert!(world.link.questions.current().is_none());
 }
 
@@ -447,12 +449,12 @@ async fn the_credential_never_shows_up() {
     let world = World::new(AgentMode::Free).await;
     let (mut bridge, id) = world.connected().await;
     let mut seen = bridge.ask(run(&id, "misto")).await.to_string();
-    // O servidor recusa a errada, e a recusa não a repete.
+    // The server rejects the wrong one, and the rejection does not repeat it.
     world.edit(|profile| profile.password = Some(WRONG.into()));
     bridge.send(3, world.connect()).await;
     world.reply(AgentAnswer::Allow).await;
     let failed = bridge.read().await;
-    refused(&failed, "recusou o usuário ou a credencial");
+    refused(&failed, "refused the user or the credential");
     seen += &failed.to_string();
     seen += &format!("{:?}", world.link.activity.events());
     seen += &format!("{:?}", world.link.journal.snapshot());
@@ -470,5 +472,9 @@ async fn an_old_bridge_or_garbage_is_turned_away() {
     assert_eq!(old.read().await["kind"], "incompatible_version");
     let mut rude = Bridge::raw(&world.link);
     rude.write(json!({ "kind": "list", "id": 1 })).await;
-    assert_eq!(rude.read().await, Value::Null, "nada antes do cumprimento");
+    assert_eq!(
+        rude.read().await,
+        Value::Null,
+        "nothing before the greeting"
+    );
 }

@@ -1,9 +1,10 @@
-//! Quais extensões podem pedir para destrancar.
+//! Which extensions may ask to unlock.
 //!
-//! A lista que autoriza os logins fica no cofre, e trancado ela não se lê. Sem
-//! esta outra, qualquer programa do usuário poderia gastar as tentativas de
-//! senha ou fazer o Ledger pedir confirmação. Aqui ficam só resumos das chaves,
-//! no chaveiro do sistema; estar nesta lista não dá acesso a login nenhum.
+//! The list that authorizes logins lives in the vault, and while it is locked
+//! it cannot be read. Without this other list, any program of the user could
+//! burn the password attempts or make the Ledger ask for confirmation. Only
+//! digests of the keys are kept here, in the system keychain; being on this
+//! list gives access to no login at all.
 
 use std::collections::BTreeSet;
 use std::sync::{Mutex, MutexGuard};
@@ -16,7 +17,7 @@ use crate::libs::secret_store;
 
 pub(super) struct KnownExtensions {
     entry: String,
-    /// `None` até a primeira leitura do chaveiro.
+    /// `None` until the first read of the keychain.
     digests: Mutex<Option<BTreeSet<String>>>,
 }
 
@@ -29,7 +30,7 @@ impl KnownExtensions {
     pub(super) fn new(entry: String) -> Self {
         Self {
             entry,
-            // Teste nunca toca o chaveiro do sistema.
+            // Tests never touch the system keychain.
             digests: Mutex::new(cfg!(test).then(BTreeSet::new)),
         }
     }
@@ -51,7 +52,7 @@ impl KnownExtensions {
         let mut known = self
             .digests
             .lock()
-            .map_err(|_| anyhow!("Lista de extensões inconsistente"))?;
+            .map_err(|_| anyhow!("Extension list inconsistent"))?;
         if known.is_none() {
             let stored = secret_store::get(APP_KEYRING_SERVICE, &self.entry).unwrap_or_default();
             *known = Some(stored.split_whitespace().map(str::to_string).collect());
@@ -59,7 +60,7 @@ impl KnownExtensions {
         Ok(known)
     }
 
-    /// Grava só se algo mudou.
+    /// Writes only if something changed.
     fn change(&self, apply: impl FnOnce(&mut BTreeSet<String>) -> bool) -> Result<()> {
         let mut known = self.load()?;
         let set = known.get_or_insert_with(BTreeSet::new);

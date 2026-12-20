@@ -1,7 +1,7 @@
-//! Abrir um arquivo remoto num editor instalado na máquina.
+//! Open a remote file in an editor installed on the machine.
 //!
-//! Separado de `editor_flow.rs`, que é o editor embutido: aqui o arquivo sai
-//! do produto, e o que volta é um aviso de que ele mudou.
+//! Separate from `editor_flow.rs`, which is the built-in editor: here the file
+//! leaves the product, and what comes back is a notice that it changed.
 
 use std::sync::Arc;
 
@@ -9,6 +9,7 @@ use slint::{ComponentHandle, ModelRc, VecModel};
 
 use super::{AppWindow, FileStore, SelectOption, SessionStore};
 use crate::backend::Backend;
+use crate::lang;
 
 pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
     publish(window, &backend);
@@ -25,11 +26,11 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
         });
 }
 
-/// Publica os editores encontrados.
+/// Publishes the editors found.
 ///
-/// Uma vez, na abertura: procurar no `PATH` a cada vez que o menu abre
-/// custaria uma varredura de disco por clique, e ninguém instala um editor
-/// com o aplicativo aberto esperando que ele apareça no mesmo instante.
+/// Once, on opening: searching the `PATH` every time the menu opens would cost a
+/// disk scan per click, and nobody installs an editor with the application open
+/// expecting it to show up at that very instant.
 fn publish(window: &AppWindow, backend: &Backend) {
     let options: Vec<SelectOption> = backend
         .external_editors()
@@ -54,23 +55,22 @@ pub(super) fn open_with(window: &AppWindow, backend: &Arc<Backend>, path: &str, 
         .into_iter()
         .find(|editor| editor.id == editor_id)
     else {
-        store.set_message("Esse editor nao esta mais instalado.".into());
+        store.set_message(lang::tr("That editor is no longer installed.").into());
         return;
     };
 
     match backend.edit_externally(&session, path, &editor) {
         Ok(reports) => {
             store.set_message(
-                format!(
-                    "Aberto no {}. Salvar la reenvia para o servidor.",
-                    editor.label
+                lang::tr_args(
+                    "Opened in {}. Saving there sends it back to the server.",
+                    &[&editor.label],
                 )
                 .into(),
             );
 
-            // O vigia fala por um canal; trazer a fala para o laço de eventos
-            // é o que permite dizer "enviado de volta" sem o usuário
-            // perguntar.
+            // The watcher speaks through a channel; bringing its speech to the event loop is
+            // what allows saying "sent back" without the user having to ask.
             let handle = window.as_weak();
             std::thread::spawn(move || {
                 while let Ok(message) = reports.recv() {

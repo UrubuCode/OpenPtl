@@ -1,33 +1,34 @@
-//! O estado de uma sessao, como a interface precisa ve-lo.
+//! The state of a session, as the interface needs to see it.
 //!
-//! Fora de `sessions.rs`, que cuida de abrir e manter: ali sao as transicoes,
-//! aqui e a leitura. O arquivo tambem ja nao cabia no limite de linhas.
+//! Kept out of `sessions.rs`, which opens and maintains: the transitions are
+//! there, the reading is here. The file also no longer fit the line limit.
 
 use super::sessions::SessionState;
 use super::Backend;
 
 impl Backend {
-    /// Texto do estado quando a sessão ainda não tem grade.
+    /// State text for when the session has no grid yet.
     ///
-    /// `None` quando ela está aberta: aí a grade é que manda.
+    /// `None` when it is open: then the grid is in charge.
     pub fn session_status(&self, session_id: &str) -> Option<String> {
         let sessions = self.sessions.lock().ok()?;
         match &sessions.get(session_id)?.state {
-            SessionState::Connecting => Some("Conectando...".to_string()),
+            SessionState::Connecting => Some("Connecting...".to_string()),
             SessionState::AwaitingHost(text) => Some(text.clone()),
-            SessionState::Failed(reason) => Some(format!("Nao foi possivel conectar: {}", reason)),
-            // Sem grade a desenhar, o estado e o unico conteudo que o bloco de
-            // arquivos tem para mostrar enquanto nada foi listado.
+            SessionState::Failed(reason) => Some(format!("Could not connect: {}", reason)),
+            // With no grid to draw, the state is the only content the files
+            // block has to show while nothing has been listed.
             SessionState::Browsing(_) => None,
             SessionState::Open(_) => None,
         }
     }
 
-    /// Em que pé está a sessão, para o bloco saber o que desenhar.
+    /// Where the session stands, so the block knows what to draw.
     ///
-    /// Texto e não enum: atravessa para o Slint, e um enum repetido dos dois
-    /// lados custaria mais em sincronia do que a comparação que ele evita.
-    /// Sessão que não existe devolve vazio — é o bloco que ainda não tem uma.
+    /// Text and not an enum: it crosses into Slint, and an enum repeated on
+    /// both sides would cost more in keeping them in step than the comparison
+    /// it avoids. A session that does not exist returns empty — it is the
+    /// block that does not have one yet.
     pub fn session_phase(&self, session_id: &str) -> &'static str {
         let Ok(sessions) = self.sessions.lock() else {
             return "";
@@ -44,10 +45,11 @@ impl Backend {
 }
 
 impl Backend {
-    /// De qual perfil veio uma sessão.
+    /// Which profile a session came from.
     ///
-    /// Necessário para repetir a conexão depois de o usuário confirmar o host:
-    /// a confirmação chega com o id da SESSÃO, e conectar pede o do PERFIL.
+    /// Needed to repeat the connection after the user confirms the host:
+    /// the confirmation arrives with the SESSION id, and connecting asks for
+    /// the PROFILE's.
     pub fn session_profile(&self, session_id: &str) -> Option<String> {
         let sessions = self.sessions.lock().ok()?;
         Some(sessions.get(session_id)?.profile_id.clone())

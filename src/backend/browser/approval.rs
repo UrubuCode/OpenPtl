@@ -1,13 +1,14 @@
-//! Senha de um login que não é do site aberto: o usuário confirma na janela do
-//! aplicativo.
+//! Password of a login that does not belong to the open site: the user
+//! confirms in the application window.
 //!
-//! A extensão lista o cofre inteiro, para haver busca, mas só nomes e usuários.
+//! The extension lists the whole vault, so that search works, but only names
+//! and usernames.
 //!
-//! Esta barreira sozinha NÃO impede uma extensão comprometida de levar tudo:
-//! a origem vem dentro do pedido, e a listagem já entrega os endereços de cada
-//! login, então dá para pedir cada senha citando a origem do próprio item e
-//! passar na verificação. Quem fecha essa porta é o limite de rajada em
-//! `burst.rs`; aqui se resolve o caso do site errado.
+//! This barrier alone does NOT stop a compromised extension from taking
+//! everything: the origin comes inside the request, and the listing already
+//! hands out the addresses of each login, so each password can be asked for by
+//! quoting the item's own origin and passing the check. What closes that door
+//! is the burst limit in `burst.rs`; here only the wrong-site case is settled.
 
 use std::time::{Duration, Instant};
 
@@ -19,16 +20,17 @@ use super::BrowserLink;
 use crate::libs::browser_channel::PublicBytes;
 use crate::libs::models::SiteLogin;
 
-/// Tempo para responder na janela.
+/// Time to answer in the window.
 const ASK_LIMIT: Duration = Duration::from_secs(2 * 60);
-/// Depois do sim, vale para este login por pouco tempo: ir ao aplicativo fecha
-/// a janela da extensão, e o usuário precisa poder voltar e copiar.
+/// After the yes, it holds for this login for a short while: going to the
+/// application closes the extension's window, and the user needs to be able to
+/// come back and copy.
 const GRANT_LIMIT: Duration = Duration::from_secs(60);
 
 pub(super) struct Approval {
     key: PublicBytes,
     item: String,
-    /// Nome e usuário do login, para o usuário reconhecer.
+    /// Name and username of the login, for the user to recognize.
     label: String,
     granted: bool,
     since: Instant,
@@ -42,7 +44,7 @@ impl Approval {
 }
 
 impl BrowserLink {
-    /// Entrega se já foi permitido; senão pede, e a extensão pergunta de novo.
+    /// Delivers if it was already allowed; otherwise asks, and the extension asks again.
     pub(super) fn reveal_any(&self, key: &PublicBytes, item: &str) -> Result<Answer> {
         let Ok(login) = self.vault()?.site_login(item) else {
             return Ok(NOT_FOUND);
@@ -55,7 +57,7 @@ impl BrowserLink {
                 self.disclose(&login)
             }
             Some(asked) if same(asked) => Ok(WAITING),
-            // Um pedido por vez: outro não troca o que está na tela.
+            // One request at a time: another one does not replace what is on screen.
             Some(asked) if !asked.granted => Ok(("busy", Value::Null)),
             _ => {
                 let label = match login.username.as_str() {
@@ -77,7 +79,7 @@ impl BrowserLink {
     fn disclose(&self, login: &SiteLogin) -> Result<Answer> {
         self.idle.touch();
         self.journal.info(format!(
-            "Login entregue ao navegador com confirmação: {}",
+            "Login delivered to the browser with confirmation: {}",
             login.title
         ));
         let code = match login.totp.is_empty() {
@@ -92,7 +94,7 @@ impl BrowserLink {
         Ok(("secret", dados))
     }
 
-    /// O que está esperando resposta na janela.
+    /// What is waiting for an answer in the window.
     pub(super) fn asked(&self) -> Option<String> {
         let slot = self.lock_approval().ok()?;
         let asked = slot.as_ref().filter(|asked| !asked.granted)?;
@@ -112,12 +114,12 @@ impl BrowserLink {
         }
     }
 
-    /// Descarta o pedido vencido antes de devolver.
+    /// Discards the expired request before returning.
     fn lock_approval(&self) -> Result<std::sync::MutexGuard<'_, Option<Approval>>> {
         let mut slot = self
             .approval
             .lock()
-            .map_err(|_| anyhow!("Estado da confirmação ficou inconsistente"))?;
+            .map_err(|_| anyhow!("Confirmation state became inconsistent"))?;
         if slot.as_ref().is_some_and(Approval::expired) {
             *slot = None;
         }

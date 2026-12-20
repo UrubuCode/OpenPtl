@@ -1,7 +1,7 @@
-//! Serialização e gravação dos arquivos do cofre.
+//! Serialization and writing of the vault's files.
 //!
-//! Separado de `crypto` porque não é criptografia: é o formato posicional
-//! em bincode, a leitura e a gravação atômica.
+//! Separate from `crypto` because it is not cryptography: it is the positional
+//! format in bincode, reading and atomic writing.
 
 use super::*;
 
@@ -15,7 +15,7 @@ pub(crate) fn to_hex(bytes: &[u8]) -> String {
 
 pub(crate) fn encode_bin<T: Serialize>(value: &T) -> Result<Vec<u8>> {
     bincode::serde::encode_to_vec(value, bincode::config::standard())
-        .map_err(|error| anyhow!("Falha ao serializar binario: {}", error))
+        .map_err(|error| anyhow!("Failed to serialize binary: {}", error))
 }
 
 pub(crate) fn decode_bin<T: DeserializeOwned>(bytes: &[u8], context: &str) -> Result<T> {
@@ -25,8 +25,8 @@ pub(crate) fn decode_bin<T: DeserializeOwned>(bytes: &[u8], context: &str) -> Re
 }
 
 pub(crate) fn read_bin_file<T: DeserializeOwned>(path: &Path) -> Result<T> {
-    let raw = fs::read(path).with_context(|| format!("Falha ao ler arquivo {}", path.display()))?;
-    decode_bin(&raw, &format!("Falha ao decodificar {}", path.display()))
+    let raw = fs::read(path).with_context(|| format!("Failed to read file {}", path.display()))?;
+    decode_bin(&raw, &format!("Failed to decode {}", path.display()))
 }
 
 pub(crate) fn write_bin_file<T: Serialize>(path: &Path, value: &T) -> Result<()> {
@@ -37,13 +37,13 @@ pub(crate) fn write_bin_file<T: Serialize>(path: &Path, value: &T) -> Result<()>
 pub(crate) fn normalize_bin_file_name(input: &str) -> Result<String> {
     let value = input.trim();
     if value.is_empty() {
-        return Err(anyhow!("Nome de arquivo vazio"));
+        return Err(anyhow!("Empty file name"));
     }
     if value.contains('/') || value.contains('\\') {
-        return Err(anyhow!("Nome de arquivo invalido"));
+        return Err(anyhow!("Invalid file name"));
     }
     if !is_bin_file_name(value) {
-        return Err(anyhow!("Apenas arquivos .bin sao permitidos"));
+        return Err(anyhow!("Only .bin files are allowed"));
     }
     Ok(value.to_string())
 }
@@ -56,36 +56,36 @@ pub(crate) fn is_bin_file_name(name: &str) -> bool {
 pub(crate) fn hex_to_bytes(input: &str) -> Result<Vec<u8>> {
     let clean = input.trim();
     if !clean.len().is_multiple_of(2) {
-        return Err(anyhow!("Hex invalido"));
+        return Err(anyhow!("Invalid hex"));
     }
     let mut out = Vec::with_capacity(clean.len() / 2);
     let bytes = clean.as_bytes();
     for i in (0..bytes.len()).step_by(2) {
-        let chunk = std::str::from_utf8(&bytes[i..i + 2]).context("Hex invalido")?;
-        let value = u8::from_str_radix(chunk, 16).context("Hex invalido")?;
+        let chunk = std::str::from_utf8(&bytes[i..i + 2]).context("Invalid hex")?;
+        let value = u8::from_str_radix(chunk, 16).context("Invalid hex")?;
         out.push(value);
     }
     Ok(out)
 }
 
-/// Grava substituindo o arquivo de forma atômica: temporário, `fsync`, rename.
+/// Writes by replacing the file atomically: temporary, `fsync`, rename.
 ///
-/// `fs::write` trunca e escreve no lugar. Uma queda no meio deixava o arquivo
-/// pela metade; no caso do `mutations.bin` isso é especialmente ruim, porque a
-/// leitura passa a falhar e, como `persist` termina em `capture_mutations`,
-/// todo salvamento seguinte devolve erro. Pior: se o arquivo sumir, o diário
-/// renasce com `device_id` novo e estado vazio, e o próximo salvamento
-/// republica o cofre inteiro com marcas novas, vencendo edições concorrentes
-/// dos outros aparelhos.
+/// `fs::write` truncates and writes in place. A crash halfway left the file
+/// half written; for `mutations.bin` that is especially bad, because
+/// reading starts to fail and, since `persist` ends in `capture_mutations`,
+/// every later save returns an error. Worse: if the file vanishes, the journal
+/// is reborn with a new `device_id` and empty state, and the next save
+/// republishes the whole vault with new stamps, beating concurrent edits
+/// from the other devices.
 ///
-/// O `fsync` do diretório também importa: sem ele o rename pode não sobreviver
-/// a uma queda de energia em alguns sistemas de arquivo.
+/// The directory `fsync` matters too: without it the rename may not survive
+/// a power failure on some file systems.
 pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
     let parent = path
         .parent()
-        .ok_or_else(|| anyhow!("Caminho sem diretorio: {}", path.display()))?;
+        .ok_or_else(|| anyhow!("Path has no directory: {}", path.display()))?;
     fs::create_dir_all(parent)
-        .with_context(|| format!("Falha ao criar diretorio {}", parent.display()))?;
+        .with_context(|| format!("Failed to create directory {}", parent.display()))?;
 
     let name = path
         .file_name()
@@ -101,22 +101,22 @@ pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
 
     if let Err(error) = written {
         let _ = fs::remove_file(&temp);
-        return Err(error).with_context(|| format!("Falha ao escrever {}", temp.display()));
+        return Err(error).with_context(|| format!("Failed to write {}", temp.display()));
     }
 
     if let Err(error) = fs::rename(&temp, path) {
         let _ = fs::remove_file(&temp);
-        return Err(error).with_context(|| format!("Falha ao publicar {}", path.display()));
+        return Err(error).with_context(|| format!("Failed to publish {}", path.display()));
     }
 
-    // Falhar aqui não invalida o conteúdo já renomeado, então não é erro.
+    // Failing here does not invalidate the content already renamed, so it is not an error.
     if let Ok(dir) = fs::File::open(parent) {
         let _ = dir.sync_all();
     }
     Ok(())
 }
 
-/// Como `normalize_option`, para segredo.
+/// Like `normalize_option`, for a secret.
 pub(crate) fn normalize_secret(input: Option<SecretString>) -> Option<SecretString> {
     input
         .map(|value| SecretString::from(value.expose().trim()))

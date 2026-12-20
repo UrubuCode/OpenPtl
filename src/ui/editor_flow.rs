@@ -1,9 +1,9 @@
-//! O editor de texto remoto, ligado ao `FileStore`.
+//! The remote text editor, wired to the `FileStore`.
 //!
-//! O editor vive aqui e não no bloco porque o bloco é uma view: a Slint
-//! recebe só a imagem já rasterizada e devolve teclas e cliques. Um editor
-//! por vez, de propósito — abrir dois exigiria um por sessão, e isso espera
-//! o estado por sessão que o resto do workspace também espera.
+//! The editor lives here and not in the block because the block is a view: Slint
+//! receives only the already rasterized image and returns keys and clicks. One
+//! editor at a time, on purpose — opening two would need one per session, and that
+//! waits for the per-session state the rest of the workspace also waits for.
 
 use std::cell::RefCell;
 use std::sync::Arc;
@@ -17,15 +17,15 @@ use crate::libs::editor::{Palette, TextEditor};
 
 thread_local! {
     static OPEN: RefCell<Option<TextEditor>> = const { RefCell::new(None) };
-    /// O tamanho que a view mediu por último.
+    /// The size the view measured last.
     ///
-    /// Guardado aqui porque a medida chega enquanto o arquivo ainda está
-    /// sendo lido: sem ela, o editor nasceria com área zero e a primeira
-    /// pintura sairia vazia até o usuário mexer na janela.
+    /// Kept here because the measurement arrives while the file is still being read:
+    /// without it, the editor would be born with zero area and the first paint would
+    /// come out empty until the user touched the window.
     static LAST_SIZE: std::cell::Cell<(u32, u32)> = const { std::cell::Cell::new((0, 0)) };
 }
 
-/// Corpo da fonte do editor, em pixels.
+/// The editor's font body, in pixels.
 const FONT_SIZE: f32 = 14.0;
 
 pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
@@ -128,11 +128,11 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
         });
 }
 
-/// Abre um arquivo remoto no editor e cria o bloco que o mostra.
+/// Opens a remote file in the editor and creates the block that shows it.
 fn open(window: &AppWindow, backend: Arc<Backend>, path: &str) {
-    // O duplo clique obedece à escolha nas Configurações. Abrir sempre no
-    // embutido obrigaria quem prefere o próprio editor a passar pelo menu
-    // toda vez, que é o atrito que a preferência existe para tirar.
+    // Double click obeys the choice in Settings. Always opening in the built-in one
+    // would force whoever prefers their own editor to go through the menu every
+    // time, which is the friction the preference exists to remove.
     let preferred = crate::libs::preferences::load().editor;
     if !preferred.is_empty() {
         super::external_edit_flow::open_with(window, &backend, path, &preferred);
@@ -142,14 +142,14 @@ fn open(window: &AppWindow, backend: Arc<Backend>, path: &str) {
     open_internal(window, backend, path)
 }
 
-/// Abre no editor embutido.
+/// Opens in the built-in editor.
 fn open_internal(window: &AppWindow, backend: Arc<Backend>, path: &str) {
     let session = window.global::<SessionStore>().get_active().to_string();
     let store = window.global::<FileStore>();
 
-    // O bloco abre AGORA. Ler um arquivo por SSH leva o tempo que a rede
-    // levar, e esperar aqui congelava a janela inteira sem nada na tela
-    // dizendo que o duplo clique tinha pegado.
+    // The block opens NOW. Reading a file over SSH takes as long as the network
+    // takes, and waiting here froze the whole window with nothing on screen saying
+    // the double click had registered.
     OPEN.with(|slot| *slot.borrow_mut() = None);
     store.set_editor_path(path.into());
     store.set_editor_dirty(false);
@@ -173,7 +173,7 @@ fn open_internal(window: &AppWindow, backend: Arc<Backend>, path: &str) {
                     OPEN.with(|slot| {
                         *slot.borrow_mut() = Some(TextEditor::open(&target, &contents, FONT_SIZE));
                     });
-                    // O tamanho ja foi medido pela view enquanto carregava.
+                    // The size was already measured by the view while it loaded.
                     let (width, height) = LAST_SIZE.with(|size| size.get());
                     OPEN.with(|slot| {
                         if let Some(editor) = slot.borrow_mut().as_mut() {
@@ -182,8 +182,8 @@ fn open_internal(window: &AppWindow, backend: Arc<Backend>, path: &str) {
                     });
                     draw(&window);
                 }
-                // A recusa fica no proprio bloco do editor: o usuario pediu
-                // para abrir ESTE arquivo, e e ali que ele esta olhando.
+                // The refusal stays in the editor's own block: the user asked to open THIS
+                // file, and that is where they are looking.
                 Err(error) => store.set_editor_message(format!("{error}").into()),
             }
         });
@@ -216,7 +216,7 @@ fn save(window: &AppWindow, backend: &Backend) {
     }
 }
 
-/// Rasteriza o editor e publica a imagem.
+/// Rasterizes the editor and publishes the image.
 fn draw(window: &AppWindow) {
     let palette = palette(window);
     let store = window.global::<FileStore>();
@@ -229,8 +229,8 @@ fn draw(window: &AppWindow) {
             return;
         };
 
-        // O realce segue o tema: trocar para claro com as cores do escuro
-        // deixaria os comentarios ilegiveis sobre papel branco.
+        // The highlighting follows the theme: switching to light with the dark colours
+        // would leave the comments unreadable on white paper.
         editor.set_dark(dark);
 
         let (width, height) = editor.size();
@@ -248,14 +248,14 @@ fn draw(window: &AppWindow) {
     });
 }
 
-/// As cores do editor, tiradas do tema em vigor.
+/// The editor's colours, taken from the theme in force.
 fn palette(window: &AppWindow) -> Palette {
     let theme = window.global::<Theme>();
     Palette {
         background: to_color(theme.get_terminal_bg()),
         text: to_color(theme.get_terminal_fg()),
         cursor: to_color(theme.get_accent()),
-        // A seleção é translúcida: opaca, ela apagaria o realce debaixo.
+        // The selection is translucent: opaque, it would erase the highlighting underneath.
         selection: with_alpha(to_color(theme.get_accent()), 70),
         selected_text: to_color(theme.get_text_primary()),
     }
@@ -269,10 +269,10 @@ fn with_alpha(color: Color, alpha: u8) -> Color {
     Color::rgba(color.r(), color.g(), color.b(), alpha)
 }
 
-/// Traduz uma tecla do Slint numa ação do editor.
+/// Translates a Slint key into an editor action.
 ///
-/// Os códigos são os mesmos que o terminal usa, e estão em
-/// `libs/terminal_keys.rs`; aqui eles viram movimento em vez de bytes.
+/// The codes are the same ones the terminal uses, and they are in
+/// `libs/terminal_keys.rs`; here they become movement instead of bytes.
 fn to_action(text: &str, ctrl: bool, shift: bool) -> Option<Action> {
     let first = text.chars().next()?;
 
@@ -301,8 +301,8 @@ fn to_action(text: &str, ctrl: bool, shift: bool) -> Option<Action> {
     }
 
     match first {
-        // Backspace apaga atras; Delete apaga a frente. Os dois caiam no
-        // mesmo lugar, e a tecla Delete nao fazia o que diz.
+        // Backspace erases backwards; Delete erases forwards. The two used to fall in the
+        // same place, and the Delete key did not do what it says.
         '\u{0008}' => Some(Action::Backspace),
         '\u{007f}' => Some(Action::Delete),
         '\u{000a}' | '\u{000d}' => Some(Action::Enter),
@@ -312,8 +312,8 @@ fn to_action(text: &str, ctrl: bool, shift: bool) -> Option<Action> {
             Action::Indent
         }),
         '\u{001b}' => Some(Action::Escape),
-        // Ctrl segurado é atalho, não texto: deixar passar escreveria o
-        // caractere de controle dentro do arquivo.
+        // Ctrl held is a shortcut, not text: letting it through would write the control
+        // character inside the file.
         _ if ctrl => None,
         _ if first.is_control() => None,
         _ => Some(Action::Insert(first)),
@@ -324,8 +324,8 @@ fn to_action(text: &str, ctrl: bool, shift: bool) -> Option<Action> {
 mod tests {
     use super::*;
 
-    /// Ctrl segurado nao escreve: sem isto um Ctrl+S gravaria um U+0013 no
-    /// arquivo antes de salvar.
+    /// Ctrl held does not write: without this a Ctrl+S would write a U+0013 into the
+    /// file before saving.
     #[test]
     fn a_shortcut_never_becomes_text() {
         assert!(to_action("s", true, false).is_none());
@@ -348,7 +348,7 @@ mod tests {
         ));
     }
 
-    /// Tab com Shift tira um nivel, que e o que todo editor faz.
+    /// Tab with Shift takes one level off, which is what every editor does.
     #[test]
     fn tab_indents_and_shift_tab_does_the_opposite() {
         assert!(matches!(

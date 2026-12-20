@@ -1,17 +1,17 @@
-//! Desbloqueio automático do cofre durante o desenvolvimento.
+//! Automatic vault unlock during development.
 //!
-//! Existe para poder abrir as telas internas sem digitar a senha a cada
-//! recompilação. É deliberadamente inerte fora de um build de depuração: o
-//! corpo inteiro está atrás de `cfg(debug_assertions)`, então em release o
-//! módulo não tem código nenhum e não há caminho para ativá-lo.
+//! It exists so the internal screens can be opened without typing the password on
+//! every recompilation. It is deliberately inert outside a debug build: the whole
+//! body sits behind `cfg(debug_assertions)`, so in release the module has no code
+//! at all and there is no way to activate it.
 //!
-//! A senha vem de `OPENPTL_DEV_PASSWORD`, no ambiente ou num `.env` local que o
-//! git ignora. Nada é gravado no repositório.
+//! The password comes from `OPENPTL_DEV_PASSWORD`, in the environment or in a local
+//! `.env` that git ignores. Nothing is written to the repository.
 
 #[cfg(debug_assertions)]
 const VARIABLE: &str = "OPENPTL_DEV_PASSWORD";
 
-/// Senha de desenvolvimento, se houver uma configurada.
+/// Development password, if one is configured.
 #[cfg(debug_assertions)]
 pub fn password() -> Option<String> {
     if let Ok(value) = std::env::var(VARIABLE) {
@@ -28,8 +28,8 @@ pub fn password() -> Option<String> {
     None
 }
 
-/// Lê `OPENPTL_DEV_PASSWORD` de um `.env` ao lado do projeto. Formato mínimo:
-/// uma atribuição por linha, `#` inicia comentário.
+/// Reads `OPENPTL_DEV_PASSWORD` from a `.env` next to the project. Minimal format:
+/// one assignment per line, `#` starts a comment.
 #[cfg(debug_assertions)]
 fn from_env_file() -> Option<String> {
     let content = std::fs::read_to_string(".env").ok()?;
@@ -52,8 +52,8 @@ fn from_env_file() -> Option<String> {
 mod tests {
     #[test]
     fn release_builds_never_have_a_development_password() {
-        // Em release a função é a versão vazia; o teste documenta a garantia e
-        // falha se alguém remover o `cfg`.
+        // In release the function is the empty version; the test documents the guarantee
+        // and fails if someone removes the `cfg`.
         #[cfg(not(debug_assertions))]
         assert!(super::password().is_none());
     }
@@ -61,8 +61,8 @@ mod tests {
     #[cfg(debug_assertions)]
     #[test]
     fn comments_and_other_keys_are_ignored() {
-        // A leitura acontece sobre o conteúdo, não sobre o arquivo: o teste não
-        // depende de existir um `.env` na máquina.
+        // The read happens on the content, not on the file: the test does not depend on
+        // a `.env` existing on the machine.
         let parse = |content: &str| -> Option<String> {
             content.lines().find_map(|line| {
                 let line = line.trim();

@@ -2,9 +2,9 @@ use super::secret::SecretString;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
-/// A porta padrão vem da tabela de protocolos, que é onde cada protocolo
-/// declara a sua. Um `22` solto aqui seria o segundo lugar a saber disso, e
-/// o que esqueceria de mudar quando o RDP entrar com a 3389.
+/// The default port comes from the protocol table, which is where each
+/// protocol declares its own. A bare `22` here would be the second place that
+/// knows it, and the one that gets forgotten when RDP arrives with 3389.
 fn default_ssh_port() -> u16 {
     crate::libs::protocols::default_port(ConnectionProtocol::Ssh)
 }
@@ -60,10 +60,10 @@ fn default_connection_protocols() -> Vec<ConnectionProtocol> {
     vec![ConnectionProtocol::Ssh, ConnectionProtocol::Sftp]
 }
 
-// A ordem dos discriminantes faz parte do formato em disco: `bincode` codifica
-// variante de enum por índice posicional, não por nome. Acrescentar variante no
-// meio desloca o índice das seguintes e torna ilegível todo cofre já gravado.
-// Variante nova vai no fim, sempre.
+// The order of the discriminants is part of the on-disk format: `bincode`
+// encodes an enum variant by positional index, not by name. Adding a variant
+// in the middle shifts the index of the ones after it and makes every vault
+// already written unreadable. A new variant always goes at the end.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum ConnectionProtocol {
@@ -93,7 +93,7 @@ impl ConnectionProfile {
         self.protocols.contains(&protocol)
     }
 
-    /// Remove repetição e garante que todo perfil tenha ao menos um protocolo.
+    /// Removes repetition and guarantees every profile has at least one protocol.
     pub fn normalize_protocols(&mut self) {
         let mut ordered = Vec::new();
         for protocol in &self.protocols {
@@ -135,12 +135,12 @@ fn default_keychain_entry_type() -> KeychainEntryType {
     KeychainEntryType::Password
 }
 
-/// `Debug` manual: o derivado imprimiria senha e chave privada.
+/// Manual `Debug`: the derived one would print the password and the private key.
 ///
-/// A regra do projeto é que segredo não aparece em log, mensagem de erro nem
-/// snapshot de interface. Com o `Debug` derivado, bastava alguém acrescentar um
-/// `{:?}` num diagnóstico — ou um `#[derive(Debug)]` numa struct que contivesse
-/// esta — para o segredo sair por ali, sem ninguém perceber na revisão.
+/// The project rule is that a secret appears in no log, error message or
+/// interface snapshot. With a derived `Debug`, all it took was someone adding
+/// a `{:?}` to a diagnostic — or a `#[derive(Debug)]` on a struct holding
+/// this one — for the secret to leak that way, with nobody noticing in review.
 impl std::fmt::Debug for ConnectionProfile {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("ConnectionProfile")
@@ -149,10 +149,10 @@ impl std::fmt::Debug for ConnectionProfile {
             .field("host", &self.host)
             .field("port", &self.port)
             .field("username", &self.username)
-            .field("password", &self.password.as_ref().map(|_| "<oculto>"))
+            .field("password", &self.password.as_ref().map(|_| "<hidden>"))
             .field(
                 "private_key",
-                &self.private_key.as_ref().map(|_| "<oculto>"),
+                &self.private_key.as_ref().map(|_| "<hidden>"),
             )
             .field("keychain_id", &self.keychain_id)
             .field("remote_path", &self.remote_path)
@@ -167,10 +167,10 @@ impl std::fmt::Debug for KeychainEntry {
             .field("id", &self.id)
             .field("name", &self.name)
             .field("entry_type", &self.entry_type)
-            .field("password", &self.password.as_ref().map(|_| "<oculto>"))
+            .field("password", &self.password.as_ref().map(|_| "<hidden>"))
             .field(
                 "private_key",
-                &self.private_key.as_ref().map(|_| "<oculto>"),
+                &self.private_key.as_ref().map(|_| "<hidden>"),
             )
             .finish_non_exhaustive()
     }

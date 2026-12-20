@@ -1,7 +1,7 @@
-//! Renomear, mover, permissões e copiar caminho, no painel.
+//! Rename, move, permissions and copy path, in the panel.
 //!
-//! Separado de `files_ops.rs` porque aquele cuida de transferência, que sai do
-//! laço de eventos, e isto é um pedido curto por clique.
+//! Separate from `files_ops.rs` because that one handles transfers, which leave
+//! the event loop, and this is a short request per click.
 
 use std::sync::Arc;
 
@@ -27,8 +27,8 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
             }
         });
 
-    // Abrir o diálogo é só guardar o alvo: quem sabe os bits atuais é quem
-    // acabou de listar, e é de lá que eles vêm.
+    // Opening the dialog is just storing the target: whoever knows the current
+    // bits is whoever just listed, and that is where they come from.
     let handle = window.as_weak();
     window
         .global::<FileStore>()
@@ -62,10 +62,10 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
             let store = window.global::<FileStore>();
             let session = window.global::<SessionStore>().get_active().to_string();
             store.set_permissions_open(false);
-            // Os tres bits de cima — setuid, setgid e sticky — nao aparecem
-            // nas nove chaves e sao preservados. Sem isto, mexer nas
-            // permissoes de `/tmp` o transformava de 1777 em 0777, e uma
-            // pasta compartilhada perdia o setgid que a faz funcionar.
+            // The top three bits — setuid, setgid and sticky — do not appear
+            // among the nine switches and are preserved. Without this,
+            // touching the permissions of `/tmp` turned it from 1777 into 0777,
+            // and a shared folder lost the setgid that makes it work.
             let kept = store.get_permissions_bits().max(0) as u32 & 0o7000;
             match facade.sftp_chmod(&session, &path, (mode.max(0) as u32 & 0o777) | kept) {
                 Ok(()) => super::files_flow::reload(&window, &facade),

@@ -1,4 +1,4 @@
-//! Pastas de conexões: navegar, criar, mudar de lugar e excluir.
+//! Connection folders: browse, create, move and delete.
 
 use std::sync::Arc;
 
@@ -85,7 +85,8 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
         };
         let store = window.global::<GroupStore>();
         store.set_delete_open(false);
-        // A pasta aberta some: a tela sobe junto com o que estava nela.
+        // The open folder disappears: the screen goes up along with what was
+        // in it.
         let parent = facade.groups().ok();
         let parent = parent.and_then(|tree| Some(tree.get(&id)?.parent_id.clone()));
         if facade.group_delete(&id).is_ok() && store.get_current() == id {
@@ -108,7 +109,7 @@ fn open_form(window: &AppWindow, backend: &Backend, group: &Group) {
         return;
     };
     let store = window.global::<GroupStore>();
-    // Dentro dela mesma, ou do que já está nela, a pasta não cabe.
+    // A folder does not fit inside itself, or inside what is already in it.
     let allowed = |id: &str| group.id.is_empty() || !tree.is_within(id, &group.id);
     store.set_form_options(options(&tree, allowed));
     store.set_draft(GroupDraft {
@@ -132,8 +133,8 @@ fn options(tree: &GroupTree, allowed: impl Fn(&str) -> bool) -> ModelRc<SelectOp
     ModelRc::new(VecModel::from_iter(options))
 }
 
-/// A pasta aberta, ou a raiz se ela não existe mais: outro aparelho a excluiu,
-/// ou o cofre é outro.
+/// The open folder, or the root if it no longer exists: another device deleted
+/// it, or the vault is a different one.
 pub fn current(window: &AppWindow, tree: &GroupTree) -> String {
     let store = window.global::<GroupStore>();
     let id = store.get_current().to_string();
@@ -144,8 +145,8 @@ pub fn current(window: &AppWindow, tree: &GroupTree) -> String {
     id
 }
 
-/// Mostra as pastas dentro de `current`, o caminho até ela e as opções de
-/// destino.
+/// Shows the folders inside `current`, the path to it and the destination
+/// options.
 pub fn publish(
     window: &AppWindow,
     tree: &GroupTree,

@@ -1,11 +1,11 @@
-//! Transferência e manutenção de arquivos remotos, sobre a sessão aberta.
+//! Transfer and maintenance of remote files, over the open session.
 //!
-//! Separado de `sftp.rs` porque listar é leitura e isto escreve: apagar e
-//! sobrescrever merecem ficar onde se vê os dois juntos.
+//! Separate from `sftp.rs` because listing is reading and this writes:
+//! deleting and overwriting deserve to sit where the two are seen together.
 //!
-//! Tudo passa por `tokio::io::copy`, nunca por ler o arquivo inteiro na
-//! memória: um `.tar` de alguns gigabytes derrubaria a aplicação, e o cofre
-//! que ela protege cai junto.
+//! Everything goes through `tokio::io::copy`, never by reading the whole file
+//! into memory: a `.tar` of a few gigabytes would take the application down,
+//! and the vault it protects goes down with it.
 
 use std::path::{Path, PathBuf};
 
@@ -15,11 +15,11 @@ use tokio::io::copy;
 use super::Backend;
 
 impl Backend {
-    /// Baixa um arquivo remoto para uma pasta local, devolvendo o destino.
+    /// Downloads a remote file to a local folder, returning the destination.
     ///
-    /// O nome vem do caminho remoto, mas é usado só como nome: um servidor
-    /// hostil que responda `../../.ssh/authorized_keys` escreveria fora da
-    /// pasta escolhida.
+    /// The name comes from the remote path, but is used only as a name: a
+    /// hostile server answering `../../.ssh/authorized_keys` would write
+    /// outside the chosen folder.
     pub fn sftp_download(
         &self,
         session_id: &str,
@@ -29,13 +29,11 @@ impl Backend {
         let name = safe_name(remote_path)?;
         let target = into.join(&name);
 
-        // Cinto e suspensorio: se depois de juntar o destino nao esta mais
-        // dentro da pasta escolhida, o nome passou por `safe_name` e ainda
-        // assim mudou de lugar.
+        // Belt and braces: if after joining, the destination is no longer
+        // inside the chosen folder, the name went through `safe_name` and
+        // still moved somewhere else.
         if target.parent() != Some(into) {
-            return Err(anyhow!(
-                "Nome de arquivo remoto que nao da para salvar aqui"
-            ));
+            return Err(anyhow!("Remote file name that cannot be saved here"));
         }
 
         let session = self.sftp_session(session_id)?;
@@ -47,7 +45,7 @@ impl Backend {
             let mut source = sftp.open(remote).await?;
             let mut file = tokio::fs::File::create(&destination)
                 .await
-                .with_context(|| format!("Nao consegui criar {}", destination.display()))?;
+                .with_context(|| format!("Could not create {}", destination.display()))?;
             copy(&mut source, &mut file).await?;
             Ok::<(), anyhow::Error>(())
         })?;
@@ -55,12 +53,12 @@ impl Backend {
         Ok(target)
     }
 
-    /// Envia um arquivo local para o diretório remoto aberto.
+    /// Uploads a local file to the open remote directory.
     pub fn sftp_upload(&self, session_id: &str, local: &Path, remote_dir: &str) -> Result<String> {
         let name = local
             .file_name()
             .and_then(|part| part.to_str())
-            .ok_or_else(|| anyhow!("Caminho local sem nome de arquivo"))?
+            .ok_or_else(|| anyhow!("Local path has no file name"))?
             .to_string();
         let target = join_remote(remote_dir, &name);
         let session = self.sftp_session(session_id)?;
@@ -71,7 +69,7 @@ impl Backend {
             let sftp = session.open_sftp().await?;
             let mut file = tokio::fs::File::open(&source)
                 .await
-                .with_context(|| format!("Nao consegui abrir {}", source.display()))?;
+                .with_context(|| format!("Could not open {}", source.display()))?;
             let mut remote = sftp.create(destination).await?;
             copy(&mut file, &mut remote).await?;
             Ok::<(), anyhow::Error>(())
@@ -80,11 +78,11 @@ impl Backend {
         Ok(target)
     }
 
-    /// Cria uma pasta dentro do diretório remoto aberto.
+    /// Creates a folder inside the open remote directory.
     pub fn sftp_mkdir(&self, session_id: &str, remote_dir: &str, name: &str) -> Result<String> {
         let name = name.trim();
         if name.is_empty() || name.contains('/') || name == "." || name == ".." {
-            return Err(anyhow!("Nome de pasta invalido"));
+            return Err(anyhow!("Invalid folder name"));
         }
 
         let target = join_remote(remote_dir, name);
@@ -100,16 +98,16 @@ impl Backend {
         Ok(target)
     }
 
-    /// Renomeia ou move: no SFTP é a mesma operação.
+    /// Renames or moves: in SFTP it is the same operation.
     ///
-    /// Um nome sem barra é renomear dentro da pasta atual; um caminho com
-    /// barra é mover. Quem decide é o que o usuário digitou, e não dois
-    /// comandos diferentes na interface para a mesma chamada.
+    /// A name without a slash is a rename inside the current folder; a path
+    /// with a slash is a move. What the user typed decides, rather than two
+    /// different commands in the interface for the same call.
     pub fn sftp_rename(&self, session_id: &str, from: &str, to: &str) -> Result<String> {
         refuse_relative(from)?;
         let to = to.trim();
         if to.is_empty() || to == "." || to == ".." {
-            return Err(anyhow!("Nome de destino invalido"));
+            return Err(anyhow!("Invalid destination name"));
         }
 
         let target = if to.contains('/') {
@@ -129,10 +127,10 @@ impl Backend {
         self.runtime.block_on(async move {
             let sftp = session.open_sftp().await?;
 
-            // O RENAME do SFTP v3 falha se o destino existir, e isso é o que
-            // queremos: sobrescrever por engano ao renomear não tem desfazer.
+            // SFTP v3's RENAME fails if the destination exists, and that is what
+            // we want: overwriting by mistake while renaming cannot be undone.
             if sftp.try_exists(destination.clone()).await.unwrap_or(false) {
-                return Err(anyhow!("Ja existe algo com esse nome"));
+                return Err(anyhow!("Something with that name already exists"));
             }
 
             sftp.rename(origin, destination).await?;
@@ -142,7 +140,7 @@ impl Backend {
         Ok(target)
     }
 
-    /// Troca as permissões de um arquivo ou pasta.
+    /// Changes the permissions of a file or folder.
     pub fn sftp_chmod(&self, session_id: &str, path: &str, mode: u32) -> Result<()> {
         refuse_relative(path)?;
         let session = self.sftp_session(session_id)?;
@@ -152,8 +150,9 @@ impl Backend {
         self.runtime.block_on(async move {
             let sftp = session.open_sftp().await?;
 
-            // Só as permissões vão no pedido. Mandar a estrutura inteira
-            // reescreveria dono, grupo e datas com o que estiver nela.
+            // Only the permissions go in the request. Sending the whole
+            // structure would rewrite owner, group and dates with whatever it
+            // holds.
             let attrs = russh_sftp::protocol::FileAttributes {
                 permissions: Some(bits),
                 ..Default::default()
@@ -163,10 +162,10 @@ impl Backend {
         })
     }
 
-    /// Apaga um arquivo ou uma pasta vazia.
+    /// Deletes a file or an empty folder.
     ///
-    /// Pasta só se estiver vazia, de propósito: apagar recursivamente por
-    /// engano em `/` não tem desfazer, e o servidor é que diz não.
+    /// A folder only if it is empty, on purpose: deleting recursively by
+    /// mistake on `/` cannot be undone, and it is the server that says no.
     pub fn sftp_remove(&self, session_id: &str, path: &str, is_dir: bool) -> Result<()> {
         refuse_relative(path)?;
         let session = self.sftp_session(session_id)?;
@@ -184,13 +183,14 @@ impl Backend {
     }
 }
 
-/// O último segmento de um caminho remoto, recusado se não for um nome.
+/// The last segment of a remote path, refused if it is not a name.
 ///
-/// Quem escolhe este nome é o servidor, e o destino é uma pasta do usuário.
-/// Recusar só `..` não basta no Windows: `Path::join` com `C:mau.dll` descarta
-/// a base inteira e grava no diretório corrente daquele drive, `nome.txt:x`
-/// abre um fluxo alternativo, e `NUL` aceita os bytes e os joga fora — o
-/// download diria "pronto" sem ter escrito nada.
+/// The server chooses this name, and the destination is a folder of the
+/// user's. Refusing only `..` is not enough on Windows: `Path::join` with
+/// `C:mau.dll` discards the whole base and writes to the current directory
+/// of that drive, `nome.txt:x` opens an alternate stream, and `NUL` accepts
+/// the bytes and throws them away — the download would say "done" without
+/// having written anything.
 fn safe_name(remote_path: &str) -> Result<String> {
     let name = remote_path
         .trim_end_matches('/')
@@ -209,15 +209,13 @@ fn safe_name(remote_path: &str) -> Result<String> {
         || is_reserved(name);
 
     if refused {
-        return Err(anyhow!(
-            "Nome de arquivo remoto que nao da para salvar aqui"
-        ));
+        return Err(anyhow!("Remote file name that cannot be saved here"));
     }
 
     Ok(name.to_string())
 }
 
-/// Nomes que o Windows reserva, com ou sem extensão.
+/// Names Windows reserves, with or without an extension.
 fn is_reserved(name: &str) -> bool {
     const RESERVED: [&str; 22] = [
         "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
@@ -228,21 +226,21 @@ fn is_reserved(name: &str) -> bool {
     RESERVED.iter().any(|bad| stem.eq_ignore_ascii_case(bad))
 }
 
-/// Recusa um caminho que não aponta para um item de verdade.
+/// Refuses a path that does not point to a real item.
 ///
-/// `.` e `..` chegam da própria lista, e o servidor os resolve contra o
-/// diretório inicial, não contra a pasta mostrada: um `chmod` em `..` cairia
-/// no pai da home, que para quem entra como root é `/`. A interface já evita
-/// oferecer isso, mas a recusa mora aqui porque é aqui que o estrago seria
-/// feito.
+/// `.` and `..` arrive from the listing itself, and the server resolves them
+/// against the initial directory, not against the folder shown: a `chmod` on
+/// `..` would land on the home's parent, which for someone logging in as
+/// root is `/`. The interface already avoids offering this, but the refusal
+/// lives here because this is where the damage would be done.
 fn refuse_relative(path: &str) -> Result<()> {
     let trimmed = path.trim();
     if trimmed.is_empty() || trimmed == "." || trimmed == ".." {
-        return Err(anyhow!("Esse caminho nao aponta para um arquivo ou pasta"));
+        return Err(anyhow!("That path does not point to a file or folder"));
     }
     Ok(())
 }
-/// Junta diretório e nome sem duplicar a barra.
+/// Joins directory and name without duplicating the slash.
 fn join_remote(dir: &str, name: &str) -> String {
     if dir.is_empty() {
         name.to_string()
@@ -257,21 +255,22 @@ fn join_remote(dir: &str, name: &str) -> String {
 mod tests {
     use super::*;
 
-    /// Nomes que o servidor pode mandar e que escapariam da pasta escolhida.
+    /// Names the server may send that would escape the chosen folder.
     #[test]
     fn a_hostile_remote_name_never_leaves_the_chosen_folder() {
-        // `Path::join` descarta a base inteira diante de um prefixo de drive.
+        // `Path::join` discards the whole base in front of a drive prefix.
         assert!(safe_name("/tmp/C:mau.dll").is_err());
-        // Fluxo alternativo de dados: escreve escondido dentro de outro nome.
+        // Alternate data stream: writes hidden inside another name.
         assert!(safe_name("/tmp/notas.txt:oculto").is_err());
-        // Aceita os bytes e os joga fora: o download diria "pronto" a toa.
+        // Accepts the bytes and throws them away: the download would say "done"
+        // for nothing.
         assert!(safe_name("/tmp/NUL").is_err());
         assert!(safe_name("/tmp/nul.txt").is_err());
         assert!(safe_name("/tmp/COM1").is_err());
-        // Ponto e espaco no fim o Windows corta em silencio.
+        // Windows silently trims a trailing dot and space.
         assert!(safe_name("/tmp/arquivo.").is_err());
         assert!(safe_name("/tmp/arquivo ").is_err());
-        // Caractere de controle no meio do nome.
+        // Control character in the middle of the name.
     }
 
     #[test]

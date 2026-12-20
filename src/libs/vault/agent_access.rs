@@ -1,7 +1,7 @@
-//! O que a IA pode usar, em `agent_access.bin`.
+//! What the AI may use, in `agent_access.bin`.
 //!
-//! É decisão deste aparelho e não entra no diário de sincronização: liberar um
-//! servidor aqui não o libera nos outros.
+//! It is this device's decision and does not enter the synchronization journal: releasing a
+//! server here does not release it on the others.
 
 use super::*;
 use crate::constants::{AGENT_ACCESS_FILE_NAME, AGENT_MANAGE_FILE_NAME};
@@ -38,8 +38,8 @@ impl VaultManager {
         write_bin_file(&self.agent_access_path(), &encrypted)
     }
 
-    /// A IA pode organizar as conexões? Fica fora de `AgentAccess`, cujo
-    /// formato é posicional.
+    /// May the AI organize the connections? It stays outside `AgentAccess`, whose
+    /// format is positional.
     pub fn agent_manage(&self) -> Result<bool> {
         self.assert_unlocked()?;
         let path = self.storage_root.join(AGENT_MANAGE_FILE_NAME);
@@ -59,11 +59,11 @@ impl VaultManager {
         write_bin_file(&self.storage_root.join(AGENT_MANAGE_FILE_NAME), &encrypted)
     }
 
-    /// Dispara quando este cofre tranca, por qualquer caminho: botão,
-    /// inatividade, extensão, troca de cofre ou fim do aplicativo.
+    /// Fires when this vault locks, by any path: button,
+    /// inactivity, extension, vault switch or application exit.
     pub fn lock_signal(&self) -> Result<CancelToken> {
         let open = self.runtime.open.as_ref();
-        Ok(open.ok_or_else(|| anyhow!("Cofre trancado"))?.token())
+        Ok(open.ok_or_else(|| anyhow!("Vault is locked"))?.token())
     }
 
     fn agent_access_path(&self) -> PathBuf {
@@ -85,12 +85,12 @@ mod tests {
         let dir = tempdir().expect("temp dir");
         let mut vault = test_vault_manager(&dir.path().join("cofre"));
         vault.init(PASSWORD.into()).expect("init");
-        let mut access = vault.agent_access().expect("ler");
+        let mut access = vault.agent_access().expect("read");
         assert!(!access.enabled && access.servers.is_empty());
 
         let batches = |vault: &VaultManager| {
-            let session = vault.begin_sync().expect("sessao");
-            vault.pending_batches(&session).expect("lotes").len()
+            let session = vault.begin_sync().expect("session");
+            vault.pending_batches(&session).expect("batches").len()
         };
         let before = batches(&vault);
         access.enabled = true;
@@ -98,18 +98,18 @@ mod tests {
             connection_id: "a".into(),
             mode: AgentMode::Free,
         });
-        vault.agent_access_save(&access).expect("gravar");
-        assert!(!vault.agent_manage().expect("ler"), "começa desligado");
-        vault.agent_manage_save(true).expect("gravar");
-        vault.seed_mutations().expect("capturar");
+        vault.agent_access_save(&access).expect("write");
+        assert!(!vault.agent_manage().expect("read"), "starts switched off");
+        vault.agent_manage_save(true).expect("write");
+        vault.seed_mutations().expect("capture");
         assert_eq!(batches(&vault), before);
 
-        vault.persist().expect("a limpeza não leva o arquivo");
+        vault.persist().expect("the cleanup does not take the file");
         vault.lock();
         assert!(vault.agent_access().is_err() && vault.agent_access_save(&access).is_err());
-        vault.unlock(PASSWORD.into()).expect("abrir");
-        assert_eq!(vault.agent_access().expect("ler"), access);
-        assert!(vault.agent_manage().expect("ler"));
+        vault.unlock(PASSWORD.into()).expect("open");
+        assert_eq!(vault.agent_access().expect("read"), access);
+        assert!(vault.agent_manage().expect("read"));
         assert_eq!(access.mode_of("a"), Some(AgentMode::Free));
         assert_eq!(access.mode_of("b"), None);
         access.enabled = false;
@@ -121,13 +121,13 @@ mod tests {
         let dir = tempdir().expect("temp dir");
         let mut vault = test_vault_manager(&dir.path().join("cofre"));
         vault.init(PASSWORD.into()).expect("init");
-        let signal = vault.lock_signal().expect("aberto");
+        let signal = vault.lock_signal().expect("open");
         assert!(!signal.is_cancelled());
         vault.lock();
         assert!(signal.is_cancelled() && vault.lock_signal().is_err());
     }
 
-    /// Bytes da versão 1: se quebrar, crie outro arquivo em vez de mudar a
+    /// Bytes of version 1: if it breaks, create another file instead of changing the
     /// struct.
     #[test]
     fn the_first_format_keeps_opening() {
@@ -141,8 +141,8 @@ mod tests {
             servers: vec![server("a", AgentMode::Ask), server("b", AgentMode::Free)],
         };
         let bytes = b"\x01\x01\x02\x01a\x00\x01b\x01";
-        assert_eq!(encode_bin(&access).expect("codificar"), bytes);
-        let read: AgentAccess = decode_bin(bytes, "v1").expect("ler");
+        assert_eq!(encode_bin(&access).expect("encode"), bytes);
+        let read: AgentAccess = decode_bin(bytes, "v1").expect("read");
         assert_eq!(read, access);
     }
 }

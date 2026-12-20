@@ -1,7 +1,7 @@
-//! Conversões entre modelos de domínio e as estruturas expostas ao Slint.
+//! Conversions between domain models and the structures exposed to Slint.
 //!
-//! Isolar a tradução aqui mantém a bridge focada em intenções do usuário e
-//! garante que nenhum segredo do perfil vaze para campos apenas de exibição.
+//! Isolating the translation here keeps the bridge focused on user intents and
+//! guarantees that no secret of the profile leaks into display-only fields.
 
 use slint::SharedString;
 
@@ -12,11 +12,11 @@ use crate::libs::models::{ConnectionProfile, ConnectionProtocol, SecretString};
 
 const DEFAULT_SSH_PORT: u16 = 22;
 
-/// `known` vem pronto de fora, lido UMA vez por atualizacao da lista.
+/// `known` comes ready from outside, read ONCE per refresh of the list.
 ///
-/// Ler o arquivo aqui dentro custaria uma leitura de disco por conexao, e a
-/// lista e refeita a cada tecla digitada na busca: com duzentas conexoes
-/// seriam duzentas leituras por caractere.
+/// Reading the file in here would cost one disk read per connection, and the
+/// list is rebuilt on every key typed in the search: with two hundred
+/// connections that would be two hundred reads per character.
 pub fn to_row(
     profile: &ConnectionProfile,
     groups: &GroupTree,
@@ -35,8 +35,8 @@ pub fn to_row(
         remote_path: profile.remote_path.clone().unwrap_or_default().into(),
         has_ssh: profile.supports(ConnectionProtocol::Ssh),
         has_sftp: profile.supports(ConnectionProtocol::Sftp),
-        // Cache local: a lista aparece antes de qualquer conexao, entao o
-        // que se sabe de aberturas anteriores e o que desenha o icone.
+        // Local cache: the list appears before any connection, so what is
+        // known from earlier openings is what draws the icon.
         platform: known.get(&profile.id).cloned().unwrap_or_default().into(),
         platform_label: known
             .get(&profile.id)
@@ -46,8 +46,8 @@ pub fn to_row(
     }
 }
 
-/// O rascunho carrega senha e chave porque o formulário precisa editá-las; a
-/// linha da lista nunca recebe esses campos.
+/// The draft carries password and key because the form needs to edit them; the
+/// list row never receives those fields.
 pub fn to_draft(profile: &ConnectionProfile) -> ConnectionDraft {
     ConnectionDraft {
         id: profile.id.as_str().into(),
@@ -71,7 +71,7 @@ pub fn to_draft(profile: &ConnectionProfile) -> ConnectionDraft {
         remote_path: profile.remote_path.clone().unwrap_or_default().into(),
         use_ssh: profile.supports(ConnectionProtocol::Ssh),
         use_sftp: profile.supports(ConnectionProtocol::Sftp),
-        // Quem conhece as pastas é `connections_flow`.
+        // Whoever knows the folders is `connections_flow`.
         ..Default::default()
     }
 }
@@ -108,11 +108,11 @@ pub fn from_draft(draft: &ConnectionDraft) -> ConnectionProfile {
     }
 }
 
-/// Os protocolos de um perfil, pelos nomes que a tabela de protocolos dá.
+/// The protocols of a profile, by the names the protocol table gives.
 ///
-/// Percorre a tabela em vez de listar `if`s: com RDP e SMB, cada protocolo
-/// novo precisaria de mais um `if` aqui, e esquecer um deixaria o perfil
-/// mostrando menos do que faz.
+/// It walks the table instead of listing `if`s: with RDP and SMB, each new
+/// protocol would need one more `if` here, and forgetting one would leave the
+/// profile showing less than it does.
 fn protocol_summary(profile: &ConnectionProfile) -> String {
     crate::libs::protocols::CATALOGUE
         .iter()
@@ -122,17 +122,17 @@ fn protocol_summary(profile: &ConnectionProfile) -> String {
         .join(" · ")
 }
 
-/// Campo vazio no formulário significa "sem valor", não string vazia gravada.
+/// An empty field in the form means "no value", not a stored empty string.
 fn optional(value: &SharedString) -> Option<String> {
     let trimmed = value.trim();
     (!trimmed.is_empty()).then(|| trimmed.to_string())
 }
 
-/// Rascunho pré-preenchido a partir de um endereço externo.
+/// Draft pre-filled from an external address.
 ///
-/// O link só sugere: nada é gravado no cofre e nenhuma conexão é aberta até o
-/// usuário confirmar. Um endereço vindo de fora não deve conseguir fazer o
-/// aplicativo conectar sozinho a um servidor arbitrário.
+/// The link only suggests: nothing is written to the vault and no connection
+/// is opened until the user confirms. An address coming from outside must not
+/// be able to make the application connect by itself to an arbitrary server.
 pub fn draft_from_link(link: &DeepLink) -> ConnectionDraft {
     ConnectionDraft {
         name: link.host.as_str().into(),
@@ -167,9 +167,9 @@ mod tests {
         assert_eq!(draft.username, "deploy");
         assert!(
             draft.id.is_empty(),
-            "o rascunho nao aponta para um perfil salvo"
+            "the draft does not point to a saved profile"
         );
-        assert!(draft.password.is_empty(), "um link nunca traz segredo");
+        assert!(draft.password.is_empty(), "a link never carries a secret");
     }
 
     #[test]

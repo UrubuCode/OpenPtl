@@ -1,26 +1,26 @@
-//! Geração de par de chaves SSH, dentro do aplicativo.
+//! Generating an SSH key pair, inside the application.
 //!
-//! A chave nasce aqui e vai direto para o cofre: nunca passa por arquivo
-//! temporário nem pela área de transferência. Era o caminho do gerador antigo,
-//! que chamava `ssh-keygen` e lia o arquivo de volta — a chave privada ficava
-//! em claro no disco entre uma coisa e outra.
+//! The key is born here and goes straight to the vault: it never passes through
+//! a temporary file or through the clipboard. That was the path of the old
+//! generator, which called `ssh-keygen` and read the file back — the private
+//! key sat in the clear on disk between one step and the other.
 
 use anyhow::{anyhow, Result};
-// O RNG vem do proprio `ssh-key`: o `rand` do projeto esta numa versao de
-// `rand_core` anterior, e os traits nao se encontram.
-// O RNG vem do proprio `ssh-key`, como a doc dele indica: o `rand` do projeto
-// esta numa versao de `rand_core` anterior, e os traits nao se encontram.
+// The RNG comes from `ssh-key` itself: the project's `rand` is on an older
+// version of `rand_core`, and the traits do not meet.
+// The RNG comes from `ssh-key` itself, as its docs indicate: the project's
+// `rand` is on an older version of `rand_core`, and the traits do not meet.
 use russh::keys::ssh_key::{private::RsaKeypair, Algorithm, EcdsaCurve, LineEnding, PrivateKey};
 use ssh_key::getrandom::SysRng;
 use ssh_key::rand_core::UnwrapErr;
 
 use crate::libs::models::SecretString;
 
-/// Os algoritmos que o gerador oferece.
+/// The algorithms the generator offers.
 ///
-/// Ed25519 primeiro de propósito: é o padrão recomendado hoje, tem chave curta
-/// e é o que o OpenSSH gera sem pedir tamanho. RSA fica para servidor antigo
-/// que ainda não aceita Ed25519.
+/// Ed25519 first on purpose: it is the recommended default today, has a short
+/// key and is what OpenSSH generates without asking for a size. RSA is left for
+/// old servers that do not accept Ed25519 yet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KeyAlgorithm {
     Ed25519,
@@ -30,7 +30,7 @@ pub enum KeyAlgorithm {
 }
 
 impl KeyAlgorithm {
-    /// O nome que vem da interface.
+    /// The name that comes from the interface.
     pub fn from_label(value: &str) -> Option<Self> {
         match value.trim().to_ascii_lowercase().as_str() {
             "ed25519" => Some(Self::Ed25519),
@@ -42,15 +42,15 @@ impl KeyAlgorithm {
     }
 }
 
-/// Um par recém-gerado.
+/// A freshly generated pair.
 pub struct GeneratedKey {
     pub private_key: SecretString,
-    /// A pública é só pública: vai em claro, para colar no servidor.
+    /// The public half is only public: it goes in the clear, to be pasted on the server.
     pub public_key: String,
     pub fingerprint: String,
 }
 
-/// Gera um par e, se houver frase secreta, já o entrega cifrado.
+/// Generates a pair and, if there is a passphrase, hands it over already encrypted.
 pub fn generate(
     algorithm: KeyAlgorithm,
     comment: &str,
@@ -60,14 +60,14 @@ pub fn generate(
 
     let mut key = match algorithm {
         KeyAlgorithm::Ed25519 => PrivateKey::random(&mut rng, Algorithm::Ed25519)
-            .map_err(|error| anyhow!("Falha ao gerar chave Ed25519: {}", error))?,
+            .map_err(|error| anyhow!("Failed to generate the Ed25519 key: {}", error))?,
         KeyAlgorithm::EcdsaP521 => PrivateKey::random(
             &mut rng,
             Algorithm::Ecdsa {
                 curve: EcdsaCurve::NistP521,
             },
         )
-        .map_err(|error| anyhow!("Falha ao gerar chave ECDSA: {}", error))?,
+        .map_err(|error| anyhow!("Failed to generate the ECDSA key: {}", error))?,
         KeyAlgorithm::Rsa4096 | KeyAlgorithm::Rsa2048 => {
             let bits = if matches!(algorithm, KeyAlgorithm::Rsa4096) {
                 4096
@@ -75,7 +75,7 @@ pub fn generate(
                 2048
             };
             let pair = RsaKeypair::random(&mut rng, bits)
-                .map_err(|error| anyhow!("Falha ao gerar chave RSA: {}", error))?;
+                .map_err(|error| anyhow!("Failed to generate the RSA key: {}", error))?;
             PrivateKey::from(pair)
         }
     };
@@ -85,14 +85,14 @@ pub fn generate(
         key.set_comment(comment);
     }
 
-    // A frase secreta é aplicada ANTES de serializar: a chave em claro nunca
-    // vira texto.
+    // The passphrase is applied BEFORE serializing: the key in the clear never
+    // becomes text.
     let encrypted;
     let key = match passphrase.map(str::trim).filter(|value| !value.is_empty()) {
         Some(phrase) => {
             encrypted = key
                 .encrypt(&mut rng, phrase.as_bytes())
-                .map_err(|error| anyhow!("Falha ao cifrar a chave gerada: {}", error))?;
+                .map_err(|error| anyhow!("Failed to encrypt the generated key: {}", error))?;
             &encrypted
         }
         None => &key,
@@ -100,7 +100,7 @@ pub fn generate(
 
     let private_key = key
         .to_openssh(LineEnding::LF)
-        .map_err(|error| anyhow!("Falha ao codificar a chave privada: {}", error))?
+        .map_err(|error| anyhow!("Failed to encode the private key: {}", error))?
         .to_string();
 
     let public = key.public_key();
@@ -109,7 +109,7 @@ pub fn generate(
         private_key: SecretString::from(private_key),
         public_key: public
             .to_openssh()
-            .map_err(|error| anyhow!("Falha ao codificar a chave publica: {}", error))?,
+            .map_err(|error| anyhow!("Failed to encode the public key: {}", error))?,
         fingerprint: public.fingerprint(Default::default()).to_string(),
     })
 }
@@ -121,40 +121,40 @@ mod tests {
 
     #[test]
     fn ed25519_round_trips_through_the_decoder() {
-        let gerada = generate(KeyAlgorithm::Ed25519, "openptl", None).expect("gerar");
+        let generated = generate(KeyAlgorithm::Ed25519, "openptl", None).expect("generate");
 
-        assert!(gerada
+        assert!(generated
             .private_key
             .expose()
             .starts_with("-----BEGIN OPENSSH"));
-        assert!(gerada.public_key.starts_with("ssh-ed25519 "));
-        assert!(gerada.fingerprint.starts_with("SHA256:"));
+        assert!(generated.public_key.starts_with("ssh-ed25519 "));
+        assert!(generated.fingerprint.starts_with("SHA256:"));
 
-        // O que importa de verdade: a chave gerada abre pelo mesmo caminho que
-        // a autenticacao usa.
-        decode_secret_key(gerada.private_key.expose(), None).expect("decodificar");
+        // What really matters: the generated key opens through the same path the
+        // authentication uses.
+        decode_secret_key(generated.private_key.expose(), None).expect("decode");
     }
 
-    /// Com frase secreta, a chave so abre com ela.
+    /// With a passphrase, the key only opens with it.
     #[test]
     fn a_passphrase_actually_protects_the_key() {
-        let gerada =
-            generate(KeyAlgorithm::Ed25519, "openptl", Some("frase-secreta")).expect("gerar");
+        let generated =
+            generate(KeyAlgorithm::Ed25519, "openptl", Some("frase-secreta")).expect("generate");
 
         assert!(
-            decode_secret_key(gerada.private_key.expose(), None).is_err(),
-            "chave cifrada nao pode abrir sem a frase"
+            decode_secret_key(generated.private_key.expose(), None).is_err(),
+            "an encrypted key cannot open without the passphrase"
         );
-        decode_secret_key(gerada.private_key.expose(), Some("frase-secreta"))
-            .expect("abre com a frase certa");
+        decode_secret_key(generated.private_key.expose(), Some("frase-secreta"))
+            .expect("opens with the right passphrase");
     }
 
-    /// Duas geracoes nunca dao a mesma chave.
+    /// Two generations never give the same key.
     #[test]
     fn two_keys_are_never_the_same() {
-        let uma = generate(KeyAlgorithm::Ed25519, "a", None).expect("gerar");
-        let outra = generate(KeyAlgorithm::Ed25519, "a", None).expect("gerar");
-        assert_ne!(uma.public_key, outra.public_key);
+        let first = generate(KeyAlgorithm::Ed25519, "a", None).expect("generate");
+        let second = generate(KeyAlgorithm::Ed25519, "a", None).expect("generate");
+        assert_ne!(first.public_key, second.public_key);
     }
 
     #[test]
@@ -174,14 +174,14 @@ mod tests {
         assert_eq!(KeyAlgorithm::from_label("dsa"), None);
     }
 
-    /// O comentario vai junto, porque e ele que identifica a chave no servidor.
+    /// The comment goes along, because it is what identifies the key on the server.
     #[test]
     fn the_comment_travels_with_the_public_key() {
-        let gerada = generate(KeyAlgorithm::Ed25519, "dani@openptl", None).expect("gerar");
+        let generated = generate(KeyAlgorithm::Ed25519, "dani@openptl", None).expect("generate");
         assert!(
-            gerada.public_key.trim_end().ends_with("dani@openptl"),
+            generated.public_key.trim_end().ends_with("dani@openptl"),
             "{}",
-            gerada.public_key
+            generated.public_key
         );
     }
 }

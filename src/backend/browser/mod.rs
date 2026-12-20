@@ -1,8 +1,9 @@
-//! Canal local por onde a extensão do navegador fala com o aplicativo.
+//! Local channel through which the browser extension talks to the application.
 //!
-//! Quem conecta é a ponte `openptl-native-host`, mas qualquer programa do
-//! mesmo usuário também consegue. Em claro só passam o estado do cofre e o
-//! pareamento; o resto exige o canal cifrado (`libs::browser_channel`).
+//! The one that connects is the `openptl-native-host` bridge, but any program
+//! of the same user can connect too. Only the vault state and the pairing go
+//! through in the clear; everything else requires the encrypted channel
+//! (`libs::browser_channel`).
 
 mod approval;
 mod burst;
@@ -38,23 +39,24 @@ use crate::libs::models::SecretString;
 use crate::libs::secret_store;
 use crate::libs::vault::{BrowserPairing, VaultManager};
 
-/// O que o servidor do canal e a interface compartilham.
+/// What the channel server and the interface share.
 pub(super) struct BrowserLink {
     vault: Arc<Mutex<VaultManager>>,
     idle: Arc<IdleClock>,
     journal: Journal,
-    /// Chave permanente do aplicativo. Fica no chaveiro do sistema, e não no
-    /// cofre, porque a extensão precisa reconhecer o aplicativo trancado.
+    /// The application's permanent key. It lives in the system keychain, not
+    /// in the vault, because the extension needs to recognize the application
+    /// while it is locked.
     identity: OnceLock<SecretKey>,
-    /// Entrada do chaveiro: uma por diretório de dados.
+    /// Keychain entry: one per data directory.
     identity_name: String,
     known: known::KnownExtensions,
     pending: Mutex<Option<pairing::Pending>>,
     approval: Mutex<Option<approval::Approval>>,
     presence: Mutex<Option<passkeys::Presence>>,
-    /// Senhas erradas seguidas vindas do navegador.
+    /// Consecutive wrong passwords coming from the browser.
     failures: Mutex<u32>,
-    /// Cresce a cada login mudado pela extensão.
+    /// Grows with every login the extension changes.
     revision: AtomicU64,
     /// How many distinct passwords went out recently, without being seen.
     burst: burst::BurstGuard,
@@ -95,10 +97,10 @@ impl BrowserLink {
     fn vault(&self) -> Result<MutexGuard<'_, VaultManager>> {
         self.vault
             .lock()
-            .map_err(|_| anyhow!("Estado do cofre ficou inconsistente"))
+            .map_err(|_| anyhow!("Vault state became inconsistent"))
     }
 
-    /// Na dúvida, trancado.
+    /// When in doubt, locked.
     fn is_open(&self) -> bool {
         self.vault()
             .and_then(|vault| vault.status())
@@ -113,14 +115,14 @@ impl BrowserLink {
             Ok(stored) => {
                 let bytes = Zeroizing::new(STANDARD.decode(Zeroizing::new(stored).as_bytes())?);
                 SecretKey::from_slice(&bytes)
-                    .map_err(|_| anyhow!("Identidade do navegador ilegível no chaveiro"))?
+                    .map_err(|_| anyhow!("Browser identity unreadable in the keychain"))?
             }
             Err(_) => {
                 let key = new_key();
                 let bytes = Zeroizing::new(key.to_bytes().to_vec());
                 let encoded = Zeroizing::new(STANDARD.encode(bytes.as_slice()));
                 secret_store::set(APP_KEYRING_SERVICE, &self.identity_name, &encoded)
-                    .context("O chaveiro do sistema é necessário para a extensão")?;
+                    .context("The system keychain is required for the extension")?;
                 key
             }
         };
@@ -129,19 +131,19 @@ impl BrowserLink {
 }
 
 impl Backend {
-    /// Começa a escutar. Sem canal o aplicativo segue funcionando.
+    /// Starts listening. Without the channel the application keeps working.
     pub(super) fn serve_browser(&self, storage_root: &Path) {
         let link = Arc::clone(&self.browser);
         let path = channel_path(storage_root);
         self.runtime.spawn(async move {
             let journal = link.journal.clone();
             if let Err(error) = server::serve(path, link).await {
-                journal.warning(format!("Integração com o navegador desligada: {error}"));
+                journal.warning(format!("Browser integration turned off: {error}"));
             }
         });
     }
 
-    /// Navegador que espera o usuário digitar o código, se houver.
+    /// Browser waiting for the user to type the code, if any.
     pub fn browser_pairing_pending(&self) -> Option<String> {
         self.browser.pending_browser()
     }
@@ -154,7 +156,7 @@ impl Backend {
         self.browser.refuse();
     }
 
-    /// Login de outro site que a extensão quer, se houver pedido.
+    /// Login from another site that the extension wants, if there is a request.
     pub fn browser_asked(&self) -> Option<String> {
         self.browser.asked()
     }
@@ -163,12 +165,12 @@ impl Backend {
         self.browser.answer_approval(allow);
     }
 
-    /// Verificação que um site exige: o pedido e o erro da última tentativa.
+    /// Verification a site demands: the request and the error of the last attempt.
     pub fn browser_presence(&self) -> Option<(String, String)> {
         self.browser.presence_asked()
     }
 
-    /// Confere a senha fora da interface e chama `done` ao terminar.
+    /// Checks the password off the interface thread and calls `done` when finished.
     pub fn browser_presence_verify(
         &self,
         password: SecretString,
@@ -185,7 +187,7 @@ impl Backend {
         self.browser.presence_refuse();
     }
 
-    /// Muda quando a extensão mexe nos logins: a janela relê a lista.
+    /// Changes when the extension touches the logins: the window rereads the list.
     pub fn browser_revision(&self) -> u64 {
         self.browser.revision.load(Ordering::Relaxed)
     }
@@ -199,8 +201,9 @@ impl Backend {
         self.browser.known.forget(key)
     }
 
-    /// Se o cofre está aberto, sem esperar: abrir pela extensão segura o cofre
-    /// durante o Argon2, e a janela congelaria junto. `None` é "ocupado".
+    /// Whether the vault is open, without waiting: opening through the
+    /// extension holds the vault during Argon2, and the window would freeze
+    /// with it. `None` means "busy".
     pub fn is_open_now(&self) -> Option<bool> {
         let vault = self.vault.try_lock().ok()?;
         let status = vault.status().ok()?;

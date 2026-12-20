@@ -27,6 +27,13 @@
 //! application itself. So for the operations where being wrong is expensive,
 //! the person is the authority, not the token.
 //!
+//! # The labels are English, and translated where they are shown
+//!
+//! A scope is a `const`, so it cannot call the catalogue. The English
+//! sentence IS the catalogue key: whoever draws the consent screen passes
+//! `scope.label` through `lang::tr` at the moment it is drawn. That is also
+//! what makes a language switch reach a dialog already on screen.
+//!
 //! # Scope ids are text
 //!
 //! Same reason as everywhere else in this project: the id is written to
@@ -65,37 +72,41 @@ pub const SERVERS_USE: &str = "servers.use";
 pub const SERVERS_ORGANIZE: &str = "servers.organize";
 
 pub const CATALOGUE: &[Scope] = &[
-    scope(SITES_LIST, "Ver seus logins: nome, usuário e endereço", ""),
+    scope(
+        SITES_LIST,
+        "See your logins: name, username and address",
+        "",
+    ),
     scope(
         SITES_FILL,
-        "Preencher senhas e códigos de verificação",
+        "Fill in passwords and verification codes",
         // This is the honest wording. The origin check compares an origin
         // the CLIENT sends against the addresses of the login being asked
         // for, and the listing already hands out those addresses. It stops
         // a page from asking for another site's password; it does not stop
         // the application. Saying "only for the site you are on" would be
         // telling the person something we cannot enforce.
-        "Na prática, isto alcança a senha de qualquer login do cofre.",
+        "In practice this reaches the password of every login in the vault.",
     ),
     scope(
         SITES_WRITE,
-        "Criar, alterar e excluir logins",
-        "O excluído vai para a lixeira e some de vez em 30 dias.",
+        "Create, change and delete logins",
+        "What is deleted goes to the bin and is gone for good in 30 days.",
     ),
     scope(
         PASSKEYS_USE,
-        "Listar, criar e usar chaves de acesso",
-        "Assinar ainda pede a sua senha mestre na janela.",
+        "List, create and use passkeys",
+        "Signing still asks for your master password in the window.",
     ),
     scope(
         SERVERS_USE,
-        "Conectar e executar em servidores liberados",
-        "Vale só para os servidores que você liberar, um a um.",
+        "Connect to and run commands on released servers",
+        "Applies only to the servers you release, one by one.",
     ),
     scope(
         SERVERS_ORGANIZE,
-        "Organizar conexões: criar, mover, renomear, excluir",
-        "Vê endereço e usuário de todas as conexões. Nunca senha nem chave.",
+        "Organize connections: create, move, rename, delete",
+        "Sees the address and username of every connection. Never a password or a key.",
     ),
 ];
 
@@ -152,10 +163,10 @@ pub enum AlwaysAsk {
 /// Written down so that adding one has to be a deliberate edit of this list,
 /// with a reason, rather than a new string in a catalogue.
 pub const NEVER_SERVED: &[&str] = &[
-    "a senha ou a chave privada de uma conexão SSH",
-    "a semente de um código de verificação",
-    "a chave privada de uma chave de acesso",
-    "a senha mestre do cofre",
+    "the password or the private key of an SSH connection",
+    "the seed of a verification code",
+    "the private key of a passkey",
+    "the master password of the vault",
 ];
 
 /// What an application was granted.
@@ -178,7 +189,7 @@ mod tests {
     fn the_ids_are_unique() {
         let mut seen = std::collections::BTreeSet::new();
         for scope in CATALOGUE {
-            assert!(seen.insert(scope.id), "{} aparece duas vezes", scope.id);
+            assert!(seen.insert(scope.id), "{} appears twice", scope.id);
         }
     }
 
@@ -186,10 +197,10 @@ mod tests {
     #[test]
     fn every_scope_explains_itself() {
         for scope in CATALOGUE {
-            assert!(!scope.label.is_empty(), "{} sem rotulo", scope.id);
+            assert!(!scope.label.is_empty(), "{} has no label", scope.id);
             assert!(
                 scope.label.len() > 10,
-                "{} com rotulo curto demais para explicar",
+                "{} has a label too short to explain anything",
                 scope.id,
             );
         }
@@ -202,9 +213,9 @@ mod tests {
     /// promise we cannot keep.
     #[test]
     fn filling_passwords_admits_its_reach() {
-        let fill = find("sites.fill").expect("escopo existe");
-        assert!(!fill.caution.is_empty(), "sem ressalva");
-        assert!(fill.caution.contains("qualquer login"), "{}", fill.caution);
+        let fill = find("sites.fill").expect("the scope exists");
+        assert!(!fill.caution.is_empty(), "it carries no caution");
+        assert!(fill.caution.contains("every login"), "{}", fill.caution);
     }
 
     #[test]

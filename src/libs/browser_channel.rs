@@ -1,19 +1,19 @@
-//! Canal cifrado entre a extensão e o aplicativo.
+//! Encrypted channel between the extension and the application.
 //!
-//! A ponte no meio do caminho é só um repassador, e o manifesto dela fica numa
-//! área que qualquer programa do usuário escreve. Por isso ela não é de
-//! confiança: vê apenas quadros cifrados.
+//! The bridge in the middle is only a relay, and its manifest sits in an
+//! area that any program of the user can write. That is why it is not
+//! trusted: it sees only encrypted frames.
 //!
-//! Cada lado tem uma chave P-256 permanente, trocada no pareamento, e gera
-//! outra por conexão. A chave da conexão mistura os quatro cruzamentos, na
-//! linha do padrão KK da família Noise:
+//! Each side has a permanent P-256 key, exchanged at pairing, and generates
+//! another per connection. The connection key mixes the four crossings, along the
+//! lines of the KK pattern of the Noise family:
 //!
-//! - permanente com permanente e com efêmera: só quem foi pareado chega à
-//!   mesma chave, nos dois sentidos;
-//! - efêmera com efêmera: descobrir a chave permanente depois não abre o que
-//!   já passou, e quadro de uma conexão não serve em outra.
+//! - permanent with permanent and with ephemeral: only whoever was paired gets to the
+//!   same key, in both directions;
+//! - ephemeral with ephemeral: discovering the permanent key later does not open what
+//!   already went by, and a frame of one connection is no use on another.
 //!
-//! P-256 e AES-GCM porque são o que o navegador oferece sem biblioteca.
+//! P-256 and AES-GCM because they are what the browser offers without a library.
 
 use aes_gcm::aead::{Aead, KeyInit};
 use aes_gcm::{Aes256Gcm, Nonce};
@@ -29,7 +29,7 @@ use zeroize::Zeroizing;
 const CHANNEL_LABEL: &[u8] = b"openptl/v1/channel";
 const COMMIT_LABEL: &[u8] = b"openptl/v1/pairing/commitment";
 const CODE_LABEL: &[u8] = b"openptl/v1/pairing/code";
-/// Ponto não comprimido, como o WebCrypto exporta.
+/// Uncompressed point, as WebCrypto exports it.
 pub const PUBLIC_KEY_LEN: usize = 65;
 
 pub type PublicBytes = [u8; PUBLIC_KEY_LEN];
@@ -38,7 +38,7 @@ pub fn new_key() -> SecretKey {
     loop {
         let mut bytes = Zeroizing::new([0u8; 32]);
         OsRng.fill_bytes(bytes.as_mut());
-        // Falha só para zero ou fora da ordem da curva: sorteia de novo.
+        // Fails only for zero or out of the curve's order: draws again.
         if let Ok(key) = SecretKey::from_slice(bytes.as_ref()) {
             return key;
         }
@@ -52,8 +52,8 @@ pub fn public_bytes(key: &SecretKey) -> PublicBytes {
     out
 }
 
-/// Uma conexão. Um contador por sentido faz de nonce e recusa repetição,
-/// omissão e troca de ordem.
+/// One connection. A counter per direction serves as a nonce and refuses repetition,
+/// omission and reordering.
 pub struct Channel {
     open: Aes256Gcm,
     seal: Aes256Gcm,
@@ -62,7 +62,7 @@ pub struct Channel {
 }
 
 impl Channel {
-    /// Lado do aplicativo. Devolve também a chave efêmera a mandar de volta.
+    /// Application side. Also returns the ephemeral key to send back.
     pub fn accept(
         app: &SecretKey,
         extension: &PublicBytes,
@@ -92,7 +92,7 @@ impl Channel {
         let plain = self
             .open
             .decrypt(&nonce(self.received), sealed)
-            .map_err(|_| anyhow!("Quadro inválido no canal do navegador"))?;
+            .map_err(|_| anyhow!("Invalid frame on the browser channel"))?;
         self.received += 1;
         Ok(Zeroizing::new(plain))
     }
@@ -101,7 +101,7 @@ impl Channel {
         let sealed = self
             .seal
             .encrypt(&nonce(self.sent), plain)
-            .map_err(|_| anyhow!("Falha ao cifrar para o navegador"))?;
+            .map_err(|_| anyhow!("Failed to encrypt for the browser"))?;
         self.sent += 1;
         Ok(sealed)
     }
@@ -112,11 +112,11 @@ struct Keys {
     from_app: Aes256Gcm,
 }
 
-/// `ours` e `theirs` na ordem [permanente, efêmera]. O resultado é o mesmo dos
-/// dois lados porque cada cruzamento entra numa posição fixa.
+/// `ours` and `theirs` in the order [permanent, ephemeral]. The result is the same on
+/// both sides because each crossing enters at a fixed position.
 fn mix(ours: [&SecretKey; 2], theirs: [&PublicBytes; 2], transcript: &[&[u8]]) -> Result<Keys> {
     let parse = |bytes: &PublicBytes| {
-        PublicKey::from_sec1_bytes(bytes).map_err(|_| anyhow!("Chave pública inválida"))
+        PublicKey::from_sec1_bytes(bytes).map_err(|_| anyhow!("Invalid public key"))
     };
     let [their_static, their_once] = [parse(theirs[0])?, parse(theirs[1])?];
     let [our_static, our_once] = ours;
@@ -136,8 +136,8 @@ fn mix(ours: [&SecretKey; 2], theirs: [&PublicBytes; 2], transcript: &[&[u8]]) -
     let derive = |info: &[u8]| -> Result<Aes256Gcm> {
         let mut key = Zeroizing::new([0u8; 32]);
         hkdf.expand(info, key.as_mut())
-            .map_err(|_| anyhow!("Falha ao derivar a chave do canal"))?;
-        Aes256Gcm::new_from_slice(key.as_ref()).map_err(|_| anyhow!("Chave de canal inválida"))
+            .map_err(|_| anyhow!("Failed to derive the channel key"))?;
+        Aes256Gcm::new_from_slice(key.as_ref()).map_err(|_| anyhow!("Invalid channel key"))
     };
     Ok(Keys {
         from_extension: derive(b"extension")?,
@@ -151,7 +151,7 @@ fn nonce(counter: u64) -> Nonce<aes_gcm::aead::consts::U12> {
     bytes.into()
 }
 
-/// Todas as partes têm tamanho fixo, então concatenar não é ambíguo.
+/// All the parts have a fixed size, so concatenating is not ambiguous.
 fn digest(label: &[u8], parts: &[&[u8]]) -> [u8; 32] {
     let mut hasher = Sha256::new();
     hasher.update(label);
@@ -161,15 +161,15 @@ fn digest(label: &[u8], parts: &[&[u8]]) -> [u8; 32] {
     hasher.finalize().into()
 }
 
-/// O que a extensão manda antes de conhecer a chave e o número do aplicativo.
+/// What the extension sends before knowing the application's key and number.
 ///
-/// Sem este passo, um programa no meio escolheria a própria chave DEPOIS de
-/// ver as outras, testando até o código bater nas duas telas.
+/// Without this step, a program in the middle would choose its own key AFTER
+/// seeing the others, trying until the code matched on both screens.
 pub fn commitment(extension: &PublicBytes, salt: &[u8; 32]) -> [u8; 32] {
     digest(COMMIT_LABEL, &[extension, salt])
 }
 
-/// Seis algarismos que a extensão mostra e o usuário digita no aplicativo.
+/// Six digits that the extension shows and the user types into the application.
 pub fn pairing_code(
     extension: &PublicBytes,
     salt: &[u8; 32],
@@ -186,7 +186,7 @@ pub fn pairing_code(
 pub mod tests {
     use super::*;
 
-    /// O lado da extensão, para os testes daqui e os da fachada.
+    /// The extension side, for the tests here and those of the facade.
     pub fn connect(
         extension: &SecretKey,
         once: &SecretKey,
@@ -194,8 +194,8 @@ pub mod tests {
         app_once: &PublicBytes,
     ) -> Channel {
         let parts: [&[u8]; 4] = [&public_bytes(extension), app, &public_bytes(once), app_once];
-        // Visto deste lado, os dois cruzamentos do meio trocam de lugar.
-        let parse = |bytes: &PublicBytes| PublicKey::from_sec1_bytes(bytes).expect("chave");
+        // Seen from this side, the two middle crossings swap places.
+        let parse = |bytes: &PublicBytes| PublicKey::from_sec1_bytes(bytes).expect("key");
         let mut secret = Vec::new();
         for (private, public) in [
             (once, app_once),
@@ -210,8 +210,8 @@ pub mod tests {
         let hkdf = Hkdf::<Sha256>::new(Some(&digest(CHANNEL_LABEL, &parts)), &secret);
         let derive = |info: &[u8]| {
             let mut key = [0u8; 32];
-            hkdf.expand(info, &mut key).expect("derivar");
-            Aes256Gcm::new_from_slice(&key).expect("chave")
+            hkdf.expand(info, &mut key).expect("derive");
+            Aes256Gcm::new_from_slice(&key).expect("key")
         };
         Channel {
             open: derive(b"application"),
@@ -233,14 +233,11 @@ pub mod tests {
     fn both_sides_understand_each_other() {
         let (mut app, mut extension) = pair();
         for text in ["um", "dois", "três"] {
-            let sealed = extension.seal(text.as_bytes()).expect("selar");
+            let sealed = extension.seal(text.as_bytes()).expect("seal");
+            assert_eq!(app.open(&sealed).expect("open").as_slice(), text.as_bytes());
+            let sealed = app.seal(text.as_bytes()).expect("seal");
             assert_eq!(
-                app.open(&sealed).expect("abrir").as_slice(),
-                text.as_bytes()
-            );
-            let sealed = app.seal(text.as_bytes()).expect("selar");
-            assert_eq!(
-                extension.open(&sealed).expect("abrir").as_slice(),
+                extension.open(&sealed).expect("open").as_slice(),
                 text.as_bytes()
             );
         }
@@ -249,13 +246,13 @@ pub mod tests {
     #[test]
     fn repeated_reflected_altered_and_foreign_frames_are_refused() {
         let (mut app, mut extension) = pair();
-        let first = extension.seal(b"um").expect("selar");
-        let second = extension.seal(b"dois").expect("selar");
+        let first = extension.seal(b"um").expect("seal");
+        let second = extension.seal(b"dois").expect("seal");
         assert!(app.open(&second).is_err(), "fora de ordem");
-        app.open(&first).expect("abrir");
+        app.open(&first).expect("open");
         assert!(app.open(&first).is_err(), "repetido");
 
-        let ours = app.seal(b"resposta").expect("selar");
+        let ours = app.seal(b"resposta").expect("seal");
         assert!(app.open(&ours).is_err(), "refletido");
 
         let mut altered = second.clone();
@@ -263,25 +260,25 @@ pub mod tests {
         assert!(app.open(&altered).is_err(), "alterado");
 
         let (mut other, _) = pair();
-        assert!(other.open(&first).is_err(), "de outra conexão");
+        assert!(other.open(&first).is_err(), "from another connection");
     }
 
     #[test]
     fn an_impostor_on_either_side_gets_a_different_key() {
         let (app, extension, once, impostor) = (new_key(), new_key(), new_key(), new_key());
-        // Diz ser a extensão, mas não tem a chave permanente dela.
+        // Claims to be the extension, but does not have its permanent key.
         let (mut ours, app_once) =
             Channel::accept(&app, &public_bytes(&extension), &public_bytes(&once)).expect("app");
         let mut fake = connect(&impostor, &once, &public_bytes(&app), &app_once);
-        let sealed = fake.seal(b"listar").expect("selar");
+        let sealed = fake.seal(b"listar").expect("seal");
         assert!(ours.open(&sealed).is_err());
 
-        // Diz ser o aplicativo: a extensão usa a chave guardada no pareamento.
+        // Claims to be the application: the extension uses the key stored at pairing.
         let (mut false_app, false_once) =
             Channel::accept(&impostor, &public_bytes(&extension), &public_bytes(&once))
-                .expect("falso");
+                .expect("fake");
         let mut real = connect(&extension, &once, &public_bytes(&app), &false_once);
-        let sealed = real.seal(b"senha mestre").expect("selar");
+        let sealed = real.seal(b"senha mestre").expect("seal");
         assert!(false_app.open(&sealed).is_err());
     }
 

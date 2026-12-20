@@ -1,7 +1,7 @@
-//! Fluxo do chaveiro: listar, criar, editar e excluir entradas.
+//! Keychain flow: list, create, edit and delete entries.
 //!
-//! Segredos só saem do cofre para preencher o formulário de edição; a lista
-//! carrega apenas nome, tipo e data.
+//! Secrets leave the vault only to fill the edit form; the list carries only
+//! name, type and date.
 
 use std::sync::Arc;
 
@@ -11,6 +11,7 @@ use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use super::connections_flow::grid_rows;
 use super::{AppWindow, KeychainDraft, KeychainGridRow, KeychainRow, KeychainStore, SelectOption};
 use crate::backend::Backend;
+use crate::lang;
 use crate::libs::models::{KeychainEntry, KeychainEntryType, SecretString};
 use crate::libs::ssh::certificate::is_certificate;
 use crate::libs::ssh::keygen::KeyAlgorithm;
@@ -86,9 +87,9 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
         }
     });
 
-    // Gera o par e preenche o rascunho ABERTO, sem salvar: o usuario ainda
-    // revisa o nome e decide. A chave nao passa por arquivo nem pela area de
-    // transferencia a caminho do cofre.
+    // Generates the pair and fills the OPEN draft, without saving: the user
+    // still reviews the name and decides. The key goes through neither a file
+    // nor the clipboard on its way to the vault.
     let handle = window.as_weak();
     let generator = Arc::clone(&backend);
     window.global::<KeychainStore>().on_key_generate_requested(
@@ -97,19 +98,19 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
                 return;
             };
             let store = window.global::<KeychainStore>();
-            // Dois cliques enquanto a primeira chave sai dariam duas chaves,
-            // e a segunda sobrescreveria a primeira sem aviso.
+            // Two clicks while the first key is being produced would give two
+            // keys, and the second would overwrite the first without warning.
             if store.get_generating() {
                 return;
             }
 
             let Some(algorithm) = KeyAlgorithm::from_label(&algorithm) else {
-                store.set_error("Algoritmo de chave desconhecido".into());
+                store.set_error(lang::tr("Unknown key algorithm").into());
                 return;
             };
 
-            // O comentario identifica a chave no `authorized_keys` do servidor;
-            // sem nome, um rotulo generico e melhor que vazio.
+            // The comment identifies the key in the server's `authorized_keys`;
+            // with no name, a generic label is better than empty.
             let comment = if name.trim().is_empty() {
                 "openptl".to_string()
             } else {
@@ -119,9 +120,9 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
             store.set_error(SharedString::new());
             store.set_generating(true);
 
-            // Fora da thread da interface: RSA 4096 leva segundos, e feito
-            // aqui dentro congelava a janela inteira. A resposta volta pelo
-            // laco de eventos, que e a unica forma de tocar nos globais.
+            // Off the interface thread: RSA 4096 takes seconds, and done in
+            // here it froze the whole window. The answer comes back through the
+            // event loop, which is the only way to touch the globals.
             let deliver = handle.clone();
             generator.keychain_generate_key(
                 algorithm,
@@ -140,8 +141,11 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
                                 store.set_draft(draft);
                                 store.set_generated(store.get_generated() + 1);
                                 store.set_error(
-                                    format!("Par gerado. Impressao digital: {}", key.fingerprint)
-                                        .into(),
+                                    lang::tr_args(
+                                        "Pair generated. Fingerprint: {}",
+                                        &[&key.fingerprint],
+                                    )
+                                    .into(),
                                 );
                             }
                             Err(error) => store.set_error(format!("{error}").into()),
@@ -152,9 +156,9 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
         },
     );
 
-    // Senha e segredo seguem o mesmo caminho do par de chaves: nascem aqui,
-    // com a fonte de aleatoriedade do sistema, e caem direto no rascunho
-    // aberto. Nenhum dos dois e salvo ate o usuario clicar em Salvar.
+    // Password and secret follow the same path as the key pair: they are born
+    // here, from the system's source of randomness, and go straight into the
+    // open draft. Neither is saved until the user clicks Save.
     let handle = window.as_weak();
     let facade = Arc::clone(&backend);
     window
@@ -178,8 +182,9 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
             if let Some(window) = handle.upgrade() {
                 let store = window.global::<KeychainStore>();
                 let mut draft = store.get_draft();
-                // O segredo mora no mesmo campo da senha: para o cofre os
-                // dois sao um valor protegido, e o que os separa e o `kind`.
+                // The secret lives in the same field as the password: to the vault
+                // both are one protected value, and what separates them is the
+                // `kind`.
                 draft.password = backend.generate_secret().expose().into();
                 draft.kind = "secret".into();
                 store.set_draft(draft);
@@ -198,9 +203,8 @@ pub fn refresh(window: &AppWindow, backend: &Backend) {
             store.set_grid(ModelRc::new(VecModel::from(grid)));
             store.set_rows(ModelRc::new(VecModel::from(rows)));
 
-            // A mesma lista alimenta a escolha de chave no formulario de
-            // conexao, para o usuario escolher pelo nome em vez de digitar um
-            // identificador.
+            // The same list feeds the key choice in the connection form, so the
+            // user picks by name instead of typing an identifier.
             let options = entries
                 .iter()
                 .map(|entry| SelectOption {
@@ -300,17 +304,17 @@ fn kind_of(entry_type: &KeychainEntryType) -> &'static str {
     }
 }
 
-fn label_of(entry: &KeychainEntry) -> &'static str {
+fn label_of(entry: &KeychainEntry) -> String {
     let public = entry.public_key.as_deref().unwrap_or_default();
     match entry.entry_type {
-        KeychainEntryType::SshKey if is_certificate(public) => "Chave SSH com certificado",
-        KeychainEntryType::Password => "Senha",
-        KeychainEntryType::SshKey => "Chave SSH",
-        KeychainEntryType::Secret => "Segredo",
+        KeychainEntryType::SshKey if is_certificate(public) => lang::tr("SSH key with certificate"),
+        KeychainEntryType::Password => lang::tr("Password"),
+        KeychainEntryType::SshKey => lang::tr("SSH key"),
+        KeychainEntryType::Secret => lang::tr("Secret"),
     }
 }
 
-/// Data de criação em formato local legível; zero significa "sem registro".
+/// Creation date in a readable local format; zero means "no record".
 fn format_timestamp(seconds: i64) -> String {
     if seconds <= 0 {
         return String::new();

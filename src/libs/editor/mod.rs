@@ -1,15 +1,15 @@
-//! Editor de texto remoto, desenhado pelo `cosmic-text`.
+//! Remote text editor, drawn by `cosmic-text`.
 //!
-//! O Slint não estiliza texto por trecho: o `TextEdit` dele pinta a caixa
-//! inteira de uma cor só. Por isso o editor rasteriza num buffer de pixels
-//! que o Slint mostra como imagem — foi assim que a versão anterior do
-//! produto funcionava, e continua sendo o caminho mais curto para realce.
+//! Slint does not style text per run: its `TextEdit` paints the whole box
+//! a single colour. That is why the editor rasterizes into a pixel buffer
+//! that Slint shows as an image — that is how the previous version of the
+//! product worked, and it remains the shortest path to highlighting.
 //!
-//! O `SyntaxEditor` do cosmic-text faria quase tudo isto sozinho, e ficou de
-//! fora: ele liga o syntect com as features padrão, que trazem o Oniguruma,
-//! uma biblioteca C. A árvore deste projeto não tem C novo, e não é por um
-//! editor que ela vai passar a ter. O realce vem do syntect com
-//! `regex-fancy`, aplicado à mão.
+//! cosmic-text's `SyntaxEditor` would do almost all of this on its own, and it was left
+//! out: it wires up syntect with the default features, which bring Oniguruma,
+//! a C library. This project's tree has no new C, and it will not start
+//! having it for an editor. The highlighting comes from syntect with
+//! `regex-fancy`, applied by hand.
 
 mod highlight;
 
@@ -19,25 +19,25 @@ use cosmic_text::{
 
 pub use highlight::Palette;
 
-/// Um arquivo aberto para edição.
+/// A file open for editing.
 pub struct TextEditor {
     fonts: FontSystem,
     cache: SwashCache,
     editor: Editor<'static>,
     highlighter: highlight::Highlighter,
-    /// O caminho remoto, que também diz qual gramática usar.
+    /// The remote path, which also says which grammar to use.
     path: String,
-    /// O conteúdo como veio do servidor, para saber se mudou.
+    /// The content as it came from the server, to know whether it changed.
     original: String,
     width: u32,
     height: u32,
 }
 
-/// Altura da linha em relação ao corpo da fonte.
+/// Height of the line relative to the font body.
 const LINE_SPACING: f32 = 1.35;
 
 impl TextEditor {
-    /// Abre um conteúdo. `path` decide a gramática do realce.
+    /// Opens a content. `path` decides the highlighting grammar.
     pub fn open(path: &str, contents: &str, font_size: f32) -> Self {
         let fonts = FontSystem::new();
         let metrics = Metrics::new(font_size, font_size * LINE_SPACING);
@@ -68,7 +68,7 @@ impl TextEditor {
         editor
     }
 
-    /// O texto atual, pronto para voltar ao servidor.
+    /// The current text, ready to go back to the server.
     pub fn text(&self) -> String {
         self.editor.with_buffer(|buffer| {
             let mut out = String::new();
@@ -82,26 +82,26 @@ impl TextEditor {
         })
     }
 
-    /// Mudou desde que abriu?
+    /// Changed since it was opened?
     ///
-    /// Comparar o texto, e não contar as edições: digitar e apagar devolve o
-    /// arquivo ao que era, e marcar isso como alterado faria o usuário salvar
-    /// por nada — ou hesitar em fechar sem motivo.
+    /// Compare the text, and do not count the edits: typing and erasing gives the
+    /// file back as it was, and marking that as changed would make the user save
+    /// for nothing — or hesitate to close for no reason.
     pub fn dirty(&self) -> bool {
         self.text() != self.original
     }
 
-    /// O arquivo que está aberto.
+    /// The file that is open.
     pub fn path(&self) -> &str {
         &self.path
     }
 
-    /// O conteúdo foi gravado: o que está na tela passa a ser o original.
+    /// The content was written: what is on screen becomes the original.
     pub fn mark_saved(&mut self) {
         self.original = self.text();
     }
 
-    /// Onde o cursor está, em linha e coluna, contando de 1.
+    /// Where the cursor is, in line and column, counting from 1.
     pub fn cursor(&self) -> (usize, usize) {
         let cursor = self.editor.cursor();
         let column = self.editor.with_buffer(|buffer| {
@@ -118,11 +118,11 @@ impl TextEditor {
         (cursor.line + 1, column + 1)
     }
 
-    /// Acompanha o tema do produto.
+    /// Follows the product's theme.
     ///
-    /// O realce tem tema proprio: o claro sobre fundo escuro perde contraste
-    /// justamente nos comentarios, que ja sao discretos de proposito. Trocar
-    /// obriga a repintar, porque as cores vivem nos atributos de cada linha.
+    /// The highlighting has its own theme: the light one on a dark background loses contrast
+    /// precisely on comments, which are already discreet on purpose. Switching
+    /// forces a repaint, because the colours live in each line's attributes.
     pub fn set_dark(&mut self, dark: bool) {
         if self.highlighter.is_dark() == dark {
             return;
@@ -131,10 +131,10 @@ impl TextEditor {
         self.restyle();
     }
 
-    /// Rola o texto.
+    /// Scrolls the text.
     ///
-    /// O sinal é invertido: a roda para cima dá deslocamento positivo e deve
-    /// mostrar as linhas ANTERIORES, que é o contrário de mover a janela.
+    /// The sign is inverted: the wheel up gives a positive offset and must
+    /// show the PREVIOUS lines, which is the opposite of moving the window.
     pub fn scroll(&mut self, delta_pixels: i32) {
         if delta_pixels == 0 {
             return;
@@ -146,12 +146,12 @@ impl TextEditor {
             },
         );
     }
-    /// A área de desenho, em pixels.
+    /// The drawing area, in pixels.
     pub fn size(&self) -> (u32, u32) {
         (self.width, self.height)
     }
 
-    /// Redimensiona a área de desenho.
+    /// Resizes the drawing area.
     pub fn resize(&mut self, width: u32, height: u32) {
         if self.width == width && self.height == height {
             return;
@@ -164,21 +164,21 @@ impl TextEditor {
         });
     }
 
-    /// Aplica uma ação de edição.
+    /// Applies an editing action.
     pub fn act(&mut self, action: Action) {
         self.editor.action(&mut self.fonts, action);
 
-        // O realce é por linha e depende do conteúdo dela: refazer só depois
-        // de a ação ter mudado o texto mantém as cores em dia sem segurar a
-        // tecla esperando o parser.
+        // The highlighting is per line and depends on its content: redoing it only after
+        // the action has changed the text keeps the colours up to date without holding
+        // the key waiting for the parser.
         self.restyle();
     }
 
-    /// Reaplica o realce em todas as linhas.
+    /// Reapplies the highlighting on all lines.
     ///
-    /// Inteiro e não incremental: o estado do parser de uma linha depende das
-    /// anteriores — abrir um comentário de bloco recolore o resto do arquivo —
-    /// e um realce incremental errado é pior que nenhum.
+    /// Whole and not incremental: the parser state of a line depends on the
+    /// previous ones — opening a block comment recolours the rest of the file —
+    /// and a wrong incremental highlighting is worse than none.
     fn restyle(&mut self) {
         let path = self.path.clone();
         let highlighter = &mut self.highlighter;
@@ -189,10 +189,10 @@ impl TextEditor {
         });
     }
 
-    /// Desenha num buffer RGBA, pronto para virar imagem.
+    /// Draws into an RGBA buffer, ready to become an image.
     ///
-    /// Devolve pixels pré-multiplicados? Não: o Slint espera RGBA direto, e o
-    /// fundo é opaco, então a questão não aparece.
+    /// Does it return premultiplied pixels? No: Slint expects straight RGBA, and the
+    /// background is opaque, so the question does not arise.
     pub fn render(&mut self, palette: Palette) -> Vec<u8> {
         let width = self.width.max(1) as usize;
         let height = self.height.max(1) as usize;
@@ -222,11 +222,11 @@ impl TextEditor {
     }
 }
 
-/// Mistura um retângulo de cor no buffer.
+/// Blends a colour rectangle into the buffer.
 ///
-/// O `cosmic-text` entrega o glifo já com antialias no alfa, então a mistura
-/// tem de ser feita aqui: escrever a cor direto deixaria a borda das letras
-/// serrilhada.
+/// `cosmic-text` hands over the glyph already antialiased in the alpha, so the blending
+/// has to be done here: writing the colour directly would leave the edge of the letters
+/// jagged.
 #[allow(clippy::too_many_arguments)]
 fn blend(
     pixels: &mut [u8],
@@ -280,8 +280,8 @@ mod tests {
         assert!(!editor.dirty());
     }
 
-    /// Digitar e desfazer devolve o arquivo ao que era, e isso NAO e alterado:
-    /// marcar como sujo faria o usuario salvar por nada.
+    /// Typing and undoing gives the file back as it was, and that is NOT changed:
+    /// marking it dirty would make the user save for nothing.
     #[test]
     fn returning_to_the_original_is_not_dirty() {
         let mut editor = TextEditor::open("/tmp/a.txt", "abc", 14.0);
@@ -301,7 +301,7 @@ mod tests {
         assert_eq!(editor.text(), "xabc");
     }
 
-    /// Mistura sobre fundo opaco: alfa zero nao escreve, alfa cheio substitui.
+    /// Blends over an opaque background: zero alpha writes nothing, full alpha replaces.
     #[test]
     fn a_glyph_edge_blends_instead_of_replacing() {
         assert_eq!(mix(0, 255, 0), 0);

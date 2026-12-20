@@ -1,10 +1,10 @@
-//! Verificação e download de atualizações.
+//! Checking for and downloading updates.
 //!
-//! O plugin do Tauri fazia isso com assinaturas minisign. A chave pública é a
-//! mesma de antes, então todos os artefatos já publicados continuam válidos e o
-//! processo de assinatura na esteira não muda. O que este módulo não faz de
-//! jeito nenhum é instalar um binário sem conferir a assinatura: sem ela, uma
-//! atualização vira um caminho de execução remota de código.
+//! The Tauri plugin used to do this with minisign signatures. The public key is the
+//! same as before, so every artifact already published stays valid and the
+//! signing process in the pipeline does not change. What this module will not do under
+//! any circumstances is install a binary without checking the signature: without it, an
+//! update becomes a path to remote code execution.
 
 use std::path::{Path, PathBuf};
 
@@ -18,7 +18,7 @@ use crate::constants::{
     RELEASE_USER_AGENT,
 };
 
-/// Canal de atualização escolhido pelo usuário.
+/// Update channel chosen by the user.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Channel {
     #[default]
@@ -49,7 +49,7 @@ impl Channel {
     }
 }
 
-/// Manifesto publicado junto da release, no formato que a esteira já gera.
+/// Manifest published alongside the release, in the format the pipeline already generates.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Manifest {
     pub version: String,
@@ -64,7 +64,7 @@ pub struct PlatformRelease {
     pub url: String,
 }
 
-/// Resultado de uma consulta de atualização.
+/// Result of an update query.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Availability {
     pub available: bool,
@@ -84,16 +84,16 @@ impl Updater {
             client: reqwest::Client::builder()
                 .user_agent(RELEASE_USER_AGENT)
                 .build()
-                .context("Falha ao preparar cliente de atualizacao")?,
+                .context("Failed to prepare the update client")?,
             current: Version::parse(current_version)
-                .with_context(|| format!("Versao atual invalida: {current_version}"))?,
+                .with_context(|| format!("Invalid current version: {current_version}"))?,
         })
     }
 
     pub async fn check(&self, channel: Channel) -> Result<Availability> {
         let manifest = self.manifest(channel).await?;
         let latest = Version::parse(manifest.version.trim_start_matches('v'))
-            .with_context(|| format!("Versao publicada invalida: {}", manifest.version))?;
+            .with_context(|| format!("Invalid published version: {}", manifest.version))?;
 
         Ok(Availability {
             available: latest > self.current,
@@ -103,26 +103,26 @@ impl Updater {
         })
     }
 
-    /// Baixa o instalador da plataforma atual e só devolve o caminho depois de
-    /// a assinatura conferir. Um arquivo com assinatura inválida é descartado.
+    /// Downloads the installer for the current platform and only returns the path after
+    /// the signature checks out. A file with an invalid signature is discarded.
     pub async fn download(&self, channel: Channel, destination: &Path) -> Result<PathBuf> {
         let manifest = self.manifest(channel).await?;
         let release = manifest
             .platforms
             .get(platform_key())
-            .ok_or_else(|| anyhow!("Sem artefato publicado para {}", platform_key()))?;
+            .ok_or_else(|| anyhow!("No artifact published for {}", platform_key()))?;
 
         let bytes = self
             .client
             .get(&release.url)
             .send()
             .await
-            .with_context(|| format!("Falha ao baixar {}", release.url))?
+            .with_context(|| format!("Failed to download {}", release.url))?
             .error_for_status()
-            .with_context(|| format!("Resposta de erro ao baixar {}", release.url))?
+            .with_context(|| format!("Error response when downloading {}", release.url))?
             .bytes()
             .await
-            .context("Falha ao ler o corpo da atualizacao")?;
+            .context("Failed to read the update body")?;
 
         verify(&bytes, &release.signature)?;
 
@@ -130,7 +130,7 @@ impl Updater {
         let path = destination.join(file_name);
         std::fs::create_dir_all(destination).ok();
         std::fs::write(&path, &bytes)
-            .with_context(|| format!("Falha ao gravar {}", path.display()))?;
+            .with_context(|| format!("Failed to write {}", path.display()))?;
 
         Ok(path)
     }
@@ -140,30 +140,30 @@ impl Updater {
             .get(channel.manifest_url())
             .send()
             .await
-            .context("Falha ao consultar o manifesto de versoes")?
+            .context("Failed to query the version manifest")?
             .error_for_status()
-            .context("Resposta de erro ao consultar o manifesto")?
+            .context("Error response when querying the manifest")?
             .json()
             .await
-            .context("Manifesto de versoes invalido")
+            .context("Invalid version manifest")
     }
 }
 
-/// Confere a assinatura minisign do artefato contra a chave pública embutida.
+/// Checks the artifact's minisign signature against the embedded public key.
 pub fn verify(bytes: &[u8], signature: &str) -> Result<()> {
-    // `decode` espera o arquivo inteiro: comentário na primeira linha, chave na
-    // segunda. Passar só a chave faz o comentário ser lido como chave.
+    // `decode` expects the whole file: comment on the first line, key on the
+    // second. Passing only the key makes the comment be read as the key.
     let key = PublicKey::decode(RELEASE_PUBLIC_KEY)
-        .map_err(|error| anyhow!("Chave publica de release invalida: {error}"))?;
+        .map_err(|error| anyhow!("Invalid release public key: {error}"))?;
 
     let signature = Signature::decode(signature)
-        .map_err(|error| anyhow!("Assinatura da atualizacao invalida: {error}"))?;
+        .map_err(|error| anyhow!("Invalid update signature: {error}"))?;
 
     key.verify(bytes, &signature, false)
-        .map_err(|_| anyhow!("A atualizacao nao confere com a assinatura publicada"))
+        .map_err(|_| anyhow!("The update does not match the published signature"))
 }
 
-/// Chave da plataforma no manifesto, no formato que a esteira já usa.
+/// Platform key in the manifest, in the format the pipeline already uses.
 pub fn platform_key() -> &'static str {
     if cfg!(all(target_os = "windows", target_arch = "x86_64")) {
         "windows-x86_64"
@@ -207,7 +207,7 @@ mod tests {
 
     #[test]
     fn a_tampered_artifact_is_refused() {
-        // Assinatura sintaticamente válida, conteúdo que não corresponde.
+        // Syntactically valid signature, content that does not match.
         let signature = concat!(
             "untrusted comment: signature from minisign secret key\n",
             "RUSBfjuAckIwbomZ1kfmZ0Jf1RTLNb0ry0jJ2P8SqfXCFN8UyBEHkkZbrKNMTs1a",
@@ -218,7 +218,7 @@ mod tests {
         );
 
         let outcome = verify(b"binario adulterado", signature);
-        assert!(outcome.is_err(), "assinatura divergente deve ser recusada");
+        assert!(outcome.is_err(), "a divergent signature must be refused");
     }
 
     #[test]
@@ -230,12 +230,12 @@ mod tests {
     fn the_embedded_public_key_is_readable() {
         assert!(
             PublicKey::decode(RELEASE_PUBLIC_KEY).is_ok(),
-            "a chave publica embutida deve ser decodificavel"
+            "the embedded public key must be decodable"
         );
     }
 
-    /// A chave precisa continuar sendo a mesma que assinou as releases já
-    /// publicadas; trocá-la sem querer invalidaria todas elas de uma vez.
+    /// The key must stay the same one that signed the releases already
+    /// published; swapping it by accident would invalidate all of them at once.
     #[test]
     fn the_public_key_matches_the_one_used_by_the_published_releases() {
         assert!(
@@ -264,11 +264,11 @@ mod tests {
     }
 }
 
-/// Canal escolhido, guardado num arquivo simples ao lado do cofre.
+/// Chosen channel, kept in a plain file next to the vault.
 ///
-/// Deliberadamente fora de `profile.bin`: aquele arquivo é posicional, e um
-/// campo novo invalidaria os vaults já existentes. O canal também não é
-/// segredo, então não precisa da proteção do cofre.
+/// Deliberately outside `profile.bin`: that file is positional, and a new
+/// field would invalidate the existing vaults. The channel is also not a
+/// secret, so it does not need the vault's protection.
 pub fn read_channel(directory: &Path) -> Channel {
     std::fs::read_to_string(directory.join(CHANNEL_FILE_NAME))
         .map(|label| Channel::from_label(&label))
@@ -279,7 +279,7 @@ pub fn write_channel(directory: &Path, channel: Channel) -> Result<()> {
     std::fs::create_dir_all(directory).ok();
     let path = directory.join(CHANNEL_FILE_NAME);
     std::fs::write(&path, channel.label())
-        .with_context(|| format!("Falha ao gravar {}", path.display()))
+        .with_context(|| format!("Failed to write {}", path.display()))
 }
 
 const CHANNEL_FILE_NAME: &str = "update-channel";

@@ -1,8 +1,9 @@
-//! Uso do OpenPtl por uma IA, pelo canal que `openptl mcp` repassa.
+//! Use of OpenPtl by an AI, through the channel that `openptl mcp` relays.
 //!
-//! Qualquer programa do mesmo usuário consegue abrir o canal, e nada do lado de
-//! lá provaria quem é. A barreira é o usuário: tudo começa desligado, só
-//! aparece o servidor liberado e toda conexão é confirmada na janela.
+//! Any program of the same user can open the channel, and nothing on the other
+//! side would prove who it is. The barrier is the user: everything starts off,
+//! only the released server shows up and every connection is confirmed in the
+//! window.
 
 mod activity;
 mod connections;
@@ -42,10 +43,10 @@ pub(super) struct AgentLink {
     screens: Arc<screens::Screens>,
     questions: questions::Questions,
     activity: activity::Activity,
-    /// Dispara em "Cortar acesso" e é trocado em seguida. Alcança também o que
-    /// ainda está conectando, e por isso não está em `connections`.
+    /// Fires on "Cut access" and is replaced right after. It also reaches
+    /// what is still connecting, which is why it is not in `connections`.
     cut: Mutex<CancelToken>,
-    /// Anda a cada alteração que a IA fez no cofre.
+    /// Advances with every change the AI made to the vault.
     changes: AtomicU64,
 }
 
@@ -66,12 +67,12 @@ impl AgentLink {
     fn vault(&self) -> Result<MutexGuard<'_, VaultManager>> {
         self.vault
             .lock()
-            .map_err(|_| anyhow!("Estado do cofre ficou inconsistente"))
+            .map_err(|_| anyhow!("Vault state became inconsistent"))
     }
 
     fn save_access(&self, access: &AgentAccess) -> Result<()> {
         self.vault()?.agent_access_save(access)?;
-        // Vale agora, e não só no próximo pedido.
+        // Takes effect now, not only on the next request.
         self.connections
             .cut_where(|connection| access.mode_of(&connection.profile.id).is_none());
         if !access.enabled {
@@ -89,11 +90,12 @@ impl AgentLink {
         std::mem::take(&mut *cut).cancel();
         drop(cut);
         if self.connections.cut_where(|_| true) > 0 {
-            self.journal.info("Acesso da IA cortado pelo usuário");
+            self.journal.info("AI access cut by the user");
         }
     }
 
-    /// O usuário fechou a tela: a conexão não continua fora da vista dele.
+    /// The user closed the screen: the connection does not go on out of their
+    /// sight.
     fn close_screen(&self, id: &str) {
         self.connections.cut(id);
         self.screens.remove(id);
@@ -106,14 +108,14 @@ impl AgentLink {
 }
 
 impl Backend {
-    /// Começa a escutar. Sem canal o aplicativo segue funcionando.
+    /// Starts listening. Without a channel the application keeps working.
     pub(super) fn serve_agent(&self, storage_root: &Path) {
         let link = Arc::clone(&self.agent);
         let path = agent_channel_path(storage_root);
         self.runtime.spawn(async move {
             let journal = link.journal.clone();
             if let Err(error) = server::serve(path, link).await {
-                journal.warning(format!("Uso por IA indisponível: {error}"));
+                journal.warning(format!("AI access unavailable: {error}"));
             }
         });
     }
@@ -126,7 +128,7 @@ impl Backend {
         self.agent.save_access(access)
     }
 
-    /// A IA pode organizar as conexões?
+    /// May the AI organize the connections?
     pub fn agent_manage(&self) -> Result<bool> {
         self.vault()?.agent_manage()
     }
@@ -135,12 +137,13 @@ impl Backend {
         self.agent.save_manage(allowed)
     }
 
-    /// Muda quando a IA altera o cofre, e a janela precisa reler as listas.
+    /// Changes when the AI alters the vault, and the window must reread the
+    /// lists.
     pub fn agent_changes(&self) -> u64 {
         self.agent.changes.load(Ordering::Relaxed)
     }
 
-    /// O que a IA pediu e espera resposta na janela.
+    /// What the AI asked for and is waiting on an answer for in the window.
     pub fn agent_question(&self) -> Option<AgentQuestion> {
         self.agent.questions.current()
     }
@@ -149,22 +152,23 @@ impl Backend {
         self.agent.questions.answer(id, answer);
     }
 
-    /// Muda a cada novidade; a janela só relê a lista quando ele anda.
+    /// Changes with every new event; the window only rereads the list when it
+    /// moves.
     pub fn agent_revision(&self) -> u64 {
         self.agent.activity.revision()
     }
 
-    /// Da mais recente para a mais antiga. Vazia com o cofre trancado.
+    /// From newest to oldest. Empty while the vault is locked.
     pub fn agent_activity(&self) -> Vec<AgentEvent> {
         self.agent.activity.events()
     }
 
-    /// Servidores em que a IA está conectada agora.
+    /// Servers the AI is connected to right now.
     pub fn agent_connected(&self) -> Vec<String> {
         self.agent.connections.names()
     }
 
-    /// Terminais das conexões da IA, abertas ou já encerradas.
+    /// Terminals of the AI's connections, open or already closed.
     pub fn agent_screens(&self) -> Vec<AgentScreen> {
         self.agent.screens.all()
     }

@@ -1,5 +1,5 @@
-//! Testes das primitivas criptográficas do cofre: AAD, embrulho da chave
-//! mestra e separação de domínio por subchave.
+//! Tests of the vault's cryptographic primitives: AAD, master key
+//! wrapping and domain separation by subkey.
 
 use super::*;
 use crate::libs::models::ConnectionProtocol;
@@ -38,7 +38,7 @@ fn the_same_content_never_reuses_a_nonce() {
 
     assert_ne!(
         first.nonce, second.nonce,
-        "o nonce derivado do conteudo revelava arquivos iguais"
+        "the nonce derived from the content revealed identical files"
     );
     assert_ne!(first.ciphertext, second.ciphertext);
 }
@@ -58,8 +58,8 @@ pub(super) fn should_fail_on_wrong_key() {
     assert!(decrypted.is_err());
 }
 
-/// O AAD é o que impede trocar um arquivo por outro do mesmo cofre: antes, o
-/// conteúdo era aceito e ainda rebatizado com o id do nome do arquivo.
+/// The AAD is what prevents swapping one file for another of the same vault: before, the
+/// content was accepted and even relabelled with the id from the file name.
 #[test]
 fn a_record_file_does_not_decrypt_under_another_id() {
     let value = "conteudo".to_string();
@@ -77,20 +77,20 @@ fn a_record_file_does_not_decrypt_under_another_id() {
         &encrypted,
         &key,
         &file_aad("vault-a", "host", "id-dois"),
-        "troca de id",
+        "id swap",
     );
-    assert!(decrypted.is_err(), "arquivo aceito sob outro id");
+    assert!(decrypted.is_err(), "file accepted under another id");
 
     let other_vault = decrypt_bin_payload::<String>(
         &encrypted,
         &key,
         &file_aad("vault-b", "host", "id-um"),
-        "troca de cofre",
+        "vault swap",
     );
-    assert!(other_vault.is_err(), "arquivo aceito em outro cofre");
+    assert!(other_vault.is_err(), "file accepted in another vault");
 }
 
-/// Desembrulhar a chave mestra É a verificação da senha.
+/// Unwrapping the master key IS the password check.
 #[test]
 fn the_master_key_only_unwraps_with_the_right_password() {
     let kdf = KdfParams::recommended([7u8; 16]);
@@ -106,12 +106,12 @@ fn the_master_key_only_unwraps_with_the_right_password() {
     assert!(unwrap_master_key(&wrong, &wrapped, "cofre-x", &kdf).is_err());
 }
 
-/// Baixar o custo do KDF no cabeçalho invalida o embrulho em vez de baratear o
-/// ataque de dicionário de quem controla a pasta do Drive.
+/// Lowering the KDF cost in the header invalidates the wrapper instead of making the
+/// dictionary attack cheaper for whoever controls the Drive folder.
 #[test]
 fn tampering_with_kdf_params_breaks_the_wrapper() {
-    // Parâmetros explícitos: em modo de teste `recommended()` devolve o perfil
-    // barato, e usá-lo aqui faria o "enfraquecido" ser igual ao original.
+    // Explicit parameters: in test mode `recommended()` returns the cheap
+    // profile, and using it here would make the "weakened" one equal to the original.
     let kdf = KdfParams {
         m_cost: 32,
         t_cost: 2,
@@ -129,11 +129,11 @@ fn tampering_with_kdf_params_breaks_the_wrapper() {
     assert!(unwrap_master_key(&wrapping, &wrapped, "cofre-x", &weakened).is_err());
 }
 
-/// Parametros fora dos limites sao recusados nos DOIS sentidos.
+/// Parameters outside the limits are refused in BOTH directions.
 ///
-/// Em teste o piso e menor, para a suite nao pagar 256 MiB por `init`, entao
-/// o caso de piso usa um valor abaixo ate do piso de teste. O teto vale igual
-/// em teste e em producao: um cabecalho pedindo gigabytes derruba o aplicativo.
+/// In tests the floor is lower, so the suite does not pay 256 MiB per `init`, so
+/// the floor case uses a value below even the test floor. The ceiling applies equally
+/// in tests and in production: a header asking for gigabytes takes the application down.
 #[test]
 fn rejects_kdf_params_outside_the_accepted_range() {
     let fraco = KdfParams {
@@ -142,7 +142,10 @@ fn rejects_kdf_params_outside_the_accepted_range() {
         p_cost: 1,
         salt: [0u8; 16],
     };
-    assert!(fraco.enforce_bounds().is_err(), "piso precisa ser aplicado");
+    assert!(
+        fraco.enforce_bounds().is_err(),
+        "the floor must be enforced"
+    );
 
     let absurdo = KdfParams {
         m_cost: 4 * 1024 * 1024,
@@ -152,7 +155,7 @@ fn rejects_kdf_params_outside_the_accepted_range() {
     };
     assert!(
         absurdo.enforce_bounds().is_err(),
-        "4 GiB e negacao de servico, nao endurecimento"
+        "4 GiB is denial of service, not hardening"
     );
 
     let lanes_demais = KdfParams {
@@ -166,8 +169,8 @@ fn rejects_kdf_params_outside_the_accepted_range() {
     assert!(KdfParams::recommended([1u8; 16]).enforce_bounds().is_ok());
 }
 
-/// Cada domínio recebe uma subchave distinta: nenhuma chave cifra dois tipos de
-/// coisa.
+/// Each domain gets a distinct subkey: no key encrypts two kinds of
+/// thing.
 #[test]
 fn each_domain_gets_its_own_subkey() {
     let master = [11u8; 32];
@@ -181,33 +184,33 @@ fn each_domain_gets_its_own_subkey() {
     assert_ne!(*local, master);
 }
 
-/// A gravação atômica não deixa o arquivo pela metade nem lixo para trás.
+/// Atomic writing leaves neither a half-written file nor garbage behind.
 #[test]
 fn an_atomic_write_replaces_the_file_whole() {
     let temp = tempfile::tempdir().expect("temp");
     let path = temp.path().join("sub").join("dado.bin");
 
-    write_atomic(&path, b"primeiro").expect("primeira gravacao");
-    assert_eq!(std::fs::read(&path).expect("ler"), b"primeiro");
+    write_atomic(&path, b"primeiro").expect("first write");
+    assert_eq!(std::fs::read(&path).expect("read"), b"primeiro");
 
-    write_atomic(&path, b"segundo conteudo maior").expect("segunda gravacao");
+    write_atomic(&path, b"segundo conteudo maior").expect("second write");
     assert_eq!(
-        std::fs::read(&path).expect("ler"),
+        std::fs::read(&path).expect("read"),
         b"segundo conteudo maior"
     );
 
-    // Nenhum temporário sobrevive à gravação bem-sucedida.
-    let sobras: Vec<_> = std::fs::read_dir(path.parent().expect("pai"))
-        .expect("listar")
+    // No temporary survives a successful write.
+    let sobras: Vec<_> = std::fs::read_dir(path.parent().expect("parent"))
+        .expect("list")
         .filter_map(|entry| entry.ok())
         .map(|entry| entry.file_name().to_string_lossy().to_string())
         .filter(|name| name.ends_with(".tmp"))
         .collect();
-    assert!(sobras.is_empty(), "sobraram temporarios: {:?}", sobras);
+    assert!(sobras.is_empty(), "temporaries left behind: {:?}", sobras);
 }
 
-/// O mesmo "ç" chega composto (U+00E7) num sistema e decomposto (c + U+0327)
-/// noutro. Sem NFC, o cofre criado num aparelho não abriria no outro.
+/// The same "ç" arrives composed (U+00E7) on one system and decomposed (c + U+0327)
+/// on another. Without NFC, a vault created on one device would not open on the other.
 #[test]
 fn composed_and_decomposed_passwords_derive_the_same_key() {
     let kdf = KdfParams::recommended([9u8; 16]);
@@ -217,10 +220,10 @@ fn composed_and_decomposed_passwords_derive_the_same_key() {
     assert_eq!(*composed, *decomposed);
 }
 
-/// O cabecalho de um cofre nao desembrulha em outro.
+/// One vault's header does not unwrap in another.
 ///
-/// Sem o `vault_id` no AAD, trocar `openptl.bin` entre dois cofres do mesmo
-/// usuario era aceito pelo AEAD: so os parametros do KDF estavam amarrados.
+/// Without the `vault_id` in the AAD, swapping `openptl.bin` between two vaults of the same
+/// user was accepted by the AEAD: only the KDF parameters were bound.
 #[test]
 fn a_header_does_not_unwrap_under_another_vault() {
     let kdf = KdfParams::recommended([7u8; 16]);
@@ -231,14 +234,14 @@ fn a_header_does_not_unwrap_under_another_vault() {
     assert!(unwrap_master_key(&wrapping, &wrapped, "cofre-a", &kdf).is_ok());
     assert!(
         unwrap_master_key(&wrapping, &wrapped, "cofre-b", &kdf).is_err(),
-        "o cabecalho de um cofre nao pode abrir em outro"
+        "one vault's header must not open in another"
     );
 }
 
-/// O nome do lote nao carrega relogio, e e estavel entre retentativas.
+/// The batch name carries no clock, and is stable across retries.
 ///
-/// O `mutation_id` e UUIDv7 e traz o milissegundo da edicao local, inclusive
-/// offline -- mais do que o `createdTime` do Drive revelaria.
+/// The `mutation_id` is a UUIDv7 and carries the millisecond of the local edit, even
+/// offline -- more than Drive's `createdTime` would reveal.
 #[test]
 fn a_batch_file_name_carries_no_clock() {
     use crate::libs::mutations::{MutationBatch, VersionVector};
@@ -258,30 +261,30 @@ fn a_batch_file_name_carries_no_clock() {
     assert!(nome.ends_with(".bin"));
     assert!(
         !nome.contains(&batch.mutation_id.to_string()),
-        "o id com timestamp nao pode aparecer no nome"
+        "the id with a timestamp must not appear in the name"
     );
-    assert_eq!(nome, batch.file_name(), "precisa ser estavel");
+    assert_eq!(nome, batch.file_name(), "must be stable");
 }
 
-/// Objetos remotos de tamanhos muito diferentes ocupam a mesma faixa.
+/// Remote objects of very different sizes occupy the same band.
 ///
-/// Sem preenchimento, o tamanho do arquivo conta o que ele e: "editei um campo"
-/// tem alguns bytes e "guardei uma chave privada" tem alguns milhares.
+/// Without padding, the file size says what it is: "edited a field"
+/// is a few bytes and "stored a private key" is a few thousand.
 #[test]
 fn remote_objects_are_padded_into_bands() {
     let key = [5u8; 32];
     let aad = remote_aad("cofre-x", RemoteObjectKind::Batch);
 
-    let curto = encrypt_remote_blob(&"a".to_string(), &key, &aad).expect("cifra");
-    let longo = encrypt_remote_blob(&"b".repeat(2000), &key, &aad).expect("cifra");
+    let curto = encrypt_remote_blob(&"a".to_string(), &key, &aad).expect("encrypt");
+    let longo = encrypt_remote_blob(&"b".repeat(2000), &key, &aad).expect("encrypt");
 
     assert_eq!(
         curto.len(),
         longo.len(),
-        "tamanhos distintos precisam cair na mesma faixa"
+        "distinct sizes must fall in the same band"
     );
 
-    // E o conteudo continua indo e voltando inteiro.
-    let voltou: String = decrypt_remote_blob(&longo, &key, &aad).expect("decifra");
+    // And the content still comes back whole.
+    let voltou: String = decrypt_remote_blob(&longo, &key, &aad).expect("decrypt");
     assert_eq!(voltou.len(), 2000);
 }

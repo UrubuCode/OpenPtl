@@ -1,4 +1,4 @@
-//! Provar ao servidor quem está entrando.
+//! Proving to the server who is signing in.
 
 use std::sync::Arc;
 
@@ -16,32 +16,35 @@ pub(super) async fn enter<H: Handler>(
     credential: Credential,
     report: Report<'_>,
 ) -> Result<()> {
-    let trying = |with: &str| report(Stage::Enter, format!("Entrando como {username} com {with}"));
-    let mut refusal = "O servidor recusou o usuário ou a credencial".to_string();
+    let trying = |text: String| report(Stage::Enter, text);
+    let mut refusal = "The server refused the user or the credential".to_string();
     let answer = match credential {
         Credential::Password(secret) => {
-            trying("senha");
+            trying(crate::lang::tr_args(
+                "Signing in as {} with a password",
+                &[&username],
+            ));
             handle
                 .authenticate_password(username, secret.expose())
                 .await
-                .map_err(|error| anyhow!("Falha na autenticação por senha: {}", error))?
+                .map_err(|error| anyhow!("Password authentication failed: {}", error))?
         }
         Credential::PrivateKey {
             key,
             passphrase,
             public,
         } => {
-            // A chave vem do cofre, em memória: nenhum caminho em disco.
+            // The key comes from the vault, in memory: no path on disk.
             let decoded = russh::keys::decode_secret_key(
                 key.expose(),
                 passphrase.as_ref().map(|value| value.expose()),
             )
-            .map_err(|error| anyhow!("Chave privada inválida ou frase errada: {}", error))?;
+            .map_err(|error| anyhow!("Invalid private key or wrong passphrase: {}", error))?;
 
             let hash = handle
                 .best_supported_rsa_hash()
                 .await
-                .map_err(|error| anyhow!("Falha ao negociar hash: {}", error))?
+                .map_err(|error| anyhow!("Failed to negotiate the hash: {}", error))?
                 .flatten();
 
             let certificate = public.as_deref().map(certificate::read).transpose()?;
@@ -53,36 +56,44 @@ pub(super) async fn enter<H: Handler>(
             let mut entered = None;
             if let Some(found) = certificate {
                 match &problem {
-                    Some(problem) => report(Stage::Enter, problem.clone()),
+                    Some(problem) => report(Stage::Enter, problem.shown()),
                     None => {
-                        trying("certificado");
+                        trying(crate::lang::tr_args(
+                            "Signing in as {} with a certificate",
+                            &[&username],
+                        ));
                         let asking = handle.authenticate_openssh_cert(username, key.clone(), found);
                         let answer = asking.await.map_err(|error| {
-                            anyhow!("Falha na autenticação por certificado: {}", error)
+                            anyhow!("Certificate authentication failed: {}", error)
                         })?;
                         entered = Some(answer).filter(|answer| answer.success());
                     }
                 }
-                refusal = problem
-                    .unwrap_or_else(|| "O servidor recusou o certificado e a chave".to_string());
+                refusal = problem.map_or_else(
+                    || "The server refused the certificate and the key".to_string(),
+                    |problem| problem.plain(),
+                );
             }
-            // Sem certificado que sirva, a chave ainda pode estar autorizada
-            // sozinha.
+            // With no usable certificate, the key may still be authorized on its
+            // own.
             match entered {
                 Some(answer) => answer,
                 None => {
-                    trying("chave SSH");
+                    trying(crate::lang::tr_args(
+                        "Signing in as {} with an SSH key",
+                        &[&username],
+                    ));
                     handle
                         .authenticate_publickey(username, key)
                         .await
-                        .map_err(|error| anyhow!("Falha na autenticação por chave: {}", error))?
+                        .map_err(|error| anyhow!("Key authentication failed: {}", error))?
                 }
             }
         }
     };
     match answer {
         AuthResult::Success => {
-            report(Stage::Enter, "Acesso aceito".into());
+            report(Stage::Enter, crate::lang::tr("Access granted"));
             Ok(())
         }
         AuthResult::Failure {
@@ -90,7 +101,7 @@ pub(super) async fn enter<H: Handler>(
         } => {
             let names: Vec<_> = remaining_methods.iter().map(name).collect();
             if !names.is_empty() {
-                let text = format!("O servidor aceita: {}", names.join(", "));
+                let text = crate::lang::tr_args("The server accepts: {}", &[&names.join(", ")]);
                 report(Stage::Enter, text);
             }
             Err(anyhow!(refusal))
@@ -98,11 +109,14 @@ pub(super) async fn enter<H: Handler>(
     }
 }
 
-fn name(method: &MethodKind) -> &'static str {
+fn name(method: &MethodKind) -> String {
     match method {
-        MethodKind::Password => "senha",
-        MethodKind::PublicKey => "chave SSH",
-        MethodKind::KeyboardInteractive => "perguntas na tela",
-        other => other.into(),
+        MethodKind::Password => crate::lang::tr("password"),
+        MethodKind::PublicKey => crate::lang::tr("SSH key"),
+        MethodKind::KeyboardInteractive => crate::lang::tr("on-screen questions"),
+        other => {
+            let text: &'static str = other.into();
+            text.to_string()
+        }
     }
 }

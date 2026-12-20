@@ -5,27 +5,27 @@ use super::store::{RemoteFile, RemoteStore};
 use crate::constants::{REMOTE_HEADER_PREFIX, REMOTE_SNAPSHOT_PREFIX};
 use crate::libs::mutations::RemoteHeader;
 
-/// Layout da pasta remota.
+/// Layout of the remote folder.
 ///
-/// - `header.bin` — salt e verificador da chave mestre, gravado uma vez.
-/// - `snapshot-<uuidv7>.bin` — estado completo, publicado na compactação.
-/// - `<uuidv7>.bin` — um lote de mutações, imutável.
+/// - `header.bin` — salt and verifier of the master key, written once.
+/// - `snapshot-<uuidv7>.bin` — the complete state, published on compaction.
+/// - `<uuidv7>.bin` — a batch of mutations, immutable.
 ///
-/// Os lotes têm nome opaco de propósito: prefixá-los com o dispositivo
-/// entregaria ao Google quantos aparelhos existem e qual muda mais. O prefixo
-/// dos snapshots é a única concessão — sem ele, achar o snapshot obrigaria a
-/// baixar a pasta inteira a cada sincronia.
-/// Nomes que só o esquema anterior — um arquivo fixo por área — produzia.
+/// Batches have an opaque name on purpose: prefixing them with the device
+/// would tell Google how many devices exist and which one changes the most.
+/// The snapshot prefix is the only concession — without it, finding the
+/// snapshot would force downloading the whole folder on every sync.
+/// Names that only the previous scheme — one fixed file per area — produced.
 ///
-/// O log de mutações nunca gera nenhum deles: um lote é um UUID, o snapshot
-/// tem prefixo próprio e o cabeçalho é `header.bin`. Encontrar um destes é
-/// prova de que sobrou de antes, e por isso pode ser apagado sem ambiguidade —
-/// diferente de um arquivo que apenas não descriptografa, que pode pertencer a
-/// outra chave mestre.
+/// The mutation log never generates any of them: a batch is a UUID, the
+/// snapshot has its own prefix and the header is `header.bin`. Finding one of
+/// these is proof that it is left over from before, and so it can be deleted
+/// without ambiguity — unlike a file that merely does not decrypt, which may
+/// belong to another master key.
 
 #[derive(Debug, Default)]
 pub(crate) struct RemoteLayout {
-    /// Cabecalhos publicados, do mais antigo ao mais novo pelo nome.
+    /// Published headers, from oldest to newest by name.
     pub(crate) headers: Vec<RemoteFile>,
     pub(crate) snapshots: Vec<RemoteFile>,
     pub(crate) batches: Vec<RemoteFile>,
@@ -46,9 +46,9 @@ impl RemoteLayout {
             }
         }
 
-        // UUIDv7 no nome dá ordenação aproximada por criação, o que só serve
-        // para escolher o snapshot mais recente e para depurar. A ordem que
-        // vale na aplicação é a do relógio lógico, dentro do payload.
+        // A UUIDv7 in the name gives approximate ordering by creation, which only
+        // serves to pick the most recent snapshot and to debug. The order that
+        // counts in the application is the logical clock's, inside the payload.
         layout
             .snapshots
             .sort_by(|a, b| a.file_name().cmp(b.file_name()));
@@ -59,18 +59,18 @@ impl RemoteLayout {
     }
 }
 
-/// Garante que a pasta remota tenha o cabeçalho. Sem ele um aparelho novo não
-/// consegue derivar a mesma chave e não abriria nenhum lote.
+/// Ensures the remote folder has the header. Without it a new device cannot
+/// derive the same key and would not open any batch.
 pub(crate) async fn ensure_remote_header(
     store: &dyn RemoteStore,
     folder: &str,
     layout: &RemoteLayout,
     header: &RemoteHeader,
 ) -> Result<()> {
-    // Publica quando nao ha cabecalho OU quando o mais recente ja nao
-    // corresponde ao local. E assim que uma troca de senha chega aos outros
-    // aparelhos: sem isso o cabecalho remoto ficava com o embrulho antigo,
-    // e um aparelho novo precisava da senha anterior para sempre.
+    // Publish when there is no header OR when the most recent one no longer
+    // matches the local one. This is how a password change reaches the other
+    // devices: without it the remote header kept the old wrapping, and a new
+    // device needed the previous password forever.
     if let Some(newest) = layout.headers.last() {
         if let Ok(remote) = read_remote_header(store, newest).await {
             if remote.wrapped_key.ciphertext == header.wrapped_key.ciphertext
@@ -81,7 +81,7 @@ pub(crate) async fn ensure_remote_header(
         }
     }
 
-    let bytes = serde_json::to_vec(header).context("Falha ao serializar cabeçalho remoto")?;
+    let bytes = serde_json::to_vec(header).context("Failed to serialize the remote header")?;
     store
         .create(
             folder,
@@ -97,7 +97,7 @@ pub(crate) async fn read_remote_header(
     file: &RemoteFile,
 ) -> Result<RemoteHeader> {
     let bytes = store.download(file).await?;
-    serde_json::from_slice(&bytes).context("Cabeçalho remoto inválido")
+    serde_json::from_slice(&bytes).context("Invalid remote header")
 }
 
 pub(crate) fn batch_id_from_name(name: &str) -> Option<Uuid> {

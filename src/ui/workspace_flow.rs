@@ -1,9 +1,9 @@
-//! Áreas de trabalho com blocos flutuantes.
+//! Work areas with floating blocks.
 //!
-//! Cada aba é um canvas com seus próprios blocos — terminal, arquivos e editor
-//! lado a lado, arrastáveis e redimensionáveis. A geometria vive aqui e não na
-//! interface: a UI manda deslocamentos e recebe posições já contidas nos
-//! limites, o que mantém a regra de contenção num lugar só.
+//! Each tab is a canvas with its own blocks — terminal, files and editor side
+//! by side, draggable and resizable. The geometry lives here and not in the
+//! interface: the UI sends offsets and receives positions already contained
+//! within the limits, which keeps the containment rule in one place.
 
 use std::cell::RefCell;
 use std::sync::Arc;
@@ -12,9 +12,10 @@ use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
 use super::{AppWindow, BlockKind, BlockRow, ConnectionStore, WorkspaceStore, WorkspaceTab};
 use crate::backend::Backend;
+use crate::lang;
 
-/// Tamanho mínimo de um bloco. Abaixo disso o cabeçalho não cabe e a janelinha
-/// deixa de ser utilizável.
+/// Minimum size of a block. Below this the header does not fit and the little
+/// window stops being usable.
 pub(super) const MIN_WIDTH: f32 = 260.0;
 pub(super) const MIN_HEIGHT: f32 = 160.0;
 
@@ -22,10 +23,10 @@ pub(super) const MIN_HEIGHT: f32 = 160.0;
 pub(super) struct Workspaces {
     pub(super) tabs: Vec<Tab>,
     active: String,
-    /// Bloco em foco. Guardado a parte da ordem de desenho para que focar nao
-    /// precise reordenar a lista durante um gesto.
+    /// Block in focus. Kept apart from the drawing order so that focusing does
+    /// not need to reorder the list during a gesture.
     focused: Option<String>,
-    /// Tamanho util do canvas, informado pela interface.
+    /// Usable size of the canvas, reported by the interface.
     pub(super) canvas: (f32, f32),
     next_id: u32,
 }
@@ -47,8 +48,9 @@ pub(super) struct Block {
     pub(super) width: f32,
     pub(super) height: f32,
     pub(super) minimized: bool,
-    /// Retangulo anterior, quando maximizado: sem guardar, sair do modo cheio
-    /// teria de inventar um tamanho e o bloco nunca voltaria para onde estava.
+    /// Previous rectangle, when maximized: without storing it, leaving full
+    /// mode would have to invent a size and the block would never go back to
+    /// where it was.
     pub(super) restore: Option<(f32, f32, f32, f32)>,
 }
 
@@ -97,8 +99,9 @@ fn bind_tabs(window: &AppWindow) {
         STATE.with(|state| {
             let mut state = state.borrow_mut();
             state.tabs.retain(|tab| tab.id != id.as_str());
-            // Fechar a última área não cria outra: a faixa volta a ser só o
-            // mais, e a próxima área nasce quando um bloco precisar dela.
+            // Closing the last area does not create another: the strip goes
+            // back to being just the plus, and the next area is born when a
+            // block needs it.
             if state.active == id.as_str() {
                 state.active = state
                     .tabs
@@ -120,9 +123,9 @@ fn bind_blocks(window: &AppWindow, backend: Arc<Backend>) {
             with_block(&handle, &id, |block| {
                 block.x += dx;
                 block.y += dy;
-                // Mover sai do modo cheio: o bloco nao ocupa mais o canvas, e
-                // manter a bandeira deixaria o botao oferecendo "restaurar"
-                // para um bloco ja restaurado.
+                // Moving leaves full mode: the block no longer fills the
+                // canvas, and keeping the flag would leave the button offering
+                // "restore" for a block that is already restored.
                 block.restore = None;
                 contain(block, canvas);
             });
@@ -148,9 +151,10 @@ fn bind_blocks(window: &AppWindow, backend: Arc<Backend>) {
             let Some(window) = handle.upgrade() else {
                 return;
             };
-            // Só marca o foco. Reordenar aqui trocaria o modelo no exato instante
-            // em que a TouchArea capturou o ponteiro: o elemento seria recriado e a
-            // captura se perderia, deixando arrastar e redimensionar sem efeito.
+            // Only marks the focus. Reordering here would swap the model at the
+            // exact moment the TouchArea captured the pointer: the element
+            // would be recreated and the capture lost, leaving drag and resize
+            // with no effect.
             STATE.with(|state| state.borrow_mut().focused = Some(id.to_string()));
             refresh_focus(&window);
         });
@@ -160,9 +164,9 @@ fn bind_blocks(window: &AppWindow, backend: Arc<Backend>) {
         let Some(window) = handle.upgrade() else {
             return;
         };
-        // O gesto terminou: agora dá para trazer o bloco à frente de fato, que
-        // no Slint é movê-lo para o fim do modelo, já que o desenho segue essa
-        // ordem.
+        // The gesture is over: now the block can actually be brought to the
+        // front, which in Slint means moving it to the end of the model, since
+        // drawing follows that order.
         let reordered = STATE.with(|state| {
             let mut state = state.borrow_mut();
             let focused = state.focused.clone()?;
@@ -204,9 +208,9 @@ fn bind_blocks(window: &AppWindow, backend: Arc<Backend>) {
             publish(&window);
         });
 
-    // Destacar remove o bloco do canvas e abre a janela: o Slint nao reparenta
-    // componente vivo, entao e destruir aqui e criar la. Nada se perde porque
-    // a sessao mora em Rust.
+    // Detaching removes the block from the canvas and opens the window: Slint
+    // does not reparent a live component, so it is destroy here and create
+    // there. Nothing is lost because the session lives in Rust.
     let handle = window.as_weak();
     let facade = Arc::clone(&backend);
     window
@@ -238,19 +242,19 @@ fn bind_blocks(window: &AppWindow, backend: Arc<Backend>) {
     window
         .global::<WorkspaceStore>()
         .on_block_open_connection(move || {
-            // No workspace não se abre um terminal solto: escolhe-se uma conexão
-            // salva, e dela nascem os blocos.
+            // In the workspace a loose terminal is not opened: a saved
+            // connection is chosen, and the blocks are born from it.
             if let Some(window) = handle.upgrade() {
                 window.global::<ConnectionStore>().set_picker_open(true);
             }
         });
 }
 
-/// Altera um bloco e atualiza só a linha correspondente do modelo.
+/// Changes a block and updates only the matching row of the model.
 ///
-/// Trocar o modelo inteiro a cada evento destruía e recriava os `BlockFrame`,
-/// e junto com eles a `TouchArea` que estava conduzindo o gesto — era o que
-/// tornava arrastar e redimensionar um bloco praticamente impossível.
+/// Swapping the whole model on every event destroyed and recreated the
+/// `BlockFrame`s, and with them the `TouchArea` that was driving the gesture —
+/// which is what made dragging and resizing a block practically impossible.
 fn with_block(handle: &slint::Weak<AppWindow>, id: &str, apply: impl FnOnce(&mut Block)) {
     let Some(window) = handle.upgrade() else {
         return;
@@ -282,7 +286,7 @@ pub(super) fn active_tab_mut(state: &mut Workspaces) -> Option<&mut Tab> {
 }
 fn new_tab(state: &mut Workspaces) -> Tab {
     let id = next_id(state, "tab");
-    let name = format!("Área {}", state.tabs.len() + 1);
+    let name = lang::tr_args("Area {}", &[&(state.tabs.len() + 1)]);
     Tab {
         id,
         name,
@@ -290,13 +294,14 @@ fn new_tab(state: &mut Workspaces) -> Tab {
     }
 }
 
-/// Cria o bloco de terminal de uma sessao recem-aberta.
+/// Creates the terminal block of a freshly opened session.
 ///
-/// Chamado pelo `session_flow` quando a conexao sobe. Sem isto a sessao
-/// existia em Rust, a aba de conexoes dizia "conectado", e o workspace
-/// continuava vazio -- que foi exatamente o sintoma relatado.
+/// Called by `session_flow` when the connection comes up. Without this the
+/// session existed in Rust, the connections tab said "connected", and the
+/// workspace stayed empty -- which was exactly the reported symptom.
 ///
-/// Garante uma aba: num workspace sem abas o bloco nao teria onde morar.
+/// Guarantees a tab: in a workspace with no tabs the block would have nowhere
+/// to live.
 pub fn open_session_block(window: &AppWindow, session_id: &str, label: &str, kind: BlockKind) {
     STATE.with(|state| {
         let mut state = state.borrow_mut();
@@ -308,9 +313,9 @@ pub fn open_session_block(window: &AppWindow, session_id: &str, label: &str, kin
         }
 
         let id = next_id(&mut state, "block");
-        // Cascata a partir do canto: blocos empilhados exatamente no mesmo
-        // ponto parecem um so, e o usuario nao percebe que abriu a segunda
-        // sessao.
+        // Cascade from the corner: blocks stacked at exactly the same point
+        // look like one, and the user does not notice that they opened the
+        // second session.
         let count = active_tab_mut(&mut state)
             .map(|tab| tab.blocks.len())
             .unwrap_or(0) as f32;
@@ -320,8 +325,8 @@ pub fn open_session_block(window: &AppWindow, session_id: &str, label: &str, kin
             id: id.clone(),
             kind,
             title: label.to_string(),
-            // Sem subtitulo: o ponto colorido na barra ja diz o tipo, e o
-            // texto competia com o titulo pela mesma linha estreita.
+            // No subtitle: the coloured dot in the bar already says the type,
+            // and the text competed with the title for the same narrow line.
             subtitle: String::new(),
             session: session_id.to_string(),
             x: 32.0 + offset,
@@ -380,17 +385,17 @@ pub(super) fn publish(window: &AppWindow) {
         window
             .global::<WorkspaceStore>()
             .set_active_tab(active.as_str().into());
-        window
-            .global::<WorkspaceStore>()
-            .set_hint("Conecte um perfil ou abra um bloco para começar a montar esta área.".into());
+        window.global::<WorkspaceStore>().set_hint(
+            lang::tr("Connect a profile or open a block to start building this area.").into(),
+        );
         window
             .global::<WorkspaceStore>()
             .set_blocks(ModelRc::new(VecModel::from(blocks)));
     });
 }
 
-/// Converte um bloco para a linha que a interface desenha. O bloco no topo da
-/// pilha é o que está em foco.
+/// Converts a block to the row the interface draws. The block on top of the
+/// stack is the one in focus.
 fn to_row(block: &Block, on_top: bool) -> BlockRow {
     BlockRow {
         id: block.id.as_str().into(),
@@ -408,7 +413,7 @@ fn to_row(block: &Block, on_top: bool) -> BlockRow {
     }
 }
 
-/// Atualiza só a marca de foco das linhas, sem trocar o modelo.
+/// Updates only the focus mark of the rows, without swapping the model.
 fn refresh_focus(window: &AppWindow) {
     let rows = window.global::<WorkspaceStore>().get_blocks();
     STATE.with(|state| {
@@ -427,11 +432,11 @@ fn canvas_size() -> (f32, f32) {
     STATE.with(|state| state.borrow().canvas)
 }
 
-/// Mantém o bloco dentro do canvas.
+/// Keeps the block inside the canvas.
 ///
-/// O tamanho é ajustado antes da posição: um bloco maior que a área precisa
-/// encolher, senão empurrá-lo para dentro só esconderia a outra ponta. Um
-/// canvas ainda sem medida deixa o bloco em paz.
+/// The size is adjusted before the position: a block larger than the area has
+/// to shrink, otherwise pushing it inside would only hide the other end. A
+/// canvas not yet measured leaves the block alone.
 fn contain(block: &mut Block, canvas: (f32, f32)) {
     let (width, height) = canvas;
     if width <= 0.0 || height <= 0.0 {
@@ -444,7 +449,7 @@ fn contain(block: &mut Block, canvas: (f32, f32)) {
     block.y = block.y.clamp(0.0, (height - block.height).max(0.0));
 }
 
-/// A interface informa o tamanho do canvas; blocos que ficaram fora voltam.
+/// The interface reports the canvas size; blocks that ended up outside come back.
 fn bind_canvas(window: &AppWindow) {
     let handle = window.as_weak();
     window

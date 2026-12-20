@@ -1,12 +1,12 @@
-//! O Drive atrás do trait de armazenamento remoto.
+//! Drive behind the remote storage trait.
 
 use super::store::RemoteFile;
 use super::*;
 
-/// O Drive como destino da sincronização.
+/// Drive as the synchronization destination.
 ///
-/// Carrega a credencial já renovada: quem monta o armazenamento é quem sabe
-/// de onde o token vem.
+/// It carries the already renewed credential: whoever assembles the storage is
+/// the one who knows where the token comes from.
 pub(crate) struct DriveStore {
     client: Client,
     access_token: String,
@@ -20,7 +20,7 @@ impl DriveStore {
         }
     }
 
-    /// Pasta `OpenPtl/` na raiz do Drive.
+    /// The `OpenPtl/` folder at the root of Drive.
     async fn root_folder(&self, create_if_missing: bool) -> Result<Option<String>> {
         ensure_named_folder(
             &self.client,
@@ -35,13 +35,12 @@ impl DriveStore {
 
 #[async_trait]
 impl RemoteStore for DriveStore {
-    /// Pasta remota do cofre: `OpenPtl/<vault-id>`.
+    /// The vault's remote folder: `OpenPtl/<vault-id>`.
     ///
-    /// Cada cofre tem a própria pasta pelo mesmo motivo que tem o próprio
-    /// diretório local — misturar os lotes de dois cofres faria um tentar
-    /// aplicar mutações que a chave dele nem abre. É também onde um cofre de
-    /// empresa vai se encaixar depois, apontando para uma pasta compartilhada
-    /// em vez desta.
+    /// Each vault has its own folder for the same reason it has its own local
+    /// directory — mixing the batches of two vaults would make one try to apply
+    /// mutations that its key cannot even open. It is also where a company vault
+    /// will fit later, pointing to a shared folder instead of this one.
     async fn ensure_vault_folder(
         &self,
         vault_id: &str,
@@ -52,7 +51,7 @@ impl RemoteStore for DriveStore {
         };
 
         if vault_id.trim().is_empty() {
-            return Err(anyhow!("Cofre sem identificador para a pasta remota"));
+            return Err(anyhow!("Vault without an identifier for the remote folder"));
         }
 
         ensure_named_folder(
@@ -91,11 +90,11 @@ impl RemoteStore for DriveStore {
         delete_drive_file(&self.client, &self.access_token, folder).await
     }
 
-    /// Cofres que existem na pasta `OpenPtl/` do Drive.
+    /// Vaults that exist in the `OpenPtl/` folder of Drive.
     ///
-    /// Cada subpasta é um cofre, e o nome dela é o `vault_id`. É isto que um
-    /// segundo aparelho precisa para adotar o MESMO id: sem a lista, `create`
-    /// sorteava um id novo e a sincronização virava backup de um aparelho só.
+    /// Each subfolder is a vault, and its name is the `vault_id`. This is what a
+    /// second device needs to adopt the SAME id: without the list, `create` drew a
+    /// new id and synchronization became the backup of a single device.
     async fn list_vaults(&self) -> Result<Vec<String>> {
         let Some(root_id) = self.root_folder(false).await? else {
             return Ok(Vec::new());

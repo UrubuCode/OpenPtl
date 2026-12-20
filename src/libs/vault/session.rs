@@ -1,23 +1,23 @@
-//! Sessão de sincronia: a prova de posse de um cofre destrancado.
+//! Sync session: the proof of possession of an unlocked vault.
 //!
-//! Separado de `mutations` porque é outro assunto — e porque aquele arquivo
-//! passou do limite de 500 linhas.
+//! Separate from `mutations` because it is another subject — and because that file
+//! went past the 500-line limit.
 
 use super::*;
 use crate::libs::mutations::RemoteHeader;
 
 impl VaultManager {
-    /// Abre uma sessão de sincronia, provando posse deste cofre destrancado.
+    /// Opens a sync session, proving possession of this unlocked vault.
     ///
-    /// A rede nunca roda com o cadeado na mão: a fachada pega a sessão, solta
-    /// o cadeado e só volta a ele para aplicar o resultado — mas agora toda
-    /// volta passa por `authorize`.
+    /// The network never runs with the lock in hand: the facade takes the session, releases
+    /// the lock and only goes back to it to apply the result — but now every
+    /// return trip goes through `authorize`.
     pub fn begin_sync(&self) -> Result<SyncSession> {
         let guard = self
             .runtime
             .session
             .as_ref()
-            .ok_or_else(|| anyhow!("Cofre trancado"))?;
+            .ok_or_else(|| anyhow!("Vault is locked"))?;
 
         Ok(SyncSession {
             id: guard.id,
@@ -28,7 +28,7 @@ impl VaultManager {
         })
     }
 
-    /// Onde a sincronia parou: o que já foi visto e qual é a base.
+    /// Where synchronization stopped: what has already been seen and what the base is.
     pub fn sync_cursor(&self, session: &SyncSession) -> Result<SyncCursor> {
         self.authorize(session)?;
         let store = self.read_mutation_store()?;
@@ -38,47 +38,47 @@ impl VaultManager {
         })
     }
 
-    /// Cancela a rodada em voo sem trancar o cofre.
+    /// Cancels the round in flight without locking the vault.
     ///
-    /// Troca o guarda por um novo: o token antigo e cancelado, derrubando a
-    /// rodada, e a proxima rodada comeca com um token limpo. A versao anterior
-    /// usava uma bandeira global que `fetch_remote` nunca limpava, entao depois
-    /// de um cancelamento toda rodada com algo a baixar morria.
+    /// Swaps the guard for a new one: the old token is cancelled, bringing down the
+    /// round, and the next round starts with a clean token. The previous version
+    /// used a global flag that `fetch_remote` never cleared, so after
+    /// a cancellation every round with something to download died.
     pub fn cancel_sync(&mut self) {
         if self.runtime.session.is_some() {
             self.runtime.session = Some(SessionGuard::new());
         }
     }
 
-    /// Recusa uma sessão que não é mais deste cofre destrancado.
+    /// Refuses a session that no longer belongs to this unlocked vault.
     ///
-    /// É o ponto único que impede a mistura entre cofres: trocar de cofre ou
-    /// trancar troca (ou apaga) a sessão do runtime, e qualquer escrita de uma
-    /// rodada antiga passa a ser rejeitada antes de tocar o disco.
+    /// It is the single point that prevents mixing between vaults: switching vaults or
+    /// locking swaps (or erases) the runtime's session, and any write from an
+    /// old round is rejected before touching the disk.
     pub(crate) fn authorize(&self, session: &SyncSession) -> Result<()> {
         if session.cancel.is_cancelled() {
-            return Err(anyhow!("Rodada de sincronia cancelada"));
+            return Err(anyhow!("Sync round cancelled"));
         }
         let current = self
             .runtime
             .session
             .as_ref()
-            .ok_or_else(|| anyhow!("Cofre trancado durante a sincronia"))?;
+            .ok_or_else(|| anyhow!("Vault was locked during sync"))?;
         if current.id != session.id || self.vault_id() != session.vault_id {
-            return Err(anyhow!("Cofre trocado durante a sincronia"));
+            return Err(anyhow!("Vault was switched during sync"));
         }
         Ok(())
     }
 
-    /// Cabeçalho publicado no Drive.
+    /// Header published on Drive.
     ///
-    /// Carrega os parâmetros do KDF e a chave mestra embrulhada: sem eles um
-    /// aparelho novo não chega à mesma chave. O embrulho é o mesmo que está no
-    /// cabeçalho local, então o Drive não ganha nada que o disco já não desse.
+    /// It carries the KDF parameters and the wrapped master key: without them a
+    /// new device does not reach the same key. The wrapper is the same one that is in the
+    /// local header, so Drive gains nothing that the disk did not already give.
     pub fn remote_header(&self) -> Result<RemoteHeader> {
         let local = self.read_openptl_file()?;
         Ok(RemoteHeader {
-            // O cabeçalho não mudou: subir a versão aqui barraria quem ainda o lê.
+            // The header did not change: bumping the version here would shut out whoever still reads it.
             schema_version: crate::constants::MUTATION_LOGIN_SCHEMA_VERSION,
             kdf: local.kdf,
             wrapped_key: local.wrapped_key,
@@ -86,8 +86,8 @@ impl VaultManager {
         })
     }
 
-    /// Confere a senha mestre contra o cabeçalho remoto, antes de baixar
-    /// qualquer coisa. Desembrulhar a chave mestra É a verificação.
+    /// Checks the master password against the remote header, before downloading
+    /// anything. Unwrapping the master key IS the verification.
     pub fn password_matches_header(
         vault_id: &str,
         header: &RemoteHeader,
@@ -98,28 +98,28 @@ impl VaultManager {
     }
 }
 
-/// Posse comprovada de um cofre destrancado, exigida por toda operação de
-/// sincronia.
+/// Proven possession of an unlocked vault, required by every sync
+/// operation.
 ///
-/// Antes a rodada levava só uma cópia dos dados (`SyncContext`) e reencontrava
-/// o cofre pelo mutex várias vezes. Trocar de cofre no meio da rodada fazia os
-/// lotes de A serem materializados em B, e a fila de B subir para a pasta de A
-/// cifrada com a chave de A. O `id` aqui é conferido contra o do cofre a cada
-/// chamada: sessão vencida aborta sem escrever nada.
+/// Before, the round carried only a copy of the data (`SyncContext`) and found
+/// the vault again through the mutex several times. Switching vaults in the middle of the round made
+/// A's batches be materialized in B, and B's queue go up to A's folder
+/// encrypted with A's key. The `id` here is checked against the vault's on every
+/// call: an expired session aborts without writing anything.
 ///
-/// Sem `Clone` nem `Debug` de propósito: a chave mestra está dentro.
+/// No `Clone` or `Debug` on purpose: the master key is inside.
 pub struct SyncSession {
     id: uuid::Uuid,
-    /// Cofre a que esta sessão pertence. É o nome do diretório local e o da
-    /// pasta remota, o que mantém os dois lados alinhados sem outro registro.
+    /// Vault this session belongs to. It is the name of the local directory and of the
+    /// remote folder, which keeps both sides aligned without another record.
     pub vault_id: String,
     pub key: Zeroizing<[u8; 32]>,
     pub header: RemoteHeader,
-    /// Cancelado quando o cofre tranca ou é trocado.
+    /// Cancelled when the vault locks or is switched.
     pub cancel: CancelToken,
 }
 
-/// A parte do estado de sincronia que a rodada lê para montar o pedido.
+/// The part of the sync state that the round reads to build the request.
 #[derive(Debug, Clone, Default)]
 pub struct SyncCursor {
     pub seen: std::collections::BTreeSet<String>,

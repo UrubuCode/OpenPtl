@@ -1,16 +1,16 @@
-//! Interpretação dos endereços que abrem o aplicativo de fora.
+//! Interpretation of the addresses that open the application from outside.
 //!
-//! Três formas chegam na prática: o esquema próprio (`openptl://ssh/host:22`),
-//! o esquema direto do protocolo (`ssh://usuario@host:22`) e o esquema próprio
-//! embrulhando um endereço em parâmetro (`openptl://open?url=...`). Tudo que
-//! não couber nessas formas é recusado em vez de virar um perfil inventado.
+//! Three forms arrive in practice: the own scheme (`openptl://ssh/host:22`),
+//! the protocol's direct scheme (`ssh://user@host:22`) and the own scheme
+//! wrapping an address in a parameter (`openptl://open?url=...`). Anything that
+//! does not fit those forms is refused instead of becoming an invented profile.
 
 use crate::libs::models::ConnectionProtocol;
 
 const DEFAULT_SSH_PORT: u16 = 22;
 const OWN_SCHEME: &str = "openptl";
 
-/// Alvo de conexão pedido por um endereço externo.
+/// Connection target requested by an external address.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DeepLink {
     pub protocol: ConnectionProtocol,
@@ -19,16 +19,16 @@ pub struct DeepLink {
     pub username: Option<String>,
 }
 
-/// Profundidade máxima ao desembrulhar endereços aninhados. Um `openptl://`
-/// apontando para outro `openptl://` em ciclo não pode travar o aplicativo.
+/// Maximum depth when unwrapping nested addresses. An `openptl://`
+/// pointing at another `openptl://` in a cycle must not hang the application.
 const MAX_DEPTH: usize = 3;
 
 pub fn parse(raw: &str) -> Option<DeepLink> {
     parse_at(raw, 0)
 }
 
-/// Primeiro argumento que se pareça com um endereço. É assim que o sistema
-/// operacional entrega o clique num link para o processo.
+/// First argument that looks like an address. This is how the operating
+/// system hands the click on a link to the process.
 pub fn from_arguments<I>(arguments: I) -> Option<DeepLink>
 where
     I: IntoIterator<Item = String>,
@@ -74,7 +74,7 @@ fn own(rest: &str, depth: usize) -> Option<DeepLink> {
     direct(tail.trim_start_matches('/'), protocol)
 }
 
-/// `usuario@host:porta`, com usuário e porta opcionais.
+/// `user@host:port`, with user and port optional.
 fn direct(rest: &str, protocol: ConnectionProtocol) -> Option<DeepLink> {
     let (authority, _) = split_query(rest);
     let authority = authority.trim_end_matches('/');
@@ -105,7 +105,7 @@ fn direct(rest: &str, protocol: ConnectionProtocol) -> Option<DeepLink> {
     })
 }
 
-/// Alguns clientes de e-mail e terminais escapam o esquema ao repassar o link.
+/// Some email clients and terminals escape the scheme when passing the link along.
 fn normalize(raw: &str) -> String {
     raw.trim()
         .trim_matches('"')
@@ -129,7 +129,7 @@ fn embedded_target(query: &str) -> Option<String> {
         .map(|(_, value)| decode(value))
 }
 
-/// Decodificação percentual suficiente para o que aparece num endereço.
+/// Percent decoding sufficient for what appears in an address.
 fn decode(value: &str) -> String {
     urlencoding::decode(value)
         .map(|decoded| decoded.into_owned())

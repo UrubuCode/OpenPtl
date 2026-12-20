@@ -1,13 +1,14 @@
-//! Desbloqueio do cofre por Ledger.
+//! Unlocking the vault with a Ledger.
 //!
-//! O aparelho espera o dono confirmar por até dois minutos. Por isso cada
-//! operação roda numa thread de bloqueio do runtime e em três tempos: pega o
-//! desafio com o cofre travado por um instante, fala com o Ledger SEM segurar
-//! o cofre, e só então volta a ele com a assinatura. Segurar o cofre durante a
-//! espera pararia o relógio de inatividade e todo o resto da interface.
+//! The device waits up to two minutes for the owner to confirm. That is why
+//! each operation runs on a blocking runtime thread and in three beats: it
+//! takes the challenge with the vault locked for an instant, talks to the
+//! Ledger WITHOUT holding the vault, and only then returns to it with the
+//! signature. Holding the vault during the wait would stop the inactivity
+//! clock and the rest of the interface.
 //!
-//! A assinatura nunca sai daqui: vive em `Zeroizing` entre o aparelho e o
-//! cofre, e nenhuma mensagem de erro a carrega.
+//! The signature never leaves here: it lives in `Zeroizing` between the
+//! device and the vault, and no error message carries it.
 
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -19,14 +20,15 @@ use crate::libs::ledger::{self, Transport};
 use crate::libs::models::VaultStatus;
 use crate::libs::vault::{LedgerInfo, VaultManager};
 
-/// O que a interface precisa saber para oferecer o Ledger.
+/// What the interface needs to know to offer the Ledger.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LedgerAvailability {
-    /// Há transporte nesta plataforma. No celular é sempre falso.
+    /// There is a transport on this platform. On mobile it is always false.
     pub supported: bool,
-    /// O cofre selecionado tem `ledger.bin`.
+    /// The selected vault has a `ledger.bin`.
     pub enabled: bool,
-    /// Endereço da carteira que abre o cofre, para o dono reconhecê-la.
+    /// Address of the wallet that opens the vault, so the owner can recognize
+    /// it.
     pub address: String,
 }
 
@@ -43,7 +45,7 @@ impl Backend {
         }
     }
 
-    /// Abre o cofre selecionado com o Ledger conectado.
+    /// Opens the selected vault with the connected Ledger.
     pub fn ledger_unlock<F>(&self, on_done: F)
     where
         F: FnOnce(Result<VaultStatus>) + Send + 'static,
@@ -53,8 +55,8 @@ impl Backend {
             .spawn_blocking(move || on_done(unlock(&vault, ledger::open_transport)));
     }
 
-    /// Ativa o Ledger no cofre aberto. A senha mestre é conferida antes de o
-    /// aparelho ser chamado.
+    /// Enables the Ledger on the open vault. The master password is checked
+    /// before the device is called.
     pub fn ledger_enable<F>(&self, password: String, on_done: F)
     where
         F: FnOnce(Result<LedgerInfo>) + Send + 'static,
@@ -65,7 +67,7 @@ impl Backend {
             .spawn_blocking(move || on_done(enable(&vault, &password, ledger::open_transport)));
     }
 
-    /// Apaga o `ledger.bin`. A senha continua abrindo o cofre.
+    /// Deletes `ledger.bin`. The password still opens the vault.
     pub fn ledger_disable<F>(&self, on_done: F)
     where
         F: FnOnce(Result<()>) + Send + 'static,
@@ -98,15 +100,15 @@ fn enable(
     open: impl FnOnce() -> Opened,
 ) -> Result<LedgerInfo> {
     if !ledger::transport_available() {
-        return Err(anyhow!("Ledger indisponível nesta plataforma"));
+        return Err(anyhow!("Ledger unavailable on this platform"));
     }
     let challenge = locked(vault)?.ledger_begin_enable(password)?;
 
     let mut transport = open()?;
     let address = ledger::address(transport.as_mut(), &challenge.path)?;
-    // Duas vezes, como o `chaves` faz: se o aparelho não assinar sempre igual,
-    // a assinatura não serve de chave, e é melhor saber agora do que na hora
-    // de abrir o cofre.
+    // Twice, as `chaves` does: if the device does not always sign the same
+    // way, the signature is no good as a key, and it is better to find out
+    // now than when opening the vault.
     let first =
         ledger::sign_personal_message(transport.as_mut(), &challenge.path, &challenge.message)?;
     let second =
@@ -114,7 +116,7 @@ fn enable(
     drop(transport);
     if *first != *second {
         return Err(anyhow!(
-            "O Ledger deu assinaturas diferentes; não é seguro usá-lo como chave"
+            "The Ledger gave different signatures; it is not safe to use it as a key"
         ));
     }
 
@@ -124,7 +126,7 @@ fn enable(
 fn locked(vault: &Mutex<VaultManager>) -> Result<MutexGuard<'_, VaultManager>> {
     vault
         .lock()
-        .map_err(|_| anyhow!("Estado do cofre ficou inconsistente"))
+        .map_err(|_| anyhow!("Vault state became inconsistent"))
 }
 
 #[cfg(test)]
@@ -135,7 +137,7 @@ mod tests {
     const PASSWORD: &str = "senha-mestre-longa";
 
     fn vault_in(dir: &tempfile::TempDir) -> Mutex<VaultManager> {
-        let mut vault = VaultManager::open_at(dir.path().join("cofre")).expect("abrir");
+        let mut vault = VaultManager::open_at(dir.path().join("cofre")).expect("open");
         vault.init(PASSWORD.to_string()).expect("init");
         Mutex::new(vault)
     }
@@ -149,20 +151,20 @@ mod tests {
         let dir = tempfile::tempdir().expect("temp dir");
         let vault = vault_in(&dir);
 
-        let info = enable(&vault, PASSWORD, fake(9)).expect("ativar");
+        let info = enable(&vault, PASSWORD, fake(9)).expect("enable");
         assert_eq!(info.address, FAKE_ADDRESS);
 
         locked(&vault).unwrap().lock();
-        let status = unlock(&vault, fake(9)).expect("abrir pelo Ledger");
+        let status = unlock(&vault, fake(9)).expect("open with the Ledger");
         assert!(!status.locked);
 
         locked(&vault).unwrap().lock();
-        assert!(unlock(&vault, fake(1)).is_err(), "outra carteira");
+        assert!(unlock(&vault, fake(1)).is_err(), "another wallet");
         assert!(locked(&vault).unwrap().status().unwrap().locked);
         locked(&vault)
             .unwrap()
             .unlock(PASSWORD.to_string())
-            .expect("a senha continua abrindo");
+            .expect("the password still opens it");
     }
 
     #[test]
@@ -170,11 +172,12 @@ mod tests {
         let dir = tempfile::tempdir().expect("temp dir");
         let vault = vault_in(&dir);
 
-        let never = || -> Opened { panic!("o Ledger nao pode ser chamado com a senha errada") };
+        let never =
+            || -> Opened { panic!("the Ledger must not be called with the wrong password") };
         assert!(enable(&vault, "senha-errada-longa", never).is_err());
         assert!(!locked(&vault).unwrap().ledger_enabled());
 
-        let never = || -> Opened { panic!("sem ledger.bin nao ha o que assinar") };
+        let never = || -> Opened { panic!("without ledger.bin there is nothing to sign") };
         locked(&vault).unwrap().lock();
         assert!(unlock(&vault, never).is_err());
     }
@@ -184,7 +187,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("temp dir");
         let vault = vault_in(&dir);
 
-        let absent = || -> Opened { Err(anyhow!("Ledger não encontrado")) };
+        let absent = || -> Opened { Err(anyhow!("Ledger not found")) };
         assert!(enable(&vault, PASSWORD, absent).is_err());
         assert!(!locked(&vault).unwrap().ledger_enabled());
     }

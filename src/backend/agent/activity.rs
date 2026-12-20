@@ -1,5 +1,6 @@
-//! O que a IA fez, para o usuário acompanhar. Só em memória, e some ao trancar:
-//! comando e saída podem conter segredo, e por isso também não vão ao diário.
+//! What the AI did, so the user can follow along. In memory only, and gone on
+//! lock: command and output may contain a secret, which is also why they do not
+//! go to the journal.
 
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -8,7 +9,8 @@ use std::sync::{Mutex, MutexGuard};
 use crate::libs::cancel::CancelToken;
 
 const CAPACITY: usize = 200;
-/// Da saída guardada para a tela. A IA recebe mais que isto.
+/// How much of the stored output goes to the screen. The AI receives more
+/// than this.
 const SHOWN_OUTPUT: usize = 8 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -17,7 +19,7 @@ pub struct AgentEvent {
     pub time: String,
     pub agent: String,
     pub server: String,
-    /// O comando, ou o que se tentou fazer.
+    /// The command, or what was attempted.
     pub action: String,
     pub outcome: String,
     pub output: String,
@@ -33,7 +35,7 @@ pub(super) struct Activity {
 struct Log {
     events: VecDeque<AgentEvent>,
     last_id: u64,
-    /// Sinal do cofre a que a lista pertence.
+    /// Signal of the vault the list belongs to.
     vault: CancelToken,
 }
 
@@ -55,7 +57,7 @@ impl Activity {
             agent: agent.to_string(),
             server: server.to_string(),
             action: action.to_string(),
-            outcome: "aguardando você".into(),
+            outcome: "waiting for you".into(),
             output: String::new(),
         });
         log.events.truncate(CAPACITY);
@@ -77,7 +79,7 @@ impl Activity {
     }
 
     pub(super) fn revision(&self) -> u64 {
-        // Passa pela limpeza: trancar também é novidade para a tela.
+        // Goes through the cleanup: locking is news to the screen too.
         drop(self.lock());
         self.revision.load(Ordering::Relaxed)
     }
@@ -86,7 +88,7 @@ impl Activity {
         self.revision.fetch_add(1, Ordering::Relaxed);
     }
 
-    /// Esvazia a lista se o cofre a que ela pertence já trancou.
+    /// Empties the list if the vault it belongs to has already locked.
     fn lock(&self) -> MutexGuard<'_, Log> {
         let mut log = self.log.lock().unwrap_or_else(|broken| broken.into_inner());
         if log.vault.is_cancelled() && !log.events.is_empty() {

@@ -1,21 +1,21 @@
-//! Moldura própria da janela de bloco destacado.
+//! The detached block window's own frame.
 //!
-//! A janela roda com `no-frame`, então arrastar, maximizar, minimizar e fechar
-//! precisam existir aqui. É o mesmo trabalho que `window_flow` faz para a
-//! janela principal, repetido porque `AppWindow` e `BlockWindow` são tipos
-//! distintos e os globais do Slint não atravessam janelas.
+//! The window runs with `no-frame`, so dragging, maximizing, minimizing and closing
+//! have to exist here. It is the same work `window_flow` does for the main
+//! window, repeated because `AppWindow` and `BlockWindow` are distinct types and
+//! Slint globals do not cross windows.
 
 use slint::{ComponentHandle, LogicalPosition};
 
 use super::BlockWindow;
 
-/// Liga arrastar e os três botões de janela.
+/// Wires up dragging and the three window buttons.
 pub fn bind(window: &BlockWindow) {
-    // Onde a janela estava quando o gesto começou.
+    // Where the window was when the gesture started.
     //
-    // Guardado em vez de relido a cada movimento: `set_position` não tem
-    // efeito imediato, então reler logo em seguida devolvia o valor antigo e o
-    // deslocamento entrava duas vezes — era o que fazia a janela tremer.
+    // Kept instead of re-read on every movement: `set_position` has no immediate
+    // effect, so re-reading right after returned the old value and the offset was
+    // applied twice — that was what made the window shake.
     let origin = std::rc::Rc::new(std::cell::Cell::new((0.0_f32, 0.0_f32)));
 
     let handle = window.as_weak();
@@ -37,8 +37,8 @@ pub fn bind(window: &BlockWindow) {
             return;
         };
 
-        // Arrastar uma janela maximizada a restaura, como manda o
-        // comportamento habitual do sistema.
+        // Dragging a maximized window restores it, as the usual system behaviour
+        // dictates.
         if window.window().is_maximized() {
             window.window().set_maximized(false);
             window.set_chrome_maximized(false);

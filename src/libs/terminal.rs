@@ -1,8 +1,8 @@
-//! Emulador de terminal: bytes do canal SSH viram grade de células.
+//! Terminal emulator: bytes from the SSH channel become a grid of cells.
 //!
-//! O trabalho pesado é do `alacritty_terminal` — grade, scrollback, seleção e
-//! as sequências de escape, que são muitas e cheias de casos de borda. Aqui só
-//! alimentamos o parser e traduzimos a grade para o que a interface desenha.
+//! The heavy lifting belongs to `alacritty_terminal` — grid, scrollback, selection and
+//! the escape sequences, which are many and full of edge cases. Here we only
+//! feed the parser and translate the grid into what the interface draws.
 
 use alacritty_terminal::event::{Event, EventListener, WindowSize};
 use alacritty_terminal::grid::Dimensions;
@@ -11,34 +11,34 @@ use alacritty_terminal::term::cell::Flags;
 use alacritty_terminal::term::{Config, Term};
 use alacritty_terminal::vte::ansi::{Color, NamedColor, Processor};
 
-/// Uma faixa de texto com a mesma cor e o mesmo peso.
+/// A run of text with the same colour and the same weight.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Span {
     pub text: String,
-    /// Índice na paleta ANSI de 16, `-1` para a cor padrão, `-2` para usar o
-    /// RGB ao lado. O cubo de 256 e o truecolor chegam já resolvidos em RGB.
+    /// Index in the 16-colour ANSI palette, `-1` for the default colour, `-2` to use the
+    /// RGB beside it. The 256 cube and truecolor arrive already resolved to RGB.
     pub foreground: i32,
     pub background: i32,
     pub foreground_rgb: (u8, u8, u8),
     pub background_rgb: (u8, u8, u8),
     pub bold: bool,
     pub inverse: bool,
-    /// Quantas células o trecho ocupa. A largura vem daqui e não do texto:
-    /// um caractere largo ocupa duas.
+    /// How many cells the run occupies. The width comes from here and not from the text:
+    /// a wide character takes two.
     pub cells: i32,
 }
 
-/// Uma linha da grade.
+/// A line of the grid.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Row {
     pub spans: Vec<Span>,
 }
 
-/// O `alacritty_terminal` exige um ouvinte de eventos.
+/// `alacritty_terminal` requires an event listener.
 ///
-/// Ignoramos todos de propósito, por enquanto: OSC 52 escreve na área de
-/// transferência e o relatório de título vem do servidor — saída de terminal é
-/// entrada hostil, e ligar isso sem política é vetor conhecido.
+/// We ignore all of them on purpose, for now: OSC 52 writes to the clipboard
+/// and the title report comes from the server — terminal output is hostile
+/// input, and wiring that up without a policy is a known vector.
 #[derive(Clone)]
 struct Silent;
 
@@ -46,7 +46,7 @@ impl EventListener for Silent {
     fn send_event(&self, _event: Event) {}
 }
 
-/// A grade de uma sessão.
+/// The grid of a session.
 pub struct Emulator {
     term: Term<Silent>,
     parser: Processor,
@@ -64,7 +64,7 @@ impl Emulator {
         }
     }
 
-    /// Alimenta o parser com o que chegou do canal.
+    /// Feeds the parser with what arrived from the channel.
     pub fn feed(&mut self, bytes: &[u8]) {
         self.parser.advance(&mut self.term, bytes);
     }
@@ -76,10 +76,10 @@ impl Emulator {
         });
     }
 
-    /// A grade visível, agrupada em faixas de mesmo estilo.
+    /// The visible grid, grouped into runs of the same style.
     ///
-    /// Agrupar aqui e não na interface é o que evita um elemento por célula:
-    /// uma linha de 200 colunas vira tipicamente dois ou três trechos.
+    /// Grouping here and not in the interface is what avoids one element per cell:
+    /// a 200-column line typically becomes two or three runs.
     pub fn rows(&self) -> Vec<Row> {
         let grid = self.term.grid();
         let columns = grid.columns();
@@ -91,8 +91,8 @@ impl Emulator {
             for column in 0..columns {
                 let cell = &grid[Line(line as i32)][Column(column)];
 
-                // A segunda metade de um caractere largo não é desenhada: ela
-                // só reserva a célula.
+                // The second half of a wide character is not drawn: it
+                // only reserves the cell.
                 if cell.flags.contains(Flags::WIDE_CHAR_SPACER) {
                     continue;
                 }
@@ -113,7 +113,7 @@ impl Emulator {
                 }
             }
 
-            // Espaço à direita não precisa viajar para a interface.
+            // Trailing space does not need to travel to the interface.
             if let Some(last) = spans.last_mut() {
                 if last.text.chars().all(|ch| ch == ' ') && spans.len() > 1 {
                     spans.pop();
@@ -126,12 +126,12 @@ impl Emulator {
         out
     }
 
-    /// Onde está o cursor, em (coluna, linha).
+    /// Where the cursor is, as (column, line).
     ///
-    /// O programa remoto pediu colagem entre colchetes?
+    /// Did the remote program ask for bracketed paste?
     ///
-    /// Quando pede, o conteúdo colado vai envolvido em `ESC[200~` e
-    /// `ESC[201~`, e aí o shell o trata como texto em vez de executar.
+    /// When it asks, the pasted content goes wrapped in `ESC[200~` and
+    /// `ESC[201~`, and then the shell treats it as text instead of executing it.
     pub fn bracketed_paste(&self) -> bool {
         self.term
             .mode()
@@ -144,7 +144,7 @@ impl Emulator {
     }
 }
 
-/// Tamanho da grade, como o `alacritty_terminal` o quer.
+/// Size of the grid, as `alacritty_terminal` wants it.
 struct TermSize {
     columns: usize,
     screen_lines: usize,
@@ -175,7 +175,7 @@ impl From<TermSize> for WindowSize {
     }
 }
 
-/// O estilo de uma célula, já traduzido.
+/// The style of a cell, already translated.
 struct CellStyle {
     foreground: i32,
     background: i32,
@@ -222,10 +222,10 @@ impl CellStyle {
     }
 }
 
-/// Converte a cor do alacritty para o par (índice, RGB) que a interface usa.
+/// Converts the alacritty colour to the (index, RGB) pair the interface uses.
 ///
-/// A paleta de 16 fica como índice para o tema poder escolher os tons; o cubo
-/// de 256 e o truecolor viram RGB, porque não cabem numa paleta de 16.
+/// The 16-colour palette stays as an index so the theme can choose the tones; the 256
+/// cube and truecolor become RGB, because they do not fit in a 16-colour palette.
 fn translate(color: Color) -> (i32, (u8, u8, u8)) {
     match color {
         Color::Named(named) => match named {
@@ -256,7 +256,7 @@ fn translate(color: Color) -> (i32, (u8, u8, u8)) {
     }
 }
 
-/// O cubo de 256 cores do xterm, resolvido em RGB.
+/// The xterm 256-colour cube, resolved to RGB.
 fn xterm256(index: u8) -> (u8, u8, u8) {
     match index {
         16..=231 => {
@@ -297,7 +297,7 @@ mod tests {
         assert!(text_of(&term.rows()).starts_with("ola mundo"));
     }
 
-    /// Quebra de linha move o cursor, nao concatena.
+    /// A line break moves the cursor, it does not concatenate.
     #[test]
     fn a_newline_starts_another_row() {
         let mut term = Emulator::new(20, 4);
@@ -308,7 +308,7 @@ mod tests {
         assert!(rows[1].spans[0].text.starts_with("segunda"));
     }
 
-    /// Sequencia de cor vira trecho separado, com indice de paleta.
+    /// A colour sequence becomes a separate run, with a palette index.
     #[test]
     fn a_color_escape_splits_the_line_into_spans() {
         let mut term = Emulator::new(40, 2);
@@ -321,7 +321,7 @@ mod tests {
         assert_eq!(spans[1].text, "vermelho");
     }
 
-    /// Truecolor nao cabe na paleta de 16 e chega resolvido em RGB.
+    /// Truecolor does not fit in the 16-colour palette and arrives resolved to RGB.
     #[test]
     fn truecolor_arrives_as_rgb() {
         let mut term = Emulator::new(40, 2);
@@ -332,7 +332,7 @@ mod tests {
         assert_eq!(span.foreground_rgb, (10, 20, 30));
     }
 
-    /// Negrito e marcado, para a interface escolher o peso.
+    /// Bold is marked, so the interface chooses the weight.
     #[test]
     fn bold_is_reported() {
         let mut term = Emulator::new(20, 2);
@@ -340,7 +340,7 @@ mod tests {
         assert!(term.rows()[0].spans[0].bold);
     }
 
-    /// Limpar a tela apaga de verdade, e nao so rola.
+    /// Clearing the screen really erases, and does not just scroll.
     #[test]
     fn clearing_the_screen_empties_the_grid() {
         let mut term = Emulator::new(20, 4);
@@ -349,7 +349,7 @@ mod tests {
         assert_eq!(text_of(&term.rows()), "");
     }
 
-    /// Redimensionar mantem o conteudo visivel.
+    /// Resizing keeps the visible content.
     #[test]
     fn resizing_keeps_the_content() {
         let mut term = Emulator::new(20, 4);
@@ -358,7 +358,7 @@ mod tests {
         assert!(text_of(&term.rows()).contains("persistente"));
     }
 
-    /// O cursor acompanha o que foi escrito.
+    /// The cursor follows what was written.
     #[test]
     fn the_cursor_follows_the_text() {
         let mut term = Emulator::new(20, 4);

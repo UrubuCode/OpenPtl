@@ -1,14 +1,14 @@
-//! Maximizar um bloco.
+//! Maximizing a block.
 //!
-//! Em arquivo próprio porque `workspace_flow` já está no limite de linhas e
-//! cuida de outra coisa: abas, arrasto e o ciclo de vida dos blocos.
+//! In its own file because `workspace_flow` is already at the line limit and
+//! handles something else: tabs, dragging and the life cycle of the blocks.
 
 use slint::ComponentHandle;
 
 use super::workspace_flow::{active_tab_mut, publish, STATE};
 use super::{AppWindow, WorkspaceStore};
 
-/// Liga maximizar e arrumar.
+/// Wires maximize and tidy.
 pub fn bind(window: &AppWindow) {
     let handle = window.as_weak();
     window.global::<WorkspaceStore>().on_blocks_tidied(move || {
@@ -23,12 +23,12 @@ pub fn bind(window: &AppWindow) {
             };
             let slots = super::workspace_layout::tidy(width, height, tab.blocks.len());
             for (block, slot) in tab.blocks.iter_mut().zip(slots) {
-                // Arrumar tem de desminimizar: um bloco com vaga no mosaico e
-                // ainda enrolado deixa um buraco na grade.
+                // Tidying has to unminimize: a block with a slot in the tiling
+                // that is still rolled up leaves a hole in the grid.
                 block.minimized = false;
-                // E sai do modo cheio: o mosaico substituiu o retangulo
-                // guardado, entao "restaurar" devolveria o bloco a um tamanho
-                // que o usuario nunca escolheu.
+                // And it leaves full mode: the tiling replaced the stored
+                // rectangle, so "restore" would return the block to a size the
+                // user never chose.
                 block.restore = None;
                 (block.x, block.y, block.width, block.height) = slot;
             }
@@ -55,7 +55,7 @@ pub fn bind(window: &AppWindow) {
                 };
 
                 match block.restore.take() {
-                    // Segundo clique: volta exatamente ao retângulo anterior.
+                    // Second click: goes back exactly to the previous rectangle.
                     Some((x, y, width, height)) => {
                         block.x = x;
                         block.y = y;
@@ -64,8 +64,8 @@ pub fn bind(window: &AppWindow) {
                     }
                     None => {
                         block.restore = Some((block.x, block.y, block.width, block.height));
-                        // Maximizar desminimiza: um bloco em modo cheio e ainda
-                        // enrolado seria uma barra atravessando o canvas.
+                        // Maximizing unminimizes: a block in full mode that is
+                        // still rolled up would be a bar crossing the canvas.
                         block.minimized = false;
                         block.x = 0.0;
                         block.y = 0.0;

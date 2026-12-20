@@ -1,4 +1,4 @@
-//! "Personalizar cofre": nome, imagem, cor e ícone do cofre em uso.
+//! "Customize vault": name, picture, colour and icon of the vault in use.
 
 use std::cell::RefCell;
 use std::path::Path;
@@ -10,9 +10,10 @@ use slint::{ComponentHandle, Image, Rgba8Pixel, SharedPixelBuffer, SharedString}
 use super::bridge::{refresh_vaults, report};
 use super::{AppWindow, VaultStore};
 use crate::backend::Backend;
+use crate::lang;
 use crate::libs::vault_looks::{self, ImageChange};
 
-/// A imagem escolhida só vai para o disco no "Salvar".
+/// The chosen picture only goes to disk on "Save".
 type Pending = Rc<RefCell<ImageChange>>;
 
 pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
@@ -50,7 +51,7 @@ fn bind_picture(window: &AppWindow, pending: Pending) {
     let choosing = Rc::clone(&pending);
     window.global::<VaultStore>().on_picture_requested(move || {
         let chosen = rfd::FileDialog::new()
-            .add_filter("Imagem", &["png", "jpg", "jpeg"])
+            .add_filter(lang::tr("Image"), &["png", "jpg", "jpeg"])
             .pick_file();
         let (Some(window), Some(path)) = (handle.upgrade(), chosen) else {
             return;

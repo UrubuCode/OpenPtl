@@ -1,9 +1,9 @@
-//! Fluxo das sessões SSH: conectar, confirmar host, teclado e tamanho.
+//! SSH sessions flow: connect, confirm host, keyboard and size.
 //!
-//! Escreve só no `SessionStore`. A regra do produto está aqui, visível: host
-//! desconhecido NÃO conecta — a interface mostra a impressão digital e espera a
-//! confirmação, e só então a chave vai para o cofre e a conexão é tentada de
-//! novo.
+//! Writes only to the `SessionStore`. The product rule is here, in plain sight:
+//! an unknown host does NOT connect — the interface shows the fingerprint and
+//! waits for confirmation, and only then does the key go to the vault and the
+//! connection is tried again.
 
 use std::sync::{Arc, Mutex};
 
@@ -14,12 +14,13 @@ use super::{
     TermSpan,
 };
 use crate::backend::Backend;
+use crate::lang;
 use crate::libs::known_hosts::TrustedHost;
 
-/// O host que está esperando confirmação, e qual sessão o pediu.
+/// The host waiting for confirmation, and which session asked for it.
 ///
-/// Guardado em Rust e não no global: a chave apresentada não é dado de
-/// apresentação, e a interface só precisa da impressão digital.
+/// Kept in Rust and not in the global: the presented key is not presentation
+/// data, and the interface only needs the fingerprint.
 #[derive(Default)]
 struct PendingHost {
     session_id: String,
@@ -29,9 +30,9 @@ struct PendingHost {
 pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
     let pending: Arc<Mutex<PendingHost>> = Arc::new(Mutex::new(PendingHost::default()));
 
-    // A saida chega numa tarefa da runtime; o Slint so pode ser tocado no laco
-    // de eventos dele. `upgrade_in_event_loop` e a ponte que o CLAUDE.md manda
-    // usar, e `as_weak` evita o ciclo que vazaria a janela.
+    // The output arrives in a runtime task; Slint can only be touched in its
+    // own event loop. `upgrade_in_event_loop` is the bridge CLAUDE.md says to
+    // use, and `as_weak` avoids the cycle that would leak the window.
     let handle = window.as_weak();
     let facade = Arc::clone(&backend);
     let slot_for_redraw = Arc::clone(&pending);
@@ -40,8 +41,9 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
         let slot_for_redraw = Arc::clone(&slot_for_redraw);
         let _ = handle.upgrade_in_event_loop(move |window| {
             refresh_terminal(&window, &facade, &slot_for_redraw);
-            // As janelas destacadas mostram a MESMA sessao: o aviso e um so e
-            // precisa alcancar todas, senao a destacada abre e congela.
+            // Detached windows show the SAME session: the notice is a single one
+            // and has to reach all of them, otherwise the detached one opens and
+            // freezes.
             super::detach_flow::refresh(&window, &facade);
             super::files_flow::refresh(&window, &facade);
         });
@@ -57,10 +59,10 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
             }
         });
 
-    // "Abrir arquivos" e um pedido DIFERENTE, nao o mesmo com outro rotulo: o
-    // mesmo perfil costuma suportar SSH e SFTP, e so o clique diz qual deles o
-    // usuario quer. Os dois chamarem `connect-requested` jogava a escolha fora
-    // e sempre abria terminal.
+    // "Open files" is a DIFFERENT request, not the same with another label:
+    // the same profile usually supports SSH and SFTP, and only the click says
+    // which one the user wants. Having both call `connect-requested` threw the
+    // choice away and always opened a terminal.
     let handle = window.as_weak();
     let facade = Arc::clone(&backend);
     window
@@ -93,12 +95,14 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
             store.set_challenge(HostChallenge::default());
 
             if let Err(error) = facade.trust_host(&host) {
-                store.set_status_message(format!("Falha ao gravar o host: {}", error).into());
+                store.set_status_message(
+                    lang::tr_args("Could not save the host: {}", &[&error]).into(),
+                );
                 return;
             }
 
-            // Grava e tenta de novo, no mesmo bloco: agora a chave esta no
-            // cofre e o verificador a reconhece.
+            // Saves and tries again, in the same block: now the key is in the
+            // vault and the verifier recognizes it.
             facade.session_retry(&session_id);
             super::connect_flow::publish(&window, &facade);
         });
@@ -126,8 +130,9 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
             let Some(window) = handle.upgrade() else {
                 return;
             };
-            // O PRIMEIRO parametro e o texto digitado, nao o id: o bloco chama
-            // `terminal-input-sent(text, ctrl, alt)`. A sessao vem do store.
+            // The FIRST parameter is the typed text, not the id: the block calls
+            // `terminal-input-sent(text, ctrl, alt)`. The session comes from the
+            // store.
             let session = window.global::<SessionStore>().get_active().to_string();
             if session.is_empty() {
                 return;
@@ -187,19 +192,20 @@ fn refresh_rows(window: &AppWindow, backend: &Backend) {
         .set_rows(ModelRc::new(VecModel::from(rows)));
 }
 
-/// Publica a grade da sessão ativa, e trata o que chegou do segundo plano.
+/// Publishes the active session's grid, and handles what arrived from the
+/// background.
 fn refresh_terminal(window: &AppWindow, backend: &Backend, pending: &Mutex<PendingHost>) {
     super::connect_flow::publish(window, backend);
 
-    // Um host esperando confirmacao chega por aqui: a tarefa assincrona o
-    // enfileira e avisa, e e neste ponto, ja no laco de eventos, que a modal
-    // pode ser aberta.
+    // A host waiting for confirmation arrives here: the async task queues it
+    // and signals, and it is at this point, already in the event loop, that
+    // the modal can be opened.
     if let Some((session_id, detail)) = backend.take_pending_challenge() {
         let store = window.global::<SessionStore>();
 
-        // A chave apresentada fica em Rust, nao no global: a interface so
-        // precisa da impressao digital, e a chave e o que sera gravado se o
-        // usuario aceitar.
+        // The presented key stays in Rust, not in the global: the interface
+        // only needs the fingerprint, and the key is what will be written if
+        // the user accepts.
         if let Ok(mut slot) = pending.lock() {
             slot.session_id = session_id.clone();
             slot.host = Some(detail.presented.clone());
@@ -221,8 +227,8 @@ fn refresh_terminal(window: &AppWindow, backend: &Backend, pending: &Mutex<Pendi
         return;
     }
 
-    // Enquanto nao ha grade, o bloco mostra o estado em texto: ficar vazio
-    // durante o handshake parecia que nada tinha acontecido.
+    // While there is no grid, the block shows the state as text: staying
+    // empty during the handshake looked like nothing had happened.
     if let Some(status) = backend.session_status(&session) {
         window
             .global::<SessionStore>()
@@ -251,7 +257,7 @@ fn rgb((r, g, b): (u8, u8, u8)) -> slint::Color {
     slint::Color::from_rgb_u8(r, g, b)
 }
 
-/// Uma linha de texto sem cor, para mostrar estado onde a grade ainda não há.
+/// A line of text with no colour, to show state where there is no grid yet.
 pub(super) fn plain_line(text: &str) -> TermLine {
     TermLine {
         spans: ModelRc::new(VecModel::from(vec![TermSpan {
@@ -267,7 +273,7 @@ pub(super) fn plain_line(text: &str) -> TermLine {
     }
 }
 
-/// Uma linha da grade, como o Slint a desenha.
+/// A row of the grid, as Slint draws it.
 pub(super) fn to_term_line(row: crate::libs::terminal::Row) -> TermLine {
     TermLine {
         spans: ModelRc::new(VecModel::from(
@@ -288,7 +294,7 @@ pub(super) fn to_term_line(row: crate::libs::terminal::Row) -> TermLine {
     }
 }
 
-/// Resolve a tecla entre atalho do aplicativo e entrada para o shell.
+/// Resolves the key between an application shortcut and input for the shell.
 pub(super) fn send_key(
     backend: &Backend,
     session: &str,
@@ -300,19 +306,21 @@ pub(super) fn send_key(
     use crate::libs::shortcuts::Shortcut;
     use crate::libs::terminal_keys::encode;
 
-    // O atalho configurado vem primeiro: se o usuário trocou "colar" para
-    // outra tecla, é a dele que vale, e não a combinação de fábrica que
-    // estava embutida no tradutor de teclas.
+    // The configured shortcut comes first: if the user changed "paste" to
+    // another key, theirs is the one that counts, not the factory combination
+    // that was built into the key translator.
     match super::shortcuts_flow::terminal_action(text, ctrl, shift, alt) {
         Some(Shortcut::TerminalPaste) => return paste(backend, session),
-        // Copiar espera a seleção de texto, que ainda não existe no terminal.
+        // Copy waits for text selection, which does not exist in the terminal
+        // yet.
         Some(Shortcut::TerminalCopy) => return,
         _ => {}
     }
 
-    // Shift+Insert cola e fica fora da tabela: é o atalho tradicional do X, e
-    // muita gente só conhece esse. Oferecê-lo para redefinição seria oferecer
-    // também a chance de perder um costume que não é nosso.
+    // Shift+Insert pastes and stays out of the table: it is the traditional X
+    // shortcut, and many people only know that one. Offering it for
+    // redefinition would also offer the chance to lose a habit that is not
+    // ours.
     if shift && text == "\u{F727}" {
         return paste(backend, session);
     }
@@ -323,7 +331,7 @@ pub(super) fn send_key(
     }
 }
 
-/// Cola o conteúdo da área de transferência na sessão.
+/// Pastes the clipboard content into the session.
 fn paste(backend: &Backend, session: &str) {
     let bytes = super::clipboard::paste_bytes();
     if !bytes.is_empty() {
@@ -331,11 +339,12 @@ fn paste(backend: &Backend, session: &str) {
     }
 }
 
-/// Abre uma sessão e o bloco que a mostra.
+/// Opens a session and the block that shows it.
 ///
-/// O bloco abre AGORA, com a sessão em "conectando", e o handshake segue em
-/// segundo plano: fazê-lo aqui congelava a janela os segundos que a conexão
-/// levasse, e o usuário não via nada acontecer nem sabia se o clique pegou.
+/// The block opens NOW, with the session in "connecting", and the handshake
+/// goes on in the background: doing it here froze the window for as many
+/// seconds as the connection took, and the user saw nothing happen and did
+/// not know whether the click registered.
 fn start_session(window: &AppWindow, backend: &Backend, profile_id: &str, browse_only: bool) {
     let store = window.global::<SessionStore>();
 
@@ -347,7 +356,7 @@ fn start_session(window: &AppWindow, backend: &Backend, profile_id: &str, browse
             let label = backend
                 .connection(profile_id)
                 .map(|profile| format!("{}@{}", profile.username, profile.host))
-                .unwrap_or_else(|_| "Sessao".to_string());
+                .unwrap_or_else(|_| lang::tr("Session"));
 
             let kind = if browse_only || backend.profile_is_browsing(profile_id) {
                 BlockKind::Files

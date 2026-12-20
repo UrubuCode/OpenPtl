@@ -1,9 +1,9 @@
-//! Índice dos cofres locais.
+//! Index of the local vaults.
 //!
-//! Cada cofre é um diretório completo em `OpenPtl/vaults/<id>`, com o próprio
-//! `openptl.bin`, log de mutações e pasta remota. Separar por diretório — e
-//! não por prefixo de arquivo — é o que permitirá acrescentar cofres de origem
-//! remota depois, já que um cofre inteiro passa a ser uma unidade movível.
+//! Each vault is a complete directory at `OpenPtl/vaults/<id>`, with its own
+//! `openptl.bin`, mutation log and remote folder. Separating by directory — and
+//! not by file prefix — is what will allow adding vaults of remote
+//! origin later, since a whole vault becomes a movable unit.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -30,16 +30,16 @@ pub struct VaultRegistry {
 }
 
 impl VaultRegistry {
-    /// Resolve o diretório de dados pelo padrão do sistema.
+    /// Resolves the data directory by the system default.
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     pub fn new() -> Result<Self> {
-        // Para ensaiar com um cofre descartável.
+        // To rehearse with a disposable vault.
         #[cfg(debug_assertions)]
         if let Some(dir) = std::env::var_os("OPENPTL_E2E_DIR") {
             return Self::new_in(PathBuf::from(dir));
         }
         let dirs = ProjectDirs::from("com", "urubucode", "openptl")
-            .ok_or_else(|| anyhow!("Nao foi possivel resolver diretorio de dados do aplicativo"))?;
+            .ok_or_else(|| anyhow!("Could not resolve the application data directory"))?;
         Self::new_in(dirs.data_dir().to_path_buf())
     }
 
@@ -47,7 +47,7 @@ impl VaultRegistry {
         let storage_root = data_dir.join(STORAGE_DIR_NAME);
         let vaults_root = storage_root.join(VAULTS_DIR_NAME);
         fs::create_dir_all(&vaults_root)
-            .with_context(|| format!("Falha ao criar diretorio {}", vaults_root.display()))?;
+            .with_context(|| format!("Failed to create directory {}", vaults_root.display()))?;
 
         let registry_path = storage_root.join(VAULTS_REGISTRY_FILE_NAME);
         let payload = if registry_path.exists() {
@@ -71,11 +71,11 @@ impl VaultRegistry {
         Ok(registry)
     }
 
-    /// Apaga restos de instalações anteriores que nenhuma versão atual lê.
+    /// Deletes leftovers from earlier installations that no current version reads.
     ///
-    /// São o `vault.enc.json` do tempo do Tauri e a pasta `default` do layout
-    /// que precedeu os cofres por diretório. Falhar aqui não interrompe a
-    /// abertura: é limpeza, não pré-requisito.
+    /// They are the `vault.enc.json` from the Tauri days and the `default` folder of the layout
+    /// that preceded vaults by directory. Failing here does not interrupt
+    /// opening: it is cleanup, not a prerequisite.
     fn purge_legacy_artifacts(&self) {
         if let Some(data_dir) = self.storage_root.parent() {
             let _ = fs::remove_file(data_dir.join(LEGACY_VAULT_FILE_NAME));
@@ -87,11 +87,11 @@ impl VaultRegistry {
         }
     }
 
-    /// Tira do índice os cofres que esta versão não sabe abrir.
+    /// Takes out of the index the vaults this version does not know how to open.
     ///
-    /// O diretório é MOVIDO de lado, não apagado. A versão fica num campo em
-    /// claro e sem MAC do `openptl.bin`: apagar com base nela significava que um
-    /// byte corrompido — ou adulterado de fora — destruía o cofre inteiro.
+    /// The directory is MOVED aside, not deleted. The version sits in a plaintext field
+    /// with no MAC in `openptl.bin`: deleting on its word meant a corrupted byte
+    /// — or one tampered with from outside — destroyed the whole vault.
     fn drop_outdated_vaults(&mut self) -> Result<()> {
         let outdated: Vec<String> = self
             .payload
@@ -114,17 +114,17 @@ impl VaultRegistry {
         self.persist()
     }
 
-    /// Move uma instalação de cofre único para dentro de `vaults/<id>`.
+    /// Moves a single-vault installation into `vaults/<id>`.
     ///
-    /// Sem isto o usuário perderia o cofre ao atualizar: os arquivos soltos na
-    /// raiz deixariam de ser encontrados e pareceriam um cofre inexistente.
+    /// Without this the user would lose the vault on updating: the files loose in the
+    /// root would stop being found and would look like a nonexistent vault.
     fn adopt_single_vault_layout(&mut self) -> Result<()> {
         if !self.storage_root.join(OPENPTL_FILE_NAME).exists() {
             return Ok(());
         }
 
-        // Cofre único gravado no formato anterior: adotá-lo só adiaria o erro
-        // para a tela de senha, que não teria como abri-lo.
+        // Single vault written in the previous format: adopting it would only postpone the error
+        // to the password screen, which would have no way to open it.
         if is_outdated_vault(&self.storage_root) {
             return self.discard_single_vault_layout();
         }
@@ -132,10 +132,10 @@ impl VaultRegistry {
         let entry = self.new_entry(DEFAULT_VAULT_LABEL);
         let target = self.vaults_root.join(&entry.id);
         fs::create_dir_all(&target)
-            .with_context(|| format!("Falha ao criar diretorio {}", target.display()))?;
+            .with_context(|| format!("Failed to create directory {}", target.display()))?;
 
         for item in fs::read_dir(&self.storage_root)
-            .with_context(|| format!("Falha ao listar {}", self.storage_root.display()))?
+            .with_context(|| format!("Failed to list {}", self.storage_root.display()))?
         {
             let path = item?.path();
             if path.is_dir() {
@@ -144,13 +144,13 @@ impl VaultRegistry {
             let Some(name) = path.file_name() else {
                 continue;
             };
-            // Só os arquivos do cofre. O `known_hosts` em claro é regenerado no
-            // desbloqueio, e restos do instalador antigo não viajam junto.
+            // Only the vault's files. The clear `known_hosts` is regenerated on
+            // unlock, and leftovers of the old installer do not travel along.
             if name == VAULTS_REGISTRY_FILE_NAME || !is_bin_file_name(&name.to_string_lossy()) {
                 continue;
             }
             fs::rename(&path, target.join(name))
-                .with_context(|| format!("Falha ao mover {}", path.display()))?;
+                .with_context(|| format!("Failed to move {}", path.display()))?;
         }
 
         let mut adopted = entry;
@@ -160,22 +160,22 @@ impl VaultRegistry {
         self.persist()
     }
 
-    /// Apaga os arquivos soltos na raiz do cofre único antigo.
-    /// Tira do caminho um cofre único que esta versão não abre.
+    /// Deletes the loose files at the root of the old single vault.
+    /// Gets a single vault this version does not open out of the way.
     ///
-    /// Os arquivos são MOVIDOS para `incompativel-<epoch>/`, não apagados. A
-    /// decisão vem de `is_outdated_vault`, que lê o campo `version` do
-    /// `openptl.bin` — texto claro e sem MAC. Apagar com base nele significava
-    /// que um byte corrompido, ou adulterado de fora, destruía o cofre inteiro.
-    /// É a mesma regra que `drop_outdated_vaults` já seguia; este caminho tinha
-    /// ficado para trás.
+    /// The files are MOVED to `incompativel-<epoch>/`, not deleted. The
+    /// decision comes from `is_outdated_vault`, which reads the `version` field of
+    /// `openptl.bin` — plaintext with no MAC. Deleting on its basis meant
+    /// that a corrupted byte, or one tampered with from outside, destroyed the whole vault.
+    /// It is the same rule `drop_outdated_vaults` already followed; this path had
+    /// been left behind.
     fn discard_single_vault_layout(&self) -> Result<()> {
         let target = self
             .storage_root
             .join(format!("incompativel-{}", Utc::now().timestamp()));
 
         for item in fs::read_dir(&self.storage_root)
-            .with_context(|| format!("Falha ao listar {}", self.storage_root.display()))?
+            .with_context(|| format!("Failed to list {}", self.storage_root.display()))?
         {
             let path = item?.path();
             if path.is_dir() {
@@ -192,15 +192,15 @@ impl VaultRegistry {
             }
 
             fs::create_dir_all(&target)
-                .with_context(|| format!("Falha ao criar {}", target.display()))?;
+                .with_context(|| format!("Failed to create {}", target.display()))?;
             fs::rename(&path, target.join(&name))
-                .with_context(|| format!("Falha ao mover {}", path.display()))?;
+                .with_context(|| format!("Failed to move {}", path.display()))?;
         }
         Ok(())
     }
 
-    /// Descarta do índice cofres cujo diretório sumiu — apagados à mão, por
-    /// exemplo. Mantê-los faria a interface oferecer um cofre que não abre.
+    /// Drops from the index vaults whose directory vanished — deleted by hand, for
+    /// example. Keeping them would make the interface offer a vault that does not open.
     fn forget_missing(&mut self) -> Result<()> {
         let vaults_root = self.vaults_root.clone();
         let before = self.payload.vaults.len();
@@ -231,8 +231,8 @@ impl VaultRegistry {
 
     fn new_entry(&self, label: &str) -> VaultEntry {
         VaultEntry {
-            // v7 para que a listagem saia em ordem de criação sem guardar
-            // índice à parte.
+            // v7 so that the listing comes out in creation order without keeping
+            // a separate index.
             id: uuid::Uuid::now_v7().to_string(),
             label: normalize_label(label),
             created_at: Utc::now().timestamp(),
@@ -257,11 +257,11 @@ impl VaultRegistry {
             .cloned()
     }
 
-    /// Diretório do cofre selecionado, criado se ainda não existir.
+    /// Directory of the selected vault, created if it does not exist yet.
     pub fn selected_path(&self) -> Result<PathBuf> {
         let id = self
             .selected_id()
-            .ok_or_else(|| anyhow!("Nenhum cofre selecionado"))?;
+            .ok_or_else(|| anyhow!("No vault selected"))?;
         self.path_of(&id)
     }
 
@@ -271,23 +271,23 @@ impl VaultRegistry {
             .vaults
             .iter()
             .find(|item| item.id == id)
-            .ok_or_else(|| anyhow!("Cofre {} nao encontrado", id))?;
+            .ok_or_else(|| anyhow!("Vault {} not found", id))?;
         let path = self.vaults_root.join(&entry.id);
         fs::create_dir_all(&path)
-            .with_context(|| format!("Falha ao criar diretorio {}", path.display()))?;
+            .with_context(|| format!("Failed to create directory {}", path.display()))?;
         Ok(path)
     }
 
-    /// Adota um cofre que ja existe no Drive, com o id DELE.
+    /// Adopts a vault that already exists on Drive, with ITS id.
     ///
-    /// `create` sorteia um id novo, entao um segundo aparelho nunca apontava
-    /// para a mesma pasta remota: na pratica a sincronizacao era backup de um
-    /// aparelho so. O id e o nome do diretorio local e o da pasta remota, e e
-    /// o que mantem os dois lados alinhados.
+    /// `create` draws a new id, so a second device never pointed
+    /// to the same remote folder: in practice synchronization was a one-device
+    /// backup. The id is the name of the local directory and of the remote folder, and is
+    /// what keeps the two sides aligned.
     pub fn adopt_remote(&mut self, id: &str, label: &str) -> Result<VaultEntry> {
-        ensure_uuid(id, "cofre")?;
+        ensure_uuid(id, "vault")?;
         if self.payload.vaults.iter().any(|entry| entry.id == id) {
-            return Err(anyhow!("Este cofre ja esta neste aparelho"));
+            return Err(anyhow!("This vault is already on this device"));
         }
 
         let label = self.unique_label(label);
@@ -295,13 +295,13 @@ impl VaultRegistry {
             id: id.to_string(),
             label,
             created_at: Utc::now().timestamp(),
-            // Ainda nao: so depois de `init_from_remote_header` abrir com a
-            // senha mestre.
+            // Not yet: only after `init_from_remote_header` opens with the
+            // master password.
             initialized: false,
         };
 
         fs::create_dir_all(self.vaults_root.join(&entry.id))
-            .with_context(|| format!("Falha ao criar diretorio do cofre {}", entry.id))?;
+            .with_context(|| format!("Failed to create vault directory {}", entry.id))?;
 
         self.payload.selected = Some(entry.id.clone());
         self.payload.vaults.push(entry.clone());
@@ -309,7 +309,7 @@ impl VaultRegistry {
         Ok(entry)
     }
 
-    /// Rotulo livre: o do cofre remoto pode colidir com um local.
+    /// Free label: the remote vault's may collide with a local one.
     fn unique_label(&self, label: &str) -> String {
         let base = normalize_label(label);
         let base = if base.is_empty() {
@@ -335,7 +335,7 @@ impl VaultRegistry {
     pub fn create(&mut self, label: &str) -> Result<VaultEntry> {
         let label = normalize_label(label);
         if label.is_empty() {
-            return Err(anyhow!("Informe um nome para o cofre"));
+            return Err(anyhow!("Enter a name for the vault"));
         }
         if self
             .payload
@@ -343,12 +343,12 @@ impl VaultRegistry {
             .iter()
             .any(|entry| entry.label.eq_ignore_ascii_case(&label))
         {
-            return Err(anyhow!("Ja existe um cofre com esse nome"));
+            return Err(anyhow!("A vault with that name already exists"));
         }
 
         let entry = self.new_entry(&label);
         fs::create_dir_all(self.vaults_root.join(&entry.id))
-            .with_context(|| format!("Falha ao criar diretorio do cofre {}", entry.id))?;
+            .with_context(|| format!("Failed to create vault directory {}", entry.id))?;
 
         self.payload.selected = Some(entry.id.clone());
         self.payload.vaults.push(entry.clone());
@@ -363,7 +363,7 @@ impl VaultRegistry {
             .iter()
             .find(|item| item.id == id)
             .cloned()
-            .ok_or_else(|| anyhow!("Cofre {} nao encontrado", id))?;
+            .ok_or_else(|| anyhow!("Vault {} not found", id))?;
 
         self.payload.selected = Some(entry.id.clone());
         self.persist()?;
@@ -373,7 +373,7 @@ impl VaultRegistry {
     pub fn rename(&mut self, id: &str, label: &str) -> Result<VaultEntry> {
         let label = normalize_label(label);
         if label.is_empty() {
-            return Err(anyhow!("Informe um nome para o cofre"));
+            return Err(anyhow!("Enter a name for the vault"));
         }
         if self
             .payload
@@ -381,7 +381,7 @@ impl VaultRegistry {
             .iter()
             .any(|entry| entry.id != id && entry.label.eq_ignore_ascii_case(&label))
         {
-            return Err(anyhow!("Ja existe um cofre com esse nome"));
+            return Err(anyhow!("A vault with that name already exists"));
         }
 
         let entry = self
@@ -389,14 +389,14 @@ impl VaultRegistry {
             .vaults
             .iter_mut()
             .find(|item| item.id == id)
-            .ok_or_else(|| anyhow!("Cofre {} nao encontrado", id))?;
+            .ok_or_else(|| anyhow!("Vault {} not found", id))?;
         entry.label = label;
         let updated = entry.clone();
         self.persist()?;
         Ok(updated)
     }
 
-    /// Marca que o cofre passou a ter senha mestre.
+    /// Marks that the vault now has a master password.
     pub fn mark_initialized(&mut self, id: &str, initialized: bool) -> Result<()> {
         let Some(entry) = self.payload.vaults.iter_mut().find(|item| item.id == id) else {
             return Ok(());
@@ -408,20 +408,20 @@ impl VaultRegistry {
         self.persist()
     }
 
-    /// Apaga o cofre e todo o conteúdo dele no disco.
+    /// Deletes the vault and all its content on disk.
     ///
-    /// O conteúdo remoto não é tocado: apagar a pasta do Drive a partir de um
-    /// aparelho destruiria o cofre para todos os outros, e essa é uma decisão
-    /// que precisa de um gesto próprio.
+    /// The remote content is not touched: deleting the Drive folder from one
+    /// device would destroy the vault for all the others, and that is a decision
+    /// that needs a gesture of its own.
     pub fn remove(&mut self, id: &str) -> Result<()> {
         if !self.payload.vaults.iter().any(|entry| entry.id == id) {
-            return Err(anyhow!("Cofre {} nao encontrado", id));
+            return Err(anyhow!("Vault {} not found", id));
         }
 
         let path = self.vaults_root.join(id);
         if path.is_dir() {
             fs::remove_dir_all(&path)
-                .with_context(|| format!("Falha ao remover {}", path.display()))?;
+                .with_context(|| format!("Failed to remove {}", path.display()))?;
         }
 
         self.payload.vaults.retain(|entry| entry.id != id);
@@ -443,15 +443,15 @@ impl VaultRegistry {
     }
 }
 
-/// Um diretório guarda um cofre de formato anterior?
+/// Does a directory hold a vault of an earlier format?
 ///
-/// Um cofre ainda sem `openptl.bin` é novo, não velho. A versão só conta como
-/// antiga quando pode ser lida e é menor que a atual.
-/// Um cofre gravado num formato anterior ao desta versão.
+/// A vault still without `openptl.bin` is new, not old. The version only counts as
+/// old when it can be read and is lower than the current one.
+/// A vault written in a format earlier than this version's.
 ///
-/// Cabeçalho ilegível NÃO conta: é o caso de uma instalação antiga que a adoção
-/// de cofre único trata. Versão maior também não: é cofre de uma build
-/// posterior, e mexer nele destruiria dado válido do usuário.
+/// An unreadable header does NOT count: that is the case of an old installation that single-vault
+/// adoption handles. A greater version does not either: it is the vault of a later
+/// build, and touching it would destroy valid user data.
 fn is_outdated_vault(dir: &Path) -> bool {
     let path = dir.join(OPENPTL_FILE_NAME);
     if !path.exists() {
@@ -463,10 +463,10 @@ fn is_outdated_vault(dir: &Path) -> bool {
         .unwrap_or(false)
 }
 
-/// Move um cofre incompatível para `<id>.incompativel-<epoch>`.
+/// Moves an incompatible vault to `<id>.incompativel-<epoch>`.
 ///
-/// Preserva o conteúdo em vez de destruí-lo: a decisão de apagar é do usuário,
-/// não de um campo sem autenticação.
+/// It preserves the content instead of destroying it: the decision to delete is the user's,
+/// not that of an unauthenticated field.
 fn set_aside_vault(dir: &Path) -> Result<()> {
     if !dir.exists() {
         return Ok(());
@@ -477,12 +477,8 @@ fn set_aside_vault(dir: &Path) -> Result<()> {
         .map(|value| value.to_string_lossy().to_string())
         .unwrap_or_else(|| "cofre".to_string());
     let target = dir.with_file_name(format!("{}.incompativel-{}", name, stamp));
-    fs::rename(dir, &target).with_context(|| {
-        format!(
-            "Falha ao mover cofre incompativel para {}",
-            target.display()
-        )
-    })
+    fs::rename(dir, &target)
+        .with_context(|| format!("Failed to move incompatible vault to {}", target.display()))
 }
 
 fn normalize_label(input: &str) -> String {

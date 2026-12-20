@@ -1,13 +1,13 @@
-//! A lista de logins agrupada por domínio.
+//! The login list grouped by domain.
 //!
-//! Separado de `site_logins_flow.rs` porque aquele arquivo já cuida do
-//! formulário, da lixeira e das chaves de acesso, e porque o agrupamento tem
-//! estado próprio: qual domínio está aberto e qual senha está à mostra.
+//! Separate from `site_logins_flow.rs` because that file already handles the
+//! form, the trash and the passkeys, and because grouping has state of its
+//! own: which domain is open and which password is on show.
 //!
-//! O que esta tela economiza não é decifragem — `site_logins.bin` é um
-//! arquivo só, e abri-lo custa uma. É **desenho**: mil senhas eram mil
-//! cartões montados de uma vez, e é isso que travava ao entrar na página.
-//! Agrupadas por domínio, são dezenas.
+//! What this screen saves is not decryption — `site_logins.bin` is a single
+//! file, and opening it costs one. It is **drawing**: a thousand passwords
+//! were a thousand cards built at once, and that is what froze on entering
+//! the page. Grouped by domain, there are dozens.
 
 use std::cell::RefCell;
 use std::sync::Arc;
@@ -19,11 +19,11 @@ use crate::backend::Backend;
 use crate::libs::domains::{self, Entry};
 
 thread_local! {
-    /// O domínio aberto, e a conta cuja senha está à mostra.
+    /// The open domain, and the account whose password is on show.
     ///
-    /// Presentation state, então mora aqui e não no cofre. A senha em si
-    /// nunca fica guardada: ela é buscada ao abrir o olho e sai do modelo ao
-    /// fechar.
+    /// Presentation state, so it lives here and not in the vault. The
+    /// password itself is never kept: it is fetched when the eye opens and
+    /// leaves the model when it closes.
     static OPEN: RefCell<String> = const { RefCell::new(String::new()) };
     static SHOWN: RefCell<String> = const { RefCell::new(String::new()) };
 }
@@ -36,8 +36,8 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
     store.on_query_changed(move |text| {
         if let Some(window) = handle.upgrade() {
             window.global::<SiteLoginStore>().set_query(text);
-            // Buscar fecha o que estava aberto: o grupo aberto pode nem
-            // existir no resultado novo.
+            // Searching closes what was open: the open group may not even exist
+            // in the new result.
             OPEN.with(|slot| slot.borrow_mut().clear());
             SHOWN.with(|slot| slot.borrow_mut().clear());
             publish(&window, &facade);
@@ -50,7 +50,7 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
         if let Some(window) = handle.upgrade() {
             OPEN.with(|slot| {
                 let mut open = slot.borrow_mut();
-                // Clicar no que já está aberto fecha.
+                // Clicking on what is already open closes it.
                 *open = if *open == domain.as_str() {
                     String::new()
                 } else {
@@ -78,7 +78,7 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
     });
 }
 
-/// Monta a lista agrupada e as contas do grupo aberto.
+/// Builds the grouped list and the accounts of the open group.
 pub fn publish(window: &AppWindow, backend: &Backend) {
     let store = window.global::<SiteLoginStore>();
     let Ok(summaries) = backend.site_logins() else {
@@ -129,7 +129,8 @@ pub fn publish(window: &AppWindow, backend: &Backend) {
     store.set_accounts(ModelRc::new(VecModel::from(accounts)));
 }
 
-/// Uma conta da lista. A senha só é lida para a que está com o olho aberto.
+/// One account of the list. The password is only read for the one whose eye
+/// is open.
 fn account_row(entry: &Entry, shown: &str, backend: &Backend) -> LoginAccountRow {
     let revealed = shown == entry.id;
     let password = if revealed {
@@ -150,7 +151,7 @@ fn account_row(entry: &Entry, shown: &str, backend: &Backend) -> LoginAccountRow
     }
 }
 
-/// Esquece o que estava aberto. Usado ao trancar e ao limpar a lista.
+/// Forgets what was open. Used when locking and when clearing the list.
 pub fn forget() {
     OPEN.with(|slot| slot.borrow_mut().clear());
     SHOWN.with(|slot| slot.borrow_mut().clear());

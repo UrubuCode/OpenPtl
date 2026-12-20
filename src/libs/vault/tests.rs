@@ -73,11 +73,11 @@ pub(super) fn should_keep_password_valid_for_snapshot_x_even_after_snapshot_y_ch
         .init(password.to_string())
         .expect("vault should initialize");
 
-    // Versao X: estado inicial sincronizado.
+    // Version X: initial synchronized state.
     let snapshot_x = snapshot_files(&vault);
     let header_x = vault.remote_header().expect("header should be derived");
 
-    // Versao Y: cliente altera settings e persiste.
+    // Version Y: client changes settings and persists.
     let mut settings = vault.settings_get().expect("settings should load");
     settings.sync_interval_minutes = 7;
     settings.sync_on_settings_change = true;
@@ -91,17 +91,17 @@ pub(super) fn should_keep_password_valid_for_snapshot_x_even_after_snapshot_y_ch
             .expect("settings should load")
             .sync_interval_minutes,
         7,
-        "a versao Y difere da X"
+        "version Y differs from X"
     );
 
-    // Mesmo com Y local, a senha atual continua valida para o cabecalho de X.
+    // Even with Y local, the current password remains valid for X's header.
     assert!(
         VaultManager::password_matches_header(&vault.vault_id(), &header_x, password)
             .expect("password validation should run"),
         "same password should validate against version X metadata"
     );
 
-    // Restaurando X com a mesma senha deve continuar descriptografando normalmente.
+    // Restoring X with the same password must keep decrypting normally.
     vault
         .replace_local_files(&snapshot_x)
         .expect("replacing with snapshot X should succeed");
@@ -112,13 +112,13 @@ pub(super) fn should_keep_password_valid_for_snapshot_x_even_after_snapshot_y_ch
     assert!(!status.locked, "vault should be unlocked after restoring X");
 }
 
-/// Um segundo aparelho, com a mesma senha, nasce vazio e recebe o conteúdo
-/// pelo log: nenhum arquivo do cofre trafega.
-/// Um segundo aparelho DO MESMO cofre.
+/// A second device, with the same password, is born empty and receives the content
+/// through the log: no vault file travels.
+/// A second device OF THE SAME vault.
 ///
-/// O diretorio folha tem o mesmo nome de proposito: o `vault_id` e o nome do
-/// diretorio, e dois aparelhos do mesmo cofre compartilham esse id. Com nomes
-/// diferentes o teste nao representava dois aparelhos, e sim dois cofres.
+/// The leaf directory has the same name on purpose: the `vault_id` is the name of the
+/// directory, and two devices of the same vault share that id. With different
+/// names the test did not represent two devices, but two vaults.
 fn paired_vault(source: &VaultManager, storage: &Path, password: &str) -> VaultManager {
     let header = source.remote_header().expect("header");
     let mut other = test_vault_manager(storage);
@@ -161,12 +161,12 @@ fn a_second_device_receives_connections_through_the_log() {
 
     let batches = as_remote(
         first
-            .pending_batches(&first.begin_sync().expect("sessao"))
+            .pending_batches(&first.begin_sync().expect("session"))
             .expect("pending"),
     );
-    assert!(!batches.is_empty(), "a alteracao local vira lote");
+    assert!(!batches.is_empty(), "the local change becomes a batch");
     second
-        .ingest_remote(&second.begin_sync().expect("sessao"), &batches, Vec::new())
+        .ingest_remote(&second.begin_sync().expect("session"), &batches, Vec::new())
         .expect("ingest");
 
     let received = second.connections_list().expect("list");
@@ -199,29 +199,29 @@ fn edits_to_different_fields_of_the_same_host_both_survive() {
     );
     second
         .ingest_remote(
-            &second.begin_sync().expect("sessao"),
+            &second.begin_sync().expect("session"),
             &as_remote(
                 first
-                    .pending_batches(&first.begin_sync().expect("sessao"))
+                    .pending_batches(&first.begin_sync().expect("session"))
                     .expect("pending"),
             ),
             Vec::new(),
         )
         .expect("ingest");
     for batch in first
-        .pending_batches(&first.begin_sync().expect("sessao"))
+        .pending_batches(&first.begin_sync().expect("session"))
         .expect("pending")
     {
         first
             .confirm_pushed(
-                &first.begin_sync().expect("sessao"),
+                &first.begin_sync().expect("session"),
                 batch.mutation_id,
                 &format!("drive-{}", batch.mutation_id),
             )
             .expect("confirm");
     }
 
-    // Cada aparelho mexe num campo diferente do mesmo host, sem se ver.
+    // Each device touches a different field of the same host, without seeing each other.
     let mut from_first = host.clone();
     from_first.port = 2222;
     first.connection_save(from_first).expect("save");
@@ -232,24 +232,24 @@ fn edits_to_different_fields_of_the_same_host_both_survive() {
 
     let first_batches = as_remote(
         first
-            .pending_batches(&first.begin_sync().expect("sessao"))
+            .pending_batches(&first.begin_sync().expect("session"))
             .expect("pending"),
     );
     let second_batches = as_remote(
         second
-            .pending_batches(&second.begin_sync().expect("sessao"))
+            .pending_batches(&second.begin_sync().expect("session"))
             .expect("pending"),
     );
     first
         .ingest_remote(
-            &first.begin_sync().expect("sessao"),
+            &first.begin_sync().expect("session"),
             &second_batches,
             Vec::new(),
         )
         .expect("ingest");
     second
         .ingest_remote(
-            &second.begin_sync().expect("sessao"),
+            &second.begin_sync().expect("session"),
             &first_batches,
             Vec::new(),
         )
@@ -257,10 +257,10 @@ fn edits_to_different_fields_of_the_same_host_both_survive() {
 
     for vault in [&first, &second] {
         let profile = vault.profile_by_id(&host.id).expect("host");
-        assert_eq!(profile.port, 2222, "a porta do primeiro aparelho sobrevive");
+        assert_eq!(profile.port, 2222, "the first device's port survives");
         assert_eq!(
             profile.username, "deploy",
-            "o usuario do segundo aparelho sobrevive"
+            "the second device's user survives"
         );
     }
 }
@@ -288,22 +288,22 @@ fn a_deleted_host_stays_deleted_on_both_devices() {
     );
     second
         .ingest_remote(
-            &second.begin_sync().expect("sessao"),
+            &second.begin_sync().expect("session"),
             &as_remote(
                 first
-                    .pending_batches(&first.begin_sync().expect("sessao"))
+                    .pending_batches(&first.begin_sync().expect("session"))
                     .expect("pending"),
             ),
             Vec::new(),
         )
         .expect("ingest");
     for batch in first
-        .pending_batches(&first.begin_sync().expect("sessao"))
+        .pending_batches(&first.begin_sync().expect("session"))
         .expect("pending")
     {
         first
             .confirm_pushed(
-                &first.begin_sync().expect("sessao"),
+                &first.begin_sync().expect("session"),
                 batch.mutation_id,
                 &format!("drive-{}", batch.mutation_id),
             )
@@ -314,10 +314,10 @@ fn a_deleted_host_stays_deleted_on_both_devices() {
     first.connection_delete(&host.id).expect("delete");
     second
         .ingest_remote(
-            &second.begin_sync().expect("sessao"),
+            &second.begin_sync().expect("session"),
             &as_remote(
                 first
-                    .pending_batches(&first.begin_sync().expect("sessao"))
+                    .pending_batches(&first.begin_sync().expect("session"))
                     .expect("pending"),
             ),
             Vec::new(),
@@ -326,7 +326,7 @@ fn a_deleted_host_stays_deleted_on_both_devices() {
 
     assert!(
         second.connections_list().expect("list").is_empty(),
-        "a lapide remove o host no outro aparelho"
+        "the tombstone removes the host on the other device"
     );
 }
 
@@ -353,15 +353,15 @@ fn the_same_batch_arriving_twice_changes_nothing() {
     );
     let batches = as_remote(
         first
-            .pending_batches(&first.begin_sync().expect("sessao"))
+            .pending_batches(&first.begin_sync().expect("session"))
             .expect("pending"),
     );
     assert!(second
-        .ingest_remote(&second.begin_sync().expect("sessao"), &batches, Vec::new())
+        .ingest_remote(&second.begin_sync().expect("session"), &batches, Vec::new())
         .expect("ingest"));
 
-    // Um reenvio depois de a resposta se perder cria outro arquivo no Drive
-    // com o mesmo lote dentro; o id da mutação é o que impede a duplicata.
+    // A resend after the response is lost creates another file on Drive
+    // with the same batch inside; the mutation id is what prevents the duplicate.
     let duplicated: Vec<_> = batches
         .iter()
         .map(|(_, batch)| (format!("drive-retry-{}", batch.mutation_id), batch.clone()))
@@ -369,12 +369,12 @@ fn the_same_batch_arriving_twice_changes_nothing() {
     assert!(
         !second
             .ingest_remote(
-                &second.begin_sync().expect("sessao"),
+                &second.begin_sync().expect("session"),
                 &duplicated,
                 Vec::new()
             )
             .expect("ingest"),
-        "o mesmo lote nao pode ser aplicado duas vezes"
+        "the same batch must not be applied twice"
     );
     assert_eq!(second.connections_list().expect("list").len(), 1);
 }

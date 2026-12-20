@@ -4,7 +4,7 @@ impl VaultManager {
     pub fn notes_list(&self) -> Result<Vec<Note>> {
         self.assert_unlocked()?;
         let mut notes = self.read_notes_store()?.notes;
-        // Fixadas primeiro; dentro de cada grupo, a mais recente no topo.
+        // Pinned first; within each group, the most recent on top.
         notes.sort_by(|left, right| {
             right
                 .pinned
@@ -47,7 +47,7 @@ impl VaultManager {
         let before = payload.notes.len();
         payload.notes.retain(|note| note.id != id);
         if payload.notes.len() == before {
-            return Err(anyhow!("Nota nao encontrada"));
+            return Err(anyhow!("Note not found"));
         }
 
         self.write_notes_store(&payload)?;

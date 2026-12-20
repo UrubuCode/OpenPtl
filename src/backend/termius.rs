@@ -1,7 +1,7 @@
-//! Importar do Termius: prévia e gravação.
+//! Importing from Termius: preview and saving.
 //!
-//! A prévia não guarda nada: a gravação lê de novo. Assim as senhas abertas não
-//! ficam na memória enquanto a caixa está na tela.
+//! The preview keeps nothing: saving reads again. That way the decrypted
+//! passwords are not in memory while the dialog is on screen.
 
 use std::sync::{Arc, Mutex};
 
@@ -12,7 +12,7 @@ use crate::libs::models::KeychainEntry;
 use crate::libs::termius::{self, Existing, Plan, PlannedHost};
 use crate::libs::vault::VaultManager;
 
-/// O que muda no cofre, em números e nomes. Sem segredo.
+/// What changes in the vault, in numbers and names. No secrets.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TermiusSummary {
     pub hosts: Vec<PlannedHost>,
@@ -22,9 +22,9 @@ pub struct TermiusSummary {
     pub conflicts: usize,
     pub unreadable: usize,
     pub dropped_passwords: usize,
-    /// Conexões do cofre que vão para a pasta que têm no Termius.
+    /// Vault connections that move to the folder they have in Termius.
     pub organized: usize,
-    /// Conexões do cofre que ganham o usuário e a credencial que faltavam.
+    /// Vault connections that gain the user and credential they were missing.
     pub completed: usize,
 }
 
@@ -34,43 +34,43 @@ impl TermiusSummary {
     }
 }
 
-/// O mesmo que a prévia da janela, para a IA.
+/// The same as the window's preview, for the AI.
 pub(super) fn preview(vault: &Mutex<VaultManager>) -> Result<TermiusSummary> {
     prepare(vault).map(|(_, summary)| summary)
 }
 
-/// Importa só se ainda é o que o usuário viu.
+/// Imports only if it is still what the user saw.
 pub(super) fn import_as_shown(
     vault: &Mutex<VaultManager>,
     shown: &TermiusSummary,
 ) -> Result<TermiusSummary> {
     let (plan, summary) = prepare(vault)?;
     if summary != *shown {
-        return Err(anyhow!("Os dados mudaram. Nada foi importado."));
+        return Err(anyhow!("The data changed. Nothing was imported."));
     }
-    let mut vault = vault.lock().map_err(|_| anyhow!("Cofre indisponível"))?;
+    let mut vault = vault.lock().map_err(|_| anyhow!("Vault unavailable"))?;
     vault.add_all(plan.additions)?;
     Ok(summary)
 }
 
 impl Backend {
-    /// Há dados do Termius neste computador?
+    /// Is there Termius data on this computer?
     pub fn termius_available(&self) -> bool {
         termius::folder().is_some()
     }
 
-    /// Lê o Termius e diz o que entraria. Roda fora da interface.
+    /// Reads Termius and says what would come in. Runs off the interface.
     pub fn termius_preview(&self, done: impl FnOnce(Result<TermiusSummary>) + Send + 'static) {
         self.termius_run(done, |_, _| Ok(()));
     }
 
-    /// Lê de novo e grava o que é novo, de uma vez.
+    /// Reads again and saves what is new, all at once.
     pub fn termius_import(&self, done: impl FnOnce(Result<TermiusSummary>) + Send + 'static) {
         let journal = self.journal();
         self.termius_run(done, move |vault, plan| {
             let added = plan.additions.connections.len();
             vault.add_all(std::mem::take(&mut plan.additions))?;
-            journal.info(format!("Importadas {added} conexões do Termius"));
+            journal.info(format!("Imported {added} connections from Termius"));
             Ok(())
         });
     }
@@ -83,7 +83,7 @@ impl Backend {
         let vault = Arc::clone(&self.vault);
         self.runtime.spawn_blocking(move || {
             let outcome = prepare(&vault).and_then(|(mut plan, summary)| {
-                let mut vault = vault.lock().map_err(|_| anyhow!("Cofre indisponível"))?;
+                let mut vault = vault.lock().map_err(|_| anyhow!("Vault unavailable"))?;
                 then(&mut vault, &mut plan)?;
                 Ok(summary)
             });
@@ -93,10 +93,10 @@ impl Backend {
 }
 
 fn prepare(vault: &Mutex<VaultManager>) -> Result<(Plan, TermiusSummary)> {
-    let folder = termius::folder().ok_or_else(|| anyhow!("Não achei o Termius aqui."))?;
-    // Antes de pegar o cofre: ler o disco não deve segurar a interface.
+    let folder = termius::folder().ok_or_else(|| anyhow!("Termius was not found here."))?;
+    // Before taking the vault: reading the disk must not hold up the interface.
     let found = termius::read(&folder)?;
-    let vault = vault.lock().map_err(|_| anyhow!("Cofre indisponível"))?;
+    let vault = vault.lock().map_err(|_| anyhow!("Vault unavailable"))?;
     let keychain: Vec<KeychainEntry> = vault
         .keychain_list()?
         .iter()

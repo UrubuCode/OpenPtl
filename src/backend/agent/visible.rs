@@ -1,9 +1,9 @@
-//! Mostrar um comando sem nada escondido.
+//! Showing a command with nothing hidden.
 
 use std::fmt::Write as _;
 
-/// O comando como ele é: o que não se vê vira texto, para ninguém aprovar uma
-/// linha escondida ou escrita de trás para frente.
+/// The command as it is: what cannot be seen becomes text, so nobody approves
+/// a hidden line or one written backwards.
 pub fn visible_command(command: &str) -> String {
     let mut shown = String::with_capacity(command.len());
     for letter in command.chars() {

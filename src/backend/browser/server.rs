@@ -1,4 +1,4 @@
-//! A conversa com a ponte da extensão, pelo canal local.
+//! The conversation with the extension's bridge, over the local channel.
 
 use std::io;
 use std::path::PathBuf;
@@ -13,16 +13,16 @@ use super::BrowserLink;
 use crate::backend::local_channel::listen;
 use crate::libs::browser_link::{frame, frame_length};
 
-/// Conexões ao mesmo tempo. Cada ação na extensão usa uma, por instantes.
+/// Simultaneous connections. Each action in the extension uses one, briefly.
 const MAX_CONNECTIONS: usize = 8;
-/// Conexão parada é derrubada, para não ocupar vaga.
+/// An idle connection is dropped, so it does not hold a slot.
 const IDLE_LIMIT: Duration = Duration::from_secs(30);
 
 pub(super) async fn serve(path: PathBuf, link: Arc<BrowserLink>) -> io::Result<()> {
     listen(path, MAX_CONNECTIONS, |client| {
         let conversation = Conversation::new(Arc::clone(&link));
         async move {
-            // Cliente que some ou manda lixo só perde a própria conexão.
+            // A client that vanishes or sends garbage only loses its own connection.
             let _ = converse(client, conversation).await;
         }
     })
@@ -35,8 +35,8 @@ where
 {
     loop {
         let body = tokio::time::timeout(IDLE_LIMIT, read_request(&mut client)).await??;
-        // Abrir o cofre gasta segundos no Argon2, ou minutos no Ledger: fora
-        // das threads do runtime.
+        // Opening the vault spends seconds in Argon2, or minutes on the Ledger:
+        // keep it off the runtime threads.
         let (returned, answer) = tokio::task::spawn_blocking(move || {
             let answer = conversation.answer(&body);
             (conversation, answer)

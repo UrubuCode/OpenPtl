@@ -1,6 +1,6 @@
-//! Camada de domínio.
+//! Domain layer.
 
-// A ponte usa metade disto e o aplicativo a outra.
+// The bridge uses half of this and the application the other half.
 pub mod browser_channel;
 #[allow(dead_code)]
 pub mod browser_link;

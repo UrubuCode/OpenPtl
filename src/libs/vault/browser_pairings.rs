@@ -1,15 +1,15 @@
-//! Extensões de navegador autorizadas, em `browser_pairings.bin`.
+//! Authorized browser extensions, in `browser_pairings.bin`.
 //!
-//! Fica dentro do cofre para ninguém acrescentar uma sem abri-lo. É estado
-//! deste aparelho e não entra no diário de sincronização.
+//! It lives inside the vault so nobody adds one without opening it. It is state of
+//! this device and does not enter the synchronization journal.
 
 use super::*;
 use crate::constants::BROWSER_PAIRINGS_FILE_NAME;
 
-/// O formato em disco é posicional: campo novo vai para outro arquivo.
+/// The on-disk format is positional: a new field goes into another file.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct BrowserPairing {
-    /// Chave pública da extensão, sem compressão.
+    /// Public key of the extension, uncompressed.
     pub key: Vec<u8>,
     pub browser: String,
     pub created_at: i64,
@@ -80,19 +80,19 @@ mod tests {
         let dir = tempdir().expect("temp dir");
         let mut vault = test_vault_manager(&dir.path().join("cofre"));
         vault.init("senha-mestra-longa".into()).expect("init");
-        vault.browser_pair(&[4; 65], "Firefox").expect("parear");
-        vault.browser_pair(&[4; 65], "Firefox").expect("de novo");
+        vault.browser_pair(&[4; 65], "Firefox").expect("pair");
+        vault.browser_pair(&[4; 65], "Firefox").expect("again");
         vault.persist().expect("persist");
-        assert_eq!(vault.browser_pairings().expect("lista").len(), 1);
-        assert!(vault.browser_is_paired(&[4; 65]).expect("consulta"));
-        assert!(!vault.browser_is_paired(&[5; 65]).expect("consulta"));
+        assert_eq!(vault.browser_pairings().expect("list").len(), 1);
+        assert!(vault.browser_is_paired(&[4; 65]).expect("query"));
+        assert!(!vault.browser_is_paired(&[5; 65]).expect("query"));
 
         vault.lock();
         assert!(vault.browser_is_paired(&[4; 65]).is_err());
         assert!(vault.browser_pair(&[5; 65], "Outro").is_err());
 
-        vault.unlock("senha-mestra-longa".into()).expect("abrir");
-        vault.browser_unpair(&[4; 65]).expect("remover");
-        assert!(!vault.browser_is_paired(&[4; 65]).expect("consulta"));
+        vault.unlock("senha-mestra-longa".into()).expect("open");
+        vault.browser_unpair(&[4; 65]).expect("remove");
+        assert!(!vault.browser_is_paired(&[4; 65]).expect("query"));
     }
 }

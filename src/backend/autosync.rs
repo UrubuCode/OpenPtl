@@ -1,24 +1,25 @@
-//! Sincronização automática do cofre aberto.
+//! Automatic synchronization of the open vault.
 //!
-//! A interface chama `auto_sync_tick` num temporizador; a decisão de quando
-//! rodar mora aqui. Rodar de novo é seguro: os lotes são imutáveis e a
-//! convergência sai do relógio lógico, não de quantas vezes a rodada passou.
+//! The interface calls `auto_sync_tick` on a timer; the decision of when to
+//! run lives here. Running again is safe: batches are immutable and
+//! convergence comes from the logical clock, not from how many times the
+//! round has passed.
 
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use super::Backend;
 
-/// Intervalo entre rodadas com o cofre aberto e uma conta conectada.
+/// Interval between rounds with the vault open and an account connected.
 const AUTO_SYNC_INTERVAL: Duration = Duration::from_secs(60);
-/// Espera depois de uma rodada que falhou: o mesmo erro de permissão a cada
-/// minuto só encheria o diário.
+/// Wait after a round that failed: the same permission error every minute
+/// would only fill the journal.
 const AUTO_SYNC_BACKOFF: Duration = Duration::from_secs(5 * 60);
 
 #[derive(Default)]
 struct Schedule {
-    /// O cofre estava aberto na consulta anterior. A transição para aberto
-    /// dispara uma rodada na hora.
+    /// The vault was open at the previous poll. The transition to open
+    /// triggers a round right away.
     was_open: bool,
     last_run: Option<Instant>,
 }
@@ -27,9 +28,9 @@ struct Schedule {
 pub(super) struct AutoSync(Mutex<Schedule>);
 
 impl Backend {
-    /// Consulta periódica da interface. Roda uma sincronização quando:
-    /// o cofre acabou de abrir, ou passou o intervalo desde a última — e há
-    /// conta conectada e nenhuma rodada em andamento.
+    /// Periodic poll from the interface. Runs a synchronization when the
+    /// vault has just opened, or the interval since the last one has passed —
+    /// and an account is connected and no round is in progress.
     pub fn auto_sync_tick(&self) {
         let open = self
             .status()
@@ -64,14 +65,14 @@ impl Backend {
 
         schedule.last_run = Some(Instant::now());
         drop(schedule);
-        self.journal().info("Sincronização automática");
+        self.journal().info("Automatic synchronization");
         self.sync_now();
     }
 }
 
 impl Backend {
-    /// A sincronização automática está ligada no cofre aberto. Trancado ou
-    /// ilegível, conta como ligada: é o padrão.
+    /// Automatic synchronization is on for the open vault. Locked or
+    /// unreadable counts as on: it is the default.
     pub fn auto_sync_enabled(&self) -> bool {
         self.vault()
             .and_then(|vault| vault.auto_sync_enabled())
@@ -82,16 +83,16 @@ impl Backend {
         self.vault()?.set_auto_sync(enabled)
     }
 
-    /// Linha de estado do painel: rodando, última vez que deu certo ou nada.
+    /// Status line of the panel: running, last time it succeeded, or nothing.
     pub fn sync_status_line(&self) -> String {
         if super::sync::sync_running() {
-            return "Sincronizando…".to_owned();
+            return "Syncing…".to_owned();
         }
         super::sync::last_sync_ok()
             .and_then(|at| chrono::DateTime::from_timestamp(at, 0))
             .map(|at| {
                 let local = at.with_timezone(&chrono::Local);
-                format!("Última sincronização às {}", local.format("%H:%M"))
+                format!("Last synced at {}", local.format("%H:%M"))
             })
             .unwrap_or_default()
     }

@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
-/// Cor de destaque da nota. A ordem define o formato binário de `notes.bin`:
-/// variantes novas entram no fim.
+/// Highlight colour of the note. The order defines the binary format of `notes.bin`:
+/// new variants go at the end.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum NoteColor {
@@ -30,9 +30,9 @@ pub struct Note {
     pub pinned: bool,
 }
 
-/// Conteúdo de `notes.bin`. Arquivo próprio, como o de known_hosts: assim as
-/// notas não alteram o layout posicional de profile.bin, que invalidaria os
-/// vaults já existentes.
+/// Contents of `notes.bin`. Its own file, like the known_hosts one: that way
+/// notes do not change the positional layout of profile.bin, which would
+/// invalidate the vaults that already exist.
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct NotesBinPayload {
     pub version: u32,

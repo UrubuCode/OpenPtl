@@ -1,22 +1,22 @@
 use super::secret::SecretString;
 use serde::{Deserialize, Serialize};
 
-/// Uma chave de acesso guardada no cofre.
+/// A passkey stored in the vault.
 ///
-/// O formato em disco é posicional: campo novo vai para outro `.bin`.
+/// The on-disk format is positional: a new field goes into another `.bin`.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
 #[serde(default)]
 pub struct Passkey {
-    /// UUID. Os 16 bytes dele são o identificador que o site guarda.
+    /// UUID. Its 16 bytes are the identifier the site keeps.
     pub id: String,
-    /// Domínio a que pertence, `exemplo.com`.
+    /// Domain it belongs to, `example.com`.
     pub rp_id: String,
     pub rp_name: String,
-    /// Identificador da conta, escolhido pelo site, em base64url.
+    /// Account identifier, chosen by the site, in base64url.
     pub user_handle: String,
     pub username: String,
     pub display_name: String,
-    /// Chave privada P-256, em base64url.
+    /// P-256 private key, in base64url.
     pub secret: SecretString,
     pub created_at: i64,
 }

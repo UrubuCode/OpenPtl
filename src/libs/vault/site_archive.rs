@@ -1,18 +1,18 @@
-//! Senhas anteriores e lixeira dos logins de site, em `site_archive.bin`.
+//! Previous passwords and trash of the site logins, in `site_archive.bin`.
 //!
-//! Fica só neste aparelho, e não precisa sincronizar: o arquivo é alimentado
-//! comparando a lista de antes com a de depois a cada gravação, venha a mudança
-//! daqui ou de outro aparelho. Cada um guarda o que viu mudar.
+//! It stays only on this device, and does not need to sync: the file is fed by
+//! comparing the list from before with the one from after on every write, whether the change
+//! comes from here or from another device. Each one keeps what it saw change.
 
 use super::*;
 use crate::constants::SITE_ARCHIVE_FILE_NAME;
 use crate::libs::models::SiteLogin;
 
-/// Senhas anteriores guardadas por login.
+/// Previous passwords kept per login.
 const MAX_PASSWORDS: usize = 10;
 const TRASH_SECONDS: i64 = 30 * 24 * 60 * 60;
 
-// O formato em disco é posicional: campo novo vai para outro arquivo.
+// The on-disk format is positional: a new field goes into another file.
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct OldPassword {
@@ -30,13 +30,13 @@ pub struct TrashedLogin {
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 struct Archive {
     version: u32,
-    /// As mais recentes primeiro.
+    /// The most recent first.
     passwords: Vec<OldPassword>,
     trash: Vec<TrashedLogin>,
 }
 
 impl Archive {
-    /// Guarda o que a troca de `before` por `after` faria perder.
+    /// Keeps what swapping `before` for `after` would lose.
     fn absorb(&mut self, before: &[SiteLogin], after: &[SiteLogin], now: i64) {
         for old in before {
             match after.iter().find(|login| login.id == old.id) {
@@ -51,7 +51,7 @@ impl Archive {
                 }
             }
         }
-        // Voltou por outro aparelho: não está mais na lixeira.
+        // It came back through another device: it is no longer in the trash.
         self.trash
             .retain(|item| !after.iter().any(|login| login.id == item.login.id));
         self.trash
@@ -81,7 +81,7 @@ impl Archive {
 }
 
 impl VaultManager {
-    /// Chamado antes de toda gravação da lista de logins.
+    /// Called before every write of the login list.
     pub(super) fn archive_site_logins(&self, after: &[SiteLogin]) -> Result<()> {
         let before = self.read_site_logins_store()?.logins;
         let mut archive = self.read_site_archive()?;
@@ -89,14 +89,14 @@ impl VaultManager {
         self.write_site_archive(&archive)
     }
 
-    /// Senhas anteriores do login, da mais recente para a mais antiga.
+    /// Previous passwords of the login, from the most recent to the oldest.
     pub fn site_login_history(&self, id: &str) -> Result<Vec<OldPassword>> {
         let mut passwords = self.read_site_archive()?.passwords;
         passwords.retain(|item| item.login_id == id);
         Ok(passwords)
     }
 
-    /// Lixeira, do excluído por último para o mais antigo.
+    /// Trash, from the last deleted to the oldest.
     pub fn site_trash(&self) -> Result<Vec<TrashedLogin>> {
         let mut trash = self.read_site_archive()?.trash;
         let now = Utc::now().timestamp();
@@ -108,16 +108,16 @@ impl VaultManager {
     pub fn site_trash_restore(&mut self, id: &str) -> Result<()> {
         let found = self.site_trash()?.into_iter().find(|t| t.login.id == id);
         let login = found
-            .ok_or_else(|| anyhow!("Este login não está mais na lixeira"))?
+            .ok_or_else(|| anyhow!("This login is no longer in the trash"))?
             .login;
         let mut payload = self.read_site_logins_store()?;
         payload.logins.push(login);
-        // Gravar com ele de volta já o tira da lixeira.
+        // Saving it back already takes it out of the trash.
         self.write_site_logins_store(&payload)?;
         self.capture_mutations()
     }
 
-    /// Apaga de vez. `None` esvazia a lixeira.
+    /// Deletes for good. `None` empties the trash.
     pub fn site_trash_delete(&mut self, id: Option<&str>) -> Result<()> {
         let mut archive = self.read_site_archive()?;
         archive
@@ -182,11 +182,11 @@ mod tests {
             password: password.into(),
             ..SiteLogin::default()
         };
-        vault.site_login_save(login).expect("criar")
+        vault.site_login_save(login).expect("create")
     }
 
     fn texts(vault: &VaultManager, id: &str) -> Vec<String> {
-        let history = vault.site_login_history(id).expect("historico");
+        let history = vault.site_login_history(id).expect("history");
         let text = |item: &OldPassword| item.password.expose().to_string();
         history.iter().map(text).collect()
     }
@@ -196,12 +196,12 @@ mod tests {
         let (_dir, mut vault) = open_vault();
         let mut login = create(&mut vault, "senha-0");
         login.title = "Outro nome".into();
-        vault.site_login_save(login.clone()).expect("só o nome");
+        vault.site_login_save(login.clone()).expect("only the name");
         assert!(texts(&vault, &login.id).is_empty());
 
         for n in 1..=12 {
             login.password = format!("senha-{n}").into();
-            vault.site_login_save(login.clone()).expect("trocar");
+            vault.site_login_save(login.clone()).expect("swap");
         }
         let kept = texts(&vault, &login.id);
         assert_eq!(kept.len(), MAX_PASSWORDS);
@@ -216,19 +216,19 @@ mod tests {
         let (_dir, mut vault) = open_vault();
         let mut login = create(&mut vault, "antiga");
         login.password = "nova".into();
-        login = vault.site_login_save(login).expect("trocar");
-        vault.site_login_delete(&login.id).expect("excluir");
-        vault.persist().expect("a limpeza não leva o arquivo");
-        assert_eq!(vault.site_trash().expect("lixeira").len(), 1);
+        login = vault.site_login_save(login).expect("swap");
+        vault.site_login_delete(&login.id).expect("delete");
+        vault.persist().expect("the cleanup does not take the file");
+        assert_eq!(vault.site_trash().expect("trash").len(), 1);
 
-        vault.site_trash_restore(&login.id).expect("restaurar");
-        assert!(vault.site_trash().expect("lixeira").is_empty());
-        assert_eq!(vault.site_login(&login.id).expect("voltou"), login);
+        vault.site_trash_restore(&login.id).expect("restore");
+        assert!(vault.site_trash().expect("trash").is_empty());
+        assert_eq!(vault.site_login(&login.id).expect("came back"), login);
         assert_eq!(texts(&vault, &login.id), ["antiga"]);
 
-        // E a volta vale nos outros aparelhos: o diário não o dá por removido.
-        let store = vault.read_mutation_store().expect("diario");
-        vault.materialize_from_store(&store).expect("materializar");
+        // And the return holds on the other devices: the journal does not consider it removed.
+        let store = vault.read_mutation_store().expect("journal");
+        vault.materialize_from_store(&store).expect("materialize");
         assert!(vault.site_login(&login.id).is_ok());
     }
 
@@ -237,10 +237,10 @@ mod tests {
         let (_dir, mut vault) = open_vault();
         let mut login = create(&mut vault, "antiga");
         login.password = "nova".into();
-        vault.site_login_save(login.clone()).expect("trocar");
-        vault.site_login_delete(&login.id).expect("excluir");
-        vault.site_trash_delete(None).expect("esvaziar");
-        assert!(vault.site_trash().expect("lixeira").is_empty());
+        vault.site_login_save(login.clone()).expect("swap");
+        vault.site_login_delete(&login.id).expect("delete");
+        vault.site_trash_delete(None).expect("empty");
+        assert!(vault.site_trash().expect("trash").is_empty());
         assert!(texts(&vault, &login.id).is_empty());
         assert!(vault.site_trash_restore(&login.id).is_err());
     }

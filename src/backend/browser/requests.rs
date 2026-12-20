@@ -1,4 +1,4 @@
-//! Uma conversa com a extensão: do cumprimento aos pedidos cifrados.
+//! One conversation with the extension: from the greeting to the encrypted requests.
 
 use anyhow::{anyhow, Result};
 use base64::{engine::general_purpose::STANDARD, Engine as _};
@@ -16,10 +16,10 @@ use crate::libs::browser_link::{reply, PROTOCOL_VERSION};
 use crate::libs::ledger;
 use crate::libs::models::SecretString;
 
-/// Senhas erradas seguidas antes de só aceitar o destravamento no aplicativo.
+/// Consecutive wrong passwords before unlocking is only accepted in the application.
 const MAX_FAILURES: u32 = 5;
 
-/// O que passa em claro.
+/// What travels in the clear.
 #[derive(Deserialize)]
 struct Envelope {
     v: u32,
@@ -122,20 +122,20 @@ impl Conversation {
 
     pub(super) fn answer(&mut self, body: &[u8]) -> Value {
         let Ok(envelope) = serde_json::from_slice::<Envelope>(body) else {
-            return failure("", "pedido_invalido");
+            return failure("", "invalid_request");
         };
         if envelope.v != PROTOCOL_VERSION {
-            return failure(&envelope.id, "versao_incompativel");
+            return failure(&envelope.id, "incompatible_version");
         }
         match self.handle(envelope.message) {
             Ok((kind, data)) => reply(&envelope.id, kind, data),
             Err(error) => {
-                // Quadro ruim derruba o canal: não há como continuar em dia.
+                // A bad frame brings the channel down: there is no way to stay in step.
                 self.channel = None;
                 self.link
                     .journal
-                    .warning(format!("Pedido do navegador recusado: {error}"));
-                failure(&envelope.id, "recusado")
+                    .warning(format!("Browser request refused: {error}"));
+                failure(&envelope.id, "refused")
             }
         }
     }
@@ -194,10 +194,11 @@ impl BrowserLink {
         }
     }
 
-    /// Só chega aqui quem provou ter a chave `key`. Ter a chave não basta: ela
-    /// precisa estar na lista do cofre, que só se lê aberto.
+    /// Only someone who proved to hold the key `key` gets here. Holding the
+    /// key is not enough: it must be on the vault's list, which can only be
+    /// read while open.
     fn serve_request(&self, key: &PublicBytes, request: Request) -> Result<Answer> {
-        // Trancado, a lista do cofre não se lê: vale a do chaveiro.
+        // While locked, the vault's list cannot be read: the keychain's one applies.
         if !self.is_open() && !self.known.contains(key) {
             let waiting = self.is_pending(key);
             return Ok(("state", state(if waiting { "waiting" } else { "locked" })));
@@ -263,19 +264,19 @@ impl BrowserLink {
             Request::UsePasskey(asked) => self.passkey_use(key, &asked),
             Request::Lock => {
                 self.vault()?.lock();
-                self.journal.info("Cofre trancado pela extensão");
+                self.journal.info("Vault locked by the extension");
                 Ok(("state", self.locked_state()))
             }
             _ => Ok(("state", state("ready"))),
         }
     }
 
-    /// `Some` é a resposta de recusa; `None`, cofre aberto.
+    /// `Some` is the refusal answer; `None`, vault open.
     fn unlock_with_password(&self, password: &SecretString) -> Result<Option<Answer>> {
         let mut failures = self
             .failures
             .lock()
-            .map_err(|_| anyhow!("Contagem de tentativas inconsistente"))?;
+            .map_err(|_| anyhow!("Attempt count inconsistent"))?;
         if *failures >= MAX_FAILURES {
             return Ok(Some(("attempts_exhausted", Value::Null)));
         }
@@ -283,7 +284,7 @@ impl BrowserLink {
         if opened.is_err() {
             *failures += 1;
             self.journal
-                .warning("Senha mestre errada digitada na extensão do navegador");
+                .warning("Wrong master password typed in the browser extension");
             let left = MAX_FAILURES - *failures;
             return Ok(Some(("wrong_password", json!({ "attempts_left": left }))));
         }
@@ -295,10 +296,10 @@ impl BrowserLink {
     fn unlocked(&self) {
         self.reset_failures();
         self.idle.touch();
-        self.journal.info("Cofre destrancado pela extensão");
+        self.journal.info("Vault unlocked by the extension");
     }
 
-    /// Abrir no aplicativo prova que o dono está presente e zera a contagem.
+    /// Opening in the application proves the owner is present and resets the count.
     pub(in crate::backend) fn reset_failures(&self) {
         if let Ok(mut failures) = self.failures.lock() {
             *failures = 0;

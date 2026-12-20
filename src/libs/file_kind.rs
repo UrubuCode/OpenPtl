@@ -1,21 +1,21 @@
-//! A que família um arquivo remoto pertence, pelo nome.
+//! Which family a remote file belongs to, by its name.
 //!
-//! Serve para a cor na listagem. Fica em Rust, e não na interface, porque é
-//! uma tabela com casos de borda — nome inteiro, extensão dupla, arquivo
-//! oculto sem extensão — e tabela com caso de borda merece teste.
+//! It serves the colour in the listing. It stays in Rust, and not in the interface, because it is
+//! a table with edge cases — whole name, double extension, hidden
+//! file without extension — and a table with edge cases deserves a test.
 //!
-//! A interface recebe só o nome da família e escolhe a cor na paleta: a
-//! decisão de qual azul é dela, não daqui.
+//! The interface receives only the family name and picks the colour from the palette: the
+//! decision of which blue is its own, not made here.
 
-/// A família de um arquivo, como a interface a conhece.
+/// The family of a file, as the interface knows it.
 ///
-/// `&'static str` e não enum porque atravessa para o Slint como texto, e um
-/// enum a mais nos dois lados só serviria para manter dois lados em sincronia.
+/// `&'static str` and not an enum because it crosses into Slint as text, and one more
+/// enum on both sides would only serve to keep two sides in sync.
 pub fn classify(name: &str) -> &'static str {
     let lower = name.to_lowercase();
 
-    // Nome inteiro primeiro: `Dockerfile` e `.env.production` não têm
-    // extensão útil, e `id_rsa` tem o nome como única pista de que é chave.
+    // Whole name first: `Dockerfile` and `.env.production` have no useful
+    // extension, and `id_rsa` has its name as the only hint that it is a key.
     if let Some(kind) = by_whole_name(&lower) {
         return kind;
     }
@@ -23,11 +23,11 @@ pub fn classify(name: &str) -> &'static str {
     by_extension(extension(&lower))
 }
 
-/// A extensão, em minúscula, sem o ponto.
+/// The extension, in lowercase, without the dot.
 ///
-/// Um arquivo oculto sem extensão (`.bashrc`) não tem extensão: o ponto
-/// inicial é parte do nome. Tratar `bashrc` como extensão faria `.bashrc` e
-/// `tudo.bashrc` caírem no mesmo lugar por acidente.
+/// A hidden file without an extension (`.bashrc`) has no extension: the leading
+/// dot is part of the name. Treating `bashrc` as an extension would make `.bashrc` and
+/// `tudo.bashrc` land in the same place by accident.
 fn extension(lower: &str) -> &str {
     match lower.rsplit_once('.') {
         Some((stem, ext)) if !stem.is_empty() => ext,
@@ -36,8 +36,8 @@ fn extension(lower: &str) -> &str {
 }
 
 fn by_whole_name(lower: &str) -> Option<&'static str> {
-    // Credenciais: o nome inteiro é a pista, e errar aqui é esconder um
-    // segredo no meio de arquivos comuns.
+    // Credentials: the whole name is the hint, and getting it wrong here means hiding a
+    // secret among ordinary files.
     const SECRETS: [&str; 8] = [
         "id_rsa",
         "id_dsa",
@@ -136,7 +136,7 @@ mod tests {
         assert_eq!(classify("known_hosts"), "secret");
     }
 
-    /// Nomes sem extensao que ainda assim sao configuracao.
+    /// Names without an extension that are still configuration.
     #[test]
     fn a_whole_name_can_decide_the_family() {
         assert_eq!(classify("Dockerfile"), "config");
@@ -146,7 +146,7 @@ mod tests {
         assert_eq!(classify("LICENSE"), "doc");
     }
 
-    /// Um oculto sem extensao nao pode herdar a familia pelo proprio nome.
+    /// A hidden file without an extension must not inherit the family from its own name.
     #[test]
     fn a_leading_dot_is_part_of_the_name_and_not_an_extension() {
         assert_eq!(extension(".bashrc"), "");

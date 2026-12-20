@@ -1,21 +1,21 @@
-//! Atalhos de teclado: quais existem, o que fazem e que teclas os disparam.
+//! Keyboard shortcuts: which exist, what they do and which keys trigger them.
 //!
-//! Uma tabela só, em Rust, para a tela de Controles e para quem executa
-//! lerem a mesma coisa. Duas listas divergiriam no primeiro atalho novo, e a
-//! tela passaria a prometer tecla que não faz nada.
+//! A single table, in Rust, so the Controls screen and whoever executes
+//! read the same thing. Two lists would diverge at the first new shortcut, and the
+//! screen would start promising a key that does nothing.
 //!
-//! As combinações ficam em `preferences.json`, fora do cofre, pela mesma
-//! razão do tema: valem antes de destravar.
+//! The combinations live in `preferences.json`, outside the vault, for the same
+//! reason as the theme: they apply before unlocking.
 
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-/// O que um atalho faz.
+/// What a shortcut does.
 ///
-/// Os do painel só disparam quando ninguém mais quis a tecla — ver
-/// `ui/main.slint`. Os do terminal são resolvidos antes de os bytes irem para
-/// o servidor, porque lá a tecla é conteúdo.
+/// The panel ones only fire when nobody else wanted the key — see
+/// `ui/main.slint`. The terminal ones are resolved before the bytes go to
+/// the server, because there the key is content.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Shortcut {
     NewConnection,
@@ -57,25 +57,28 @@ impl Shortcut {
         Self::ALL.into_iter().find(|item| item.id() == id)
     }
 
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> String {
         match self {
-            Self::NewConnection => "Nova conexao",
-            Self::NewTab => "Nova aba",
-            Self::TidyBlocks => "Organizar blocos",
-            Self::CloseBlock => "Fechar o bloco ativo",
-            Self::OpenSettings => "Abrir as configuracoes",
-            Self::LockVault => "Trancar o cofre",
-            Self::TerminalCopy => "Copiar",
-            Self::TerminalPaste => "Colar",
+            Self::NewConnection => crate::lang::tr("New connection"),
+            Self::NewTab => crate::lang::tr("New tab"),
+            Self::TidyBlocks => crate::lang::tr("Tidy blocks"),
+            Self::CloseBlock => crate::lang::tr("Close the active block"),
+            Self::OpenSettings => crate::lang::tr("Open the settings"),
+            Self::LockVault => crate::lang::tr("Lock the vault"),
+            Self::TerminalCopy => crate::lang::tr("Copy"),
+            Self::TerminalPaste => crate::lang::tr("Paste"),
         }
     }
 
-    /// Onde o atalho vale. O terminal é um escopo à parte porque lá quase
-    /// toda tecla pertence ao servidor.
+    /// Where the shortcut applies. The terminal is a separate scope because there almost
+    /// every key belongs to the server.
+    ///
+    /// An identifier, not a label: Slint filters the list on it and `resolve`
+    /// matches on it. What a person reads is `scope_label`.
     pub fn scope(self) -> &'static str {
         match self {
-            Self::TerminalCopy | Self::TerminalPaste => "Terminal",
-            _ => "Painel",
+            Self::TerminalCopy | Self::TerminalPaste => "terminal",
+            _ => "panel",
         }
     }
 
@@ -86,18 +89,18 @@ impl Shortcut {
             Self::TidyBlocks => Binding::ctrl("L"),
             Self::CloseBlock => Binding::ctrl("W"),
             Self::OpenSettings => Binding::ctrl(","),
-            // Trancar leva Shift: e destrutivo para o trabalho em curso, e
-            // um Ctrl+L de dedo torto nao pode derrubar as sessoes.
+            // Locking takes Shift: it is destructive for work in progress, and
+            // a clumsy Ctrl+L must not bring the sessions down.
             Self::LockVault => Binding::ctrl_shift("L"),
-            // No terminal, Ctrl+C e Ctrl+V pertencem ao servidor: interromper
-            // e o que todo mundo espera de Ctrl+C num shell. Por isso o Shift.
+            // In the terminal, Ctrl+C and Ctrl+V belong to the server: interrupting
+            // is what everyone expects of Ctrl+C in a shell. Hence the Shift.
             Self::TerminalCopy => Binding::ctrl_shift("C"),
             Self::TerminalPaste => Binding::ctrl_shift("V"),
         }
     }
 }
 
-/// Uma combinação de teclas.
+/// A combination of keys.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Binding {
     #[serde(default)]
@@ -128,7 +131,7 @@ impl Binding {
         }
     }
 
-    /// Como a combinação se escreve na tela.
+    /// How the combination is written on screen.
     pub fn text(&self) -> String {
         let mut parts = Vec::new();
         if self.ctrl {
@@ -144,12 +147,12 @@ impl Binding {
         parts.join("+")
     }
 
-    /// Monta a combinação a partir do que o Slint entregou.
+    /// Builds the combination from what Slint delivered.
     ///
-    /// Devolve `None` para tecla sozinha: um atalho sem modificador roubaria
-    /// a letra de qualquer campo de texto. Também para a tecla que é só um
-    /// modificador, que chega sozinha enquanto o usuário ainda está montando
-    /// a combinação.
+    /// Returns `None` for a lone key: a shortcut without a modifier would steal
+    /// the letter from any text field. Also for the key that is only a
+    /// modifier, which arrives alone while the user is still putting together
+    /// the combination.
     pub fn capture(text: &str, ctrl: bool, shift: bool, alt: bool) -> Option<Self> {
         if !ctrl && !alt {
             return None;
@@ -172,11 +175,11 @@ impl Binding {
     }
 }
 
-/// O nome da tecla, sem os modificadores.
+/// The name of the key, without the modifiers.
 ///
-/// Com Ctrl segurado o Slint pode entregar a letra **já resolvida** como
-/// caractere de controle: Ctrl+N chega como U+000E. Sem desfazer isso, um
-/// atalho gravado como "N" nunca mais casaria com a tecla N.
+/// With Ctrl held, Slint may deliver the letter **already resolved** as a
+/// control character: Ctrl+N arrives as U+000E. Without undoing that, a
+/// shortcut stored as "N" would never match the N key again.
 fn normalize(text: &str) -> Option<String> {
     let first = text.chars().next()?;
 
@@ -193,7 +196,7 @@ fn normalize(text: &str) -> Option<String> {
     Some(resolved.to_uppercase().to_string())
 }
 
-/// As combinações em vigor: as padrão, com as que o usuário trocou por cima.
+/// The combinations in force: the defaults, with whatever the user changed on top.
 pub fn effective(custom: &BTreeMap<String, Binding>) -> Vec<(Shortcut, Binding)> {
     Shortcut::ALL
         .into_iter()
@@ -207,7 +210,7 @@ pub fn effective(custom: &BTreeMap<String, Binding>) -> Vec<(Shortcut, Binding)>
         .collect()
 }
 
-/// Qual atalho daquele escopo a tecla dispara.
+/// Which shortcut of that scope the key triggers.
 pub fn resolve(
     bindings: &[(Shortcut, Binding)],
     scope: &str,
@@ -228,8 +231,8 @@ pub fn resolve(
 mod tests {
     use super::*;
 
-    /// O Slint entrega Ctrl+N como U+000E. Sem desfazer isso, o atalho
-    /// gravado como "N" nunca mais casaria com a tecla que o gravou.
+    /// Slint delivers Ctrl+N as U+000E. Without undoing that, the shortcut
+    /// stored as "N" would never match the key that stored it.
     #[test]
     fn a_control_character_is_turned_back_into_its_letter() {
         assert_eq!(normalize("\u{e}").as_deref(), Some("N"));
@@ -246,7 +249,7 @@ mod tests {
         assert!(captured.matches("\u{e}", true, false, false));
     }
 
-    /// Sem modificador nao ha atalho: a letra pertence ao campo de texto.
+    /// Without a modifier there is no shortcut: the letter belongs to the text field.
     #[test]
     fn a_bare_key_is_never_a_shortcut() {
         assert!(Binding::capture("n", false, false, false).is_none());
@@ -268,30 +271,30 @@ mod tests {
         }
     }
 
-    /// Ctrl+C no terminal e do servidor; copiar leva Shift.
+    /// Ctrl+C in the terminal belongs to the server; copying takes Shift.
     #[test]
     fn interrupting_the_shell_is_not_stolen_by_copy() {
         let bindings = effective(&BTreeMap::new());
         assert_eq!(
-            resolve(&bindings, "Terminal", "c", true, false, false),
+            resolve(&bindings, "terminal", "c", true, false, false),
             None
         );
         assert_eq!(
-            resolve(&bindings, "Terminal", "C", true, true, false),
+            resolve(&bindings, "terminal", "C", true, true, false),
             Some(Shortcut::TerminalCopy)
         );
     }
 
-    /// O escopo separa: um atalho do painel nao responde no terminal.
+    /// The scope separates: a panel shortcut does not answer in the terminal.
     #[test]
     fn a_scope_only_answers_for_itself() {
         let bindings = effective(&BTreeMap::new());
         assert_eq!(
-            resolve(&bindings, "Painel", "t", true, false, false),
+            resolve(&bindings, "panel", "t", true, false, false),
             Some(Shortcut::NewTab)
         );
         assert_eq!(
-            resolve(&bindings, "Terminal", "t", true, false, false),
+            resolve(&bindings, "terminal", "t", true, false, false),
             None
         );
     }
@@ -302,9 +305,9 @@ mod tests {
         custom.insert("new-tab".to_string(), Binding::ctrl_shift("T"));
 
         let bindings = effective(&custom);
-        assert_eq!(resolve(&bindings, "Painel", "t", true, false, false), None);
+        assert_eq!(resolve(&bindings, "panel", "t", true, false, false), None);
         assert_eq!(
-            resolve(&bindings, "Painel", "T", true, true, false),
+            resolve(&bindings, "panel", "T", true, true, false),
             Some(Shortcut::NewTab)
         );
     }

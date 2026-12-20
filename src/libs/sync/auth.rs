@@ -42,29 +42,29 @@ pub(crate) fn finalize_auth_result(
     Ok(state)
 }
 
-/// Decifra o payload do callback com a chave DESTE login.
+/// Decrypts the callback payload with the key of THIS login.
 ///
-/// A versão anterior derivava a chave de `SHA-256(client_id)`, e o `client_id`
-/// do Google é público e viajava na mesma URL: não protegia nada.
+/// The previous version derived the key from `SHA-256(client_id)`, and Google's
+/// `client_id` is public and travelled in the same URL: it protected nothing.
 pub(crate) fn decrypt_callback_data(
     encrypted_b64: &str,
     key_bytes: &[u8; 32],
 ) -> Result<CallbackAuthData> {
     let bytes = URL_SAFE_NO_PAD
         .decode(encrypted_b64)
-        .context("base64 invalido no callback")?;
+        .context("Invalid base64 in the callback")?;
 
     if bytes.len() < 12 + 16 {
-        return Err(anyhow!("payload de callback muito curto"));
+        return Err(anyhow!("callback payload too short"));
     }
 
     let (iv_bytes, ciphertext) = bytes.split_at(12);
     let cipher = Aes256Gcm::new(Key::<Aes256Gcm>::from_slice(key_bytes));
     let plaintext = cipher
         .decrypt(Nonce::from_slice(iv_bytes), ciphertext)
-        .map_err(|_| anyhow!("falha ao descriptografar callback de auth"))?;
+        .map_err(|_| anyhow!("failed to decrypt the auth callback"))?;
 
-    serde_json::from_slice(&plaintext).context("JSON invalido no callback decriptado")
+    serde_json::from_slice(&plaintext).context("Invalid JSON in the decrypted callback")
 }
 
 pub(crate) fn parse_auth_callback_query(query: &str) -> std::collections::HashMap<String, String> {
@@ -98,13 +98,13 @@ pub(crate) async fn wait_for_callback(
     let (mut stream, _) = listener
         .accept()
         .await
-        .context("Falha ao aceitar conexao")?;
+        .context("Failed to accept the connection")?;
 
     let mut buf = vec![0u8; 8192];
     let n = stream
         .read(&mut buf)
         .await
-        .context("Falha ao ler request")?;
+        .context("Failed to read the request")?;
     let request = String::from_utf8_lossy(&buf[..n]);
 
     let first_line = request.lines().next().unwrap_or("");
@@ -116,44 +116,47 @@ pub(crate) async fn wait_for_callback(
     if let Some(error) = params.get("error") {
         let html = format!(
             "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nConnection: close\r\n\r\n\
-            <html><body><h2>Erro no login</h2><p>{}</p>\
+            <html><body><h2>{}</h2><p>{}</p>\
             <script>setTimeout(()=>window.close(),2000)</script></body></html>",
+            escape_html(&crate::lang::tr("Login error")),
             escape_html(error)
         );
         stream.write_all(html.as_bytes()).await.ok();
         stream.flush().await.ok();
-        return Err(anyhow!("Login falhou: {}", error));
+        return Err(anyhow!("Login failed: {}", error));
     }
 
-    // O `state` que voltou TEM de ser o que este aplicativo gerou. Sem essa
-    // conferencia, quem acertasse a porta de loopback dentro da janela de cinco
-    // minutos injetava um refresh token proprio, e o cofre passava a sincronizar
-    // para o Drive dele.
+    // The `state` that came back MUST be the one this application generated.
+    // Without this check, whoever hit the loopback port within the five-minute
+    // window injected a refresh token of their own, and the vault started
+    // synchronizing to their Drive.
     let returned = params.get("state").map(String::as_str).unwrap_or("");
     if returned != secrets.state {
-        let html = refusal_page("Retorno de login nao reconhecido");
+        let html = refusal_page(&crate::lang::tr("Login return not recognized"));
         stream.write_all(html.as_bytes()).await.ok();
         stream.flush().await.ok();
-        return Err(anyhow!("state do callback nao confere"));
+        return Err(anyhow!("callback state does not match"));
     }
 
-    // Só o caminho cifrado. O legado em texto puro aceitava `refresh_token` na
-    // query, que fica no histórico do navegador e nos logs de quem estiver no
-    // caminho.
+    // Encrypted path only. The legacy plain-text one accepted `refresh_token` in
+    // the query, which stays in the browser history and in the logs of whoever is
+    // on the path.
     let encrypted = params
         .get("data")
         .filter(|value| !value.is_empty())
-        .ok_or_else(|| anyhow!("callback sem payload cifrado"))?;
+        .ok_or_else(|| anyhow!("callback without an encrypted payload"))?;
     let auth_data = decrypt_callback_data(encrypted, &secrets.key)?;
 
-    let display_name = auth_data.name.as_deref().unwrap_or("usuario");
+    let fallback_name = crate::lang::tr("user");
+    let display_name = auth_data.name.as_deref().unwrap_or(&fallback_name);
     let html = format!(
         "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nConnection: close\r\n\r\n\
         <html><body style=\"font-family:system-ui;text-align:center;padding:60px\">\
-        <h2>Conectado como {}</h2>\
-        <p>Pode fechar esta janela.</p>\
+        <h2>{}</h2>\
+        <p>{}</p>\
         <script>setTimeout(()=>window.close(),2000)</script></body></html>",
-        escape_html(display_name)
+        escape_html(&crate::lang::tr_args("Connected as {}", &[&display_name])),
+        escape_html(&crate::lang::tr("You can close this window."))
     );
     stream.write_all(html.as_bytes()).await.ok();
     stream.flush().await.ok();
@@ -161,17 +164,17 @@ pub(crate) async fn wait_for_callback(
     Ok(auth_data)
 }
 
-/// Renova o access token, caindo para os servidores de reserva se preciso.
+/// Renews the access token, falling back to the reserve servers if needed.
 ///
-/// Cada tentativa ENVIA o refresh token ao servidor. A lista de reserva inclui
-/// endereços que vêm do repositório oficial, então mandar o token para todos
-/// até um responder entrega a credencial do Drive a cada operador da lista —
-/// não só ao que o usuário escolheu.
+/// Each attempt SENDS the refresh token to the server. The fallback list
+/// includes addresses that come from the official repository, so sending the
+/// token to all of them until one answers hands the Drive credential to every
+/// operator on the list — not only the one the user chose.
 ///
-/// Duas regras fecham isso: só `https`, e a reserva só é tentada quando a falha
-/// foi de ALCANCE (rede, DNS, tempo esgotado). Resposta de um servidor vivo
-/// significa que ele recebeu o token; cair para o próximo ali seria espalhar a
-/// credencial por nada.
+/// Two rules close this: `https` only, and the fallback is tried only when the
+/// failure was one of REACH (network, DNS, timeout). An answer from a live
+/// server means it received the token; falling through to the next one there
+/// would be spreading the credential for nothing.
 pub(crate) async fn access_token_from_refresh_with_fallback(
     primary: &str,
     fallbacks: &[String],
@@ -196,9 +199,9 @@ pub(crate) async fn access_token_from_refresh_with_fallback(
     Err(error)
 }
 
-/// A falha foi de alcançar o servidor, não de resposta dele?
+/// Was the failure one of reaching the server, rather than an answer from it?
 ///
-/// Um servidor que respondeu — ainda que com erro — já recebeu o token.
+/// A server that answered — even with an error — has already received the token.
 fn is_unreachable(error: &anyhow::Error) -> bool {
     error
         .chain()
@@ -220,13 +223,13 @@ pub(crate) async fn try_refresh_token(server_address: &str) -> Result<String> {
         .json(&serde_json::json!({ "refresh_token": refresh_token }))
         .send()
         .await
-        .context("Falha ao renovar access token via worker")?;
+        .context("Failed to renew the access token through the worker")?;
 
     let status = response.status();
     if !status.is_success() {
         let body = response.text().await.unwrap_or_default();
         return Err(anyhow!(
-            "Falha ao renovar token ({}). Execute login novamente. {}",
+            "Failed to renew the token ({}). Log in again. {}",
             status,
             body
         ));
@@ -235,27 +238,28 @@ pub(crate) async fn try_refresh_token(server_address: &str) -> Result<String> {
     let data: RefreshTokenResponse = response
         .json()
         .await
-        .context("Falha ao ler resposta de refresh")?;
+        .context("Failed to read the refresh response")?;
 
     Ok(data.access_token)
 }
 
 pub(crate) fn store_refresh_token(token: &str) -> Result<()> {
     secret_store::set(APP_KEYRING_SERVICE, KEYRING_REFRESH_TOKEN, token)
-        .context("Falha ao salvar refresh token no keychain")
+        .context("Failed to save the refresh token in the keychain")
 }
 
 pub(crate) fn load_refresh_token() -> Result<String> {
     secret_store::get(APP_KEYRING_SERVICE, KEYRING_REFRESH_TOKEN)
-        .context("Refresh token ausente. Faca login primeiro.")
+        .context("Refresh token missing. Log in first.")
 }
 
 pub(crate) fn store_user_field(key: &str, value: &str) -> Result<()> {
-    secret_store::set(APP_KEYRING_SERVICE, key, value).context("Falha ao salvar dado no keychain")
+    secret_store::set(APP_KEYRING_SERVICE, key, value)
+        .context("Failed to save the value in the keychain")
 }
 
 pub(crate) fn load_user_field(key: &str) -> Result<String> {
-    secret_store::get(APP_KEYRING_SERVICE, key).context("Campo ausente no keychain")
+    secret_store::get(APP_KEYRING_SERVICE, key).context("Field missing from the keychain")
 }
 
 pub(crate) fn delete_keyring_field(key: &str) {
@@ -267,25 +271,25 @@ pub(crate) struct RefreshTokenResponse {
     access_token: String,
 }
 
-/// Abre o navegador do sistema no endereço de login. O Tauri fazia isso por um
-/// plugin; aqui é o comando padrão do sistema operacional.
+/// Opens the system browser at the login address. Tauri did this through a
+/// plugin; here it is the operating system's standard command.
 pub(crate) fn open_login_url(url: &str) -> Result<()> {
-    open::that_detached(url).with_context(|| format!("Falha ao abrir o navegador em {url}"))
+    open::that_detached(url).with_context(|| format!("Failed to open the browser at {url}"))
 }
 
-/// Segredos de UM login, gerados pelo aplicativo antes de abrir o navegador.
+/// Secrets of ONE login, generated by the application before it opens the browser.
 ///
-/// Substituem duas coisas erradas do fluxo anterior. O `state` era gerado pelo
-/// worker, então o aplicativo não tinha o que conferir: qualquer um que
-/// acertasse a porta de loopback dentro da janela de cinco minutos injetava um
-/// refresh token próprio, e o cofre passava a sincronizar para o Drive dele. E
-/// a "cifra" do callback usava `SHA-256(client_id)`, com o `client_id` público
-/// e viajando na mesma URL — ofuscação, não cifra.
+/// They replace two wrong things in the previous flow. The `state` was generated
+/// by the worker, so the application had nothing to check: anyone who hit the
+/// loopback port within the five-minute window injected a refresh token of
+/// their own, and the vault started synchronizing to their Drive. And the
+/// callback "encryption" used `SHA-256(client_id)`, with the `client_id` public
+/// and travelling in the same URL — obfuscation, not encryption.
 #[derive(Debug, Clone)]
 pub(crate) struct LoginSecrets {
-    /// Devolvido pelo worker e conferido aqui.
+    /// Returned by the worker and checked here.
     pub state: String,
-    /// Cifra o payload do callback. Vale para este login só.
+    /// Encrypts the callback payload. Valid for this login only.
     pub key: [u8; 32],
 }
 
@@ -302,16 +306,16 @@ impl LoginSecrets {
         }
     }
 
-    /// A chave como o worker a recebe.
+    /// The key as the worker receives it.
     pub fn key_param(&self) -> String {
         URL_SAFE_NO_PAD.encode(self.key)
     }
 }
 
-/// Escapa texto que vai para dentro do HTML da página de retorno.
+/// Escapes text that goes inside the HTML of the return page.
 ///
-/// O parâmetro `error` vem da query e era refletido cru: bastava um link
-/// forjado para injetar script na página servida pelo loopback.
+/// The `error` parameter comes from the query and was reflected raw: a forged
+/// link was enough to inject script into the page served by the loopback.
 fn escape_html(value: &str) -> String {
     value
         .replace('&', "&amp;")
@@ -321,12 +325,13 @@ fn escape_html(value: &str) -> String {
         .replace('\'', "&#39;")
 }
 
-/// Página servida quando o retorno do login é recusado.
+/// Page served when the login return is refused.
 fn refusal_page(reason: &str) -> String {
     format!(
         "HTTP/1.1 400 Bad Request\r\nContent-Type: text/html; charset=utf-8\r\nConnection: close\r\n\r\n\
         <html><body style=\"font-family:system-ui;text-align:center;padding:60px\">\
-        <h2>Login recusado</h2><p>{}</p></body></html>",
+        <h2>{}</h2><p>{}</p></body></html>",
+        escape_html(&crate::lang::tr("Login refused")),
         escape_html(reason)
     )
 }
@@ -335,26 +340,26 @@ fn refusal_page(reason: &str) -> String {
 mod tests {
     use super::*;
 
-    /// Cada login gera segredos proprios.
+    /// Each login generates its own secrets.
     #[test]
     fn each_login_gets_fresh_secrets() {
-        let um = LoginSecrets::fresh();
-        let dois = LoginSecrets::fresh();
-        assert_ne!(um.state, dois.state);
-        assert_ne!(um.key, dois.key);
+        let first = LoginSecrets::fresh();
+        let second = LoginSecrets::fresh();
+        assert_ne!(first.state, second.state);
+        assert_ne!(first.key, second.key);
         assert_eq!(
             URL_SAFE_NO_PAD
-                .decode(um.key_param())
+                .decode(first.key_param())
                 .expect("base64")
                 .len(),
             32
         );
     }
 
-    /// O payload cifrado pelo worker abre com a chave deste login, e so com ela.
+    /// The payload encrypted by the worker opens with this login's key, and only with it.
     ///
-    /// Reproduz o que o worker faz: AES-256-GCM com nonce de 12 bytes na frente,
-    /// tudo em base64url.
+    /// Reproduces what the worker does: AES-256-GCM with a 12-byte nonce in front,
+    /// everything in base64url.
     #[test]
     fn a_callback_payload_opens_only_with_its_own_key() {
         use aes_gcm::aead::Aead;
@@ -381,22 +386,22 @@ mod tests {
         combined.extend_from_slice(&sealed);
         let encoded = URL_SAFE_NO_PAD.encode(&combined);
 
-        let aberto = decrypt_callback_data(&encoded, &secrets.key).expect("decifra");
-        assert_eq!(aberto.refresh_token, "token-de-teste");
+        let opened = decrypt_callback_data(&encoded, &secrets.key).expect("decrypts");
+        assert_eq!(opened.refresh_token, "token-de-teste");
 
-        let outra = LoginSecrets::fresh();
+        let other = LoginSecrets::fresh();
         assert!(
-            decrypt_callback_data(&encoded, &outra.key).is_err(),
-            "a chave de outro login nao pode abrir este callback"
+            decrypt_callback_data(&encoded, &other.key).is_err(),
+            "another login's key cannot open this callback"
         );
     }
 
-    /// O `error` do callback nao pode injetar HTML na pagina do loopback.
+    /// The callback `error` cannot inject HTML into the loopback page.
     #[test]
     fn the_error_parameter_cannot_inject_html() {
-        let escapado = escape_html("<script>alert('x')</script>");
-        assert!(!escapado.contains('<'));
-        assert!(!escapado.contains('>'));
-        assert!(escapado.contains("&lt;script&gt;"));
+        let escaped = escape_html("<script>alert('x')</script>");
+        assert!(!escaped.contains('<'));
+        assert!(!escaped.contains('>'));
+        assert!(escaped.contains("&lt;script&gt;"));
     }
 }
