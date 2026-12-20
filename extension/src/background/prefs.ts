@@ -3,6 +3,7 @@
  * Never a login and never a password.
  */
 import { api } from "../browser.ts";
+import { resolveLanguage, useLanguage } from "../lang/index.ts";
 
 export interface GeneratorOptions {
   length: number;
@@ -30,6 +31,12 @@ export interface Prefs {
   count: boolean;
   /** Sites where nothing is offered. */
   ignored: string[];
+  /**
+   * The interface language, as a BCP 47 tag. Empty follows the browser.
+   * Kept here and not asked of the application: that would cost a route and
+   * a permission scope for nothing.
+   */
+  language: string;
   generator: GeneratorOptions;
 }
 
@@ -41,6 +48,7 @@ const DEFAULTS: Prefs = {
   passkeys: true,
   count: true,
   ignored: [],
+  language: "",
   generator: { length: 20, upper: true, lower: true, digits: true, symbols: true, clear: false },
 };
 
@@ -48,11 +56,28 @@ const KEY = "preferences";
 
 let saved: Partial<Prefs> = {};
 
-/** Has to finish before the first `pref`. */
+/**
+ * Has to finish before the first `pref` and before the first `t()`.
+ *
+ * It is also what puts the language in force: the preference lives here, so
+ * this is the one place that can know it. A sentence rendered before this
+ * resolves is English, which is why every entry point awaits it before it
+ * paints anything.
+ */
 export async function loadPrefs(): Promise<void> {
   const stored = await api.storage.local.get(KEY);
   saved = (stored[KEY] as Partial<Prefs> | undefined) ?? {};
+  useLanguage(resolveLanguage(pref("language")));
 }
+
+let first: Promise<void> | undefined;
+
+/**
+ * `loadPrefs()` once per script, for the content scripts: they load once
+ * per page and have no entry point that can `await` at the top. They await
+ * this before the first sentence they show.
+ */
+export const prefsReady = (): Promise<void> => (first ??= loadPrefs());
 
 export function pref<K extends keyof Prefs>(name: K): Prefs[K] {
   return (saved[name] ?? DEFAULTS[name]) as Prefs[K];

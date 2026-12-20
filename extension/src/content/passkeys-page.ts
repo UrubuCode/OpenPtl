@@ -11,11 +11,11 @@
 interface Answer {
   id: string;
   client_data: string;
-  autenticador: string;
-  atestado?: string;
-  chave_publica?: string;
-  algoritmo?: number;
-  assinatura?: string;
+  authenticator_data: string;
+  attestation?: string;
+  public_key?: string;
+  algorithm?: number;
+  signature?: string;
   account?: string;
 }
 
@@ -61,20 +61,20 @@ export function installPasskeyBridge(): void {
         (action as (value: unknown) => void)(value);
       };
       const abort = (): void => {
-        port1.postMessage("cancelar");
+        port1.postMessage("cancel");
         finish(reject as (value: never) => void, signal?.reason);
       };
-      // The extension answers "recebido" first; silence means it is not
+      // The extension answers "received" first; silence means it is not
       // installed, and the page must not wait on us to find that out.
       const silence = setTimeout(() => finish(resolve as (value: never) => void, null), ACK_MS);
       signal?.addEventListener("abort", abort);
 
       port1.onmessage = ({ data }: MessageEvent) => {
-        if (data === "recebido") return clearTimeout(silence);
-        if (data?.erro) {
+        if (data === "received") return clearTimeout(silence);
+        if (data?.error) {
           return finish(
             reject as (value: never) => void,
-            new DOMException(data.message, data.erro),
+            new DOMException(data.message, data.error),
           );
         }
         finish(resolve as (value: never) => void, data);
@@ -126,18 +126,18 @@ export function installPasskeyBridge(): void {
     const transports = ["internal", "hybrid"];
     const response = dress<AuthenticatorAttestationResponse>(AuthenticatorAttestationResponse, {
       clientDataJSON: toBuffer(answer.client_data),
-      attestationObject: toBuffer(answer.atestado ?? ""),
-      getAuthenticatorData: () => toBuffer(answer.autenticador),
-      getPublicKey: () => toBuffer(answer.chave_publica ?? ""),
-      getPublicKeyAlgorithm: () => answer.algoritmo,
+      attestationObject: toBuffer(answer.attestation ?? ""),
+      getAuthenticatorData: () => toBuffer(answer.authenticator_data),
+      getPublicKey: () => toBuffer(answer.public_key ?? ""),
+      getPublicKeyAlgorithm: () => answer.algorithm,
       getTransports: () => [...transports],
     });
     return credential(answer.id, response, wantsProps ? { credProps: { rk: true } } : {}, {
       clientDataJSON: answer.client_data,
-      attestationObject: answer.atestado,
-      authenticatorData: answer.autenticador,
-      publicKey: answer.chave_publica,
-      publicKeyAlgorithm: answer.algoritmo,
+      attestationObject: answer.attestation,
+      authenticatorData: answer.authenticator_data,
+      publicKey: answer.public_key,
+      publicKeyAlgorithm: answer.algorithm,
       transports,
     });
   }
@@ -145,14 +145,14 @@ export function installPasskeyBridge(): void {
   function used(answer: Answer): PublicKeyCredential {
     const response = dress<AuthenticatorAssertionResponse>(AuthenticatorAssertionResponse, {
       clientDataJSON: toBuffer(answer.client_data),
-      authenticatorData: toBuffer(answer.autenticador),
-      signature: toBuffer(answer.assinatura ?? ""),
+      authenticatorData: toBuffer(answer.authenticator_data),
+      signature: toBuffer(answer.signature ?? ""),
       userHandle: toBuffer(answer.account ?? ""),
     });
     return credential(answer.id, response, {}, {
       clientDataJSON: answer.client_data,
-      authenticatorData: answer.autenticador,
-      signature: answer.assinatura,
+      authenticatorData: answer.authenticator_data,
+      signature: answer.signature,
       userHandle: answer.account,
     });
   }
@@ -180,13 +180,13 @@ export function installPasskeyBridge(): void {
     options!.signal?.throwIfAborted();
 
     const answer = await ask(
-      "criar",
+      "create",
       {
         domain: key.rp?.id ?? null,
         site_name: String(key.rp?.name ?? ""),
         account: toText(key.user.id),
         username: String(key.user.name ?? ""),
-        nome: String(key.user.displayName ?? ""),
+        display_name: String(key.user.displayName ?? ""),
         challenge: toText(key.challenge),
         excluded: ids(key.excludeCredentials),
         verify: key.authenticatorSelection?.userVerification === "required",
@@ -214,7 +214,7 @@ export function installPasskeyBridge(): void {
     };
 
     if (options!.mediation !== "conditional") {
-      const answer = await ask("entrar", request, options!.signal);
+      const answer = await ask("sign_in", request, options!.signal);
       return answer ? used(answer) : native.get.call(this, options);
     }
 
@@ -225,7 +225,7 @@ export function installPasskeyBridge(): void {
       ? AbortSignal.any([options!.signal, stop.signal])
       : stop.signal;
     const browser = native.get.call(this, { ...options, signal });
-    const ours = ask("oferecer", request, signal).then((answer) =>
+    const ours = ask("offer", request, signal).then((answer) =>
       answer ? used(answer) : browser,
     );
     try {

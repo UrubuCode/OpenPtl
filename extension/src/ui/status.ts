@@ -2,6 +2,7 @@
  * What shows while the vault cannot answer: application closed, locked,
  * not paired, or waiting for the pairing code.
  */
+import { t } from "../lang/index.ts";
 import { finishPairing, pairingCode, startPairing } from "../link/pairing.ts";
 import { unlock, unlockWithLedger } from "../api/client.ts";
 import { NotReady } from "../api/errors.ts";
@@ -10,56 +11,84 @@ import { $, icon } from "./dom.ts";
 /** With the window open, check again whether something changed. */
 const RETRY_MS = 2000;
 
+/** Icon, kind, title and text — already translated, so build it per use. */
 type Notice = [string, string, string, string];
 
-const NOTICE: Record<string, Notice> = {
-  app_fechado: [
-    "app",
-    "closed",
-    "O OpenPtl está fechado",
-    "Abra o aplicativo neste computador para usar os seus logins.",
-  ],
-  trancado: [
-    "lock",
-    "locked",
-    "O cofre está trancado",
-    "Destranque por aqui ou na janela do OpenPtl.",
-  ],
-  trancado_sem_par: [
-    "lock",
-    "locked",
-    "O cofre está trancado",
-    "Na primeira vez, conecte esta extensão. Em seguida você digita a password mestre aqui mesmo.",
-  ],
-  nao_pareado: [
-    "app",
-    "empty",
-    "Conecte ao OpenPtl",
-    "Só depois de você confirmar no aplicativo esta extensão vê os seus logins.",
-  ],
-  aguardando: [
-    "key",
-    "empty",
-    "Digite este código no OpenPtl",
-    "A janela do aplicativo está pedindo. Se fechar aqui, o código continua valendo.",
-  ],
-};
+/**
+ * The state names are the application's own (`locked`, `not_paired`,
+ * `waiting`, and `app_closed` from the bridge), plus `locked_unpaired`,
+ * which is only a locked vault seen from an extension that has never been
+ * paired.
+ *
+ * Built by a function and not held in a constant: a table at module level
+ * would be translated before `loadPrefs()` has put the language in force.
+ */
+function notice(name: string): Notice | undefined {
+  switch (name) {
+    case "app_closed":
+      return [
+        "app",
+        "closed",
+        t("OpenPtl is closed"),
+        t("Open the application on this computer to use your logins."),
+      ];
+    case "locked":
+      return [
+        "lock",
+        "locked",
+        t("The vault is locked"),
+        t("Unlock it here or in the OpenPtl window."),
+      ];
+    case "locked_unpaired":
+      return [
+        "lock",
+        "locked",
+        t("The vault is locked"),
+        t("On the first visit, connect this extension. Then you type the master password right here."),
+      ];
+    case "not_paired":
+      return [
+        "app",
+        "empty",
+        t("Connect the extension to OpenPtl"),
+        t("This extension only sees your logins after you confirm it in the application."),
+      ];
+    case "waiting":
+      return [
+        "key",
+        "empty",
+        t("Type this code in OpenPtl"),
+        t("The application window is asking. If you close this, the code stays valid."),
+      ];
+    default:
+      return undefined;
+  }
+}
 
-const STATE: Record<string, [string, string]> = {
-  app_fechado: ["closed", "Fechado"],
-  trancado: ["locked", "Trancado"],
-  trancado_sem_par: ["locked", "Trancado"],
-  nao_pareado: ["closed", "Não conectado"],
-  aguardando: ["locked", "Aguardando"],
-  aberto: ["open", "Aberto"],
-  sem_site: ["open", "Aberto"],
-  erro: ["closed", "Sem conexão"],
-};
+/** The badge in the header: its kind, and its label. */
+function stateLabel(name: string): [string, string] {
+  switch (name) {
+    case "app_closed":
+      return ["closed", t("Closed")];
+    case "locked":
+    case "locked_unpaired":
+      return ["locked", t("Locked")];
+    case "not_paired":
+      return ["closed", t("Not connected")];
+    case "waiting":
+      return ["locked", t("Waiting")];
+    case "open":
+    case "no_site":
+      return ["open", t("Open")];
+    default:
+      return ["closed", t("No connection")];
+  }
+}
 
 export function showState(name: string): void {
   clearTimeout(retry);
-  if (name === "aberto" || name === "sem_site") shown = "";
-  const [kind, label] = STATE[name] ?? STATE["erro"]!;
+  if (name === "open" || name === "no_site") shown = "";
+  const [kind, label] = stateLabel(name);
   $("state").dataset["kind"] = kind;
   $("state").textContent = label;
   $("state").hidden = false;
@@ -94,19 +123,19 @@ let shown = "";
 async function wait(error: NotReady, again: () => void): Promise<void> {
   let state = error.state;
   const code = await pairingCode();
-  if (state === "trancado" && !("ledger" in error.data)) state = "trancado_sem_par";
-  if (state === "aguardando" && !code) state = "nao_pareado";
+  if (state === "locked" && !("ledger" in error.data)) state = "locked_unpaired";
+  if (state === "waiting" && !code) state = "not_paired";
 
   if (shown !== state + code) {
     showState(state);
     shown = state + code;
     const extra = {
-      nao_pareado: "connect",
-      trancado_sem_par: "connect",
-      aguardando: "code",
-      trancado: "unlock",
+      not_paired: "connect",
+      locked_unpaired: "connect",
+      waiting: "code",
+      locked: "unlock",
     }[state];
-    showNotice(NOTICE[state]!, extra);
+    showNotice(notice(state)!, extra);
 
     if (extra === "code" && code) {
       $("code").textContent = `${code.slice(0, 3)} ${code.slice(3)}`;
@@ -124,17 +153,17 @@ async function wait(error: NotReady, again: () => void): Promise<void> {
 /** Shows why the vault did not answer, and tries again with `again`. */
 export function waitForApp(error: unknown, again: () => void): void {
   clearTimeout(retry);
-  if (error instanceof NotReady && NOTICE[error.state]) {
+  if (error instanceof NotReady && notice(error.state)) {
     wait(error, again).catch(console.error);
     return;
   }
   console.error(error);
-  showState("erro");
+  showState("failed");
   shown = "";
   showNotice([
     "warning",
     "error",
-    "Não consegui falar com o OpenPtl",
+    t("I could not talk to OpenPtl"),
     error instanceof Error ? error.message : String(error),
   ]);
 }
@@ -169,7 +198,7 @@ export function bindStatus(
       await finishPairing();
       const reply = await startPairing();
       const data = (reply.data ?? {}) as Record<string, unknown>;
-      throw new NotReady(String(data["state"] ?? "nao_pareado"), data);
+      throw new NotReady(String(data["state"] ?? "not_paired"), data);
     }),
   );
 
@@ -183,7 +212,7 @@ export function bindStatus(
   });
 
   $("unlock-ledger").addEventListener("click", () => {
-    $("unlock-error").textContent = "Confirme no Ledger.";
+    $("unlock-error").textContent = t("Confirm on the Ledger.");
     void tryUnlock(unlockWithLedger);
   });
 }

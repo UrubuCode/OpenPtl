@@ -1,6 +1,7 @@
 /**
  * Password generation, with no screen: only `crypto.getRandomValues`.
  */
+import { t } from "../lang/index.ts";
 
 const SETS: Record<string, string> = {
   upper: "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
@@ -46,7 +47,7 @@ export function generate(options: GenerateOptions): Generated {
   const sets = Object.keys(SETS)
     .filter((name) => options[name as keyof GenerateOptions])
     .map((name) => (options.clear ? SETS[name]!.replace(LOOKALIKE, "") : SETS[name]!));
-  if (!sets.length) throw new Error("Escolha ao menos um tipo de caractere.");
+  if (!sets.length) throw new Error(t("Choose at least one character type."));
 
   const all = sets.join("");
   const chars = sets.map(pick);

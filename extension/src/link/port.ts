@@ -11,6 +11,7 @@
  * where ordering could go wrong.
  */
 import { api } from "../browser.ts";
+import { t } from "../lang/index.ts";
 
 const HOST = "app.openptl.host";
 const VERSION = 1;
@@ -43,7 +44,7 @@ export function openPort(): Port {
   port.onMessage.addListener((reply: Reply) => waiting?.resolve(reply));
   port.onDisconnect.addListener(() => {
     const reason = api.runtime.lastError?.message;
-    waiting?.reject(new Error(reason ?? "A ponte com o OpenPtl fechou."));
+    waiting?.reject(new Error(reason ?? t("The bridge to OpenPtl closed.")));
   });
 
   return {
@@ -57,7 +58,7 @@ export function openPort(): Port {
       // A reply that does not carry our id is not an answer to us. It could
       // be a late one from a connection that was already closed.
       if (reply?.["v"] !== VERSION || reply["id"] !== id) {
-        throw new Error("Resposta inesperada do OpenPtl.");
+        throw new Error(t("Unexpected reply from OpenPtl."));
       }
       return reply;
     },

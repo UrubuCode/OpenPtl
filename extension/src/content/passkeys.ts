@@ -9,6 +9,8 @@
  * because the page asked for it.
  */
 import { api } from "../browser.ts";
+import { prefsReady } from "../background/prefs.ts";
+import { t } from "../lang/index.ts";
 import { createPanel, type Panel } from "./overlay.ts";
 
 const POLL_MS = 800;
@@ -47,7 +49,7 @@ class Refused extends Error {
 }
 
 /** Let the browser handle it. */
-const BROWSER = Symbol("navegador");
+const BROWSER = Symbol("browser");
 
 type Choice = string | typeof BROWSER;
 
@@ -92,15 +94,15 @@ async function available(request: Request, signal: AbortSignal): Promise<Availab
     if (found?.passkeys) return found;
     // With no application there is nothing to offer, and the site must not
     // hang waiting for us.
-    if (found?.state !== "trancado") return null;
+    if (found?.state !== "locked") return null;
 
     if (!asked) {
       const choice = await choose(signal, (panel, pick) => {
-        panel.text("O cofre está trancado", "title");
-        panel.text("Este site pediu uma chave de acesso.");
+        panel.text(t("The vault is locked"), "title");
+        panel.text(t("This site asked for a passkey."));
         panel.buttons([
-          ["Destrancar", pick("open"), true],
-          ["Usar o navegador", pick(BROWSER)],
+          [t("Unlock"), pick("open"), true],
+          [t("Use the browser"), pick(BROWSER)],
         ]);
       });
       if (choice === BROWSER) return null;
@@ -120,17 +122,17 @@ async function complete(message: unknown, signal: AbortSignal): Promise<unknown>
         kind: "",
         data: null,
       };
-      if (reply.kind === "chave_criada" || reply.kind === "chave_usada") return reply.data;
-      if (reply.kind === "chave_ja_existe") {
+      if (reply.kind === "passkey_created" || reply.kind === "passkey_used") return reply.data;
+      if (reply.kind === "passkey_exists") {
         throw new Refused("InvalidStateError", "The authenticator was previously registered.");
       }
-      if (reply.kind !== "aguardando_verificacao" || signal.aborted) throw new Refused();
+      if (reply.kind !== "waiting_verification" || signal.aborted) throw new Refused();
 
       if (!note) {
         note = createPanel();
-        note.text("Confirme na janela do OpenPtl", "title");
+        note.text(t("Confirm in the OpenPtl window"), "title");
         note.text(
-          "Este site exige verify que é você. Digite a password mestre lá, nunca na página.",
+          t("This site requires verifying that it is you. Type the master password there, never on the page."),
         );
       }
       await sleep(POLL_MS);
@@ -144,11 +146,11 @@ async function create(request: Request, signal: AbortSignal): Promise<unknown> {
   const found = await available(request, signal);
   if (!found) return null;
   const choice = await choose(signal, (panel, pick) => {
-    panel.text("Criar chave de acesso no OpenPtl?", "title");
-    panel.text(`${request.username || "Sem usuário"} · ${found.domain}`);
+    panel.text(t("Create a passkey in OpenPtl?"), "title");
+    panel.text(`${request.username || t("No username")} · ${found.domain}`);
     panel.buttons([
-      ["Criar", pick("criar"), true],
-      ["Usar o navegador", pick(BROWSER)],
+      [t("Create"), pick("create"), true],
+      [t("Use the browser"), pick(BROWSER)],
     ]);
   });
   return choice === BROWSER ? null : complete({ kind: "create_passkey", ...request }, signal);
@@ -161,9 +163,9 @@ async function enter(request: Request, signal: AbortSignal): Promise<unknown> {
   const found = await available(request, signal);
   if (!found?.passkeys.length) return null;
   const choice = await choose(signal, (panel, pick) => {
-    panel.text("Entrar com a chave de acesso", "title");
+    panel.text(t("Sign in with your passkey"), "title");
     for (const { id, username } of found.passkeys) panel.row(username, found.domain, pick(id));
-    panel.link("Usar o navegador", pick(BROWSER));
+    panel.link(t("Use the browser"), pick(BROWSER));
   });
   return choice === BROWSER ? null : use(request, choice as string, signal);
 }
@@ -187,9 +189,9 @@ function offer(request: Request, signal: AbortSignal): Promise<unknown> {
 }
 
 const ACTIONS: Record<string, (request: Request, signal: AbortSignal) => Promise<unknown>> = {
-  criar: create,
-  entrar: enter,
-  oferecer: offer,
+  create,
+  sign_in: enter,
+  offer,
 };
 
 declare global {
@@ -212,10 +214,14 @@ export function startPasskeys(): void {
 
     const cancel = new AbortController();
     port.onmessage = () => cancel.abort();
-    port.postMessage("recebido");
-    action((event.data as { data: Request }).data, cancel.signal).then(
-      (answer) => port.postMessage(answer),
-      (error: Error) => port.postMessage({ erro: error.name, message: error.message }),
-    );
+    port.postMessage("received");
+    // The panels are text the person reads: the language has to be in force
+    // before the first one, and the acknowledgement above cannot wait for it.
+    prefsReady()
+      .then(() => action((event.data as { data: Request }).data, cancel.signal))
+      .then(
+        (answer) => port.postMessage(answer),
+        (error: Error) => port.postMessage({ error: error.name, message: error.message }),
+      );
   });
 }

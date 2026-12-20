@@ -9,18 +9,20 @@ import { api } from "../browser.ts";
 import { listLogins, lockVault, secretOf, codeOf } from "../api/client.ts";
 import { NotReady } from "../api/errors.ts";
 import type { LoginSummary } from "../api/types.ts";
+import { t } from "../lang/index.ts";
 import { copySecret, copyText } from "./clipboard.ts";
 import { fillTab, originOf } from "./fill-tab.ts";
 import { rememberGenerated, savePending } from "./memory.ts";
 import { generate } from "./password.ts";
 import { loadPrefs, pref } from "./prefs.ts";
 
-const MENU: Array<[string, string]> = [
-  ["preencher", "Preencher login"],
-  ["copiar_usuario", "Copiar usuário"],
-  ["copiar_senha", "Copiar password"],
-  ["copiar_codigo", "Copiar código 2FA"],
-  ["gerar_senha", "Gerar e copiar uma password"],
+/** Menu entries: the action's name, and its title in the language in force. */
+const menu = (): Array<[string, string]> => [
+  ["fill", t("Fill login")],
+  ["copy_user", t("Copy username")],
+  ["copy_password", t("Copy password")],
+  ["copy_code", t("Copy 2FA code")],
+  ["generate_password", t("Generate and copy a password")],
 ];
 
 const FILLED = ["filled", "password_only", "username_only", "code"];
@@ -33,17 +35,17 @@ type Action = (
 
 /** One action on the site's single login. Says whether it worked. */
 export const ACTIONS: Record<string, Action> = {
-  preencher: async (tab, origin, login) =>
+  fill: async (tab, origin, login) =>
     FILLED.includes((await fillTab(tab.id!, origin, login)).outcome),
-  copiar_usuario: async (_tab, _origin, login) => {
+  copy_user: async (_tab, _origin, login) => {
     await copyText(login.username);
     return true;
   },
-  copiar_senha: async (_tab, origin, login) => {
+  copy_password: async (_tab, origin, login) => {
     await copySecret((await secretOf(origin, login.item)).password, pref("clear"));
     return true;
   },
-  copiar_codigo: async (_tab, origin, login) => {
+  copy_code: async (_tab, origin, login) => {
     if (!login.has_code) return false;
     await copySecret((await codeOf(origin, login.item)).code, pref("clear"));
     return true;
@@ -79,11 +81,11 @@ export function openWindow(tab: chrome.tabs.Tab): Promise<void> {
 async function run(name: string, tab: chrome.tabs.Tab): Promise<void> {
   await loadPrefs();
 
-  if (name === "trancar") {
+  if (name === "lock") {
     await lockVault();
     return flash(tab, true);
   }
-  if (name === "gerar_senha") {
+  if (name === "generate_password") {
     const { password } = generate(pref("generator"));
     await rememberGenerated(password);
     await copySecret(password, pref("clear"));
@@ -119,21 +121,36 @@ function start(name: string, tab?: chrome.tabs.Tab): void {
   });
 }
 
-export function watchQuickActions(): void {
-  api.runtime.onInstalled.addListener(async () => {
-    await api.contextMenus.removeAll();
+/**
+ * (Re)creates the right-click menu. The titles are text the person reads, so
+ * this waits for `loadPrefs()` — the language is not in force before it.
+ */
+async function buildMenu(): Promise<void> {
+  await loadPrefs();
+  await api.contextMenus.removeAll();
+  api.contextMenus.create({
+    id: "openptl",
+    title: "OpenPtl",
+    contexts: ["page", "editable"],
+  });
+  for (const [id, title] of menu()) {
     api.contextMenus.create({
-      id: "openptl",
-      title: "OpenPtl",
+      id,
+      title,
+      parentId: "openptl",
       contexts: ["page", "editable"],
     });
-    for (const [id, title] of MENU) {
-      api.contextMenus.create({
-        id,
-        title,
-        parentId: "openptl",
-        contexts: ["page", "editable"],
-      });
+  }
+}
+
+export function watchQuickActions(): void {
+  api.runtime.onInstalled.addListener(() => void buildMenu().catch(console.error));
+  // The menu does not follow a language switch on its own.
+  api.storage.onChanged.addListener((changes, area) => {
+    const before = (changes["preferences"]?.oldValue as { language?: string } | undefined)?.language;
+    const after = (changes["preferences"]?.newValue as { language?: string } | undefined)?.language;
+    if (area === "local" && changes["preferences"] && before !== after) {
+      void buildMenu().catch(console.error);
     }
   });
   api.contextMenus.onClicked.addListener((info, tab) => start(String(info.menuItemId), tab));

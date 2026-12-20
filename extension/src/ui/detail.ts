@@ -7,6 +7,7 @@
  */
 import { codeOf, oldPasswords } from "../api/client.ts";
 import type { LoginSummary, Secret } from "../api/types.ts";
+import { inForce, t, tArgs } from "../lang/index.ts";
 import {
   $,
   copyPassword,
@@ -41,16 +42,16 @@ function paintCode(code: string): void {
 async function showCode(login: LoginSummary, actions: LoginActions): Promise<void> {
   const { origin, guard } = actions;
   clearInterval(ticking);
-  const { code, seconds_left: restante = 0 } = await codeOf(origin, login.item);
+  const { code, seconds_left: secondsLeft = 0 } = await codeOf(origin, login.item);
   // The screen may have closed while the request went and came back.
   if ($("detail").hidden) return;
 
   paintCode(code);
   ($("detail-copy-code") as HTMLButtonElement).onclick = guard(() =>
-    copyPassword(code, "Código copiado"),
+    copyPassword(code, "code"),
   );
 
-  const end = Date.now() + restante * 1000;
+  const end = Date.now() + secondsLeft * 1000;
   const tick = (): void => {
     const left = Math.ceil((end - Date.now()) / 1000);
     $("detail-left").textContent = `${Math.max(0, left)} s`;
@@ -72,7 +73,7 @@ export function openDetail(login: LoginSummary, actions: LoginActions): void {
   const hide = (): void => {
     $("detail-password").textContent = HIDDEN;
     reveal.dataset["shown"] = "";
-    label(reveal, "Mostrar password", "eye");
+    label(reveal, t("Show password"), "eye");
   };
   const close = (): void => {
     clearInterval(ticking);
@@ -86,10 +87,10 @@ export function openDetail(login: LoginSummary, actions: LoginActions): void {
   hide();
   $("detail-user").textContent = login.username;
   $("detail-site").textContent =
-    (login.sites ?? []).map((site) => site.replace(/^https:\/\//, "")).join(", ") || "Nenhum";
+    (login.sites ?? []).map((site) => site.replace(/^https:\/\//, "")).join(", ") || t("None");
   label(
     $("detail-star"),
-    login.favorite ? "Tirar dos favoritos" : "Marcar como favorite",
+    login.favorite ? t("Remove from favorites") : t("Mark as favorite"),
     "star",
   );
   $("detail-star").dataset["on"] = login.favorite ? "1" : "";
@@ -98,7 +99,7 @@ export function openDetail(login: LoginSummary, actions: LoginActions): void {
     if (reveal.dataset["shown"]) return hide();
     paintPassword($("detail-password"), (await actions.secret()).password);
     reveal.dataset["shown"] = "1";
-    label(reveal, "Ocultar password", "eye-off");
+    label(reveal, t("Hide password"), "eye-off");
   });
   ($("detail-star") as HTMLButtonElement).onclick = guard(async () => {
     await actions.favorite();
@@ -122,10 +123,10 @@ export function openDetail(login: LoginSummary, actions: LoginActions): void {
     $("detail-old").hidden = true;
     $("detail-old-list").hidden = false;
     const rows = passwords.map(({ password, until }) =>
-      passwordRow(`até ${new Date(until * 1000).toLocaleDateString("pt-BR")}`, password),
+      passwordRow(tArgs("until {}", new Date(until * 1000).toLocaleDateString(inForce())), password),
     );
     $("detail-old-list").replaceChildren(
-      ...(rows.length ? rows : [emptyRow("Nenhuma troca de password até agora.")]),
+      ...(rows.length ? rows : [emptyRow(t("No password changes so far."))]),
     );
   });
 
@@ -150,7 +151,7 @@ export function openDetail(login: LoginSummary, actions: LoginActions): void {
     ($("detail-copy-code") as HTMLButtonElement).onclick = guard(async () => {
       const code = (await actions.secret()).code ?? "";
       paintCode(code);
-      await copyPassword(code, "Código copiado");
+      await copyPassword(code, "code");
     });
   }
 }

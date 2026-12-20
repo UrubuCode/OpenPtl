@@ -10,6 +10,8 @@
  * detection and the overlay, so the three can never be out of step.
  */
 import { api } from "../browser.ts";
+import { prefsReady } from "../background/prefs.ts";
+import { t } from "../lang/index.ts";
 import { fill, find, look, write } from "./detect.ts";
 import { createHost, createPanel, honest, LOGO } from "./overlay.ts";
 import { startCapture } from "./capture.ts";
@@ -30,7 +32,8 @@ declare global {
 // Turning the option on injects into open tabs, which may already have it.
 if (!globalThis.openptlInline) {
   globalThis.openptlInline = true;
-  start();
+  // The icon's tooltip is text, so it waits for the language like the rest.
+  void prefsReady().then(start);
   // Same bundle, same injection: the icon and the save offer always agree
   // about what a form is because they read the same detection.
   startCapture();
@@ -48,12 +51,19 @@ function start(): void {
   const ask = <T>(message: unknown): Promise<T | null> =>
     api.runtime.sendMessage(message).catch(() => null) as Promise<T | null>;
 
-  const CLOSED: Record<string, [string, string]> = {
-    app_fechado: ["O OpenPtl está fechado", "Abra o aplicativo neste computador"],
-    trancado: ["O cofre está trancado", "Clique para destrancar"],
-    nao_pareado: ["Extensão não conectada", "Clique para conectar ao OpenPtl"],
-    aguardando: ["Falta confirmar no OpenPtl", "Clique para ver o código"],
-  };
+  /** Title and subtitle for a vault that cannot answer, by the application's own state name. */
+  function closedNotice(state: string): [string, string] {
+    switch (state) {
+      case "locked":
+        return [t("The vault is locked"), t("Click to unlock")];
+      case "not_paired":
+        return [t("Extension not connected"), t("Click to connect to OpenPtl")];
+      case "waiting":
+        return [t("Needs confirming in OpenPtl"), t("Click to see the code")];
+      default:
+        return [t("OpenPtl is closed"), t("Open the application on this computer")];
+    }
+  }
 
   interface ListAnswer {
     logins: Array<{ id: string; title: string; username: string }>;
@@ -61,9 +71,11 @@ function start(): void {
   }
 
   async function openMenu(field: HTMLInputElement): Promise<void> {
+    // The language is in force only once the preference has been read.
+    await prefsReady();
     const answer = (await ask<ListAnswer>({ kind: "list" })) ?? {
       logins: [],
-      state: "app_fechado",
+      state: "app_closed",
     };
     const { logins, state } = answer;
     const { fresh = [] } = find();
@@ -81,16 +93,16 @@ function start(): void {
       // The browser refuses `openPopup` outside a gesture it recognizes;
       // saying so is better than a button that silently does nothing.
       const note = createPanel(field);
-      note.text("Clique no ícone do OpenPtl na barra do navegador.");
+      note.text(t("Click the OpenPtl icon on the browser toolbar."));
     });
 
     if (state) {
-      const [title, subtitle] = CLOSED[state] ?? CLOSED["app_fechado"]!;
+      const [title, subtitle] = closedNotice(state);
       panel.row(title, subtitle, openWindow);
     } else if (fresh.includes(field)) {
       panel.row(
-        "Usar uma password nova",
-        "Gera, preenche e guarda no histórico do Gerador",
+        t("Use a new password"),
+        t("Generates, fills and keeps it in the Generator history"),
         then(async () => {
           const password = await ask<string>({ kind: "generate" });
           if (password) for (const target of fresh) write(target, password);
@@ -98,28 +110,30 @@ function start(): void {
       );
     } else {
       for (const { id, username } of passkeys) {
-        panel.row(username, "Chave de acesso", then(() => waiting!.use(id)));
+        panel.row(username, t("Passkey"), then(() => waiting!.use(id)));
       }
       for (const { id, title, username } of logins) {
         panel.row(
           title,
-          username || "Sem usuário",
+          username || t("No username"),
           then(() => void ask({ kind: "use", item: id })),
         );
       }
       if (!logins.length && !passkeys.length) {
-        panel.row("Nenhum login para este site", "Abrir o OpenPtl para adicionar", openWindow);
+        panel.row(t("No login for this site"), t("Open OpenPtl to add one"), openWindow);
       }
     }
 
-    if (!state) panel.link("Abrir o OpenPtl", openWindow);
+    if (!state) panel.link(t("Open OpenPtl"), openWindow);
     panel.focus();
   }
 
   function createIcon(field: HTMLInputElement): HTMLButtonElement {
     const button = document.createElement("button");
     button.type = "button";
-    button.title = "Preencher com o OpenPtl";
+    // `start()` only runs after the preference was read, so the language is
+    // already in force when the tooltip is made.
+    button.title = t("Fill with OpenPtl");
     button.setAttribute("aria-label", button.title);
     button.style.cssText = `all:initial;position:absolute;width:${SIZE}px;height:${SIZE}px;cursor:pointer;background:url("${LOGO}") center/contain no-repeat`;
     // Without this the field loses focus before the click lands.

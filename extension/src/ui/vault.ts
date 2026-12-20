@@ -17,22 +17,40 @@ import type { LoginSummary } from "../api/types.ts";
 import { activeTab, fillTab, originOf } from "../background/fill-tab.ts";
 import { takePending } from "../background/memory.ts";
 import { ACTIONS } from "../background/quick.ts";
+import { t, tArgs, tN } from "../lang/index.ts";
 import { finishPairing } from "../link/pairing.ts";
 import { openDetail, type LoginActions } from "./detail.ts";
 import { bindEditor, openEditor, resumeDraft } from "./editor.ts";
 import { bindStatus, showState, waitForApp } from "./status.ts";
 import { $, copyPassword, copyUser, toast } from "./dom.ts";
 
-const RESULT: Record<string, [string, boolean?]> = {
-  preenchido: ["Preenchido. Confira e entre."],
-  so_senha: ["Preenchi a password."],
-  so_usuario: ["Preenchi o usuário. Avance e preencha de novo na tela da password."],
-  code: ["Código 2FA preenchido."],
-  drop_code: ["A página pede um código, mas este login não tem chave 2FA.", true],
-  cadastro: ["Esta página parece de cadastro. Use o Gerador para criar uma password nova.", true],
-  sem_campo: ["Não achei campos de login nesta página.", true],
-  origem_mudou: ["A página mudou de endereço. Nada foi preenchido.", true],
-};
+/**
+ * What a fill said, in words. The keys are the codes `fill()` in
+ * `content/detect.ts` and `fillTab` return. A function and not a constant,
+ * so nothing is translated before the language is in force.
+ */
+function resultOf(outcome: string): [string, boolean?] {
+  switch (outcome) {
+    case "filled":
+      return [t("Filled. Check it and sign in.")];
+    case "password_only":
+      return [t("Password filled.")];
+    case "username_only":
+      return [t("Username filled. Move on and fill again on the password screen.")];
+    case "code":
+      return [t("2FA code filled.")];
+    case "drop_code":
+      return [t("The page asks for a code, but this login has no 2FA key."), true];
+    case "signup":
+      return [t("This page looks like a signup. Use the Generator to create a new password."), true];
+    case "no_field":
+      return [t("I found no login fields on this page."), true];
+    case "origin_changed":
+      return [t("The page changed address. Nothing was filled."), true];
+    default:
+      return [t("Could not fill."), true];
+  }
+}
 
 interface View {
   tab: chrome.tabs.Tab | null;
@@ -70,8 +88,8 @@ async function fillAndTell(login: LoginSummary): Promise<void> {
   const { tab, origin } = view;
   if (!tab || !origin) return;
   const { outcome, codeCopied } = await fillTab(tab.id!, origin, login);
-  const [text, problem] = RESULT[outcome] ?? ["Não foi possível preencher.", true];
-  toast(codeCopied ? `${text} O código 2FA está copiado.` : text, problem);
+  const [text, problem] = resultOf(outcome);
+  toast(codeCopied ? tArgs("{} The 2FA code is copied.", text) : text, problem);
 }
 
 /** After saving or deleting: rebuild the list and, if asked, fill. */
@@ -91,7 +109,7 @@ function actionsFor(login: LoginSummary): LoginActions {
   const here = isHere(login);
   const origin = view.origin ?? "";
   const asking = (): void =>
-    toast("Confirme na janela do OpenPtl. Se esta fechar, abra e peça de novo.");
+    toast(t("Confirm in the OpenPtl window. If it closes, open it and ask again."));
 
   return {
     here,
@@ -125,7 +143,9 @@ function row(login: LoginSummary): HTMLElement {
     .querySelector(".fill")!
     .setAttribute(
       "aria-label",
-      `${actions.here ? "Preencher" : "Ver"} ${login.title}, ${login.username}`,
+      actions.here
+        ? tArgs("Fill {0}, {1}", login.title, login.username)
+        : tArgs("View {0}, {1}", login.title, login.username),
     );
 
   const on = (selector: string, action: () => Promise<void>): void => {
@@ -173,8 +193,8 @@ function render(): void {
   if (origin) {
     const { host } = new URL(origin);
     $("site").textContent = here.length
-      ? `${host} · clique para preencher`
-      : `Nenhum login para ${host}.`;
+      ? tArgs("{} · click to fill", host)
+      : tArgs("No login for {}.", host);
     $("logins").hidden = !here.length;
     $("first").hidden = Boolean(here.length);
     $("logins").replaceChildren(...here.map(row));
@@ -183,12 +203,12 @@ function render(): void {
   const rest = text ? search(text) : all;
   fillList("favorites", text ? [] : all.filter((login) => login.favorite && !isHere(login)));
   fillList("everything", rest);
-  $("everything-title").textContent = text ? "Resultados" : "Todos os logins";
+  $("everything-title").textContent = text ? t("Results") : t("All logins");
   $("nothing").hidden = Boolean(rest.length) || (!text && Boolean(origin));
   $("nothing").textContent = text
-    ? `Nada encontrado para “${text}”.`
-    : "O cofre ainda não tem logins.";
-  $("count").textContent = all.length === 1 ? "1 login" : `${all.length} logins`;
+    ? tArgs("Nothing found for “{}”.", text)
+    : t("The vault has no logins yet.");
+  $("count").textContent = tN("{n} login", "{n} logins", all.length);
   $("count").hidden = $("vault").hidden;
 }
 
@@ -207,7 +227,7 @@ async function load(): Promise<void> {
     .filter((login): login is LoginSummary => Boolean(login));
 
   view = { tab: tab ?? null, origin, here, all };
-  showState(origin ? "aberto" : "sem_site");
+  showState(origin ? "open" : "no_site");
   render();
   if (!origin || !tab) return;
 
@@ -218,7 +238,7 @@ async function load(): Promise<void> {
     const run = ACTIONS[action];
     const done = run ? await run(tab, origin, here[0]!) : false;
     toast(
-      done ? "Feito, como você tinha pedido." : "Não deu para concluir o que você pediu.",
+      done ? t("Done, as you asked.") : t("Could not finish what you asked."),
       !done,
     );
   }

@@ -3,6 +3,7 @@
  */
 import { clearHistory, generatedHistory, rememberGenerated } from "../background/memory.ts";
 import { generate, type GenerateOptions } from "../background/password.ts";
+import { inForce, t } from "../lang/index.ts";
 import { pref, setPref } from "../background/prefs.ts";
 import { $, copyPassword, paintPassword, passwordRow } from "./dom.ts";
 
@@ -33,9 +34,9 @@ function read(): GenerateOptions & { length: number; clear: boolean } {
  * the only decision the screen is asking for is whether to make it longer.
  */
 function strength(bits: number): [string, string] {
-  if (bits < 60) return ["weak", "Fraca: aumente o tamanho"];
-  if (bits < 90) return ["ok", "Boa"];
-  return ["strong", "Muito forte"];
+  if (bits < 60) return ["weak", t("Weak: make it longer")];
+  if (bits < 90) return ["ok", t("Good")];
+  return ["strong", t("Very strong")];
 }
 
 function render(): void {
@@ -59,7 +60,7 @@ async function showHistory(): Promise<void> {
   $("history").hidden = !entries.length;
   $("history-list").replaceChildren(
     ...entries.map(({ password, at }) =>
-      passwordRow(new Date(at).toLocaleTimeString("pt-BR", { timeStyle: "short" }), password),
+      passwordRow(new Date(at).toLocaleTimeString(inForce(), { timeStyle: "short" }), password),
     ),
   );
 }

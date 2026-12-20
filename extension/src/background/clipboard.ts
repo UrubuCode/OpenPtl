@@ -5,6 +5,7 @@
  * deadline, so whoever wipes has to be the background, woken by an alarm.
  */
 import { api, sessionStore } from "../browser.ts";
+import { t } from "../lang/index.ts";
 
 const ALARM = "wipe-clipboard";
 const PENDING = "copied";
@@ -49,7 +50,7 @@ function viaOffscreen(message: unknown): Promise<void> {
     }).offscreen.createDocument({
       url: "offscreen.html",
       reasons: ["CLIPBOARD"],
-      justification: "Copiar um login e apagar a password copiada depois do prazo.",
+      justification: t("Copy a login and wipe the copied password after the deadline."),
     });
     try {
       await api.runtime.sendMessage(message);

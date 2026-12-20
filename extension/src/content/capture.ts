@@ -7,6 +7,8 @@
  * password the person just got wrong.
  */
 import { api } from "../browser.ts";
+import { prefsReady } from "../background/prefs.ts";
+import { t } from "../lang/index.ts";
 import { find } from "./detect.ts";
 import { createPanel } from "./overlay.ts";
 
@@ -27,7 +29,7 @@ export function startCapture(): void {
     api.runtime.sendMessage(message).catch(() => null) as Promise<T | null>;
 
   const hasPassword = (): boolean =>
-    ["login", "cadastro", "troca"].includes(String(find().kind));
+    ["login", "signup", "change"].includes(String(find().kind));
 
   let watching: ReturnType<typeof setInterval> | undefined;
   /** Something was already submitted on this page: `watch` decides the offer. */
@@ -47,7 +49,7 @@ export function startCapture(): void {
       const gone = !hasPassword();
       if (!gone && Date.now() < end) return;
       clearInterval(watching);
-      if (gone) offer(await ask<Offer>({ kind: "login_gone" }));
+      if (gone) void offer(await ask<Offer>({ kind: "login_gone" }));
     }, STEP_MS);
   }
 
@@ -94,8 +96,9 @@ export function startCapture(): void {
     { capture: true },
   );
 
-  function offer(found: Offer | null): void {
+  async function offer(found: Offer | null): Promise<void> {
     if (!found) return;
+    await prefsReady();
     const update = found.action === "update";
     const panel = createPanel();
 
@@ -109,16 +112,16 @@ export function startCapture(): void {
     };
 
     panel.text(
-      update ? "Atualizar a password no OpenPtl?" : "Salvar este login no OpenPtl?",
+      update ? t("Update the password in OpenPtl?") : t("Save this login in OpenPtl?"),
       "title",
     );
-    panel.text([found.username || "Sem usuário", update ? found.title : found.host].join(" · "));
+    panel.text([found.username || t("No username"), update ? found.title : found.host].join(" · "));
     panel.buttons([
-      [update ? "Atualizar" : "Salvar", () => void answer("yes"), true],
-      ["Revisar", () => void answer("review")],
-      ["Agora não", () => void answer("no")],
+      [update ? t("Update") : t("Save"), () => void answer("yes"), true],
+      [t("Review"), () => void answer("review")],
+      [t("Not now"), () => void answer("no")],
     ]);
-    panel.link("Nunca neste site", () => void answer("never"));
+    panel.link(t("Never on this site"), () => void answer("never"));
   }
 
   // The login may have finished on the previous page. Wait for this one to
@@ -127,7 +130,7 @@ export function startCapture(): void {
     // With a fast submit, two offers would fight over the screen and the
     // click would land on whichever won.
     if (window === top && !sent) {
-      offer(await ask<Offer>({ kind: "page_arrived", asks_password: hasPassword() }));
+      void offer(await ask<Offer>({ kind: "page_arrived", asks_password: hasPassword() }));
     }
   }, SETTLE_MS);
 }

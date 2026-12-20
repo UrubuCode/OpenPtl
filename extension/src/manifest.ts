@@ -9,6 +9,23 @@
  * The build writes `dist/manifest.json` from this.
  */
 
+/**
+ * The few sentences the BROWSER reads itself — the extension's description
+ * and its shortcut descriptions — as message name to English sentence.
+ *
+ * They cannot go through `t()`: the browser reads the manifest before any
+ * of our code runs, and it picks the language by its own rule (the browser's
+ * UI language, not the preference stored here). So the manifest points at
+ * `__MSG_name__` and the build writes `_locales/<lang>/messages.json` from
+ * these sentences and from `lang/pt-BR.json`.
+ */
+export const MANIFEST_TEXT: Record<string, string> = {
+  description: "Fills logins stored in the OpenPtl vault.",
+  command_fill: "Fill the site's login",
+  command_generate_password: "Generate and copy a password",
+  command_lock: "Lock the vault",
+};
+
 /** Kept in step with `package.json`; the store reads this one. */
 const VERSION = "0.0.2";
 
@@ -32,7 +49,8 @@ export const manifest = {
   manifest_version: 3,
   name: "OpenPtl",
   version: VERSION,
-  description: "Preenche logins guardados no cofre do OpenPtl.",
+  default_locale: "en",
+  description: "__MSG_description__",
 
   permissions: [
     // The bridge to the application. Without it there is no vault at all.
@@ -84,15 +102,15 @@ export const manifest = {
 
   commands: {
     _execute_action: { suggested_key: { default: "Alt+Shift+O" } },
-    preencher: {
+    fill: {
       suggested_key: { default: "Alt+Shift+L" },
-      description: "Preencher o login do site",
+      description: "__MSG_command_fill__",
     },
-    gerar_senha: {
+    generate_password: {
       suggested_key: { default: "Alt+Shift+G" },
-      description: "Gerar e copiar uma senha",
+      description: "__MSG_command_generate_password__",
     },
-    trancar: { description: "Trancar o cofre" },
+    lock: { description: "__MSG_command_lock__" },
   },
 
   browser_specific_settings: {

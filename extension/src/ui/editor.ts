@@ -3,6 +3,7 @@
  */
 import { deleteLogin, editableLogin, saveLogin } from "../api/client.ts";
 import type { LoginSummary } from "../api/types.ts";
+import { t } from "../lang/index.ts";
 import { dropDraft, readDraft, rememberGenerated, saveDraft } from "../background/memory.ts";
 import { generate } from "../background/password.ts";
 import { pref } from "../background/prefs.ts";
@@ -33,12 +34,12 @@ const shortSite = (site: string): string => site.replace(/^https:\/\//, "");
 
 function reveal(visible: boolean): void {
   field("password").type = visible ? "text" : "password";
-  $("editor-reveal").textContent = visible ? "Ocultar" : "Mostrar";
+  $("editor-reveal").textContent = visible ? t("Hide") : t("Show");
 }
 
 function resetDelete(): void {
   clearTimeout(confirming);
-  $("editor-delete").textContent = "Excluir login";
+  $("editor-delete").textContent = t("Delete login");
   delete $("editor-delete").dataset["sure"];
 }
 
@@ -64,7 +65,7 @@ export async function resumeDraft(origin: string, done: Done): Promise<boolean> 
   for (const name of CHECKS) {
     if (name in draft.values) field(name).checked = Boolean(draft.values[name]);
   }
-  toast("Confira e salve.");
+  toast(t("Check it and save."));
   return true;
 }
 
@@ -114,15 +115,15 @@ export async function openEditor(origin: string, item: string, done: Done): Prom
   field("sites").value = login.sites.map(shortSite).join("\n");
   field("exact").checked = login.exact;
   field("totp").placeholder = login.has_code
-    ? "Já há uma chave. Digite outra para trocar."
-    : "Opcional: a chave que o site mostra com o QR code";
+    ? t("There is already a key. Type another to replace it.")
+    : t("Optional: the key the site shows with the QR code");
 
   $("editor-drop-code").hidden = !login.has_code;
   reveal(false);
   resetDelete();
   $("editor-delete").hidden = !item;
   $("editor-error").textContent = "";
-  show("editor", { title: item ? "Editar login" : "Novo login", back: leave });
+  show("editor", { title: item ? t("Edit login") : t("New login"), back: leave });
   field(item ? "title" : "username").focus();
 }
 
@@ -156,7 +157,7 @@ async function save(fill: boolean): Promise<void> {
     has_code: Boolean(typedCode) || (hasCode && !dropCode),
   } as LoginSummary;
   leave();
-  toast("Login salvo.");
+  toast(t("Login saved."));
   await done(login, fill);
 }
 
@@ -165,7 +166,7 @@ export function bindEditor(guard: (action: () => Promise<void>) => (event: Event
   form().addEventListener("submit", (event) => {
     event.preventDefault();
     const submitter = (event as SubmitEvent).submitter as HTMLButtonElement | null;
-    guard(() => save(submitter?.value === "preencher"))({
+    guard(() => save(submitter?.value === "fill"))({
       currentTarget: submitter,
     } as unknown as Event);
   });
@@ -189,7 +190,7 @@ export function bindEditor(guard: (action: () => Promise<void>) => (event: Event
       // here would be dismissed by the click that opened it.
       if (!button.dataset["sure"]) {
         button.dataset["sure"] = "1";
-        button.textContent = "Clique de novo para excluir";
+        button.textContent = t("Click again to delete");
         confirming = setTimeout(resetDelete, CONFIRM_MS);
         return;
       }
@@ -197,7 +198,7 @@ export function bindEditor(guard: (action: () => Promise<void>) => (event: Event
       const { origin, item, done } = session;
       await deleteLogin(origin, item);
       leave();
-      toast("Login na lixeira do OpenPtl por 30 dias.");
+      toast(t("Login in the OpenPtl trash for 30 days."));
       await done(null, false);
     }),
   );

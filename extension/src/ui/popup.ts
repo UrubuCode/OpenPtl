@@ -4,6 +4,8 @@
 import { api } from "../browser.ts";
 import { loadPrefs, pref, setPref, type Prefs } from "../background/prefs.ts";
 import { requestAccess, hasAccess } from "../background/site-access.ts";
+import { translateDocument } from "../lang/dom.ts";
+import { available, labelOf, t } from "../lang/index.ts";
 import { startGenerator } from "./generator.ts";
 import { setForget } from "./status.ts";
 import { $, show } from "./dom.ts";
@@ -29,6 +31,19 @@ function startTheme(): void {
     const value = (event.target as HTMLInputElement).value;
     apply(value);
     localStorage.setItem("theme", value);
+  });
+}
+
+/** The language picker: a change reloads the window, which is the simplest honest redraw. */
+function startLanguage(): void {
+  const select = $<HTMLSelectElement>("language");
+  select.replaceChildren(
+    new Option(t("Follow the browser"), ""),
+    ...available().map((tag) => new Option(labelOf(tag), tag)),
+  );
+  select.value = pref("language");
+  select.addEventListener("change", () => {
+    setPref("language", select.value).then(() => location.reload(), console.error);
   });
 }
 
@@ -100,8 +115,8 @@ async function showShortcuts(): Promise<void> {
     const row = document.createElement("div");
     const term = document.createElement("dt");
     const keys = document.createElement("dd");
-    term.textContent = name === "_execute_action" ? "Abrir esta janela" : description ?? "";
-    keys.textContent = shortcut || "sem tecla";
+    term.textContent = name === "_execute_action" ? t("Open this window") : description ?? "";
+    keys.textContent = shortcut || t("no key");
     row.append(term, keys);
     return row;
   });
@@ -119,7 +134,11 @@ function startTabs(): void {
 }
 
 startTheme();
+// Nothing below may call `t()` until the preference has put the language in
+// force, and nothing reads the DOM text until it has been translated.
 await loadPrefs();
+translateDocument();
+startLanguage();
 startSettings();
 startPageSettings();
 startTabs();

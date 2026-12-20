@@ -5,6 +5,7 @@
  * "I do not know this extension" into a `NotReady` before any screen has a
  * chance to treat a refusal as data.
  */
+import { t, tN } from "../lang/index.ts";
 import { call } from "../link/channel.ts";
 import type { Reply } from "../link/port.ts";
 import { NotReady, Problem } from "./errors.ts";
@@ -17,7 +18,7 @@ function ready(reply: Reply): Reply {
   }
   // The application did not recognize the channel: its identity changed,
   // and the only way back is pairing again.
-  if (reply.kind === "erro") throw new NotReady("nao_pareado", data);
+  if (reply.kind === "error") throw new NotReady("not_paired", data);
   return reply;
 }
 
@@ -40,13 +41,26 @@ export async function vaultState(): Promise<VaultState> {
   }
 }
 
+/**
+ * The application names a login's id `id` in its lists and `item` in every
+ * request that takes one. The screens use `item` throughout, so the lists
+ * are normalized here, once, rather than in each screen.
+ */
+function named(reply: Reply): { logins: LoginSummary[] } {
+  const rows = dataOf<unknown>(reply);
+  const list = Array.isArray(rows) ? (rows as Array<Record<string, unknown>>) : [];
+  return {
+    logins: list.map((row) => ({ ...row, item: String(row["item"] ?? row["id"] ?? "") })) as LoginSummary[],
+  };
+}
+
 export async function listLogins(origin: string): Promise<{ logins: LoginSummary[] }> {
-  return dataOf(ready(await call("list", { origin })));
+  return named(ready(await call("list", { origin })));
 }
 
 /** Names, users and addresses of the whole vault. Still no password. */
 export async function listAll(): Promise<{ logins: LoginSummary[] }> {
-  return dataOf(ready(await call("list_all")));
+  return named(ready(await call("list_all")));
 }
 
 export async function setFavorite(item: string, favorite: boolean): Promise<void> {
@@ -68,10 +82,10 @@ export async function anySecret(item: string, asking: () => void): Promise<Secre
     const reply = ready(await call("reveal_any", { item }));
     if (reply.kind === "secret") return dataOf<Secret>(reply);
     if (reply.kind === "busy") {
-      throw new Problem("O OpenPtl já está pedindo outra confirmação.");
+      throw new Problem(t("OpenPtl is already asking for another confirmation."));
     }
     if (reply.kind !== "waiting_confirmation") {
-      throw new Problem("Este login não existe mais no cofre.");
+      throw new Problem(t("This login no longer exists in the vault."));
     }
     if (first) asking();
     await new Promise((resolve) => setTimeout(resolve, ASK_MS));
@@ -80,22 +94,22 @@ export async function anySecret(item: string, asking: () => void): Promise<Secre
 
 export async function secretOf(origin: string, item: string): Promise<Secret> {
   const reply = ready(await call("secret", { origin, item }));
-  if (reply.kind !== "segredo") {
-    throw new Problem("Este login não vale mais para este site.");
+  if (reply.kind !== "secret") {
+    throw new Problem(t("This login is no longer valid for this site."));
   }
   return dataOf(reply);
 }
 
 export async function codeOf(origin: string, item: string): Promise<Code> {
   const reply = ready(await call("code", { origin, item }));
-  if (reply.kind !== "code") throw new Problem("Este login não tem código 2FA.");
+  if (reply.kind !== "code") throw new Problem(t("This login has no 2FA code."));
   return dataOf(reply);
 }
 
 export async function oldPasswords(origin: string, item: string): Promise<unknown> {
   const reply = ready(await call("history", { origin, item }));
   if (reply.kind !== "history") {
-    throw new Problem("Este login não vale mais para este site.");
+    throw new Problem(t("This login is no longer valid for this site."));
   }
   return dataOf(reply);
 }
@@ -103,7 +117,7 @@ export async function oldPasswords(origin: string, item: string): Promise<unknow
 export async function editableLogin(origin: string, item: string): Promise<unknown> {
   const reply = ready(await call("edit", { origin, item }));
   if (reply.kind !== "editable") {
-    throw new Problem("Este login não vale mais para este site.");
+    throw new Problem(t("This login is no longer valid for this site."));
   }
   return dataOf(reply);
 }
@@ -116,7 +130,7 @@ export async function saveLogin(
   const reply = ready(await call("save", { origin, login }));
   const data = dataOf<{ message?: string; item?: string }>(reply);
   if (reply.kind === "invalid") return { message: data.message };
-  if (reply.kind !== "saved") throw new Problem("Este login não existe mais no cofre.");
+  if (reply.kind !== "saved") throw new Problem(t("This login no longer exists in the vault."));
   return { id: data.item };
 }
 
@@ -134,7 +148,7 @@ export async function updatePassword(
   password: string,
 ): Promise<void> {
   const reply = ready(await call("update_password", { origin, item, password }));
-  if (reply.kind !== "saved") throw new Problem("Este login não existe mais no cofre.");
+  if (reply.kind !== "saved") throw new Problem(t("This login no longer exists in the vault."));
 }
 
 /** Passkeys. The page decides what to do with the answer. */
@@ -156,11 +170,15 @@ export async function unlock(password: string): Promise<string> {
   const data = dataOf<{ attempts_left?: number }>(reply);
   if (reply.kind === "wrong_password") {
     return data.attempts_left
-      ? `Senha errada. Restam ${data.attempts_left} tentativas.`
-      : "Senha errada. Agora só dá para destrancar no OpenPtl.";
+      ? tN(
+          "Wrong password. {n} attempt left.",
+          "Wrong password. {n} attempts left.",
+          data.attempts_left,
+        )
+      : t("Wrong password. Now it can only be unlocked in OpenPtl.");
   }
   if (reply.kind === "attempts_exhausted") {
-    return "Muitas tentativas. Destranque no OpenPtl.";
+    return t("Too many attempts. Unlock in OpenPtl.");
   }
   return "";
 }

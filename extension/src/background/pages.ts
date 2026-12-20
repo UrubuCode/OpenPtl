@@ -16,6 +16,7 @@ import {
   updatePassword,
 } from "../api/client.ts";
 import { NotReady } from "../api/errors.ts";
+import { t } from "../lang/index.ts";
 import type { LoginSummary } from "../api/types.ts";
 import { fillTab, originOf } from "./fill-tab.ts";
 import { rememberGenerated, saveDraft } from "./memory.ts";
@@ -39,13 +40,13 @@ function wantedScripts(): WantedScript[] {
   const scripts: WantedScript[] = [];
   if (pref("icon") || pref("offerSave")) {
     // One bundle, because the detection and the overlay are inside it now.
-    scripts.push({ id: "icone-nos-campos", js: ["inline.js"], runAt: "document_idle" });
+    scripts.push({ id: "field-icon", js: ["inline.js"], runAt: "document_idle" });
   }
   if (pref("passkeys")) {
     // Before the site, which may keep the original function on load.
-    scripts.push({ id: "passkeys-de-acesso", js: ["passkeys.js"], runAt: "document_start" });
+    scripts.push({ id: "passkeys", js: ["passkeys.js"], runAt: "document_start" });
     scripts.push({
-      id: "passkeys-na-pagina",
+      id: "passkeys-page",
       js: ["passkeys-page.js"],
       runAt: "document_start",
       world: "MAIN",
@@ -118,14 +119,14 @@ async function offerFor(tabId: number): Promise<unknown> {
     return null;
   }
 
-  let found: { result: string; item?: string; title?: string } = { result: "novo" };
+  let found: { result: string; item?: string; title?: string } = { result: "new" };
   try {
     found = await compareLogin(origin, username, password);
   } catch (error) {
     // Locked still allows the offer: saving will ask to unlock.
-    if (!(error instanceof NotReady) || !error.state.startsWith("trancado")) throw error;
+    if (!(error instanceof NotReady) || !error.state.startsWith("locked")) throw error;
   }
-  if (found.result === "igual") {
+  if (found.result === "same") {
     await dropCapture(tabId);
     return null;
   }
@@ -158,7 +159,7 @@ async function answerOffer(tab: chrome.tabs.Tab, answer: string): Promise<string
   const { origin, item, username = "", password } = capture;
   if (answer === "never") {
     await setPref("ignored", [...pref("ignored"), new URL(origin).host]);
-    return "Não pergunto mais neste site. Dá para desfazer em Ajustes.";
+    return t("I will not ask again on this site. You can undo it in Settings.");
   }
   if (answer === "review") await review(tab, capture);
   if (answer !== "yes") return null;
@@ -166,7 +167,7 @@ async function answerOffer(tab: chrome.tabs.Tab, answer: string): Promise<string
   try {
     if (item) {
       await updatePassword(origin, item, password);
-      return "Senha atualizada. A anterior ficou guardada.";
+      return t("Password updated. The previous one was kept.");
     }
     const login = {
       item: "",
@@ -179,7 +180,7 @@ async function answerOffer(tab: chrome.tabs.Tab, answer: string): Promise<string
     };
     const { message } = await saveLogin(origin, login);
     counts.clear();
-    return message ?? "Login salvo no OpenPtl.";
+    return message ?? t("Login saved in OpenPtl.");
   } catch (error) {
     if (!(error instanceof NotReady)) throw error;
     await review(tab, capture);
@@ -241,7 +242,7 @@ const createPasskey = (origin: string, m: Record<string, unknown>) =>
     site_name: m["site_name"],
     account: m["account"],
     username: m["username"],
-    nome: m["nome"],
+    display_name: m["display_name"],
     challenge: m["challenge"],
     excluded: list(m["excluded"]),
     verify: m["verify"],

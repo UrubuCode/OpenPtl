@@ -3,6 +3,7 @@
  */
 import { copySecret, copyText } from "../background/clipboard.ts";
 import { pref } from "../background/prefs.ts";
+import { t, tN } from "../lang/index.ts";
 
 export const $ = <T extends HTMLElement = HTMLElement>(id: string): T =>
   document.getElementById(id) as T;
@@ -22,7 +23,9 @@ export function show(name: string, { title, back }: ShowOptions = {}): void {
   for (const other of document.querySelectorAll("main")) {
     (other as HTMLElement).hidden = other !== screen;
   }
-  document.querySelector("h1")!.textContent = title ?? screen.dataset["title"] ?? "";
+  // `data-title` holds the English sentence, which is also its catalogue key.
+  const named = screen.dataset["title"];
+  document.querySelector("h1")!.textContent = title ?? (named ? t(named) : "");
   $("count").hidden = name !== "vault" || $("browse").hidden;
   $("back").hidden = !back;
   ($("back") as HTMLButtonElement).onclick = back ?? null;
@@ -55,14 +58,34 @@ export function toast(text: string, problem = false): void {
 
 export async function copyUser(text: string): Promise<void> {
   await copyText(text);
-  toast("Usuário copiado.");
+  toast(t("Username copied."));
 }
 
 /** Serves the 2FA code too: it disappears the same way. */
-export async function copyPassword(text: string, done = "Senha copiada"): Promise<void> {
+export async function copyPassword(text: string, what: "password" | "code" = "password"): Promise<void> {
   const seconds = pref("clear");
   await copySecret(text, seconds);
-  toast(seconds ? `${done}. Some em ${seconds} segundos.` : `${done}.`);
+  if (what === "code") {
+    toast(
+      seconds
+        ? tN(
+            "Code copied. It disappears in {n} second.",
+            "Code copied. It disappears in {n} seconds.",
+            seconds,
+          )
+        : t("Code copied."),
+    );
+    return;
+  }
+  toast(
+    seconds
+      ? tN(
+          "Password copied. It disappears in {n} second.",
+          "Password copied. It disappears in {n} seconds.",
+          seconds,
+        )
+      : t("Password copied."),
+  );
 }
 
 /** A row with a password in plain sight and the copy button. */

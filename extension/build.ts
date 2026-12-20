@@ -7,7 +7,8 @@
  * language should not become a configuration dialect.
  */
 import { cp, mkdir, rename, rm, writeFile } from "node:fs/promises";
-import { manifest } from "./src/manifest.ts";
+import { BUNDLED, ENGLISH, textOf } from "./src/lang/catalog.ts";
+import { MANIFEST_TEXT, manifest } from "./src/manifest.ts";
 
 const OUT = "dist";
 
@@ -59,7 +60,32 @@ for (const [entry, wanted] of Object.entries(ENTRIES)) {
 }
 
 await cp("public", OUT, { recursive: true });
+
+/**
+ * The text the browser reads itself, as `_locales/<lang>/messages.json`.
+ *
+ * English is the default locale and comes from the sentences in the
+ * manifest module; every other language comes from the same catalogue the
+ * extension's own screens use, so a sentence has one translation. Browsers
+ * name locale folders with an underscore (`pt_BR`).
+ */
+const localeFolders: Record<string, string> = { [ENGLISH]: ENGLISH };
+for (const tag of Object.keys(BUNDLED)) localeFolders[tag] = tag.replace("-", "_");
+
+for (const [tag, folder] of Object.entries(localeFolders)) {
+  const messages = Object.fromEntries(
+    Object.entries(MANIFEST_TEXT).map(([name, english]) => [
+      name,
+      { message: tag === ENGLISH ? english : (textOf(tag, english) ?? english) },
+    ]),
+  );
+  await mkdir(`${OUT}/_locales/${folder}`, { recursive: true });
+  await writeFile(
+    `${OUT}/_locales/${folder}/messages.json`,
+    `${JSON.stringify(messages, null, 2)}\n`,
+  );
+}
 await writeFile(`${OUT}/manifest.json`, `${JSON.stringify(manifest, null, 2)}\n`);
 
 const names = Object.values(ENTRIES).join(", ");
-console.log(`dist/ pronto — ${names} e o manifesto.`);
+console.log(`dist/ ready: ${names}, the manifest and the locales.`);

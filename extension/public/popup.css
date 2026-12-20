@@ -100,7 +100,7 @@ main > .heading:first-child, section > .heading:first-child { margin-top: 0; }
 #notice p { margin-top: 5px; color: var(--muted); text-wrap: balance; overflow-wrap: anywhere; }
 
 #lock { width: 28px; height: 28px; }
-body:not([data-vault="aberto"]):not([data-vault="sem_site"]) #lock, body:not([data-vault="aberto"]) #add, body[data-screen]:not([data-screen="vault"]) #add { display: none; }
+body:not([data-vault="open"]):not([data-vault="no_site"]) #lock, body:not([data-vault="open"]) #add, body[data-screen]:not([data-screen="vault"]) #add { display: none; }
 .link { color: var(--link); font-size: 12px; }
 .link:hover { text-decoration: underline; }
 .search { position: relative; display: block; margin-bottom: 16px; }
