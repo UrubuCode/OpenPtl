@@ -25,11 +25,11 @@ import { $, copyPassword, copyUser, toast } from "./dom.ts";
 
 const RESULT: Record<string, [string, boolean?]> = {
   preenchido: ["Preenchido. Confira e entre."],
-  so_senha: ["Preenchi a senha."],
-  so_usuario: ["Preenchi o usuário. Avance e preencha de novo na tela da senha."],
-  codigo: ["Código 2FA preenchido."],
-  sem_codigo: ["A página pede um código, mas este login não tem chave 2FA.", true],
-  cadastro: ["Esta página parece de cadastro. Use o Gerador para criar uma senha nova.", true],
+  so_senha: ["Preenchi a password."],
+  so_usuario: ["Preenchi o usuário. Avance e preencha de novo na tela da password."],
+  code: ["Código 2FA preenchido."],
+  drop_code: ["A página pede um código, mas este login não tem chave 2FA.", true],
+  cadastro: ["Esta página parece de cadastro. Use o Gerador para criar uma password nova.", true],
   sem_campo: ["Não achei campos de login nesta página.", true],
   origem_mudou: ["A página mudou de endereço. Nada foi preenchido.", true],
 };
@@ -104,7 +104,7 @@ function actionsFor(login: LoginSummary): LoginActions {
       await api.tabs.create({ url: login.sites?.[0] ?? "" });
     },
     favorite: async () => {
-      await setFavorite(login.item, !login.favorito);
+      await setFavorite(login.item, !login.favorite);
       startVault();
     },
   };
@@ -117,15 +117,15 @@ function row(login: LoginSummary): HTMLElement {
   const root = (template.content.cloneNode(true) as DocumentFragment)
     .firstElementChild as HTMLElement;
 
-  root.querySelector(".avatar")!.textContent = [...login.titulo][0]?.toUpperCase() ?? "?";
-  root.querySelector("strong")!.textContent = login.titulo;
+  root.querySelector(".avatar")!.textContent = [...login.title][0]?.toUpperCase() ?? "?";
+  root.querySelector("strong")!.textContent = login.title;
   root.querySelector("small")!.textContent =
-    login.usuario || (login.sites ?? []).map((site) => new URL(site).host).join(", ");
+    login.username || (login.sites ?? []).map((site) => new URL(site).host).join(", ");
   root
     .querySelector(".fill")!
     .setAttribute(
       "aria-label",
-      `${actions.here ? "Preencher" : "Ver"} ${login.titulo}, ${login.usuario}`,
+      `${actions.here ? "Preencher" : "Ver"} ${login.title}, ${login.username}`,
     );
 
   const on = (selector: string, action: () => Promise<void>): void => {
@@ -136,8 +136,8 @@ function row(login: LoginSummary): HTMLElement {
   };
 
   on(".fill", actions.here ? actions.fill : details);
-  on(".copy-user", () => copyUser(login.usuario));
-  on(".copy-password", async () => copyPassword((await actions.secret()).senha));
+  on(".copy-user", () => copyUser(login.username));
+  on(".copy-password", async () => copyPassword((await actions.secret()).password));
   on(".open", details);
   return root;
 }
@@ -152,7 +152,7 @@ const plain = (text: string): string =>
 function search(text: string): LoginSummary[] {
   const words = plain(text).split(/\s+/).filter(Boolean);
   return view.all.filter((login) => {
-    const everything = plain([login.titulo, login.usuario, ...(login.sites ?? [])].join(" "));
+    const everything = plain([login.title, login.username, ...(login.sites ?? [])].join(" "));
     return words.every((word) => everything.includes(word));
   });
 }
@@ -181,7 +181,7 @@ function render(): void {
   }
 
   const rest = text ? search(text) : all;
-  fillList("favorites", text ? [] : all.filter((login) => login.favorito && !isHere(login)));
+  fillList("favorites", text ? [] : all.filter((login) => login.favorite && !isHere(login)));
   fillList("everything", rest);
   $("everything-title").textContent = text ? "Resultados" : "Todos os logins";
   $("nothing").hidden = Boolean(rest.length) || (!text && Boolean(origin));

@@ -34,14 +34,14 @@ function write(text: string): void {
 }
 
 interface Message {
-  tipo?: string;
-  texto?: string;
+  kind?: string;
+  text?: string;
   pending?: { salt: string; hash: string };
 }
 
 async function handle(message: Message): Promise<void> {
-  if (message.tipo === "copiar") {
-    write(message.texto ?? "");
+  if (message.kind === "copy") {
+    write(message.text ?? "");
     return;
   }
   // A space and not an empty string: an empty copy is ignored by the
@@ -50,7 +50,7 @@ async function handle(message: Message): Promise<void> {
 }
 
 api.runtime.onMessage.addListener((message: Message, _sender, reply) => {
-  if (!["copiar", "limpar"].includes(message?.tipo ?? "")) return false;
+  if (!["copy", "wipe"].includes(message?.kind ?? "")) return false;
   handle(message).finally(() => reply(true));
   return true;
 });

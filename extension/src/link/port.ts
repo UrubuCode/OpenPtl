@@ -16,13 +16,13 @@ const HOST = "app.openptl.host";
 const VERSION = 1;
 
 export interface Envelope {
-  tipo: string;
+  kind: string;
   [field: string]: unknown;
 }
 
 export interface Reply {
-  tipo: string;
-  dados?: Record<string, unknown>;
+  kind: string;
+  data?: Record<string, unknown>;
   [field: string]: unknown;
 }
 

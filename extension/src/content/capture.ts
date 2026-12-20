@@ -34,9 +34,9 @@ export function startCapture(): void {
   let sent = false;
 
   interface Offer {
-    acao: string;
-    usuario?: string;
-    titulo?: string;
+    action: string;
+    username?: string;
+    title?: string;
     host?: string;
   }
 
@@ -47,21 +47,21 @@ export function startCapture(): void {
       const gone = !hasPassword();
       if (!gone && Date.now() < end) return;
       clearInterval(watching);
-      if (gone) offer(await ask<Offer>({ tipo: "login_sumiu" }));
+      if (gone) offer(await ask<Offer>({ kind: "login_gone" }));
     }, STEP_MS);
   }
 
   function capture(): void {
-    const { kind, user, password, fresh } = find();
-    const usuario = user?.value.trim() ?? "";
-    if (kind === "usuario") {
-      if (usuario) void ask({ tipo: "usuario_enviado", usuario });
+    const { kind, user, password: current, fresh } = find();
+    const username = user?.value.trim() ?? "";
+    if (kind === "username") {
+      if (username) void ask({ kind: "username_submitted", username });
       return;
     }
-    const senha = (fresh?.[0] ?? password)?.value;
-    if (!senha) return;
+    const password = (fresh?.[0] ?? current)?.value;
+    if (!password) return;
     sent = true;
-    void ask({ tipo: "login_enviado", usuario, senha });
+    void ask({ kind: "login_submitted", username, password });
     watch();
   }
 
@@ -96,29 +96,29 @@ export function startCapture(): void {
 
   function offer(found: Offer | null): void {
     if (!found) return;
-    const update = found.acao === "atualizar";
+    const update = found.action === "update";
     const panel = createPanel();
 
-    const answer = async (resposta: string): Promise<void> => {
+    const answer = async (reply: string): Promise<void> => {
       panel.close();
-      const said = await ask<string>({ tipo: "oferta_respondida", resposta });
+      const said = await ask<string>({ kind: "offer_answered", answer: reply });
       if (!said) return;
       const note = createPanel();
-      note.text(said, "titulo");
+      note.text(said, "title");
       setTimeout(() => note.close(), 3000);
     };
 
     panel.text(
-      update ? "Atualizar a senha no OpenPtl?" : "Salvar este login no OpenPtl?",
-      "titulo",
+      update ? "Atualizar a password no OpenPtl?" : "Salvar este login no OpenPtl?",
+      "title",
     );
-    panel.text([found.usuario || "Sem usuário", update ? found.titulo : found.host].join(" · "));
+    panel.text([found.username || "Sem usuário", update ? found.title : found.host].join(" · "));
     panel.buttons([
-      [update ? "Atualizar" : "Salvar", () => void answer("sim"), true],
-      ["Revisar", () => void answer("revisar")],
-      ["Agora não", () => void answer("nao")],
+      [update ? "Atualizar" : "Salvar", () => void answer("yes"), true],
+      ["Revisar", () => void answer("review")],
+      ["Agora não", () => void answer("no")],
     ]);
-    panel.link("Nunca neste site", () => void answer("nunca"));
+    panel.link("Nunca neste site", () => void answer("never"));
   }
 
   // The login may have finished on the previous page. Wait for this one to
@@ -127,7 +127,7 @@ export function startCapture(): void {
     // With a fast submit, two offers would fight over the screen and the
     // click would land on whichever won.
     if (window === top && !sent) {
-      offer(await ask<Offer>({ tipo: "pagina_chegou", pede_senha: hasPassword() }));
+      offer(await ask<Offer>({ kind: "page_arrived", asks_password: hasPassword() }));
     }
   }, SETTLE_MS);
 }

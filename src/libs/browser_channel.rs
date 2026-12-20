@@ -26,9 +26,9 @@ use rand::{rngs::OsRng, RngCore};
 use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
-const CHANNEL_LABEL: &[u8] = b"openptl/v1/canal";
-const COMMIT_LABEL: &[u8] = b"openptl/v1/pareamento/compromisso";
-const CODE_LABEL: &[u8] = b"openptl/v1/pareamento/codigo";
+const CHANNEL_LABEL: &[u8] = b"openptl/v1/channel";
+const COMMIT_LABEL: &[u8] = b"openptl/v1/pairing/commitment";
+const CODE_LABEL: &[u8] = b"openptl/v1/pairing/code";
 /// Ponto não comprimido, como o WebCrypto exporta.
 pub const PUBLIC_KEY_LEN: usize = 65;
 
@@ -140,8 +140,8 @@ fn mix(ours: [&SecretKey; 2], theirs: [&PublicBytes; 2], transcript: &[&[u8]]) -
         Aes256Gcm::new_from_slice(key.as_ref()).map_err(|_| anyhow!("Chave de canal inválida"))
     };
     Ok(Keys {
-        from_extension: derive(b"extensao")?,
-        from_app: derive(b"aplicativo")?,
+        from_extension: derive(b"extension")?,
+        from_app: derive(b"application")?,
     })
 }
 
@@ -214,8 +214,8 @@ pub mod tests {
             Aes256Gcm::new_from_slice(&key).expect("chave")
         };
         Channel {
-            open: derive(b"aplicativo"),
-            seal: derive(b"extensao"),
+            open: derive(b"application"),
+            seal: derive(b"extension"),
             received: 0,
             sent: 0,
         }

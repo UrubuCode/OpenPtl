@@ -24,7 +24,7 @@ fn main() -> io::Result<()> {
 }
 
 /// Repassa cada pedido e a sua resposta. Sem aplicativo do outro lado, a
-/// própria ponte responde `app_fechado`.
+/// própria ponte responde `app_closed`.
 fn relay<C: Read + Write>(
     input: &mut impl Read,
     output: &mut impl Write,
@@ -57,7 +57,7 @@ fn exchange(channel: &mut (impl Read + Write), request: &[u8]) -> io::Result<Vec
 fn closed(request: &[u8]) -> Value {
     let request: Value = serde_json::from_slice(request).unwrap_or_default();
     let id = request["id"].as_str().unwrap_or_default();
-    reply(id, "estado", json!({ "estado": "app_fechado" }))
+    reply(id, "state", json!({ "state": "app_closed" }))
 }
 
 /// O mesmo diretório que o `VaultRegistry` usa; aqui só o caminho interessa.
@@ -127,7 +127,7 @@ mod tests {
 
     fn run(connect: impl Fn() -> io::Result<Fake>) -> Value {
         let mut input = Vec::new();
-        write_frame(&mut input, br#"{"v":1,"id":"a","tipo":"estado"}"#).expect("pedido");
+        write_frame(&mut input, br#"{"v":1,"id":"a","kind":"state"}"#).expect("pedido");
         let mut output = Vec::new();
         relay(&mut input.as_slice(), &mut output, connect).expect("repasse");
         let body = read_frame(&mut output.as_slice())
@@ -140,18 +140,18 @@ mod tests {
     fn the_answer_of_the_app_is_relayed_untouched() {
         let answer = run(|| {
             let mut answers = Vec::new();
-            write_frame(&mut answers, br#"{"id":"a","tipo":"x"}"#)?;
+            write_frame(&mut answers, br#"{"id":"a","kind":"x"}"#)?;
             Ok(Fake {
                 answers: io::Cursor::new(answers),
             })
         });
-        assert_eq!(answer, json!({ "id": "a", "tipo": "x" }));
+        assert_eq!(answer, json!({ "id": "a", "kind": "x" }));
     }
 
     #[test]
     fn without_the_app_the_bridge_says_it_is_closed() {
         let refused = run(|| Err(io::ErrorKind::NotFound.into()));
-        assert_eq!(refused["dados"]["estado"], "app_fechado");
+        assert_eq!(refused["data"]["state"], "app_closed");
         assert_eq!(refused["id"], "a");
 
         // Aceitou e caiu antes de responder.
@@ -160,6 +160,6 @@ mod tests {
                 answers: io::Cursor::new(Vec::new()),
             })
         });
-        assert_eq!(dropped["dados"]["estado"], "app_fechado");
+        assert_eq!(dropped["data"]["state"], "app_closed");
     }
 }

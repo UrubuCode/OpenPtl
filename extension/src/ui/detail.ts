@@ -32,22 +32,22 @@ export interface LoginActions {
   favorite: () => Promise<void>;
 }
 
-function paintCode(codigo: string): void {
-  const half = codigo.length / 2;
-  $("detail-code").textContent = `${codigo.slice(0, half)} ${codigo.slice(half)}`;
+function paintCode(code: string): void {
+  const half = code.length / 2;
+  $("detail-code").textContent = `${code.slice(0, half)} ${code.slice(half)}`;
 }
 
 /** The 2FA code with its countdown. Asks OpenPtl for another when it expires. */
 async function showCode(login: LoginSummary, actions: LoginActions): Promise<void> {
   const { origin, guard } = actions;
   clearInterval(ticking);
-  const { codigo, restante = 0 } = await codeOf(origin, login.item);
+  const { code, seconds_left: restante = 0 } = await codeOf(origin, login.item);
   // The screen may have closed while the request went and came back.
   if ($("detail").hidden) return;
 
-  paintCode(codigo);
+  paintCode(code);
   ($("detail-copy-code") as HTMLButtonElement).onclick = guard(() =>
-    copyPassword(codigo, "Código copiado"),
+    copyPassword(code, "Código copiado"),
   );
 
   const end = Date.now() + restante * 1000;
@@ -72,7 +72,7 @@ export function openDetail(login: LoginSummary, actions: LoginActions): void {
   const hide = (): void => {
     $("detail-password").textContent = HIDDEN;
     reveal.dataset["shown"] = "";
-    label(reveal, "Mostrar senha", "eye");
+    label(reveal, "Mostrar password", "eye");
   };
   const close = (): void => {
     clearInterval(ticking);
@@ -84,29 +84,29 @@ export function openDetail(login: LoginSummary, actions: LoginActions): void {
   };
 
   hide();
-  $("detail-user").textContent = login.usuario;
+  $("detail-user").textContent = login.username;
   $("detail-site").textContent =
     (login.sites ?? []).map((site) => site.replace(/^https:\/\//, "")).join(", ") || "Nenhum";
   label(
     $("detail-star"),
-    login.favorito ? "Tirar dos favoritos" : "Marcar como favorito",
+    login.favorite ? "Tirar dos favoritos" : "Marcar como favorite",
     "star",
   );
-  $("detail-star").dataset["on"] = login.favorito ? "1" : "";
+  $("detail-star").dataset["on"] = login.favorite ? "1" : "";
 
   reveal.onclick = guard(async () => {
     if (reveal.dataset["shown"]) return hide();
-    paintPassword($("detail-password"), (await actions.secret()).senha);
+    paintPassword($("detail-password"), (await actions.secret()).password);
     reveal.dataset["shown"] = "1";
-    label(reveal, "Ocultar senha", "eye-off");
+    label(reveal, "Ocultar password", "eye-off");
   });
   ($("detail-star") as HTMLButtonElement).onclick = guard(async () => {
     await actions.favorite();
     close();
   });
-  ($("detail-copy-user") as HTMLButtonElement).onclick = guard(() => copyUser(login.usuario));
+  ($("detail-copy-user") as HTMLButtonElement).onclick = guard(() => copyUser(login.username));
   ($("detail-copy-password") as HTMLButtonElement).onclick = guard(async () =>
-    copyPassword((await actions.secret()).senha),
+    copyPassword((await actions.secret()).password),
   );
   ($("detail-fill") as HTMLButtonElement).onclick = guard(actions.fill);
   ($("detail-open") as HTMLButtonElement).onclick = guard(actions.open);
@@ -116,16 +116,16 @@ export function openDetail(login: LoginSummary, actions: LoginActions): void {
   });
   ($("detail-old") as HTMLButtonElement).onclick = guard(async () => {
     const passwords = (await oldPasswords(origin, login.item)) as Array<{
-      senha: string;
-      ate: number;
+      password: string;
+      until: number;
     }>;
     $("detail-old").hidden = true;
     $("detail-old-list").hidden = false;
-    const rows = passwords.map(({ senha, ate }) =>
-      passwordRow(`até ${new Date(ate * 1000).toLocaleDateString("pt-BR")}`, senha),
+    const rows = passwords.map(({ password, until }) =>
+      passwordRow(`até ${new Date(until * 1000).toLocaleDateString("pt-BR")}`, password),
     );
     $("detail-old-list").replaceChildren(
-      ...(rows.length ? rows : [emptyRow("Nenhuma troca de senha até agora.")]),
+      ...(rows.length ? rows : [emptyRow("Nenhuma troca de password até agora.")]),
     );
   });
 
@@ -136,10 +136,10 @@ export function openDetail(login: LoginSummary, actions: LoginActions): void {
   $("detail-open").hidden = here || !(login.sites ?? []).length;
   $("detail-other").hidden = here;
   $("detail-old-list").hidden = true;
-  show("detail", { title: login.titulo, back: close });
+  show("detail", { title: login.title, back: close });
 
-  $("detail-code-row").hidden = !login.tem_codigo;
-  if (!login.tem_codigo) return;
+  $("detail-code-row").hidden = !login.has_code;
+  if (!login.has_code) return;
 
   if (here) {
     guard(() => showCode(login, actions))({
@@ -148,9 +148,9 @@ export function openDetail(login: LoginSummary, actions: LoginActions): void {
   } else {
     $("detail-code").textContent = "••• •••";
     ($("detail-copy-code") as HTMLButtonElement).onclick = guard(async () => {
-      const codigo = (await actions.secret()).codigo ?? "";
-      paintCode(codigo);
-      await copyPassword(codigo, "Código copiado");
+      const code = (await actions.secret()).code ?? "";
+      paintCode(code);
+      await copyPassword(code, "Código copiado");
     });
   }
 }

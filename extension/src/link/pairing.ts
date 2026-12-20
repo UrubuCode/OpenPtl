@@ -19,7 +19,7 @@ import { withPort, type Reply } from "./port.ts";
 import { APP_KEY } from "./channel.ts";
 import { api, sessionStore } from "../browser.ts";
 
-const CODE = "codigo_de_pareamento";
+const CODE = "pairing_code";
 
 /**
  * What to call this browser in the application's window.
@@ -42,25 +42,25 @@ export async function startPairing(): Promise<Reply> {
 
   return withPort(async (port) => {
     const offer = await port.send({
-      tipo: "parear",
-      compromisso: toBase64(await digest(COMMIT_LABEL, me.raw, salt)),
-      navegador: browserName(),
+      kind: "pair",
+      commitment: toBase64(await digest(COMMIT_LABEL, me.raw, salt)),
+      browser: browserName(),
     });
-    if (offer.tipo !== "parear") return offer;
+    if (offer.kind !== "pair") return offer;
 
     const reply = await port.send({
-      tipo: "revelar",
-      chave: toBase64(me.raw),
-      sal: toBase64(salt),
+      kind: "reveal",
+      key: toBase64(me.raw),
+      salt: toBase64(salt),
     });
-    if (reply.tipo !== "estado") return reply;
+    if (reply.kind !== "state") return reply;
 
-    const app = fromBase64(String(offer.dados?.["chave"] ?? ""));
-    const challenge = fromBase64(String(offer.dados?.["desafio"] ?? ""));
+    const app = fromBase64(String(offer.data?.["key"] ?? ""));
+    const challenge = fromBase64(String(offer.data?.["challenge"] ?? ""));
     const hash = await digest(CODE_LABEL, me.raw, salt, app, challenge);
     const number = new DataView(hash.buffer).getBigUint64(0) % 1000000n;
 
-    await api.storage.local.set({ [APP_KEY]: offer.dados?.["chave"] });
+    await api.storage.local.set({ [APP_KEY]: offer.data?.["key"] });
     await sessionStore().set({ [CODE]: String(number).padStart(6, "0") });
     return reply;
   });

@@ -9,35 +9,35 @@
 /** Summary of one login. Never a password: lists carry no secret. */
 export interface LoginSummary {
   item: string;
-  titulo: string;
-  usuario: string;
+  title: string;
+  username: string;
   sites?: string[];
-  tem_codigo?: boolean;
-  favorito?: boolean;
+  has_code?: boolean;
+  favorite?: boolean;
 }
 
 export interface Secret {
-  usuario: string;
-  senha: string;
-  codigo?: string | null;
+  username: string;
+  password: string;
+  code?: string | null;
 }
 
 export interface Code {
-  codigo: string;
+  code: string;
   /** Seconds left before it rolls over. */
-  restante?: number;
+  seconds_left?: number;
 }
 
 export interface VaultState {
-  estado: "pronto" | "trancado" | "nao_pareado" | string;
-  tentativas?: number;
-  restantes?: number;
+  state: "ready" | "locked" | "not_paired" | string;
+  attempts?: number;
+  attempts_left?: number;
 }
 
-export type Comparison = "igual" | "novo" | "mudou";
+export type Comparison = "same" | "new" | "changed";
 
 export interface CompareResult {
-  resultado: Comparison;
+  result: Comparison;
   item?: string;
-  titulo?: string;
+  title?: string;
 }

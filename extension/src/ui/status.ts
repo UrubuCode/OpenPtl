@@ -29,7 +29,7 @@ const NOTICE: Record<string, Notice> = {
     "lock",
     "locked",
     "O cofre está trancado",
-    "Na primeira vez, conecte esta extensão. Em seguida você digita a senha mestre aqui mesmo.",
+    "Na primeira vez, conecte esta extensão. Em seguida você digita a password mestre aqui mesmo.",
   ],
   nao_pareado: [
     "app",
@@ -168,18 +168,18 @@ export function bindStatus(
     guard(async () => {
       await finishPairing();
       const reply = await startPairing();
-      const data = (reply.dados ?? {}) as Record<string, unknown>;
-      throw new NotReady(String(data["estado"] ?? "nao_pareado"), data);
+      const data = (reply.data ?? {}) as Record<string, unknown>;
+      throw new NotReady(String(data["state"] ?? "nao_pareado"), data);
     }),
   );
 
   $("unlock").addEventListener("submit", (event) => {
     event.preventDefault();
     const field = $<HTMLInputElement>("master");
-    const senha = field.value;
+    const password = field.value;
     // Out of the field before anything else happens.
     field.value = "";
-    if (senha) void tryUnlock(() => unlock(senha));
+    if (password) void tryUnlock(() => unlock(password));
   });
 
   $("unlock-ledger").addEventListener("click", () => {

@@ -21,7 +21,7 @@ declare global {
   var openptlPasskeys:
     | {
         waiting:
-          | { list(): Promise<Array<{ id: string; usuario: string }>>; use(id: string): void }
+          | { list(): Promise<Array<{ id: string; username: string }>>; use(id: string): void }
           | null;
       }
     | undefined;
@@ -56,19 +56,19 @@ function start(): void {
   };
 
   interface ListAnswer {
-    logins: Array<{ id: string; titulo: string; usuario: string }>;
-    estado?: string;
+    logins: Array<{ id: string; title: string; username: string }>;
+    state?: string;
   }
 
   async function openMenu(field: HTMLInputElement): Promise<void> {
-    const answer = (await ask<ListAnswer>({ tipo: "lista" })) ?? {
+    const answer = (await ask<ListAnswer>({ kind: "list" })) ?? {
       logins: [],
-      estado: "app_fechado",
+      state: "app_fechado",
     };
-    const { logins, estado } = answer;
+    const { logins, state } = answer;
     const { fresh = [] } = find();
     const waiting = globalThis.openptlPasskeys?.waiting;
-    const passkeys = estado || !waiting ? [] : await waiting.list();
+    const passkeys = state || !waiting ? [] : await waiting.list();
 
     const panel = createPanel(field);
     const then = (action: () => void) => () => {
@@ -77,34 +77,34 @@ function start(): void {
     };
 
     const openWindow = then(async () => {
-      if (await ask({ tipo: "abrir" })) return;
+      if (await ask({ kind: "open" })) return;
       // The browser refuses `openPopup` outside a gesture it recognizes;
       // saying so is better than a button that silently does nothing.
       const note = createPanel(field);
       note.text("Clique no ícone do OpenPtl na barra do navegador.");
     });
 
-    if (estado) {
-      const [title, subtitle] = CLOSED[estado] ?? CLOSED["app_fechado"]!;
+    if (state) {
+      const [title, subtitle] = CLOSED[state] ?? CLOSED["app_fechado"]!;
       panel.row(title, subtitle, openWindow);
     } else if (fresh.includes(field)) {
       panel.row(
-        "Usar uma senha nova",
+        "Usar uma password nova",
         "Gera, preenche e guarda no histórico do Gerador",
         then(async () => {
-          const password = await ask<string>({ tipo: "gerar" });
+          const password = await ask<string>({ kind: "generate" });
           if (password) for (const target of fresh) write(target, password);
         }),
       );
     } else {
-      for (const { id, usuario } of passkeys) {
-        panel.row(usuario, "Chave de acesso", then(() => waiting!.use(id)));
+      for (const { id, username } of passkeys) {
+        panel.row(username, "Chave de acesso", then(() => waiting!.use(id)));
       }
-      for (const { id, titulo, usuario } of logins) {
+      for (const { id, title, username } of logins) {
         panel.row(
-          titulo,
-          usuario || "Sem usuário",
-          then(() => void ask({ tipo: "usar", item: id })),
+          title,
+          username || "Sem usuário",
+          then(() => void ask({ kind: "use", item: id })),
         );
       }
       if (!logins.length && !passkeys.length) {
@@ -112,7 +112,7 @@ function start(): void {
       }
     }
 
-    if (!estado) panel.link("Abrir o OpenPtl", openWindow);
+    if (!state) panel.link("Abrir o OpenPtl", openWindow);
     panel.focus();
   }
 

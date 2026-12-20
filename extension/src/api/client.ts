@@ -11,46 +11,46 @@ import { NotReady, Problem } from "./errors.ts";
 import type { Code, CompareResult, LoginSummary, Secret, VaultState } from "./types.ts";
 
 function ready(reply: Reply): Reply {
-  const data = (reply.dados ?? {}) as Record<string, unknown>;
-  if (reply.tipo === "estado" && data["estado"] !== "pronto") {
-    throw new NotReady(String(data["estado"]), data);
+  const data = (reply.data ?? {}) as Record<string, unknown>;
+  if (reply.kind === "state" && data["state"] !== "ready") {
+    throw new NotReady(String(data["state"]), data);
   }
   // The application did not recognize the channel: its identity changed,
   // and the only way back is pairing again.
-  if (reply.tipo === "erro") throw new NotReady("nao_pareado", data);
+  if (reply.kind === "erro") throw new NotReady("nao_pareado", data);
   return reply;
 }
 
-const dataOf = <T>(reply: Reply): T => (reply.dados ?? {}) as T;
+const dataOf = <T>(reply: Reply): T => (reply.data ?? {}) as T;
 
 /** Passes when the vault is open and this extension is paired. */
 export async function ensureReady(): Promise<void> {
-  ready(await call("estado"));
+  ready(await call("state"));
 }
 
 export async function vaultState(): Promise<VaultState> {
   try {
-    ready(await call("estado"));
-    return { estado: "pronto" };
+    ready(await call("state"));
+    return { state: "ready" };
   } catch (error) {
     if (error instanceof NotReady) {
-      return { estado: error.state, ...(error.data as object) } as VaultState;
+      return { state: error.state, ...(error.data as object) } as VaultState;
     }
     throw error;
   }
 }
 
-export async function listLogins(origem: string): Promise<{ logins: LoginSummary[] }> {
-  return dataOf(ready(await call("listar", { origem })));
+export async function listLogins(origin: string): Promise<{ logins: LoginSummary[] }> {
+  return dataOf(ready(await call("list", { origin })));
 }
 
 /** Names, users and addresses of the whole vault. Still no password. */
 export async function listAll(): Promise<{ logins: LoginSummary[] }> {
-  return dataOf(ready(await call("listar_tudo")));
+  return dataOf(ready(await call("list_all")));
 }
 
-export async function setFavorite(item: string, favorito: boolean): Promise<void> {
-  ready(await call("favoritar", { item, favorito }));
+export async function setFavorite(item: string, favorite: boolean): Promise<void> {
+  ready(await call("favorite", { item, favorite }));
 }
 
 const ASK_MS = 800;
@@ -65,12 +65,12 @@ const ASK_MS = 800;
  */
 export async function anySecret(item: string, asking: () => void): Promise<Secret> {
   for (let first = true; ; first = false) {
-    const reply = ready(await call("revelar_outro", { item }));
-    if (reply.tipo === "segredo") return dataOf<Secret>(reply);
-    if (reply.tipo === "ocupado") {
+    const reply = ready(await call("reveal_any", { item }));
+    if (reply.kind === "secret") return dataOf<Secret>(reply);
+    if (reply.kind === "busy") {
       throw new Problem("O OpenPtl já está pedindo outra confirmação.");
     }
-    if (reply.tipo !== "aguardando_confirmacao") {
+    if (reply.kind !== "waiting_confirmation") {
       throw new Problem("Este login não existe mais no cofre.");
     }
     if (first) asking();
@@ -78,94 +78,94 @@ export async function anySecret(item: string, asking: () => void): Promise<Secre
   }
 }
 
-export async function secretOf(origem: string, item: string): Promise<Secret> {
-  const reply = ready(await call("segredo", { origem, item }));
-  if (reply.tipo !== "segredo") {
+export async function secretOf(origin: string, item: string): Promise<Secret> {
+  const reply = ready(await call("secret", { origin, item }));
+  if (reply.kind !== "segredo") {
     throw new Problem("Este login não vale mais para este site.");
   }
   return dataOf(reply);
 }
 
-export async function codeOf(origem: string, item: string): Promise<Code> {
-  const reply = ready(await call("codigo", { origem, item }));
-  if (reply.tipo !== "codigo") throw new Problem("Este login não tem código 2FA.");
+export async function codeOf(origin: string, item: string): Promise<Code> {
+  const reply = ready(await call("code", { origin, item }));
+  if (reply.kind !== "code") throw new Problem("Este login não tem código 2FA.");
   return dataOf(reply);
 }
 
-export async function oldPasswords(origem: string, item: string): Promise<unknown> {
-  const reply = ready(await call("historico", { origem, item }));
-  if (reply.tipo !== "historico") {
+export async function oldPasswords(origin: string, item: string): Promise<unknown> {
+  const reply = ready(await call("history", { origin, item }));
+  if (reply.kind !== "history") {
     throw new Problem("Este login não vale mais para este site.");
   }
   return dataOf(reply);
 }
 
-export async function editableLogin(origem: string, item: string): Promise<unknown> {
-  const reply = ready(await call("editar", { origem, item }));
-  if (reply.tipo !== "edicao") {
+export async function editableLogin(origin: string, item: string): Promise<unknown> {
+  const reply = ready(await call("edit", { origin, item }));
+  if (reply.kind !== "editable") {
     throw new Problem("Este login não vale mais para este site.");
   }
   return dataOf(reply);
 }
 
-/** `{ id }`, or `{ mensagem }` when a field was refused. */
+/** `{ id }`, or `{ message }` when a field was refused. */
 export async function saveLogin(
-  origem: string,
+  origin: string,
   login: unknown,
-): Promise<{ id?: string | undefined; mensagem?: string | undefined }> {
-  const reply = ready(await call("salvar", { origem, login }));
-  const data = dataOf<{ mensagem?: string; item?: string }>(reply);
-  if (reply.tipo === "invalido") return { mensagem: data.mensagem };
-  if (reply.tipo !== "salvo") throw new Problem("Este login não existe mais no cofre.");
+): Promise<{ id?: string | undefined; message?: string | undefined }> {
+  const reply = ready(await call("save", { origin, login }));
+  const data = dataOf<{ message?: string; item?: string }>(reply);
+  if (reply.kind === "invalid") return { message: data.message };
+  if (reply.kind !== "saved") throw new Problem("Este login não existe mais no cofre.");
   return { id: data.item };
 }
 
 export async function compareLogin(
-  origem: string,
-  usuario: string,
-  senha: string,
+  origin: string,
+  username: string,
+  password: string,
 ): Promise<CompareResult> {
-  return dataOf(ready(await call("conferir", { origem, usuario, senha })));
+  return dataOf(ready(await call("compare", { origin, username, password })));
 }
 
 export async function updatePassword(
-  origem: string,
+  origin: string,
   item: string,
-  senha: string,
+  password: string,
 ): Promise<void> {
-  const reply = ready(await call("atualizar_senha", { origem, item, senha }));
-  if (reply.tipo !== "salvo") throw new Problem("Este login não existe mais no cofre.");
+  const reply = ready(await call("update_password", { origin, item, password }));
+  if (reply.kind !== "saved") throw new Problem("Este login não existe mais no cofre.");
 }
 
 /** Passkeys. The page decides what to do with the answer. */
-export async function passkey(tipo: string, campos: Record<string, unknown>): Promise<Reply> {
-  return ready(await call(tipo, campos));
+export async function passkey(kind: string, fields: Record<string, unknown>): Promise<Reply> {
+  return ready(await call(kind, fields));
 }
 
-export async function deleteLogin(origem: string, item: string): Promise<void> {
-  ready(await call("excluir", { origem, item }));
+export async function deleteLogin(origin: string, item: string): Promise<void> {
+  ready(await call("delete", { origin, item }));
 }
 
 export async function lockVault(): Promise<void> {
-  await call("trancar");
+  await call("lock");
 }
 
 /** The error message, or empty when it opened. */
-export async function unlock(senha: string): Promise<string> {
-  const reply = await call("destrancar", { senha });
-  const data = dataOf<{ restantes?: number }>(reply);
-  if (reply.tipo === "senha_errada") {
-    return data.restantes
-      ? `Senha errada. Restam ${data.restantes} tentativas.`
+export async function unlock(password: string): Promise<string> {
+  const reply = await call("unlock", { password });
+  const data = dataOf<{ attempts_left?: number }>(reply);
+  if (reply.kind === "wrong_password") {
+    return data.attempts_left
+      ? `Senha errada. Restam ${data.attempts_left} tentativas.`
       : "Senha errada. Agora só dá para destrancar no OpenPtl.";
   }
-  if (reply.tipo === "tentativas_esgotadas") {
+  if (reply.kind === "attempts_exhausted") {
     return "Muitas tentativas. Destranque no OpenPtl.";
   }
   return "";
 }
 
 export async function unlockWithLedger(): Promise<string> {
-  const reply = await call("destrancar_ledger");
-  return reply.tipo === "ledger" ? String(dataOf<{ mensagem?: string }>(reply).mensagem ?? "") : "";
+  const reply = await call("unlock_ledger");
+  return reply.kind === "ledger" ? String(dataOf<{ message?: string }>(reply).message ?? "") : "";
 }

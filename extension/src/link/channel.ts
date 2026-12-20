@@ -7,7 +7,7 @@ import { identity, newPair } from "./identity.ts";
 import { withPort, type Port, type Reply } from "./port.ts";
 import { api } from "../browser.ts";
 
-export const APP_KEY = "chave_do_app";
+export const APP_KEY = "app_key";
 
 const decoder = new TextDecoder();
 
@@ -22,22 +22,22 @@ async function greet(port: Port, appRaw: Bytes): Promise<Greeting> {
   const once = await newPair();
 
   const hello = await port.send({
-    tipo: "ola",
-    chave: toBase64(me.raw),
-    efemera: toBase64(once.raw),
+    kind: "hello",
+    key: toBase64(me.raw),
+    ephemeral: toBase64(once.raw),
   });
-  if (hello.tipo !== "ola") return { refused: hello };
+  if (hello.kind !== "hello") return { refused: hello };
 
-  const appOnce = fromBase64(String(hello.dados?.["efemera"] ?? ""));
+  const appOnce = fromBase64(String(hello.data?.["ephemeral"] ?? ""));
   const sealed: Sealed = await sealedChannel(me, appRaw, once, appOnce);
 
   const exchange = async (request: Record<string, unknown>): Promise<Reply> => {
     const payload = await sealed.seal(utf8(JSON.stringify(request)));
-    const reply = await port.send({ tipo: "cifrado", dados: toBase64(payload) });
+    const reply = await port.send({ kind: "sealed", data: toBase64(payload) });
     // An unsealed answer to a sealed request is the application saying it
     // could not open the channel at all — pass it up as it is.
-    if (reply.tipo !== "cifrado") return reply;
-    const opened = await sealed.open(fromBase64(String(reply["dados"] ?? "")));
+    if (reply.kind !== "sealed") return reply;
+    const opened = await sealed.open(fromBase64(String(reply["data"] ?? "")));
     return JSON.parse(decoder.decode(opened)) as Reply;
   };
 
@@ -45,7 +45,7 @@ async function greet(port: Port, appRaw: Bytes): Promise<Greeting> {
 }
 
 /**
- * Sends one request and returns `{ tipo, dados }`.
+ * Sends one request and returns `{ kind, data }`.
  *
  * Before pairing there is no channel, so the only thing asked is the state,
  * in the clear. That answer carries no secret by design: it says whether
@@ -53,15 +53,15 @@ async function greet(port: Port, appRaw: Bytes): Promise<Greeting> {
  * popup needs in order to show the right screen.
  */
 export async function call(
-  tipo: string,
+  kind: string,
   fields: Record<string, unknown> = {},
 ): Promise<Reply> {
   const stored = await api.storage.local.get(APP_KEY);
   const app = stored[APP_KEY] as string | undefined;
 
   return withPort(async (port) => {
-    if (!app) return port.send({ tipo: "estado" });
+    if (!app) return port.send({ kind: "state" });
     const { exchange, refused } = await greet(port, fromBase64(app));
-    return refused ?? exchange!({ tipo, ...fields });
+    return refused ?? exchange!({ kind, ...fields });
   });
 }

@@ -26,8 +26,8 @@ const SETTLE_MS = 350;
 const STYLE = `
   * { box-sizing: border-box; margin: 0; }
   .box { position: absolute; display: grid; gap: 8px; padding: 14px; border: 1px solid light-dark(#c3c8d4, #383b45); border-radius: 12px; background: light-dark(#fff, #191a1f); color: light-dark(#181b23, #e7e9ef); font: 13px/1.45 "Segoe UI", system-ui, sans-serif; box-shadow: 0 8px 28px rgb(0 0 0 / 28%); color-scheme: light dark; overflow-wrap: anywhere; }
-  .titulo { display: flex; align-items: center; gap: 9px; font-size: 14px; font-weight: 600; }
-  .titulo::before { content: ""; width: 20px; height: 20px; background: url('${LOGO}') center/contain no-repeat; flex: none; }
+  .title { display: flex; align-items: center; gap: 9px; font-size: 14px; font-weight: 600; }
+  .title::before { content: ""; width: 20px; height: 20px; background: url('${LOGO}') center/contain no-repeat; flex: none; }
   p, small { color: light-dark(#5b6374, #949cac); }
   button { font: inherit; color: inherit; border: 0; background: none; border-radius: 8px; cursor: pointer; }
   button:focus-visible { outline: 2px solid light-dark(#1f62d0, #7aaefa); outline-offset: 1px; }

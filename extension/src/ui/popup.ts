@@ -20,7 +20,7 @@ function startTheme(): void {
   const apply = (theme: string): void => {
     document.documentElement.dataset["theme"] = theme;
   };
-  const theme = localStorage.getItem("tema") ?? "system";
+  const theme = localStorage.getItem("theme") ?? "system";
   apply(theme);
 
   const form = $<HTMLFormElement>("theme");
@@ -28,7 +28,7 @@ function startTheme(): void {
   form.addEventListener("change", (event) => {
     const value = (event.target as HTMLInputElement).value;
     apply(value);
-    localStorage.setItem("tema", value);
+    localStorage.setItem("theme", value);
   });
 }
 

@@ -21,36 +21,36 @@ use crate::libs::vault::VaultManager;
 
 /// Tempo para digitar a senha na janela.
 const ASK_LIMIT: Duration = Duration::from_secs(2 * 60);
-const WAITING: Answer = ("aguardando_verificacao", Value::Null);
+const WAITING: Answer = ("waiting_verification", Value::Null);
 /// A página não pode pedir este domínio: quem responde é o navegador.
-const NOT_OURS: Answer = ("chave_indisponivel", Value::Null);
+const NOT_OURS: Answer = ("passkey_unavailable", Value::Null);
 
 #[derive(Deserialize)]
 pub(super) struct NewPasskey {
-    origem: String,
+    origin: String,
     #[serde(default)]
-    dominio: Option<String>,
+    domain: Option<String>,
     #[serde(default)]
-    nome_do_site: String,
-    conta: String,
-    usuario: String,
+    site_name: String,
+    account: String,
+    username: String,
     #[serde(default)]
-    nome: String,
-    desafio: String,
-    /// Chaves que o site já conhece para esta conta.
+    display_name: String,
+    challenge: String,
+    /// Passkeys the site already knows for this account.
     #[serde(default)]
-    excluidas: Vec<String>,
-    verificar: bool,
+    excluded: Vec<String>,
+    verify: bool,
 }
 
 #[derive(Deserialize)]
 pub(super) struct UsePasskey {
-    origem: String,
+    origin: String,
     #[serde(default)]
-    dominio: Option<String>,
+    domain: Option<String>,
     item: String,
-    desafio: String,
-    verificar: bool,
+    challenge: String,
+    verify: bool,
 }
 
 #[derive(PartialEq, Eq)]
@@ -85,18 +85,18 @@ impl BrowserLink {
         for item in self.vault()?.passkeys()? {
             let known = allowed.is_empty() || allowed.contains(&passkey::credential_id(&item)?);
             if item.rp_id == rp_id && known {
-                found.push(json!({ "id": item.id, "usuario": label(&item) }));
+                found.push(json!({ "id": item.id, "username": label(&item) }));
             }
         }
-        Ok(("chaves", json!({ "dominio": rp_id, "chaves": found })))
+        Ok(("passkeys", json!({ "domain": rp_id, "passkeys": found })))
     }
 
     pub(super) fn passkey_create(&self, key: &PublicBytes, asked: &NewPasskey) -> Result<Answer> {
-        let Some(rp_id) = relying_party(&asked.origem, asked.dominio.as_deref()) else {
+        let Some(rp_id) = relying_party(&asked.origin, asked.domain.as_deref()) else {
             return Ok(NOT_OURS);
         };
-        let account = URL_SAFE_NO_PAD.decode(&asked.conta)?;
-        let texts = [&asked.nome_do_site, &asked.usuario, &asked.nome];
+        let account = URL_SAFE_NO_PAD.decode(&asked.account)?;
+        let texts = [&asked.site_name, &asked.username, &asked.display_name];
         if account.is_empty()
             || account.len() > 64
             || texts.iter().any(|text| text.len() > MAX_FIELD)
@@ -104,40 +104,40 @@ impl BrowserLink {
             return Err(anyhow!("conta_invalida"));
         }
         for item in self.vault()?.passkeys()? {
-            let excluded = asked.excluidas.contains(&passkey::credential_id(&item)?);
+            let excluded = asked.excluded.contains(&passkey::credential_id(&item)?);
             if item.rp_id == rp_id && excluded {
-                return Ok(("chave_ja_existe", Value::Null));
+                return Ok(("passkey_exists", Value::Null));
             }
         }
-        let who = format!("Criar chave de acesso em {rp_id} ({})", asked.usuario);
-        if let Some(pending) = self.verify(key, asked.verificar, &asked.desafio, who)? {
+        let who = format!("Criar chave de acesso em {rp_id} ({})", asked.username);
+        if let Some(pending) = self.verify(key, asked.verify, &asked.challenge, who)? {
             return Ok(pending);
         }
 
         let fresh = Passkey {
-            rp_name: asked.nome_do_site.clone(),
-            user_handle: asked.conta.clone(),
-            username: asked.usuario.clone(),
-            display_name: asked.nome.clone(),
+            rp_name: asked.site_name.clone(),
+            user_handle: asked.account.clone(),
+            username: asked.username.clone(),
+            display_name: asked.display_name.clone(),
             ..passkey::generate(rp_id)
         };
         // Monta antes de guardar: um pedido torto não deixa chave órfã.
-        let made = passkey::attest(&fresh, &asked.origem, &asked.desafio, asked.verificar)?;
+        let made = passkey::attest(&fresh, &asked.origin, &asked.challenge, asked.verify)?;
         let saved = self.vault()?.passkey_add(fresh)?;
         self.changed(&format!("Chave de acesso criada em {}", saved.rp_id));
         let dados = json!({
             "id": passkey::credential_id(&saved)?,
-            "dados_do_cliente": encode(made.client_data.as_bytes()),
-            "atestado": encode(&made.object),
-            "autenticador": encode(&made.auth_data),
-            "chave_publica": encode(&made.public_key),
-            "algoritmo": passkey::ALGORITHM,
+            "client_data": encode(made.client_data.as_bytes()),
+            "attestation": encode(&made.object),
+            "authenticator_data": encode(&made.auth_data),
+            "public_key": encode(&made.public_key),
+            "algorithm": passkey::ALGORITHM,
         });
-        Ok(("chave_criada", dados))
+        Ok(("passkey_created", dados))
     }
 
     pub(super) fn passkey_use(&self, key: &PublicBytes, asked: &UsePasskey) -> Result<Answer> {
-        let Some(rp_id) = relying_party(&asked.origem, asked.dominio.as_deref()) else {
+        let Some(rp_id) = relying_party(&asked.origin, asked.domain.as_deref()) else {
             return Ok(NOT_OURS);
         };
         let known = self.vault()?.passkeys()?;
@@ -148,21 +148,21 @@ impl BrowserLink {
             return Ok(NOT_FOUND);
         };
         let who = format!("Entrar em {rp_id} ({})", label(&item));
-        if let Some(pending) = self.verify(key, asked.verificar, &asked.desafio, who)? {
+        if let Some(pending) = self.verify(key, asked.verify, &asked.challenge, who)? {
             return Ok(pending);
         }
-        let signed = passkey::assert(&item, &asked.origem, &asked.desafio, asked.verificar)?;
+        let signed = passkey::assert(&item, &asked.origin, &asked.challenge, asked.verify)?;
         self.idle.touch();
         self.journal
             .info(format!("Chave de acesso usada em {}", item.rp_id));
         let dados = json!({
             "id": passkey::credential_id(&item)?,
-            "conta": item.user_handle,
-            "dados_do_cliente": encode(signed.client_data.as_bytes()),
-            "autenticador": encode(&signed.auth_data),
-            "assinatura": encode(&signed.signature),
+            "account": item.user_handle,
+            "client_data": encode(signed.client_data.as_bytes()),
+            "authenticator_data": encode(&signed.auth_data),
+            "signature": encode(&signed.signature),
         });
-        Ok(("chave_usada", dados))
+        Ok(("passkey_used", dados))
     }
 
     /// `None` libera. Cada verificação serve uma vez, e só ao mesmo desafio.
@@ -182,13 +182,13 @@ impl BrowserLink {
                 let answer = match asked.progress {
                     Progress::Asking => return Ok(Some(WAITING)),
                     Progress::Verified => None,
-                    Progress::Refused => Some(("verificacao_recusada", Value::Null)),
+                    Progress::Refused => Some(("verification_refused", Value::Null)),
                 };
                 *slot = None;
                 Ok(answer)
             }
             // Um pedido por vez: outro não troca o que está na tela.
-            Some(asked) if asked.progress == Progress::Asking => Ok(Some(("ocupado", Value::Null))),
+            Some(asked) if asked.progress == Progress::Asking => Ok(Some(("busy", Value::Null))),
             _ => {
                 *slot = Some(Presence {
                     key: *key,

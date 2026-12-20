@@ -44,7 +44,7 @@ const DEFAULTS: Prefs = {
   generator: { length: 20, upper: true, lower: true, digits: true, symbols: true, clear: false },
 };
 
-const KEY = "preferencias";
+const KEY = "preferences";
 
 let saved: Partial<Prefs> = {};
 

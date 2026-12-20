@@ -15,7 +15,7 @@ const POLL_MS = 800;
 
 /** The page's readiness request, which the field list shows. */
 export interface Waiting {
-  list(): Promise<Array<{ id: string; usuario: string }>>;
+  list(): Promise<Array<{ id: string; username: string }>>;
   use(id: string): void;
 }
 
@@ -72,39 +72,39 @@ function choose(
 }
 
 interface Request {
-  dominio?: string;
-  permitidas?: string[];
-  usuario?: string;
+  domain?: string;
+  allowed?: string[];
+  username?: string;
   [field: string]: unknown;
 }
 
 interface Available {
-  dominio: string;
-  chaves: Array<{ id: string; usuario: string }>;
-  estado?: string;
+  domain: string;
+  passkeys: Array<{ id: string; username: string }>;
+  state?: string;
 }
 
 /** The site's keys, after unlocking if need be. */
 async function available(request: Request, signal: AbortSignal): Promise<Available | null> {
-  const { dominio, permitidas = [] } = request;
+  const { domain, allowed = [] } = request;
   for (let asked = false; ; asked = true) {
-    const found = await ask<Available>({ tipo: "chaves", dominio, permitidas });
-    if (found?.chaves) return found;
+    const found = await ask<Available>({ kind: "passkeys", domain, allowed });
+    if (found?.passkeys) return found;
     // With no application there is nothing to offer, and the site must not
     // hang waiting for us.
-    if (found?.estado !== "trancado") return null;
+    if (found?.state !== "trancado") return null;
 
     if (!asked) {
       const choice = await choose(signal, (panel, pick) => {
-        panel.text("O cofre está trancado", "titulo");
+        panel.text("O cofre está trancado", "title");
         panel.text("Este site pediu uma chave de acesso.");
         panel.buttons([
-          ["Destrancar", pick("abrir"), true],
+          ["Destrancar", pick("open"), true],
           ["Usar o navegador", pick(BROWSER)],
         ]);
       });
       if (choice === BROWSER) return null;
-      await ask({ tipo: "abrir" });
+      await ask({ kind: "open" });
     }
     await sleep(POLL_MS);
     if (signal.aborted) throw new Refused();
@@ -116,21 +116,21 @@ async function complete(message: unknown, signal: AbortSignal): Promise<unknown>
   let note: Panel | undefined;
   try {
     for (;;) {
-      const reply = (await ask<{ tipo: string; dados: unknown }>(message)) ?? {
-        tipo: "",
-        dados: null,
+      const reply = (await ask<{ kind: string; data: unknown }>(message)) ?? {
+        kind: "",
+        data: null,
       };
-      if (reply.tipo === "chave_criada" || reply.tipo === "chave_usada") return reply.dados;
-      if (reply.tipo === "chave_ja_existe") {
+      if (reply.kind === "chave_criada" || reply.kind === "chave_usada") return reply.data;
+      if (reply.kind === "chave_ja_existe") {
         throw new Refused("InvalidStateError", "The authenticator was previously registered.");
       }
-      if (reply.tipo !== "aguardando_verificacao" || signal.aborted) throw new Refused();
+      if (reply.kind !== "aguardando_verificacao" || signal.aborted) throw new Refused();
 
       if (!note) {
         note = createPanel();
-        note.text("Confirme na janela do OpenPtl", "titulo");
+        note.text("Confirme na janela do OpenPtl", "title");
         note.text(
-          "Este site exige verificar que é você. Digite a senha mestre lá, nunca na página.",
+          "Este site exige verify que é você. Digite a password mestre lá, nunca na página.",
         );
       }
       await sleep(POLL_MS);
@@ -144,25 +144,25 @@ async function create(request: Request, signal: AbortSignal): Promise<unknown> {
   const found = await available(request, signal);
   if (!found) return null;
   const choice = await choose(signal, (panel, pick) => {
-    panel.text("Criar chave de acesso no OpenPtl?", "titulo");
-    panel.text(`${request.usuario || "Sem usuário"} · ${found.dominio}`);
+    panel.text("Criar chave de acesso no OpenPtl?", "title");
+    panel.text(`${request.username || "Sem usuário"} · ${found.domain}`);
     panel.buttons([
       ["Criar", pick("criar"), true],
       ["Usar o navegador", pick(BROWSER)],
     ]);
   });
-  return choice === BROWSER ? null : complete({ tipo: "criar_chave", ...request }, signal);
+  return choice === BROWSER ? null : complete({ kind: "create_passkey", ...request }, signal);
 }
 
 const use = (request: Request, item: string, signal: AbortSignal): Promise<unknown> =>
-  complete({ tipo: "usar_chave", ...request, item }, signal);
+  complete({ kind: "use_passkey", ...request, item }, signal);
 
 async function enter(request: Request, signal: AbortSignal): Promise<unknown> {
   const found = await available(request, signal);
-  if (!found?.chaves.length) return null;
+  if (!found?.passkeys.length) return null;
   const choice = await choose(signal, (panel, pick) => {
-    panel.text("Entrar com a chave de acesso", "titulo");
-    for (const { id, usuario } of found.chaves) panel.row(usuario, found.dominio, pick(id));
+    panel.text("Entrar com a chave de acesso", "title");
+    for (const { id, username } of found.passkeys) panel.row(username, found.domain, pick(id));
     panel.link("Usar o navegador", pick(BROWSER));
   });
   return choice === BROWSER ? null : use(request, choice as string, signal);
@@ -173,10 +173,10 @@ function offer(request: Request, signal: AbortSignal): Promise<unknown> {
   return new Promise((resolve, reject) => {
     const waiting: Waiting = {
       list: async () =>
-        (await ask<{ chaves?: Array<{ id: string; usuario: string }> }>({
-          tipo: "chaves",
+        (await ask<{ passkeys?: Array<{ id: string; username: string }> }>({
+          kind: "passkeys",
           ...request,
-        }))?.chaves ?? [],
+        }))?.passkeys ?? [],
       use: (id) => use(request, id, signal).then(resolve, reject),
     };
     state.waiting = waiting;
@@ -213,9 +213,9 @@ export function startPasskeys(): void {
     const cancel = new AbortController();
     port.onmessage = () => cancel.abort();
     port.postMessage("recebido");
-    action((event.data as { dados: Request }).dados, cancel.signal).then(
+    action((event.data as { data: Request }).data, cancel.signal).then(
       (answer) => port.postMessage(answer),
-      (error: Error) => port.postMessage({ erro: error.name, mensagem: error.message }),
+      (error: Error) => port.postMessage({ erro: error.name, message: error.message }),
     );
   });
 }

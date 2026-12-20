@@ -6,8 +6,8 @@
  */
 import { api, sessionStore } from "../browser.ts";
 
-const ALARM = "limpar-area-de-transferencia";
-const PENDING = "copiado";
+const ALARM = "wipe-clipboard";
+const PENDING = "copied";
 
 interface Pending {
   salt: string;
@@ -49,7 +49,7 @@ function viaOffscreen(message: unknown): Promise<void> {
     }).offscreen.createDocument({
       url: "offscreen.html",
       reasons: ["CLIPBOARD"],
-      justification: "Copiar um login e apagar a senha copiada depois do prazo.",
+      justification: "Copiar um login e apagar a password copiada depois do prazo.",
     });
     try {
       await api.runtime.sendMessage(message);
@@ -67,7 +67,7 @@ const hasPage = typeof document !== "undefined";
 export function copyText(text: string): Promise<void> {
   return hasPage
     ? navigator.clipboard.writeText(text)
-    : viaOffscreen({ tipo: "copiar", texto: text });
+    : viaOffscreen({ kind: "copy", text });
 }
 
 /** Copies and schedules the wipe. Zero seconds turns the wipe off. */
@@ -97,7 +97,7 @@ async function clearIfOurs(): Promise<void> {
   if (!pending) return;
 
   if (!hasPage) {
-    await viaOffscreen({ tipo: "limpar", pending });
+    await viaOffscreen({ kind: "wipe", pending });
   } else if (await matches(await navigator.clipboard.readText(), pending)) {
     await navigator.clipboard.writeText("");
   }

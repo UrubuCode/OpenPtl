@@ -30,90 +30,79 @@ struct Envelope {
 }
 
 #[derive(Deserialize)]
-#[serde(tag = "tipo", rename_all = "snake_case")]
+#[serde(tag = "kind", rename_all = "snake_case")]
 enum Message {
-    Estado,
-    Parear {
-        compromisso: String,
-        navegador: String,
-    },
-    Revelar {
-        chave: String,
-        sal: String,
-    },
-    Ola {
-        chave: String,
-        efemera: String,
-    },
-    Cifrado {
-        dados: String,
-    },
+    State,
+    Pair { commitment: String, browser: String },
+    Reveal { key: String, salt: String },
+    Hello { key: String, ephemeral: String },
+    Sealed { data: String },
 }
 
-/// O que só passa dentro do canal.
+/// What only travels inside the channel.
 #[derive(Deserialize)]
-#[serde(tag = "tipo", rename_all = "snake_case")]
+#[serde(tag = "kind", rename_all = "snake_case")]
 enum Request {
-    Estado,
-    Destrancar {
-        senha: SecretString,
+    State,
+    Unlock {
+        password: SecretString,
     },
-    DestrancarLedger,
-    Trancar,
-    Listar {
-        origem: String,
+    UnlockLedger,
+    Lock,
+    List {
+        origin: String,
     },
-    ListarTudo,
-    RevelarOutro {
+    ListAll,
+    RevealAny {
         item: String,
     },
-    Favoritar {
+    Favorite {
         item: String,
-        favorito: bool,
+        favorite: bool,
     },
-    Segredo {
-        origem: String,
-        item: String,
-    },
-    Codigo {
-        origem: String,
+    Secret {
+        origin: String,
         item: String,
     },
-    Historico {
-        origem: String,
+    Code {
+        origin: String,
         item: String,
     },
-    Conferir {
-        origem: String,
-        usuario: String,
-        senha: SecretString,
-    },
-    AtualizarSenha {
-        origem: String,
-        item: String,
-        senha: SecretString,
-    },
-    Editar {
-        origem: String,
+    History {
+        origin: String,
         item: String,
     },
-    Salvar {
-        origem: String,
+    Compare {
+        origin: String,
+        username: String,
+        password: SecretString,
+    },
+    UpdatePassword {
+        origin: String,
+        item: String,
+        password: SecretString,
+    },
+    Edit {
+        origin: String,
+        item: String,
+    },
+    Save {
+        origin: String,
         login: Draft,
     },
-    Excluir {
-        origem: String,
+    Delete {
+        origin: String,
         item: String,
     },
-    ListarChaves {
-        origem: String,
+    ListPasskeys {
+        origin: String,
         #[serde(default)]
-        dominio: Option<String>,
+        domain: Option<String>,
         #[serde(default)]
-        permitidas: Vec<String>,
+        allowed: Vec<String>,
     },
-    CriarChave(NewPasskey),
-    UsarChave(UsePasskey),
+    CreatePasskey(NewPasskey),
+    UsePasskey(UsePasskey),
 }
 
 pub(super) struct Conversation {
@@ -139,7 +128,7 @@ impl Conversation {
             return failure(&envelope.id, "versao_incompativel");
         }
         match self.handle(envelope.message) {
-            Ok((tipo, dados)) => reply(&envelope.id, tipo, dados),
+            Ok((kind, data)) => reply(&envelope.id, kind, data),
             Err(error) => {
                 // Quadro ruim derruba o canal: não há como continuar em dia.
                 self.channel = None;
@@ -153,43 +142,44 @@ impl Conversation {
 
     fn handle(&mut self, message: Message) -> Result<Answer> {
         match message {
-            // Quem não se identificou não sabe se há Ledger nem pareamentos.
-            Message::Estado => Ok(("estado", state(self.link.plain_state()))),
-            Message::Parear {
-                compromisso,
-                navegador,
+            // Whoever has not identified themselves learns neither about a
+            // Ledger nor about the pairings.
+            Message::State => Ok(("state", state(self.link.plain_state()))),
+            Message::Pair {
+                commitment,
+                browser,
             } => {
-                let offer = Offer::new(decode(&compromisso)?, &navegador);
-                let dados = json!({
-                    "chave": STANDARD.encode(public_bytes(self.link.identity()?)),
-                    "desafio": STANDARD.encode(offer.challenge()),
+                let offer = Offer::new(decode(&commitment)?, &browser);
+                let data = json!({
+                    "key": STANDARD.encode(public_bytes(self.link.identity()?)),
+                    "challenge": STANDARD.encode(offer.challenge()),
                 });
                 self.offer = Some(offer);
-                Ok(("parear", dados))
+                Ok(("pair", data))
             }
-            Message::Revelar { chave, sal } => {
-                let offer = self.offer.take().ok_or_else(|| anyhow!("fora_de_ordem"))?;
-                self.link.reveal(offer, decode(&chave)?, &decode(&sal)?)?;
-                Ok(("estado", state("aguardando")))
+            Message::Reveal { key, salt } => {
+                let offer = self.offer.take().ok_or_else(|| anyhow!("out_of_order"))?;
+                self.link.reveal(offer, decode(&key)?, &decode(&salt)?)?;
+                Ok(("state", state("waiting")))
             }
-            Message::Ola { chave, efemera } => {
-                let key = decode(&chave)?;
+            Message::Hello { key, ephemeral } => {
+                let peer = decode(&key)?;
                 let (channel, once) =
-                    Channel::accept(self.link.identity()?, &key, &decode(&efemera)?)?;
-                self.channel = Some((channel, key));
-                Ok(("ola", json!({ "efemera": STANDARD.encode(once) })))
+                    Channel::accept(self.link.identity()?, &peer, &decode(&ephemeral)?)?;
+                self.channel = Some((channel, peer));
+                Ok(("hello", json!({ "ephemeral": STANDARD.encode(once) })))
             }
-            Message::Cifrado { dados } => {
+            Message::Sealed { data } => {
                 let (channel, key) = self
                     .channel
                     .as_mut()
-                    .ok_or_else(|| anyhow!("fora_de_ordem"))?;
-                let plain = channel.open(&STANDARD.decode(dados)?)?;
+                    .ok_or_else(|| anyhow!("out_of_order"))?;
+                let plain = channel.open(&STANDARD.decode(data)?)?;
                 let request = serde_json::from_slice(&plain)?;
-                let (tipo, dados) = self.link.serve_request(key, request)?;
-                let body = Zeroizing::new(json!({ "tipo": tipo, "dados": dados }).to_string());
-                let sealed = channel.seal(body.as_bytes())?;
-                Ok(("cifrado", json!(STANDARD.encode(sealed))))
+                let (kind, body) = self.link.serve_request(key, request)?;
+                let answer = Zeroizing::new(json!({ "kind": kind, "data": body }).to_string());
+                let sealed = channel.seal(answer.as_bytes())?;
+                Ok(("sealed", json!(STANDARD.encode(sealed))))
             }
         }
     }
@@ -198,9 +188,9 @@ impl Conversation {
 impl BrowserLink {
     fn plain_state(&self) -> &'static str {
         if self.is_open() {
-            "nao_pareado"
+            "not_paired"
         } else {
-            "trancado"
+            "locked"
         }
     }
 
@@ -210,23 +200,22 @@ impl BrowserLink {
         // Trancado, a lista do cofre não se lê: vale a do chaveiro.
         if !self.is_open() && !self.known.contains(key) {
             let waiting = self.is_pending(key);
-            return Ok((
-                "estado",
-                state(if waiting { "aguardando" } else { "trancado" }),
-            ));
+            return Ok(("state", state(if waiting { "waiting" } else { "locked" })));
         }
         match request {
-            Request::Destrancar { ref senha } if !self.is_open() => {
+            Request::Unlock {
+                password: ref senha,
+            } if !self.is_open() => {
                 if let Some(refusal) = self.unlock_with_password(senha)? {
                     return Ok(refusal);
                 }
                 self.finish_pairing(key)?;
             }
-            Request::DestrancarLedger if !self.is_open() => {
+            Request::UnlockLedger if !self.is_open() => {
                 if let Err(error) =
                     super::super::ledger::unlock(&self.vault, ledger::open_transport)
                 {
-                    return Ok(("ledger", json!({ "mensagem": error.to_string() })));
+                    return Ok(("ledger", json!({ "message": error.to_string() })));
                 }
                 self.unlocked();
                 self.finish_pairing(key)?;
@@ -234,50 +223,50 @@ impl BrowserLink {
             _ => {}
         }
         if !self.is_open() {
-            return Ok(("estado", self.locked_state()));
+            return Ok(("state", self.locked_state()));
         }
         if !self.vault()?.browser_is_paired(key)? {
             let waiting = self.is_pending(key);
             return Ok((
-                "estado",
-                state(if waiting { "aguardando" } else { "nao_pareado" }),
+                "state",
+                state(if waiting { "waiting" } else { "not_paired" }),
             ));
         }
         self.known.remember(key)?;
         match request {
-            Request::Listar { origem } => self.list(&origem),
-            Request::ListarTudo => self.list_all(),
-            Request::RevelarOutro { item } => self.reveal_any(key, &item),
-            Request::Favoritar { item, favorito } => self.set_favorite(&item, favorito),
-            Request::Segredo { origem, item } => self.secret(key, &origem, &item),
-            Request::Codigo { origem, item } => self.code(&origem, &item),
-            Request::Historico { origem, item } => self.history(&origem, &item),
-            Request::Conferir {
-                origem,
-                usuario,
-                senha,
-            } => self.compare(&origem, &usuario, &senha),
-            Request::AtualizarSenha {
-                origem,
+            Request::List { origin } => self.list(&origin),
+            Request::ListAll => self.list_all(),
+            Request::RevealAny { item } => self.reveal_any(key, &item),
+            Request::Favorite { item, favorite } => self.set_favorite(&item, favorite),
+            Request::Secret { origin, item } => self.secret(key, &origin, &item),
+            Request::Code { origin, item } => self.code(&origin, &item),
+            Request::History { origin, item } => self.history(&origin, &item),
+            Request::Compare {
+                origin,
+                username,
+                password,
+            } => self.compare(&origin, &username, &password),
+            Request::UpdatePassword {
+                origin,
                 item,
-                senha,
-            } => self.update_password(&origem, &item, senha),
-            Request::Editar { origem, item } => self.editable(&origem, &item),
-            Request::Salvar { origem, login } => self.save(&origem, login.check()?),
-            Request::Excluir { origem, item } => self.delete(&origem, &item),
-            Request::ListarChaves {
-                origem,
-                dominio,
-                permitidas,
-            } => self.passkeys_for(&origem, dominio.as_deref(), &permitidas),
-            Request::CriarChave(asked) => self.passkey_create(key, &asked),
-            Request::UsarChave(asked) => self.passkey_use(key, &asked),
-            Request::Trancar => {
+                password,
+            } => self.update_password(&origin, &item, password),
+            Request::Edit { origin, item } => self.editable(&origin, &item),
+            Request::Save { origin, login } => self.save(&origin, login.check()?),
+            Request::Delete { origin, item } => self.delete(&origin, &item),
+            Request::ListPasskeys {
+                origin,
+                domain,
+                allowed,
+            } => self.passkeys_for(&origin, domain.as_deref(), &allowed),
+            Request::CreatePasskey(asked) => self.passkey_create(key, &asked),
+            Request::UsePasskey(asked) => self.passkey_use(key, &asked),
+            Request::Lock => {
                 self.vault()?.lock();
                 self.journal.info("Cofre trancado pela extensão");
-                Ok(("estado", self.locked_state()))
+                Ok(("state", self.locked_state()))
             }
-            _ => Ok(("estado", state("pronto"))),
+            _ => Ok(("state", state("ready"))),
         }
     }
 
@@ -288,7 +277,7 @@ impl BrowserLink {
             .lock()
             .map_err(|_| anyhow!("Contagem de tentativas inconsistente"))?;
         if *failures >= MAX_FAILURES {
-            return Ok(Some(("tentativas_esgotadas", Value::Null)));
+            return Ok(Some(("attempts_exhausted", Value::Null)));
         }
         let opened = self.vault()?.unlock(password.expose().to_string());
         if opened.is_err() {
@@ -296,7 +285,7 @@ impl BrowserLink {
             self.journal
                 .warning("Senha mestre errada digitada na extensão do navegador");
             let left = MAX_FAILURES - *failures;
-            return Ok(Some(("senha_errada", json!({ "restantes": left }))));
+            return Ok(Some(("wrong_password", json!({ "attempts_left": left }))));
         }
         drop(failures);
         self.unlocked();
@@ -322,21 +311,21 @@ impl BrowserLink {
             .and_then(|vault| vault.ledger_info())
             .is_ok_and(|info| info.is_some());
         let ledger = has_ledger && ledger::transport_available();
-        json!({ "estado": "trancado", "ledger": ledger })
+        json!({ "state": "locked", "ledger": ledger })
     }
 }
 
 fn state(name: &str) -> Value {
-    json!({ "estado": name })
+    json!({ "state": name })
 }
 
 fn failure(id: &str, code: &str) -> Value {
-    reply(id, "erro", json!({ "codigo": code }))
+    reply(id, "error", json!({ "code": code }))
 }
 
 fn decode<const N: usize>(text: &str) -> Result<[u8; N]> {
     STANDARD
         .decode(text)?
         .try_into()
-        .map_err(|_| anyhow!("tamanho_invalido"))
+        .map_err(|_| anyhow!("invalid_length"))
 }

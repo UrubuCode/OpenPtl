@@ -64,7 +64,7 @@ impl BrowserLink {
     /// o código. Um pedido novo substitui o anterior.
     pub(super) fn reveal(&self, offer: Offer, key: PublicBytes, salt: &[u8; 32]) -> Result<()> {
         if commitment(&key, salt) != offer.commitment {
-            return Err(anyhow!("compromisso_invalido"));
+            return Err(anyhow!("invalid_commitment"));
         }
         let app = public_bytes(self.identity()?);
         let pending = Pending {

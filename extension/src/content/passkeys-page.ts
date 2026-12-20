@@ -10,13 +10,13 @@
 
 interface Answer {
   id: string;
-  dados_do_cliente: string;
+  client_data: string;
   autenticador: string;
   atestado?: string;
   chave_publica?: string;
   algoritmo?: number;
   assinatura?: string;
-  conta?: string;
+  account?: string;
 }
 
 export function installPasskeyBridge(): void {
@@ -48,8 +48,8 @@ export function installPasskeyBridge(): void {
 
   /** `null` means "let the browser sort it out". */
   function ask(
-    pedido: string,
-    dados: unknown,
+    request: string,
+    data: unknown,
     signal?: AbortSignal | null,
   ): Promise<Answer | null> {
     return new Promise((resolve, reject) => {
@@ -74,12 +74,12 @@ export function installPasskeyBridge(): void {
         if (data?.erro) {
           return finish(
             reject as (value: never) => void,
-            new DOMException(data.mensagem, data.erro),
+            new DOMException(data.message, data.erro),
           );
         }
         finish(resolve as (value: never) => void, data);
       };
-      postMessage({ openptl: pedido, dados }, location.origin, [port2]);
+      postMessage({ openptl: request, data }, location.origin, [port2]);
     });
   }
 
@@ -125,7 +125,7 @@ export function installPasskeyBridge(): void {
   function created(answer: Answer, wantsProps: unknown): PublicKeyCredential {
     const transports = ["internal", "hybrid"];
     const response = dress<AuthenticatorAttestationResponse>(AuthenticatorAttestationResponse, {
-      clientDataJSON: toBuffer(answer.dados_do_cliente),
+      clientDataJSON: toBuffer(answer.client_data),
       attestationObject: toBuffer(answer.atestado ?? ""),
       getAuthenticatorData: () => toBuffer(answer.autenticador),
       getPublicKey: () => toBuffer(answer.chave_publica ?? ""),
@@ -133,7 +133,7 @@ export function installPasskeyBridge(): void {
       getTransports: () => [...transports],
     });
     return credential(answer.id, response, wantsProps ? { credProps: { rk: true } } : {}, {
-      clientDataJSON: answer.dados_do_cliente,
+      clientDataJSON: answer.client_data,
       attestationObject: answer.atestado,
       authenticatorData: answer.autenticador,
       publicKey: answer.chave_publica,
@@ -144,16 +144,16 @@ export function installPasskeyBridge(): void {
 
   function used(answer: Answer): PublicKeyCredential {
     const response = dress<AuthenticatorAssertionResponse>(AuthenticatorAssertionResponse, {
-      clientDataJSON: toBuffer(answer.dados_do_cliente),
+      clientDataJSON: toBuffer(answer.client_data),
       authenticatorData: toBuffer(answer.autenticador),
       signature: toBuffer(answer.assinatura ?? ""),
-      userHandle: toBuffer(answer.conta ?? ""),
+      userHandle: toBuffer(answer.account ?? ""),
     });
     return credential(answer.id, response, {}, {
-      clientDataJSON: answer.dados_do_cliente,
+      clientDataJSON: answer.client_data,
       authenticatorData: answer.autenticador,
       signature: answer.assinatura,
-      userHandle: answer.conta,
+      userHandle: answer.account,
     });
   }
 
@@ -182,14 +182,14 @@ export function installPasskeyBridge(): void {
     const answer = await ask(
       "criar",
       {
-        dominio: key.rp?.id ?? null,
-        nome_do_site: String(key.rp?.name ?? ""),
-        conta: toText(key.user.id),
-        usuario: String(key.user.name ?? ""),
+        domain: key.rp?.id ?? null,
+        site_name: String(key.rp?.name ?? ""),
+        account: toText(key.user.id),
+        username: String(key.user.name ?? ""),
         nome: String(key.user.displayName ?? ""),
-        desafio: toText(key.challenge),
-        excluidas: ids(key.excludeCredentials),
-        verificar: key.authenticatorSelection?.userVerification === "required",
+        challenge: toText(key.challenge),
+        excluded: ids(key.excludeCredentials),
+        verify: key.authenticatorSelection?.userVerification === "required",
       },
       options!.signal,
     );
@@ -207,10 +207,10 @@ export function installPasskeyBridge(): void {
     options!.signal?.throwIfAborted();
 
     const request = {
-      dominio: key.rpId ?? null,
-      desafio: toText(key.challenge),
-      permitidas: ids(key.allowCredentials),
-      verificar: key.userVerification === "required",
+      domain: key.rpId ?? null,
+      challenge: toText(key.challenge),
+      allowed: ids(key.allowCredentials),
+      verify: key.userVerification === "required",
     };
 
     if (options!.mediation !== "conditional") {

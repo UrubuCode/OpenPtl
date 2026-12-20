@@ -73,42 +73,42 @@ impl Extension {
         let salt = [9u8; 32];
         let commit = STANDARD.encode(commitment(&key, &salt));
         let offer =
-            self.send(json!({ "tipo": "parear", "compromisso": commit, "navegador": "Firefox" }));
-        let app = bytes(&offer["dados"]["chave"]);
-        let challenge = bytes(&offer["dados"]["desafio"]);
+            self.send(json!({ "kind": "pair", "commitment": commit, "browser": "Firefox" }));
+        let app = bytes(&offer["data"]["key"]);
+        let challenge = bytes(&offer["data"]["challenge"]);
         let revealed = self.send(
-            json!({ "tipo": "revelar", "chave": STANDARD.encode(key), "sal": STANDARD.encode(salt) }),
+            json!({ "kind": "reveal", "key": STANDARD.encode(key), "salt": STANDARD.encode(salt) }),
         );
-        assert_eq!(revealed["dados"]["estado"], "aguardando");
+        assert_eq!(revealed["data"]["state"], "waiting");
         pairing_code(&key, &salt, &app, &challenge)
     }
 
     pub(super) fn greet(&mut self, app: &PublicBytes) {
         let once = new_key();
         let hello = self.send(json!({
-            "tipo": "ola",
-            "chave": STANDARD.encode(public_bytes(&self.key)),
-            "efemera": STANDARD.encode(public_bytes(&once)),
+            "kind": "hello",
+            "key": STANDARD.encode(public_bytes(&self.key)),
+            "ephemeral": STANDARD.encode(public_bytes(&once)),
         }));
-        let app_once = bytes(&hello["dados"]["efemera"]);
+        let app_once = bytes(&hello["data"]["ephemeral"]);
         self.channel = Some(connect_channel(&self.key, &once, app, &app_once));
     }
 
     pub(super) fn ask(&mut self, request: Value) -> Value {
         let channel = self.channel.as_mut().expect("canal");
         let sealed = channel.seal(request.to_string().as_bytes()).expect("selar");
-        let answer = self.send(json!({ "tipo": "cifrado", "dados": STANDARD.encode(sealed) }));
-        assert_eq!(answer["tipo"], "cifrado", "{answer}");
+        let answer = self.send(json!({ "kind": "sealed", "data": STANDARD.encode(sealed) }));
+        assert_eq!(answer["kind"], "sealed", "{answer}");
         let sealed = STANDARD
-            .decode(answer["dados"].as_str().expect("texto"))
+            .decode(answer["data"].as_str().expect("texto"))
             .expect("base64");
         let channel = self.channel.as_mut().expect("canal");
         serde_json::from_slice(&channel.open(&sealed).expect("abrir")).expect("json")
     }
 
     pub(super) fn state(&mut self) -> String {
-        let answer = self.ask(json!({ "tipo": "estado" }));
-        answer["dados"]["estado"].as_str().expect("estado").into()
+        let answer = self.ask(json!({ "kind": "state" }));
+        answer["data"]["state"].as_str().expect("estado").into()
     }
 }
 
@@ -140,23 +140,23 @@ fn typing_the_code_pairs_and_then_the_logins_appear() {
     let code = extension.ask_to_pair();
     assert_eq!(link.pending_browser().as_deref(), Some("Firefox"));
     extension.greet(&app_key(&link));
-    assert_eq!(extension.state(), "aguardando");
-    let early = extension.ask(json!({ "tipo": "listar", "origem": SITE }));
-    assert_eq!(early["tipo"], "estado", "nada antes de confirmar");
+    assert_eq!(extension.state(), "waiting");
+    let early = extension.ask(json!({ "kind": "list", "origin": SITE }));
+    assert_eq!(early["kind"], "state", "nada antes de confirmar");
 
     link.confirm(&format!("{} {}", &code[..3], &code[3..]))
         .expect("código com espaço vale");
-    assert_eq!(extension.state(), "pronto");
-    let logins = extension.ask(json!({ "tipo": "listar", "origem": SITE }));
-    assert_eq!(logins["dados"].as_array().expect("lista").len(), 1);
+    assert_eq!(extension.state(), "ready");
+    let logins = extension.ask(json!({ "kind": "list", "origin": SITE }));
+    assert_eq!(logins["data"].as_array().expect("lista").len(), 1);
     assert!(!logins.to_string().contains("senha-de-teste"));
 
-    let id = &logins["dados"][0]["id"];
-    let secret = extension.ask(json!({ "tipo": "segredo", "origem": SITE, "item": id }));
-    assert_eq!(secret["dados"]["senha"], "senha-de-teste-123");
+    let id = &logins["data"][0]["id"];
+    let secret = extension.ask(json!({ "kind": "secret", "origin": SITE, "item": id }));
+    assert_eq!(secret["data"]["password"], "senha-de-teste-123");
     let elsewhere =
-        extension.ask(json!({ "tipo": "segredo", "origem": "https://outro.org", "item": id }));
-    assert_eq!(elsewhere["tipo"], "nao_encontrado");
+        extension.ask(json!({ "kind": "secret", "origin": "https://outro.org", "item": id }));
+    assert_eq!(elsewhere["kind"], "not_found");
 }
 
 #[test]
@@ -171,7 +171,7 @@ fn a_wrong_code_never_pairs_and_the_request_is_dropped() {
     }
     assert!(link.confirm(&code).is_err(), "o pedido já caiu");
     extension.greet(&app_key(&link));
-    assert_eq!(extension.state(), "nao_pareado");
+    assert_eq!(extension.state(), "not_paired");
 }
 
 #[test]
@@ -180,11 +180,11 @@ fn a_key_that_does_not_match_the_commitment_is_refused() {
     let link = link_in(dir.path());
     let mut extension = Extension::new(&link);
     let commit = STANDARD.encode([1u8; 32]);
-    extension.send(json!({ "tipo": "parear", "compromisso": commit, "navegador": "x" }));
+    extension.send(json!({ "kind": "pair", "commitment": commit, "browser": "x" }));
     let key = STANDARD.encode(public_bytes(&extension.key));
     let salt = STANDARD.encode([2u8; 32]);
-    let revealed = extension.send(json!({ "tipo": "revelar", "chave": key, "sal": salt }));
-    assert_eq!(revealed["tipo"], "erro");
+    let revealed = extension.send(json!({ "kind": "reveal", "key": key, "salt": salt }));
+    assert_eq!(revealed["kind"], "error");
     assert!(link.pending_code().is_none());
 }
 
@@ -192,25 +192,25 @@ fn a_key_that_does_not_match_the_commitment_is_refused() {
 fn a_locked_vault_opens_with_the_password_and_nothing_else_leaks() {
     let (_dir, link, mut extension) = paired();
     link.vault().expect("cofre").lock();
-    let answer = extension.ask(json!({ "tipo": "listar", "origem": SITE }));
+    let answer = extension.ask(json!({ "kind": "list", "origin": SITE }));
     assert_eq!(
-        answer["dados"],
-        json!({ "estado": "trancado", "ledger": false })
+        answer["data"],
+        json!({ "state": "locked", "ledger": false })
     );
 
-    let wrong = extension.ask(json!({ "tipo": "destrancar", "senha": "errada" }));
-    assert_eq!(wrong["tipo"], "senha_errada");
-    assert_eq!(wrong["dados"]["restantes"], 4);
-    let opened = extension.ask(json!({ "tipo": "destrancar", "senha": PASSWORD }));
-    assert_eq!(opened["dados"]["estado"], "pronto");
+    let wrong = extension.ask(json!({ "kind": "unlock", "password": "errada" }));
+    assert_eq!(wrong["kind"], "wrong_password");
+    assert_eq!(wrong["data"]["attempts_left"], 4);
+    let opened = extension.ask(json!({ "kind": "unlock", "password": PASSWORD }));
+    assert_eq!(opened["data"]["state"], "ready");
     assert!(link.is_open());
     assert_eq!(*link.failures.lock().expect("contagem"), 0);
 }
 
 fn draft(item: &str, title: &str, site: &str, totp: &str) -> Value {
     json!({
-        "item": item, "titulo": title, "usuario": "maria", "senha": "nova-senha",
-        "totp": totp, "notas": "", "enderecos": [site], "exato": false,
+        "item": item, "title": title, "username": "maria", "password": "nova-senha",
+        "totp": totp, "notes": "", "sites": [site], "exact": false,
     })
 }
 
@@ -219,54 +219,54 @@ fn the_extension_creates_edits_and_deletes_only_for_the_open_site() {
     let (_dir, link, mut extension) = paired();
     let key = "GEZDGNBVGY3TQOJQ";
     let saved = extension.ask(json!({
-        "tipo": "salvar", "origem": SITE, "login": draft("", "Novo", "exemplo.com", key)
+        "kind": "save", "origin": SITE, "login": draft("", "Novo", "exemplo.com", key)
     }));
-    assert_eq!(saved["tipo"], "salvo", "{saved}");
-    let id = saved["dados"]["item"].as_str().expect("id").to_string();
+    assert_eq!(saved["kind"], "saved", "{saved}");
+    let id = saved["data"]["item"].as_str().expect("id").to_string();
     assert_eq!(link.revision.load(Ordering::Relaxed), 1);
 
-    let code = extension.ask(json!({ "tipo": "codigo", "origem": SITE, "item": id }));
-    assert_eq!(code["dados"]["codigo"].as_str().map(str::len), Some(6));
-    let form = extension.ask(json!({ "tipo": "editar", "origem": SITE, "item": id }));
-    assert_eq!(form["dados"]["tem_codigo"], true);
+    let code = extension.ask(json!({ "kind": "code", "origin": SITE, "item": id }));
+    assert_eq!(code["data"]["code"].as_str().map(str::len), Some(6));
+    let form = extension.ask(json!({ "kind": "edit", "origin": SITE, "item": id }));
+    assert_eq!(form["data"]["has_code"], true);
     assert!(!form.to_string().contains(key), "a chave não sai do app");
-    assert_eq!(form["dados"]["enderecos"], json!(["https://exemplo.com"]));
+    assert_eq!(form["data"]["sites"], json!(["https://exemplo.com"]));
 
     let other = "https://outro.org";
-    for tipo in ["editar", "codigo", "excluir"] {
-        let refused = extension.ask(json!({ "tipo": tipo, "origem": other, "item": id }));
-        assert_eq!(refused["tipo"], "nao_encontrado", "{tipo}");
+    for kind in ["edit", "code", "delete"] {
+        let refused = extension.ask(json!({ "kind": kind, "origin": other, "item": id }));
+        assert_eq!(refused["kind"], "not_found", "{kind}");
     }
     let refused = extension.ask(json!({
-        "tipo": "salvar", "origem": other, "login": draft(&id, "Roubado", "outro.org", "")
+        "kind": "save", "origin": other, "login": draft(&id, "Roubado", "outro.org", "")
     }));
-    assert_eq!(refused["tipo"], "nao_encontrado");
+    assert_eq!(refused["kind"], "not_found");
 
     let invalid = extension.ask(json!({
-        "tipo": "salvar", "origem": SITE, "login": draft(&id, "Novo", "exemplo.com", "0189")
+        "kind": "save", "origin": SITE, "login": draft(&id, "Novo", "exemplo.com", "0189")
     }));
-    assert_eq!(invalid["tipo"], "invalido");
+    assert_eq!(invalid["kind"], "invalid");
     let mut keep = draft(&id, "Editado", "exemplo.com", "");
     keep.as_object_mut().expect("objeto").remove("totp");
-    let edited = extension.ask(json!({ "tipo": "salvar", "origem": SITE, "login": keep }));
-    assert_eq!(edited["dados"]["item"], json!(id));
+    let edited = extension.ask(json!({ "kind": "save", "origin": SITE, "login": keep }));
+    assert_eq!(edited["data"]["item"], json!(id));
     let kept = link.vault().expect("cofre").site_login(&id).expect("login");
     assert_eq!(kept.totp.expose(), key, "sem mandar a chave, ela fica");
     let cleared = draft(&id, "Editado", "exemplo.com", "");
-    extension.ask(json!({ "tipo": "salvar", "origem": SITE, "login": cleared }));
+    extension.ask(json!({ "kind": "save", "origin": SITE, "login": cleared }));
     let kept = link.vault().expect("cofre").site_login(&id).expect("login");
     assert!(kept.totp.is_empty(), "vazia remove");
-    let gone = extension.ask(json!({ "tipo": "excluir", "origem": SITE, "item": id }));
-    assert_eq!(gone["tipo"], "excluido");
-    let logins = extension.ask(json!({ "tipo": "listar", "origem": SITE }));
-    assert_eq!(logins["dados"].as_array().expect("lista").len(), 1);
+    let gone = extension.ask(json!({ "kind": "delete", "origin": SITE, "item": id }));
+    assert_eq!(gone["kind"], "deleted");
+    let logins = extension.ask(json!({ "kind": "list", "origin": SITE }));
+    assert_eq!(logins["data"].as_array().expect("lista").len(), 1);
 }
 
 #[test]
 fn the_extension_can_lock_the_vault() {
     let (_dir, link, mut extension) = paired();
-    let answer = extension.ask(json!({ "tipo": "trancar" }));
-    assert_eq!(answer["dados"]["estado"], "trancado");
+    let answer = extension.ask(json!({ "kind": "lock" }));
+    assert_eq!(answer["data"]["state"], "locked");
     assert!(!link.is_open());
 }
 
@@ -275,73 +275,69 @@ fn a_typed_login_is_compared_without_revealing_the_saved_one() {
     let (_dir, link, mut extension) = paired();
     let mut compare = |site: &str, user: &str, password: &str| {
         let answer = extension.ask(json!({
-            "tipo": "conferir", "origem": site, "usuario": user, "senha": password
+            "kind": "compare", "origin": site, "username": user, "password": password
         }));
         assert!(!answer.to_string().contains("senha-de-teste"));
-        answer["dados"].clone()
+        answer["data"].clone()
     };
     let saved = "senha-de-teste-123";
-    assert_eq!(compare(SITE, "Usuario.Teste ", saved)["resultado"], "igual");
-    assert_eq!(compare(SITE, "", saved)["resultado"], "igual");
-    assert_eq!(compare(SITE, "outra", "x")["resultado"], "novo");
-    assert_eq!(compare("https://novo.net", "", "x")["resultado"], "novo");
+    assert_eq!(compare(SITE, "Usuario.Teste ", saved)["result"], "same");
+    assert_eq!(compare(SITE, "", saved)["result"], "same");
+    assert_eq!(compare(SITE, "outra", "x")["result"], "new");
+    assert_eq!(compare("https://novo.net", "", "x")["result"], "new");
     let changed = compare(SITE, "usuario.teste", "trocada");
     assert_eq!(
-        (&changed["resultado"], &changed["titulo"]),
-        (&json!("mudou"), &json!("Exemplo"))
+        (&changed["result"], &changed["title"]),
+        (&json!("changed"), &json!("Exemplo"))
     );
 
     let id = changed["item"].as_str().expect("id");
     let mut update = |site: &str| {
         extension.ask(json!({
-            "tipo": "atualizar_senha", "origem": site, "item": id, "senha": "trocada"
-        }))["tipo"]
+            "kind": "update_password", "origin": site, "item": id, "password": "trocada"
+        }))["kind"]
             .clone()
     };
-    assert_eq!(update("https://outro.org"), "nao_encontrado");
-    assert_eq!(update(SITE), "salvo");
+    assert_eq!(update("https://outro.org"), "not_found");
+    assert_eq!(update(SITE), "saved");
     let vault = link.vault().expect("cofre");
     assert_eq!(
         vault.site_login(id).expect("login").password.expose(),
         "trocada"
     );
-    let old = vault.site_login_history(id).expect("historico");
+    let old = vault.site_login_history(id).expect("history");
     assert_eq!(old[0].password.expose(), saved, "a anterior fica guardada");
 }
 
 #[test]
 fn another_site_needs_a_yes_in_the_window() {
     let (_dir, link, mut extension) = paired();
-    let all = extension.ask(json!({ "tipo": "listar_tudo" }));
-    assert_eq!(all["dados"].as_array().expect("lista").len(), 3);
+    let all = extension.ask(json!({ "kind": "list_all" }));
+    assert_eq!(all["data"].as_array().expect("lista").len(), 3);
     assert!(!all.to_string().contains("senha-de-teste"));
     let find = |title: &str| {
-        let list = all["dados"].as_array().expect("lista").iter();
-        let found = list.clone().find(|login| login["titulo"] == title);
+        let list = all["data"].as_array().expect("lista").iter();
+        let found = list.clone().find(|login| login["title"] == title);
         found.expect("login")["id"].clone()
     };
     let (wanted, other) = (find("Outro"), find("Local"));
-    let mut ask = |id: &Value| extension.ask(json!({ "tipo": "revelar_outro", "item": id }));
+    let mut ask = |id: &Value| extension.ask(json!({ "kind": "reveal_any", "item": id }));
 
-    assert_eq!(ask(&wanted)["tipo"], "aguardando_confirmacao");
+    assert_eq!(ask(&wanted)["kind"], "waiting_confirmation");
     assert_eq!(link.asked().as_deref(), Some("Outro (usuario.teste)"));
-    assert_eq!(
-        ask(&other)["tipo"],
-        "ocupado",
-        "não troca o que está na tela"
-    );
+    assert_eq!(ask(&other)["kind"], "busy", "não troca o que está na tela");
     link.answer_approval(false);
     assert_eq!(
-        ask(&wanted)["tipo"],
-        "aguardando_confirmacao",
+        ask(&wanted)["kind"],
+        "waiting_confirmation",
         "pergunta de novo"
     );
     link.answer_approval(true);
-    assert_eq!(ask(&wanted)["dados"]["senha"], "senha-de-teste-123");
+    assert_eq!(ask(&wanted)["data"]["password"], "senha-de-teste-123");
     assert!(link.asked().is_none());
     assert_eq!(
-        ask(&other)["tipo"],
-        "aguardando_confirmacao",
+        ask(&other)["kind"],
+        "waiting_confirmation",
         "o sim vale para um"
     );
 }
@@ -353,18 +349,18 @@ fn an_unknown_program_cannot_try_to_unlock() {
     let mut stranger = Extension::new(&link);
     stranger.greet(&app_key(&link));
     for request in [
-        json!({ "tipo": "estado" }),
-        json!({ "tipo": "destrancar", "senha": "errada" }),
-        json!({ "tipo": "destrancar", "senha": PASSWORD }),
-        json!({ "tipo": "destrancar_ledger" }),
+        json!({ "kind": "state" }),
+        json!({ "kind": "unlock", "password": "errada" }),
+        json!({ "kind": "unlock", "password": PASSWORD }),
+        json!({ "kind": "unlock_ledger" }),
     ] {
         let answer = stranger.ask(request);
         // Nem se há Ledger ele fica sabendo.
-        assert_eq!(answer["dados"], json!({ "estado": "trancado" }));
+        assert_eq!(answer["data"], json!({ "state": "locked" }));
     }
     assert!(!link.is_open());
     assert_eq!(*link.failures.lock().expect("contagem"), 0);
-    extension.ask(json!({ "tipo": "destrancar", "senha": PASSWORD }));
+    extension.ask(json!({ "kind": "unlock", "password": PASSWORD }));
     assert!(link.is_open(), "a pareada continua podendo");
 }
 
@@ -373,14 +369,14 @@ fn guessing_stops_after_five_mistakes() {
     let (_dir, link, mut extension) = paired();
     link.vault().expect("cofre").lock();
     for _ in 0..5 {
-        extension.ask(json!({ "tipo": "destrancar", "senha": "errada" }));
+        extension.ask(json!({ "kind": "unlock", "password": "errada" }));
     }
-    let right = extension.ask(json!({ "tipo": "destrancar", "senha": PASSWORD }));
-    assert_eq!(right["tipo"], "tentativas_esgotadas");
+    let right = extension.ask(json!({ "kind": "unlock", "password": PASSWORD }));
+    assert_eq!(right["kind"], "attempts_exhausted");
     assert!(!link.is_open());
 
     link.reset_failures();
-    extension.ask(json!({ "tipo": "destrancar", "senha": PASSWORD }));
+    extension.ask(json!({ "kind": "unlock", "password": PASSWORD }));
     assert!(link.is_open(), "abrir no aplicativo libera de novo");
 }
 
@@ -392,27 +388,27 @@ fn a_revoked_or_unknown_extension_gets_nothing() {
         .expect("cofre")
         .browser_unpair(&key)
         .expect("revogar");
-    assert_eq!(extension.state(), "nao_pareado");
+    assert_eq!(extension.state(), "not_paired");
 
     let mut stranger = Extension::new(&link);
     stranger.greet(&app_key(&link));
-    let answer = stranger.ask(json!({ "tipo": "listar", "origem": SITE }));
-    assert_eq!(answer["dados"]["estado"], "nao_pareado");
+    let answer = stranger.ask(json!({ "kind": "list", "origin": SITE }));
+    assert_eq!(answer["data"]["state"], "not_paired");
 }
 
 #[test]
 fn secrets_never_travel_in_the_clear() {
     let (_dir, link, mut extension) = paired();
-    for tipo in ["listar", "segredo", "destrancar"] {
+    for kind in ["list", "secret", "unlock"] {
         let answer = extension.send(json!({
-            "tipo": tipo, "origem": SITE, "item": "x", "senha": PASSWORD
+            "kind": kind, "origin": SITE, "item": "x", "password": PASSWORD
         }));
-        assert_eq!(answer["tipo"], "erro", "{tipo}");
+        assert_eq!(answer["kind"], "error", "{kind}");
     }
     let mut other = Conversation::new(Arc::clone(&link));
-    assert_eq!(other.answer(b"{")["tipo"], "erro");
-    let sealed = other.answer(br#"{"v":1,"id":"a","tipo":"cifrado","dados":"AAAA"}"#);
-    assert_eq!(sealed["tipo"], "erro", "cifrado antes do cumprimento");
+    assert_eq!(other.answer(b"{")["kind"], "error");
+    let sealed = other.answer(br#"{"v":1,"id":"a","kind":"sealed","data":"AAAA"}"#);
+    assert_eq!(sealed["kind"], "error", "cifrado antes do cumprimento");
 }
 
 /// Pelo canal de verdade: um cliente que manda lixo não derruba o servidor.
@@ -429,11 +425,11 @@ async fn the_channel_answers_and_survives_garbage() {
         .expect("lixo");
     for _ in 0..2 {
         let mut client = connect(&path).await;
-        let body = frame(br#"{"v":1,"id":"a","tipo":"estado"}"#).expect("quadro");
+        let body = frame(br#"{"v":1,"id":"a","kind":"state"}"#).expect("quadro");
         client.write_all(&body).await.expect("pedido");
         let answer = server::read_request(&mut client).await.expect("resposta");
         let answer: Value = serde_json::from_slice(&answer).expect("json");
-        assert_eq!(answer["dados"]["estado"], "nao_pareado");
+        assert_eq!(answer["data"]["state"], "not_paired");
     }
     assert!(!server.is_finished());
     server.abort();
@@ -450,15 +446,15 @@ async fn e2e_server() {
     std::fs::create_dir_all(&root).expect("pasta");
     let link = link_in(&root);
     let server = tokio::spawn(server::serve(channel_path(&root), Arc::clone(&link)));
-    std::fs::write(dir.join("pronto"), "").expect("pronto");
+    std::fs::write(dir.join("ready"), "").expect("ready");
     while !dir.join("parar").exists() {
         assert!(!server.is_finished(), "o canal caiu");
-        if let Ok(code) = std::fs::read_to_string(dir.join("codigo")) {
+        if let Ok(code) = std::fs::read_to_string(dir.join("code")) {
             let outcome = link
                 .confirm(&code)
                 .map_or_else(|e| e.to_string(), |()| "ok".into());
             std::fs::write(dir.join("confirmado"), outcome).expect("resposta");
-            let _ = std::fs::remove_file(dir.join("codigo"));
+            let _ = std::fs::remove_file(dir.join("code"));
         }
         if std::fs::remove_file(dir.join("permitir")).is_ok() {
             link.answer_approval(true);
@@ -466,7 +462,7 @@ async fn e2e_server() {
         if std::fs::remove_file(dir.join("verificar")).is_ok() {
             link.presence_verify(&PASSWORD.into());
         }
-        if std::fs::remove_file(dir.join("trancar")).is_ok() {
+        if std::fs::remove_file(dir.join("lock")).is_ok() {
             link.vault().expect("cofre").lock();
         }
         tokio::time::sleep(Duration::from_millis(50)).await;

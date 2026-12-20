@@ -10,8 +10,8 @@ import { $, show, toast } from "./dom.ts";
 
 const CONFIRM_MS = 4000;
 
-const TEXTS = ["titulo", "usuario", "senha", "totp", "notas", "enderecos"] as const;
-const CHECKS = ["exato", "sem_codigo"] as const;
+const TEXTS = ["title", "username", "password", "totp", "notes", "sites"] as const;
+const CHECKS = ["exact", "drop_code"] as const;
 
 type Done = (login: LoginSummary | null, fill: boolean) => Promise<void>;
 
@@ -32,7 +32,7 @@ const field = (name: string): HTMLInputElement =>
 const shortSite = (site: string): string => site.replace(/^https:\/\//, "");
 
 function reveal(visible: boolean): void {
-  field("senha").type = visible ? "text" : "password";
+  field("password").type = visible ? "text" : "password";
   $("editor-reveal").textContent = visible ? "Ocultar" : "Mostrar";
 }
 
@@ -81,13 +81,13 @@ function leave(): void {
 
 interface Editable {
   item: string;
-  titulo: string;
-  usuario: string;
-  senha: string;
-  tem_codigo: boolean;
-  notas: string;
-  enderecos: string[];
-  exato: boolean;
+  title: string;
+  username: string;
+  password: string;
+  has_code: boolean;
+  notes: string;
+  sites: string[];
+  exact: boolean;
 }
 
 /** `item` empty creates. `done(login, fill)` runs after saving or deleting. */
@@ -97,63 +97,63 @@ export async function openEditor(origin: string, item: string, done: Done): Prom
       ? await editableLogin(origin, item)
       : {
           item: "",
-          titulo: "",
-          usuario: "",
-          senha: "",
-          tem_codigo: false,
-          notas: "",
-          enderecos: [origin],
-          exato: false,
+          title: "",
+          username: "",
+          password: "",
+          has_code: false,
+          notes: "",
+          sites: [origin],
+          exact: false,
         }
   ) as Editable;
 
-  session = { origin, item: login.item, done, hasCode: login.tem_codigo };
-  for (const name of ["titulo", "usuario", "senha", "notas"] as const) {
+  session = { origin, item: login.item, done, hasCode: login.has_code };
+  for (const name of ["title", "username", "password", "notes"] as const) {
     field(name).value = login[name];
   }
-  field("enderecos").value = login.enderecos.map(shortSite).join("\n");
-  field("exato").checked = login.exato;
-  field("totp").placeholder = login.tem_codigo
+  field("sites").value = login.sites.map(shortSite).join("\n");
+  field("exact").checked = login.exact;
+  field("totp").placeholder = login.has_code
     ? "Já há uma chave. Digite outra para trocar."
     : "Opcional: a chave que o site mostra com o QR code";
 
-  $("editor-drop-code").hidden = !login.tem_codigo;
+  $("editor-drop-code").hidden = !login.has_code;
   reveal(false);
   resetDelete();
   $("editor-delete").hidden = !item;
   $("editor-error").textContent = "";
   show("editor", { title: item ? "Editar login" : "Novo login", back: leave });
-  field(item ? "titulo" : "usuario").focus();
+  field(item ? "title" : "username").focus();
 }
 
 async function save(fill: boolean): Promise<void> {
   if (!session) return;
   const { origin, item, done, hasCode } = session;
-  const dropCode = hasCode && field("sem_codigo").checked;
+  const dropCode = hasCode && field("drop_code").checked;
   const typedCode = field("totp").value.trim();
 
-  const { mensagem, id } = await saveLogin(origin, {
+  const { message, id } = await saveLogin(origin, {
     item,
-    titulo: field("titulo").value,
-    usuario: field("usuario").value,
-    senha: field("senha").value,
+    title: field("title").value,
+    username: field("username").value,
+    password: field("password").value,
     // Absent keeps the vault's key, which never comes over here.
     ...(typedCode || dropCode ? { totp: typedCode } : {}),
-    notas: field("notas").value,
-    enderecos: field("enderecos").value.split(/\s+/).filter(Boolean),
-    exato: field("exato").checked,
+    notes: field("notes").value,
+    sites: field("sites").value.split(/\s+/).filter(Boolean),
+    exact: field("exact").checked,
   });
 
-  if (mensagem) {
-    $("editor-error").textContent = mensagem;
+  if (message) {
+    $("editor-error").textContent = message;
     return;
   }
 
   const login = {
     item: id ?? "",
-    titulo: field("titulo").value,
-    usuario: field("usuario").value,
-    tem_codigo: Boolean(typedCode) || (hasCode && !dropCode),
+    title: field("title").value,
+    username: field("username").value,
+    has_code: Boolean(typedCode) || (hasCode && !dropCode),
   } as LoginSummary;
   leave();
   toast("Login salvo.");
@@ -171,11 +171,11 @@ export function bindEditor(guard: (action: () => Promise<void>) => (event: Event
   });
 
   $("editor-reveal").addEventListener("click", () =>
-    reveal(field("senha").type === "password"),
+    reveal(field("password").type === "password"),
   );
   $("editor-generate").addEventListener("click", () => {
     const { password } = generate(pref("generator"));
-    field("senha").value = password;
+    field("password").value = password;
     reveal(true);
     keepDraft();
     rememberGenerated(password).catch(console.error);

@@ -11,17 +11,17 @@ import { api } from "../browser.ts";
 
 // Portuguese and English, unaccented: `plain` strips the accents first.
 const USER =
-  /user|login|e-?mail|usuario|account|conta\b|cpf|cnpj|matricula|identif|phone|telefone|celular/;
+  /user|login|e-?mail|username|account|account\b|cpf|cnpj|matricula|identif|phone|telefone|celular/;
 const SEARCH = /search|busca|pesquis|query|\bq\b/;
 const NEWSLETTER = /newsletter|subscri|assin(e|ar|atura)|novidades/;
 const NEW_PASSWORD =
   /\bnew|nova|novo|confirm|repe(at|tir|ta)|again|retype|verify|create|crie|criar|cadastr|regist|sign-?up/;
 const CONFIRM = /confirm|repe(at|tir|ta)|again|retype|verify/;
 const CODE =
-  /\botp|one-?time|totp|2fa|mfa|two-?factor|verification|verificacao|authenticat|auth-?code|security-?code|codigo|\btoken|\bpin\b/;
+  /\botp|one-?time|totp|2fa|mfa|two-?factor|verification|verificacao|authenticat|auth-?code|security-?code|code|\btoken|\bpin\b/;
 const CODE_TYPES = ["text", "tel", "number", "password"];
 
-export type FormKind = "login" | "usuario" | "codigo" | "cadastro" | "troca" | null;
+export type FormKind = "login" | "username" | "code" | "signup" | "change" | null;
 
 export interface Found {
   kind: FormKind;
@@ -188,8 +188,8 @@ function loneUser(fields: HTMLInputElement[]): HTMLInputElement | null {
 /**
  * What this frame has:
  * - `login`: a password, and a user when there is one;
- * - `usuario`: only a user, the first step;
- * - `codigo`: a code, one field or one per digit;
+ * - `username`: only a user, the first step;
+ * - `code`: a code, one field or one per digit;
  * - `cadastro`: the new passwords, and a user;
  * - `troca`: `password` is the current one and `fresh` the new ones.
  */
@@ -199,11 +199,11 @@ export function find(): Found {
   const code = codeFields(fields);
 
   if (code.length && (!passwords.length || passwords.every((field) => code.includes(field)))) {
-    return { kind: "codigo", code };
+    return { kind: "code", code };
   }
   if (!passwords.length) {
     const user = loneUser(fields);
-    return user ? { kind: "usuario", user } : { kind: null };
+    return user ? { kind: "username", user } : { kind: null };
   }
 
   const current = passwords.find((field) => auto(field).includes("current-password"));
@@ -225,8 +225,8 @@ export function find(): Found {
   }
 
   const password = current ?? passwords.find((field) => !fresh.includes(field));
-  if (!password) return { kind: "cadastro", fresh, user: userFor(fresh[0], fields) };
-  if (fresh.length) return { kind: "troca", password, fresh, user: null };
+  if (!password) return { kind: "signup", fresh, user: userFor(fresh[0], fields) };
+  if (fresh.length) return { kind: "change", password, fresh, user: null };
   return { kind: "login", password, user: userFor(password, fields) };
 }
 
@@ -276,22 +276,22 @@ export function look(origin: string): FormKind {
 /** Writes, and returns a code. `data`: `user`, `password` or `code`. */
 export function fill(origin: string, data: FillData): string {
   // Last check: the page may have changed after the click.
-  if (!sameSite(origin)) return "origem_mudou";
+  if (!sameSite(origin)) return "origin_changed";
 
   const { kind, user, password, code } = find();
-  if (kind === "codigo" && data.code) {
+  if (kind === "code" && data.code) {
     const digits = code ?? [];
     if (digits.length === 1) write(digits[0]!, data.code);
     else digits.forEach((field, index) => write(field, data.code![index] ?? ""));
-    return "codigo";
+    return "code";
   }
-  if (kind === "usuario" && user) {
+  if (kind === "username" && user) {
     write(user, data.user ?? "");
-    return "so_usuario";
+    return "username_only";
   }
-  if (!password) return kind === "cadastro" ? "cadastro" : "sem_campo";
+  if (!password) return kind === "signup" ? "signup" : "no_field";
 
   if (user) write(user, data.user ?? "");
   write(password, data.password ?? "");
-  return user || kind === "troca" ? "preenchido" : "so_senha";
+  return user || kind === "change" ? "filled" : "password_only";
 }

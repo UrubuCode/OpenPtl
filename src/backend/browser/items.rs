@@ -21,15 +21,15 @@ pub(super) type Answer = (&'static str, Value);
 pub(super) struct Draft {
     #[serde(default)]
     item: String,
-    titulo: String,
-    usuario: String,
-    senha: SecretString,
-    /// Ausente mantém a chave que está no cofre; vazio a remove.
+    title: String,
+    username: String,
+    password: SecretString,
+    /// Absent keeps the key the vault holds; empty removes it.
     #[serde(default)]
     totp: Option<SecretString>,
-    notas: SecretString,
-    enderecos: Vec<String>,
-    exato: bool,
+    notes: SecretString,
+    sites: Vec<String>,
+    exact: bool,
 }
 
 impl BrowserLink {
@@ -42,9 +42,9 @@ impl BrowserLink {
             .map(|login| {
                 json!({
                     "id": login.id,
-                    "titulo": login.title,
-                    "usuario": login.username,
-                    "tem_codigo": login.has_totp,
+                    "title": login.title,
+                    "username": login.username,
+                    "has_code": login.has_totp,
                 })
             })
             .collect();
@@ -61,10 +61,10 @@ impl BrowserLink {
                 let sites: Vec<&str> = login.uris.iter().map(|item| item.uri.as_str()).collect();
                 json!({
                     "id": login.id,
-                    "titulo": login.title,
-                    "usuario": login.username,
-                    "tem_codigo": login.has_totp,
-                    "favorito": login.favorite,
+                    "title": login.title,
+                    "username": login.username,
+                    "has_code": login.has_totp,
+                    "favorite": login.favorite,
                     "sites": sites,
                 })
             })
@@ -96,17 +96,17 @@ impl BrowserLink {
         let mut changed = None;
         for login in known {
             if vault.site_login(&login.id)?.password == *password {
-                return Ok(("comparado", json!({ "resultado": "igual" })));
+                return Ok(("compared", json!({ "result": "same" })));
             }
             changed.get_or_insert(login);
         }
         let dados = match changed {
             Some(login) => {
-                json!({ "resultado": "mudou", "item": login.id, "titulo": login.title })
+                json!({ "result": "changed", "item": login.id, "title": login.title })
             }
-            None => json!({ "resultado": "novo" }),
+            None => json!({ "result": "new" }),
         };
-        Ok(("comparado", dados))
+        Ok(("compared", dados))
     }
 
     pub(super) fn update_password(
@@ -124,7 +124,7 @@ impl BrowserLink {
         login.password = password;
         self.vault()?.site_login_save(login)?;
         self.changed("Senha atualizada pela extensão");
-        Ok(("salvo", json!({ "item": id })))
+        Ok(("saved", json!({ "item": id })))
     }
 
     pub(super) fn set_favorite(&self, id: &str, favorite: bool) -> Result<Answer> {
@@ -136,7 +136,7 @@ impl BrowserLink {
         vault.site_login_save(login)?;
         drop(vault);
         self.changed("Favorito mudado pela extensão");
-        Ok(("salvo", json!({ "item": id })))
+        Ok(("saved", json!({ "item": id })))
     }
 
     /// Compara a origem de novo: ter aparecido na lista não autoriza a senha.
@@ -159,8 +159,8 @@ impl BrowserLink {
             return self.reveal_any(key, id);
         }
         self.delivered(origin);
-        let dados = json!({ "usuario": login.username, "senha": login.password.expose() });
-        Ok(("segredo", dados))
+        let dados = json!({ "username": login.username, "password": login.password.expose() });
+        Ok(("secret", dados))
     }
 
     pub(super) fn code(&self, origin: &str, id: &str) -> Result<Answer> {
@@ -171,16 +171,16 @@ impl BrowserLink {
             return Ok(NOT_FOUND);
         }
         self.idle.touch();
-        Ok(("codigo", self.code_of(&login)?))
+        Ok(("code", self.code_of(&login)?))
     }
 
     pub(super) fn code_of(&self, login: &SiteLogin) -> Result<Value> {
         let now = u64::try_from(chrono::Utc::now().timestamp())?;
         let code = Totp::parse(login.totp.expose())?.at(now)?;
         Ok(json!({
-            "codigo": code.text,
-            "restam": code.remaining,
-            "periodo": code.period,
+            "code": code.text,
+            "seconds_left": code.remaining,
+            "period": code.period,
         }))
     }
 
@@ -192,9 +192,9 @@ impl BrowserLink {
         self.delivered(origin);
         let list: Vec<Value> = passwords
             .iter()
-            .map(|item| json!({ "senha": item.password.expose(), "ate": item.changed_at }))
+            .map(|item| json!({ "password": item.password.expose(), "until": item.changed_at }))
             .collect();
-        Ok(("historico", json!(list)))
+        Ok(("history", json!(list)))
     }
 
     /// Tudo o que o formulário de edição mostra.
@@ -206,16 +206,16 @@ impl BrowserLink {
         let sites: Vec<&str> = login.uris.iter().map(|item| item.uri.as_str()).collect();
         let dados = json!({
             "item": login.id,
-            "titulo": login.title,
-            "usuario": login.username,
-            "senha": login.password.expose(),
+            "title": login.title,
+            "username": login.username,
+            "password": login.password.expose(),
             // A chave do 2FA não sai daqui; a tela só precisa saber se há.
-            "tem_codigo": !login.totp.is_empty(),
-            "notas": login.notes.expose(),
-            "enderecos": sites,
-            "exato": sites_are_exact(&login.uris),
+            "has_code": !login.totp.is_empty(),
+            "notes": login.notes.expose(),
+            "sites": sites,
+            "exact": sites_are_exact(&login.uris),
         });
-        Ok(("edicao", dados))
+        Ok(("editable", dados))
     }
 
     pub(super) fn save(&self, origin: &str, draft: Draft) -> Result<Answer> {
@@ -227,23 +227,23 @@ impl BrowserLink {
                 None => return Ok(NOT_FOUND),
             }
         };
-        login.title = draft.titulo;
-        login.username = draft.usuario;
-        login.password = draft.senha;
+        login.title = draft.title;
+        login.username = draft.username;
+        login.password = draft.password;
         if let Some(totp) = draft.totp {
             login.totp = totp;
         }
-        login.notes = draft.notas;
-        replace_sites(&mut login, draft.enderecos, draft.exato);
+        login.notes = draft.notes;
+        replace_sites(&mut login, draft.sites, draft.exact);
 
         // Campo recusado é assunto do formulário, não falha do canal.
         let saved = self.vault()?.site_login_save(login);
         match saved {
             Ok(login) => {
                 self.changed("Login salvo pela extensão");
-                Ok(("salvo", json!({ "item": login.id })))
+                Ok(("saved", json!({ "item": login.id })))
             }
-            Err(error) => Ok(("invalido", json!({ "mensagem": error.to_string() }))),
+            Err(error) => Ok(("invalid", json!({ "message": error.to_string() }))),
         }
     }
 
@@ -253,7 +253,7 @@ impl BrowserLink {
         }
         self.vault()?.site_login_delete(id)?;
         self.changed("Login excluído pela extensão");
-        Ok(("excluido", Value::Null))
+        Ok(("deleted", Value::Null))
     }
 
     fn delivered(&self, origin: &str) {
@@ -270,7 +270,7 @@ impl BrowserLink {
     }
 }
 
-pub(super) const NOT_FOUND: Answer = ("nao_encontrado", Value::Null);
+pub(super) const NOT_FOUND: Answer = ("not_found", Value::Null);
 
 fn allowed(uris: &[SiteUri], origin: &str) -> bool {
     uris.iter().any(|uri| site_match::matches(uri, origin))
@@ -281,12 +281,12 @@ pub(super) const MAX_FIELD: usize = 10_000;
 
 impl Draft {
     pub(super) fn check(self) -> Result<Self> {
-        let texts = [self.titulo.as_str(), &self.usuario, self.senha.expose()];
+        let texts = [self.title.as_str(), &self.username, self.password.expose()];
         let totp = self.totp.as_ref().map_or("", SecretString::expose);
-        let more = [totp, self.notas.expose()];
-        let sites = self.enderecos.iter().map(String::as_str);
+        let more = [totp, self.notes.expose()];
+        let sites = self.sites.iter().map(String::as_str);
         let mut all = texts.into_iter().chain(more).chain(sites);
-        let too_big = self.enderecos.len() > 50 || all.any(|text| text.len() > MAX_FIELD);
+        let too_big = self.sites.len() > 50 || all.any(|text| text.len() > MAX_FIELD);
         drop(all);
         if too_big {
             return Err(anyhow!("formulario_grande_demais"));

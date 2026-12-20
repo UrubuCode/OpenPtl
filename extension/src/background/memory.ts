@@ -8,9 +8,9 @@
  */
 import { api, sessionStore } from "../browser.ts";
 
-const DRAFT = "rascunho";
-const PENDING = "acao_pendente";
-const GENERATED = "geradas";
+const DRAFT = "draft";
+const PENDING = "pending_action";
+const GENERATED = "generated";
 
 const DRAFT_MS = 10 * 60 * 1000;
 const PENDING_MS = 2 * 60 * 1000;

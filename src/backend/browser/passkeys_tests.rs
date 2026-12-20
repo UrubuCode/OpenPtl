@@ -7,14 +7,14 @@ const CHALLENGE: &str = "ZGVzYWZpbw";
 
 fn create(extension: &mut Extension, origin: &str, verify: bool) -> Value {
     extension.ask(json!({
-        "tipo": "criar_chave", "origem": origin, "dominio": "exemplo.com", "conta": "Y29udGE",
-        "usuario": "maria", "desafio": CHALLENGE, "verificar": verify,
+        "kind": "create_passkey", "origin": origin, "domain": "exemplo.com", "account": "Y29udGE",
+        "username": "maria", "challenge": CHALLENGE, "verify": verify,
     }))
 }
 
 fn list(extension: &mut Extension, origin: &str, allowed: &[&str]) -> Value {
     extension.ask(json!({
-        "tipo": "listar_chaves", "origem": origin, "dominio": "exemplo.com", "permitidas": allowed,
+        "kind": "list_passkeys", "origin": origin, "domain": "exemplo.com", "allowed": allowed,
     }))
 }
 
@@ -22,39 +22,36 @@ fn list(extension: &mut Extension, origin: &str, allowed: &[&str]) -> Value {
 fn a_passkey_serves_its_domain_and_no_other() {
     let (_dir, link, mut extension) = paired();
     let made = create(&mut extension, SITE, false);
-    assert_eq!(made["tipo"], "chave_criada");
-    let credential = made["dados"]["id"].as_str().expect("id");
+    assert_eq!(made["kind"], "passkey_created");
+    let credential = made["data"]["id"].as_str().expect("id");
 
     let found = list(&mut extension, "https://exemplo.com", &[]);
-    assert_eq!(found["dados"]["chaves"][0]["usuario"], "maria");
-    let id = found["dados"]["chaves"][0]["id"].clone();
+    assert_eq!(found["data"]["passkeys"][0]["username"], "maria");
+    let id = found["data"]["passkeys"][0]["id"].clone();
     for (allowed, total) in [(credential, 1), ("b3V0cmE", 0)] {
         let found = list(&mut extension, SITE, &[allowed]);
         assert_eq!(
-            found["dados"]["chaves"].as_array().map(Vec::len),
+            found["data"]["passkeys"].as_array().map(Vec::len),
             Some(total)
         );
     }
 
     let mut sign = |origin: &str, domain: &str| {
         extension.ask(json!({
-            "tipo": "usar_chave", "origem": origin, "dominio": domain, "item": id,
-            "desafio": CHALLENGE, "verificar": false,
+            "kind": "use_passkey", "origin": origin, "domain": domain, "item": id,
+            "challenge": CHALLENGE, "verify": false,
         }))
     };
     let signed = sign(SITE, "exemplo.com");
-    assert_eq!(signed["tipo"], "chave_usada");
-    assert_eq!(signed["dados"]["conta"], "Y29udGE");
+    assert_eq!(signed["kind"], "passkey_used");
+    assert_eq!(signed["data"]["account"], "Y29udGE");
+    assert_eq!(sign("https://outro.org", "outro.org")["kind"], "not_found");
     assert_eq!(
-        sign("https://outro.org", "outro.org")["tipo"],
-        "nao_encontrado"
-    );
-    assert_eq!(
-        sign("https://outro.org", "exemplo.com")["tipo"],
-        "chave_indisponivel"
+        sign("https://outro.org", "exemplo.com")["kind"],
+        "passkey_unavailable"
     );
 
-    let secret = &link.vault().expect("cofre").passkeys().expect("chaves")[0].secret;
+    let secret = &link.vault().expect("cofre").passkeys().expect("passkeys")[0].secret;
     for answer in [made, signed, found] {
         assert!(!answer.to_string().contains(secret.expose()));
     }
@@ -65,11 +62,11 @@ fn the_site_is_told_when_the_account_already_has_one() {
     let (_dir, link, mut extension) = paired();
     let made = create(&mut extension, SITE, false);
     let again = extension.ask(json!({
-        "tipo": "criar_chave", "origem": SITE, "dominio": "exemplo.com", "conta": "Y29udGE",
-        "usuario": "maria", "desafio": CHALLENGE, "verificar": false,
-        "excluidas": [made["dados"]["id"]],
+        "kind": "create_passkey", "origin": SITE, "domain": "exemplo.com", "account": "Y29udGE",
+        "username": "maria", "challenge": CHALLENGE, "verify": false,
+        "excluded": [made["data"]["id"]],
     }));
-    assert_eq!(again["tipo"], "chave_ja_existe");
+    assert_eq!(again["kind"], "passkey_exists");
     assert_eq!(
         link.vault().expect("cofre").passkeys().expect("ler").len(),
         1
@@ -80,16 +77,16 @@ fn the_site_is_told_when_the_account_already_has_one() {
 fn a_required_verification_needs_the_master_password_each_time() {
     let (_dir, link, mut extension) = paired();
     assert_eq!(
-        create(&mut extension, SITE, true)["tipo"],
-        "aguardando_verificacao"
+        create(&mut extension, SITE, true)["kind"],
+        "waiting_verification"
     );
     let (label, _) = link.presence_asked().expect("pedido");
     assert!(label.contains("exemplo.com") && label.contains("maria"));
 
     link.presence_verify(&"senha-errada".into());
     assert_eq!(
-        create(&mut extension, SITE, true)["tipo"],
-        "aguardando_verificacao"
+        create(&mut extension, SITE, true)["kind"],
+        "waiting_verification"
     );
     assert!(!link.presence_asked().expect("segue").1.is_empty());
     assert!(link
@@ -100,15 +97,18 @@ fn a_required_verification_needs_the_master_password_each_time() {
         .is_empty());
 
     link.presence_verify(&PASSWORD.into());
-    assert_eq!(create(&mut extension, SITE, true)["tipo"], "chave_criada");
     assert_eq!(
-        create(&mut extension, SITE, true)["tipo"],
-        "aguardando_verificacao"
+        create(&mut extension, SITE, true)["kind"],
+        "passkey_created"
+    );
+    assert_eq!(
+        create(&mut extension, SITE, true)["kind"],
+        "waiting_verification"
     );
     link.presence_refuse();
     assert_eq!(
-        create(&mut extension, SITE, true)["tipo"],
-        "verificacao_recusada"
+        create(&mut extension, SITE, true)["kind"],
+        "verification_refused"
     );
     assert!(link.presence_asked().is_none());
 }

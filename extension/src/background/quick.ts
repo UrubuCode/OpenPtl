@@ -18,12 +18,12 @@ import { loadPrefs, pref } from "./prefs.ts";
 const MENU: Array<[string, string]> = [
   ["preencher", "Preencher login"],
   ["copiar_usuario", "Copiar usuário"],
-  ["copiar_senha", "Copiar senha"],
+  ["copiar_senha", "Copiar password"],
   ["copiar_codigo", "Copiar código 2FA"],
-  ["gerar_senha", "Gerar e copiar uma senha"],
+  ["gerar_senha", "Gerar e copiar uma password"],
 ];
 
-const FILLED = ["preenchido", "so_senha", "so_usuario", "codigo"];
+const FILLED = ["filled", "password_only", "username_only", "code"];
 
 type Action = (
   tab: chrome.tabs.Tab,
@@ -36,16 +36,16 @@ export const ACTIONS: Record<string, Action> = {
   preencher: async (tab, origin, login) =>
     FILLED.includes((await fillTab(tab.id!, origin, login)).outcome),
   copiar_usuario: async (_tab, _origin, login) => {
-    await copyText(login.usuario);
+    await copyText(login.username);
     return true;
   },
   copiar_senha: async (_tab, origin, login) => {
-    await copySecret((await secretOf(origin, login.item)).senha, pref("clear"));
+    await copySecret((await secretOf(origin, login.item)).password, pref("clear"));
     return true;
   },
   copiar_codigo: async (_tab, origin, login) => {
-    if (!login.tem_codigo) return false;
-    await copySecret((await codeOf(origin, login.item)).codigo, pref("clear"));
+    if (!login.has_code) return false;
+    await copySecret((await codeOf(origin, login.item)).code, pref("clear"));
     return true;
   },
 };

@@ -8,9 +8,9 @@ import type { Identity } from "./identity.ts";
 
 export const CURVE: EcKeyAlgorithm = { name: "ECDH", namedCurve: "P-256" };
 
-export const CHANNEL_LABEL = "openptl/v1/canal";
-export const COMMIT_LABEL = "openptl/v1/pareamento/compromisso";
-export const CODE_LABEL = "openptl/v1/pareamento/codigo";
+export const CHANNEL_LABEL = "openptl/v1/channel";
+export const COMMIT_LABEL = "openptl/v1/pairing/commitment";
+export const CODE_LABEL = "openptl/v1/pairing/code";
 
 /** One ECDH crossing, raw. */
 async function cross(secret: CryptoKey, raw: Bytes): Promise<Bytes> {
@@ -71,8 +71,8 @@ export async function sealedChannel(
       [usage],
     );
 
-  const sealing = await derive("extensao", "encrypt");
-  const opening = await derive("aplicativo", "decrypt");
+  const sealing = await derive("extension", "encrypt");
+  const opening = await derive("application", "decrypt");
   let sent = 0;
   let received = 0;
 

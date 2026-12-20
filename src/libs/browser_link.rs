@@ -84,12 +84,12 @@ pub fn frame(body: &[u8]) -> io::Result<Vec<u8>> {
 }
 
 fn too_big() -> io::Error {
-    io::Error::new(ErrorKind::InvalidData, "mensagem grande demais")
+    io::Error::new(ErrorKind::InvalidData, "message too large")
 }
 
-/// Resposta a um pedido, no envelope do protocolo.
-pub fn reply(id: &str, tipo: &str, dados: Value) -> Value {
-    serde_json::json!({ "v": PROTOCOL_VERSION, "id": id, "tipo": tipo, "dados": dados })
+/// An answer to a request, in the protocol envelope.
+pub fn reply(id: &str, kind: &str, data: Value) -> Value {
+    serde_json::json!({ "v": PROTOCOL_VERSION, "id": id, "kind": kind, "data": data })
 }
 
 #[cfg(test)]

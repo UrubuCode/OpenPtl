@@ -56,7 +56,7 @@ impl BrowserLink {
             }
             Some(asked) if same(asked) => Ok(WAITING),
             // Um pedido por vez: outro não troca o que está na tela.
-            Some(asked) if !asked.granted => Ok(("ocupado", Value::Null)),
+            Some(asked) if !asked.granted => Ok(("busy", Value::Null)),
             _ => {
                 let label = match login.username.as_str() {
                     "" => login.title.clone(),
@@ -85,11 +85,11 @@ impl BrowserLink {
             false => self.code_of(login)?,
         };
         let dados = json!({
-            "usuario": login.username,
-            "senha": login.password.expose(),
-            "codigo": code,
+            "username": login.username,
+            "password": login.password.expose(),
+            "code": code,
         });
-        Ok(("segredo", dados))
+        Ok(("secret", dados))
     }
 
     /// O que está esperando resposta na janela.
@@ -125,4 +125,4 @@ impl BrowserLink {
     }
 }
 
-const WAITING: Answer = ("aguardando_confirmacao", Value::Null);
+const WAITING: Answer = ("waiting_confirmation", Value::Null);

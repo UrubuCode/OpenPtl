@@ -20,8 +20,8 @@ export interface Identity {
 }
 
 const DATABASE = "openptl";
-const STORE = "chaves";
-const RECORD = "identidade";
+const STORE = "keys";
+const RECORD = "identity";
 
 export async function newPair(): Promise<Identity> {
   // `false`: the browser uses the private key and hands it to nobody.

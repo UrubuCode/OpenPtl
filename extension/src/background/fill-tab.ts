@@ -29,7 +29,7 @@ export function originOf(tab?: chrome.tabs.Tab): string | null {
 }
 
 /** Which frame holds the form, most useful first. */
-const ORDER = ["login", "codigo", "troca", "usuario", "cadastro"] as const;
+const ORDER = ["login", "code", "change", "username", "signup"] as const;
 
 type FormKind = (typeof ORDER)[number];
 
@@ -74,7 +74,7 @@ async function write(
   data: Record<string, string>,
 ): Promise<string> {
   // The tab may have changed site while the vault was answering.
-  if (originOf(await api.tabs.get(tabId)) !== origin) return "origem_mudou";
+  if (originOf(await api.tabs.get(tabId)) !== origin) return "origin_changed";
   const [frame] = await api.scripting.executeScript({
     target: { tabId, frameIds: [frameId] },
     func: (site: string, values: Record<string, string>) =>
@@ -95,21 +95,21 @@ export async function fillTab(
   login: LoginSummary,
 ): Promise<FillOutcome> {
   const form = await findForm(tabId, origin);
-  if (!form) return { outcome: "sem_campo" };
-  if (form.result === "cadastro") return { outcome: "cadastro" };
+  if (!form) return { outcome: "no_field" };
+  if (form.result === "signup") return { outcome: "signup" };
 
-  if (form.result === "codigo") {
-    if (!login.tem_codigo) return { outcome: "sem_codigo" };
-    const { codigo } = await codeOf(origin, login.item);
-    return { outcome: await write(tabId, form.frameId, origin, { code: codigo }) };
+  if (form.result === "code") {
+    if (!login.has_code) return { outcome: "drop_code" };
+    const { code } = await codeOf(origin, login.item);
+    return { outcome: await write(tabId, form.frameId, origin, { code: code }) };
   }
 
-  const { usuario, senha } = await secretOf(origin, login.item);
-  const outcome = await write(tabId, form.frameId, origin, { user: usuario, password: senha });
-  const filled = ["preenchido", "so_senha"].includes(outcome);
-  const codeCopied = Boolean(filled && login.tem_codigo && pref("copyCode"));
+  const { username, password } = await secretOf(origin, login.item);
+  const outcome = await write(tabId, form.frameId, origin, { user: username, password: password });
+  const filled = ["filled", "password_only"].includes(outcome);
+  const codeCopied = Boolean(filled && login.has_code && pref("copyCode"));
   if (codeCopied) {
-    await copySecret((await codeOf(origin, login.item)).codigo, pref("clear"));
+    await copySecret((await codeOf(origin, login.item)).code, pref("clear"));
   }
   return { outcome, codeCopied };
 }

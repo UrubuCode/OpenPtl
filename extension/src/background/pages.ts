@@ -43,9 +43,9 @@ function wantedScripts(): WantedScript[] {
   }
   if (pref("passkeys")) {
     // Before the site, which may keep the original function on load.
-    scripts.push({ id: "chaves-de-acesso", js: ["passkeys.js"], runAt: "document_start" });
+    scripts.push({ id: "passkeys-de-acesso", js: ["passkeys.js"], runAt: "document_start" });
     scripts.push({
-      id: "chaves-na-pagina",
+      id: "passkeys-na-pagina",
       js: ["passkeys-page.js"],
       runAt: "document_start",
       world: "MAIN",
@@ -87,13 +87,13 @@ async function syncPages(): Promise<void> {
 
 interface Capture {
   origin: string;
-  usuario?: string;
-  senha?: string;
+  username?: string;
+  password?: string;
   item?: string;
   at: number;
 }
 
-const key = (tabId: number): string => `captura:${tabId}`;
+const key = (tabId: number): string => `capture:${tabId}`;
 
 async function readCapture(tabId: number): Promise<Capture | null> {
   const stored = await sessionStore().get(key(tabId));
@@ -109,77 +109,77 @@ const dropCapture = (tabId: number): Promise<void> => sessionStore().remove(key(
 /** Compares with the vault and says what to ask, or nothing. */
 async function offerFor(tabId: number): Promise<unknown> {
   const capture = await readCapture(tabId);
-  if (!capture?.senha) return null;
+  if (!capture?.password) return null;
 
-  const { origin, usuario = "", senha } = capture;
+  const { origin, username = "", password } = capture;
   const { host } = new URL(origin);
   if (pref("ignored").includes(host)) {
     await dropCapture(tabId);
     return null;
   }
 
-  let found: { resultado: string; item?: string; titulo?: string } = { resultado: "novo" };
+  let found: { result: string; item?: string; title?: string } = { result: "novo" };
   try {
-    found = await compareLogin(origin, usuario, senha);
+    found = await compareLogin(origin, username, password);
   } catch (error) {
     // Locked still allows the offer: saving will ask to unlock.
     if (!(error instanceof NotReady) || !error.state.startsWith("trancado")) throw error;
   }
-  if (found.resultado === "igual") {
+  if (found.result === "igual") {
     await dropCapture(tabId);
     return null;
   }
 
   await writeCapture(tabId, { ...capture, item: found.item ?? "" });
-  return { acao: found.item ? "atualizar" : "salvar", usuario, host, titulo: found.titulo };
+  return { action: found.item ? "update" : "save", username, host, title: found.title };
 }
 
 /** Carries what was typed into the extension window's form. */
 async function review(tab: chrome.tabs.Tab, capture: Capture): Promise<void> {
-  const { origin, item, usuario = "", senha = "" } = capture;
+  const { origin, item, username = "", password = "" } = capture;
   const values: Record<string, string> = {
-    titulo: "",
-    usuario,
-    senha,
+    title: "",
+    username,
+    password,
     totp: "",
-    notas: "",
-    enderecos: origin.startsWith("http:") ? origin : new URL(origin).host,
+    notes: "",
+    sites: origin.startsWith("http:") ? origin : new URL(origin).host,
   };
   // Editing: only the password changes; the rest comes from the vault.
-  await saveDraft({ origin, ...(item ? { item } : {}), values: item ? { senha } : values });
+  await saveDraft({ origin, ...(item ? { item } : {}), values: item ? { password } : values });
   await openWindow(tab);
 }
 
 async function answerOffer(tab: chrome.tabs.Tab, answer: string): Promise<string | null> {
   const capture = await readCapture(tab.id!);
   await dropCapture(tab.id!);
-  if (!capture?.senha) return null;
+  if (!capture?.password) return null;
 
-  const { origin, item, usuario = "", senha } = capture;
-  if (answer === "nunca") {
+  const { origin, item, username = "", password } = capture;
+  if (answer === "never") {
     await setPref("ignored", [...pref("ignored"), new URL(origin).host]);
     return "Não pergunto mais neste site. Dá para desfazer em Ajustes.";
   }
-  if (answer === "revisar") await review(tab, capture);
-  if (answer !== "sim") return null;
+  if (answer === "review") await review(tab, capture);
+  if (answer !== "yes") return null;
 
   try {
     if (item) {
-      await updatePassword(origin, item, senha);
+      await updatePassword(origin, item, password);
       return "Senha atualizada. A anterior ficou guardada.";
     }
     const login = {
       item: "",
-      titulo: "",
-      usuario,
-      senha,
-      notas: "",
-      enderecos: [origin],
-      exato: false,
+      title: "",
+      username,
+      password,
+      notes: "",
+      sites: [origin],
+      exact: false,
     };
-    const { mensagem } = await saveLogin(origin, login);
+    const { message } = await saveLogin(origin, login);
     counts.clear();
-    return mensagem ?? "Login salvo no OpenPtl.";
+    return message ?? "Login salvo no OpenPtl.";
   } catch (error) {
     if (!(error instanceof NotReady)) throw error;
     await review(tab, capture);
@@ -189,14 +189,14 @@ async function answerOffer(tab: chrome.tabs.Tab, answer: string): Promise<string
 
 // --- The list in the fields -------------------------------------------------
 
-async function menuFor(origin: string): Promise<{ logins?: unknown[]; estado?: string }> {
+async function menuFor(origin: string): Promise<{ logins?: unknown[]; state?: string }> {
   try {
     const { logins } = await listLogins(origin);
     return {
-      logins: logins.map(({ item, titulo, usuario }) => ({ id: item, titulo, usuario })),
+      logins: logins.map(({ item, title, username }) => ({ id: item, title, username })),
     };
   } catch (error) {
-    if (error instanceof NotReady) return { estado: error.state };
+    if (error instanceof NotReady) return { state: error.state };
     throw error;
   }
 }
@@ -217,43 +217,43 @@ async function newPassword(): Promise<string> {
 
 const list = (value: unknown): string[] => (Array.isArray(value) ? value.map(String) : []);
 
-/** `{ dominio, chaves }`, `{ estado }`, or nothing when the page may not ask. */
-async function passkeysFor(origem: string, message: Record<string, unknown>): Promise<unknown> {
+/** `{ domain, passkeys }`, `{ state }`, or nothing when the page may not ask. */
+async function passkeysFor(origin: string, message: Record<string, unknown>): Promise<unknown> {
   try {
-    const reply = await passkey("listar_chaves", {
-      origem,
-      dominio: message["dominio"],
-      permitidas: list(message["permitidas"]),
+    const reply = await passkey("list_passkeys", {
+      origin,
+      domain: message["domain"],
+      allowed: list(message["allowed"]),
     });
-    return reply.tipo === "chaves" ? reply.dados : null;
+    return reply.kind === "passkeys" ? reply.data : null;
   } catch (error) {
-    if (error instanceof NotReady) return { estado: error.state };
+    if (error instanceof NotReady) return { state: error.state };
     throw error;
   }
 }
 
 // Field by field: the request comes from the page and does not get to
 // choose the origin.
-const createPasskey = (origem: string, m: Record<string, unknown>) =>
-  passkey("criar_chave", {
-    origem,
-    dominio: m["dominio"],
-    nome_do_site: m["nome_do_site"],
-    conta: m["conta"],
-    usuario: m["usuario"],
+const createPasskey = (origin: string, m: Record<string, unknown>) =>
+  passkey("create_passkey", {
+    origin,
+    domain: m["domain"],
+    site_name: m["site_name"],
+    account: m["account"],
+    username: m["username"],
     nome: m["nome"],
-    desafio: m["desafio"],
-    excluidas: list(m["excluidas"]),
-    verificar: m["verificar"],
+    challenge: m["challenge"],
+    excluded: list(m["excluded"]),
+    verify: m["verify"],
   });
 
-const usePasskey = (origem: string, m: Record<string, unknown>) =>
-  passkey("usar_chave", {
-    origem,
-    dominio: m["dominio"],
+const usePasskey = (origin: string, m: Record<string, unknown>) =>
+  passkey("use_passkey", {
+    origin,
+    domain: m["domain"],
     item: m["item"],
-    desafio: m["desafio"],
-    verificar: m["verificar"],
+    challenge: m["challenge"],
+    verify: m["verify"],
   });
 
 // --- The number on the icon -------------------------------------------------
@@ -291,44 +291,44 @@ interface Where {
 type Handler = (where: Where, message: Record<string, unknown>) => Promise<unknown> | unknown;
 
 const HANDLERS: Record<string, Handler> = {
-  abrir: ({ tab }) => openWindow(tab).then(() => true),
-  lista: ({ origin }) => menuFor(origin),
-  usar: ({ tab, origin }, message) => useLogin(tab.id!, origin, String(message["item"])),
-  gerar: () => newPassword(),
-  chaves: ({ origin }, message) => passkeysFor(origin, message),
-  criar_chave: ({ origin }, message) => createPasskey(origin, message),
-  usar_chave: ({ origin }, message) => usePasskey(origin, message),
-  usuario_enviado: ({ tab, origin }, message) =>
-    writeCapture(tab.id!, { origin, usuario: String(message["usuario"] ?? "") }),
-  async login_enviado({ tab, origin }, message) {
+  open: ({ tab }) => openWindow(tab).then(() => true),
+  list: ({ origin }) => menuFor(origin),
+  use: ({ tab, origin }, message) => useLogin(tab.id!, origin, String(message["item"])),
+  generate: () => newPassword(),
+  passkeys: ({ origin }, message) => passkeysFor(origin, message),
+  create_passkey: ({ origin }, message) => createPasskey(origin, message),
+  use_passkey: ({ origin }, message) => usePasskey(origin, message),
+  username_submitted: ({ tab, origin }, message) =>
+    writeCapture(tab.id!, { origin, username: String(message["username"] ?? "") }),
+  async login_submitted({ tab, origin }, message) {
     const before = await readCapture(tab.id!);
     // Two-step login: the user came on the previous screen.
-    const earlier = before?.origin === origin ? before.usuario : "";
+    const earlier = before?.origin === origin ? before.username : "";
     await writeCapture(tab.id!, {
       origin,
-      usuario: String(message["usuario"] ?? "") || (earlier ?? ""),
-      senha: String(message["senha"] ?? ""),
+      username: String(message["username"] ?? "") || (earlier ?? ""),
+      password: String(message["password"] ?? ""),
     });
   },
-  login_sumiu: ({ tab }) => offerFor(tab.id!),
-  async pagina_chegou({ tab }, message) {
-    if (!message["pede_senha"]) return offerFor(tab.id!);
+  login_gone: ({ tab }) => offerFor(tab.id!),
+  async page_arrived({ tab }, message) {
+    if (!message["asks_password"]) return offerFor(tab.id!);
     // Asking for a password again means the last one did not work. The
     // user from the first step still stands.
     const capture = await readCapture(tab.id!);
-    if (capture?.senha) {
-      await writeCapture(tab.id!, { origin: capture.origin, usuario: capture.usuario ?? "" });
+    if (capture?.password) {
+      await writeCapture(tab.id!, { origin: capture.origin, username: capture.username ?? "" });
     }
     return null;
   },
-  oferta_respondida: ({ tab }, message) => answerOffer(tab, String(message["resposta"] ?? "")),
+  offer_answered: ({ tab }, message) => answerOffer(tab, String(message["answer"] ?? "")),
 };
 
 export function watchPages(): void {
   onFlashEnd(showCount);
 
   api.runtime.onMessage.addListener((message: Record<string, unknown>, sender, reply) => {
-    const name = String(message?.["tipo"] ?? "");
+    const name = String(message?.["kind"] ?? "");
     const handle = Object.hasOwn(HANDLERS, name) && HANDLERS[name];
     // Only the main frame of a tab of ours that we recognize.
     if (!handle || sender.id !== api.runtime.id || !sender.tab || sender.frameId !== 0) {
@@ -360,7 +360,7 @@ export function watchPages(): void {
     event.addListener(sync);
   }
   api.storage.onChanged.addListener((changes, area) => {
-    if (area === "local" && changes["preferencias"]) void sync();
+    if (area === "local" && changes["preferences"]) void sync();
   });
 
   api.tabs.onUpdated.addListener((_id, change, tab) => {
