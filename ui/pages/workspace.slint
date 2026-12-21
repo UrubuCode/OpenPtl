@@ -86,7 +86,13 @@ export component WorkspacePage inherits Rectangle {
                 activated => { WorkspaceStore.block-open-connection(); }
             }
             MenuItem {
+                title: WorkspaceStore.grid-active ? @tr("Use free layout") : @tr("Use grid layout");
+                activated => { WorkspaceStore.format-toggled(); }
+            }
+            MenuItem {
                 title: @tr("Tidy blocks");
+                // A grid is already tiled.
+                enabled: !WorkspaceStore.grid-active;
                 activated => { WorkspaceStore.blocks-tidied(); }
             }
             MenuItem {
@@ -101,6 +107,8 @@ export component WorkspacePage inherits Rectangle {
         moved(dx, dy) => { WorkspaceStore.block-moved(block.id, dx, dy); }
         resized(dx, dy) => { WorkspaceStore.block-resized(block.id, dx, dy); }
         raised => { WorkspaceStore.block-raised(block.id); }
+        dragged(x, y) => { WorkspaceStore.block-dragged(block.id, x, y); }
+        drag-ended => { WorkspaceStore.block-drag-ended(block.id); }
         settled => { WorkspaceStore.block-settled(); }
         detached => { WorkspaceStore.block-detached(block.id); }
         minimize-toggled => { WorkspaceStore.block-minimize-toggled(block.id); }

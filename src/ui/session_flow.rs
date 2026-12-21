@@ -315,7 +315,7 @@ fn start_session(window: &AppWindow, backend: &Backend, profile_id: &str, browse
             } else {
                 BlockKind::Terminal
             };
-            super::workspace_flow::open_session_block(window, &id, &label, kind);
+            super::workspace_flow::open_session_block(window, &id, &label, profile_id, kind);
             window
                 .global::<ShellStore>()
                 .set_section(Section::Workspace);

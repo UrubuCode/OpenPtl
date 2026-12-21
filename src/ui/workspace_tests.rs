@@ -1,14 +1,10 @@
-//! Tests of the block geometry: cascade, focus and canvas limits.
+//! Tests of the free-block limits: containment on the canvas, and tidy.
 
-use super::*;
+use crate::ui::workspace_free::contain;
+use crate::ui::workspace_model::{Free, MIN_HEIGHT, MIN_WIDTH};
 
-fn block(x: f32, y: f32, width: f32, height: f32) -> Block {
-    Block {
-        id: "b".into(),
-        kind: BlockKind::Terminal,
-        title: String::new(),
-        subtitle: String::new(),
-        session: String::new(),
+fn block(x: f32, y: f32, width: f32, height: f32) -> Free {
+    Free {
         x,
         y,
         width,

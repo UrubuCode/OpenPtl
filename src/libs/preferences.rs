@@ -97,6 +97,14 @@ pub struct Preferences {
     /// freeze a choice nobody made.
     #[serde(default)]
     pub terminal_size: u32,
+    /// The format a NEW workspace starts in: `true` is the free canvas,
+    /// `false` (the default) is the split grid.
+    ///
+    /// Stored as the exception and not as `grid: bool` because `Default` is
+    /// derived: a missing file must read as "grid", and a derived `false` for a
+    /// positive flag would silently make it the old format.
+    #[serde(default)]
+    pub workspace_free: bool,
 }
 
 /// The smallest and largest terminal font size, in pixels.
@@ -208,9 +216,24 @@ pub fn set_terminal_size(size: u32) -> anyhow::Result<()> {
     save(&preferences)
 }
 
+/// Writes only the format new workspaces start in, preserving the rest.
+pub fn set_workspace_free(free: bool) -> anyhow::Result<()> {
+    let mut preferences = load();
+    preferences.workspace_free = free;
+    save(&preferences)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A missing file or an older one must open the grid, the default format.
+    #[test]
+    fn a_new_workspace_defaults_to_the_grid() {
+        assert!(!Preferences::default().workspace_free);
+        let old: Preferences = serde_json::from_str(r#"{"language":"pt-BR"}"#).unwrap();
+        assert!(!old.workspace_free);
+    }
 
     #[test]
     fn the_default_is_to_follow_the_system() {

@@ -1,11 +1,13 @@
-//! Maximizing a block.
+//! Maximizing and tidying free blocks.
 //!
-//! In its own file because `workspace_flow` is already at the line limit and
-//! handles something else: tabs, dragging and the life cycle of the blocks.
+//! In its own file because `workspace_flow` handles something else: tabs and
+//! the life cycle of the blocks. Both act on the free format only: a grid
+//! already tiles, so there is nothing to tidy and nothing to maximize.
 
 use slint::ComponentHandle;
 
 use super::workspace_flow::{active_tab_mut, publish, STATE};
+use super::workspace_model::{MIN_HEIGHT, MIN_WIDTH};
 use super::{AppWindow, WorkspaceStore};
 
 /// Wires maximize and tidy.
@@ -18,19 +20,22 @@ pub fn bind(window: &AppWindow) {
         STATE.with(|state| {
             let mut state = state.borrow_mut();
             let (width, height) = state.canvas;
-            let Some(tab) = active_tab_mut(&mut state) else {
+            let Some(tab) = active_tab_mut(&mut state).filter(|tab| !tab.is_grid()) else {
                 return;
             };
             let slots = super::workspace_layout::tidy(width, height, tab.blocks.len());
             for (block, slot) in tab.blocks.iter_mut().zip(slots) {
+                let Some(free) = block.free.as_mut() else {
+                    continue;
+                };
                 // Tidying has to unminimize: a block with a slot in the tiling
                 // that is still rolled up leaves a hole in the grid.
-                block.minimized = false;
+                free.minimized = false;
                 // And it leaves full mode: the tiling replaced the stored
                 // rectangle, so "restore" would return the block to a size the
                 // user never chose.
-                block.restore = None;
-                (block.x, block.y, block.width, block.height) = slot;
+                free.restore = None;
+                (free.x, free.y, free.width, free.height) = slot;
             }
         });
         publish(&window);
@@ -46,31 +51,30 @@ pub fn bind(window: &AppWindow) {
             STATE.with(|state| {
                 let mut state = state.borrow_mut();
                 let (canvas_width, canvas_height) = state.canvas;
-                let Some(tab) = active_tab_mut(&mut state) else {
-                    return;
-                };
-                let Some(block) = tab.blocks.iter_mut().find(|block| block.id == id.as_str())
+                let Some(free) = active_tab_mut(&mut state)
+                    .and_then(|tab| tab.blocks.iter_mut().find(|block| block.id == id.as_str()))
+                    .and_then(|block| block.free.as_mut())
                 else {
                     return;
                 };
 
-                match block.restore.take() {
+                match free.restore.take() {
                     // Second click: goes back exactly to the previous rectangle.
                     Some((x, y, width, height)) => {
-                        block.x = x;
-                        block.y = y;
-                        block.width = width;
-                        block.height = height;
+                        free.x = x;
+                        free.y = y;
+                        free.width = width;
+                        free.height = height;
                     }
                     None => {
-                        block.restore = Some((block.x, block.y, block.width, block.height));
+                        free.restore = Some((free.x, free.y, free.width, free.height));
                         // Maximizing unminimizes: a block in full mode that is
                         // still rolled up would be a bar crossing the canvas.
-                        block.minimized = false;
-                        block.x = 0.0;
-                        block.y = 0.0;
-                        block.width = canvas_width.max(super::workspace_flow::MIN_WIDTH);
-                        block.height = canvas_height.max(super::workspace_flow::MIN_HEIGHT);
+                        free.minimized = false;
+                        free.x = 0.0;
+                        free.y = 0.0;
+                        free.width = canvas_width.max(MIN_WIDTH);
+                        free.height = canvas_height.max(MIN_HEIGHT);
                     }
                 }
             });

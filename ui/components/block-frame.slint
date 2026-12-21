@@ -4,33 +4,8 @@ import { BlockRow } from "../models/workspace.slint";
 import { UiIcon, Icons } from "./icon.slint";
 import { SessionGauge } from "./session-gauge.slint";
 import { SessionStore } from "../state/session.slint";
-
-component FrameButton inherits Rectangle {
-    in property <image> icon;
-    in property <bool> destructive: false;
-    callback clicked();
-
-    // A little smaller than the bar, to leave breathing room above and below: at
-    // the same height as the bar the buttons touched both edges.
-    width: 20px;
-    height: 20px;
-    border-radius: Theme.radius-sm;
-    background: touch.has-hover
-        ? (root.destructive ? Theme.danger : Theme.surface-hover)
-        : transparent;
-    animate background { duration: Theme.motion-fast; }
-
-    UiIcon {
-        width: 12px;
-        height: 12px;
-        source: root.icon;
-        tint: touch.has-hover && root.destructive ? Theme.text-on-accent : Theme.text-muted;
-    }
-
-    touch := TouchArea {
-        clicked => { root.clicked(); }
-    }
-}
+import { FrameButton } from "./frame-button.slint";
+import { BlockMarks } from "./block-marks.slint";
 
 /// Frame of a floating block: a header to drag, minimize and close buttons,
 /// and a resize handle in the corner.
@@ -53,6 +28,9 @@ export component BlockFrame inherits Rectangle {
     callback maximize-toggled();
     callback minimize-toggled();
     callback closed();
+    /// Grid only: the bar is held. The pointer, in the canvas's coordinates.
+    callback dragged(length, length);
+    callback drag-ended();
 
     // Lean bar: it is chrome, not content. Every pixel here comes out of the
     // terminal, which is what the user came to see.
@@ -101,17 +79,24 @@ export component BlockFrame inherits Rectangle {
             drag := TouchArea {
                 mouse-cursor: MouseCursor.move;
                 moved => {
-                    root.moved(self.mouse-x - self.pressed-x, self.mouse-y - self.pressed-y);
+                    if (root.data.grid) {
+                        // The bar sits at the block's corner: its own origin
+                        // plus the pointer in it is the canvas position.
+                        root.dragged(root.x + self.mouse-x, root.y + self.mouse-y);
+                    } else {
+                        root.moved(self.mouse-x - self.pressed-x, self.mouse-y - self.pressed-y);
+                    }
                 }
                 pointer-event(event) => {
                     if (event.kind == PointerEventKind.down) {
                         root.raised();
                     }
                     if (event.kind == PointerEventKind.up) {
+                        if (root.data.grid) { root.drag-ended(); }
                         root.settled();
                     }
                 }
-                double-clicked => { root.minimize-toggled(); }
+                double-clicked => { if (!root.data.grid) { root.minimize-toggled(); } }
             }
 
             // Each item goes inside a centred VerticalLayout. A
@@ -162,14 +147,14 @@ export component BlockFrame inherits Rectangle {
                         clicked => { root.detached(); }
                     }
                 }
-                VerticalLayout {
+                if !root.data.grid: VerticalLayout {
                     alignment: center;
                     FrameButton {
                         icon: root.data.minimized ? Icons.plus : Icons.minimize;
                         clicked => { root.minimize-toggled(); }
                     }
                 }
-                VerticalLayout {
+                if !root.data.grid: VerticalLayout {
                     alignment: center;
                     FrameButton {
                         icon: root.data.maximized ? Icons.restore : Icons.maximize;
@@ -200,7 +185,7 @@ export component BlockFrame inherits Rectangle {
 
     // Resize handle. Last, so it receives the pointer before the
     // content that touches the corner.
-    if !root.data.minimized: Rectangle {
+    if !root.data.minimized && !root.data.grid: Rectangle {
         x: parent.width - 22px;
         y: parent.height - 22px;
         width: 22px;
@@ -231,5 +216,14 @@ export component BlockFrame inherits Rectangle {
                 }
             }
         }
+    }
+
+    // Over everything, taking no pointer: drop target, dimmed source, cramped warning.
+    BlockMarks {
+        width: 100%;
+        height: 100%;
+        cramped: root.data.cramped;
+        dragging: root.data.dragging;
+        dropping: root.data.dropping;
     }
 }

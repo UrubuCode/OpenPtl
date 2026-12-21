@@ -27,9 +27,11 @@
 //! break on the first field added; JSON tolerates one. Deserialised trees must
 //! go through [`Grid::from_tree`], because synced data is not trusted.
 
-// Step 1 of docs/plans/2026-12-21-workspace-em-grid.md: the model lands
-// before the interface that draws it, so nothing calls it yet. Step 2
-// wires it in and takes this line out.
+// What is still unused is waiting for a step that is planned, not for a
+// decision: `validate`, `MAX_DEPTH` and `GridError::Invalid` guard a tree
+// loaded from a saved workspace (step 5), and that tree arrives from the
+// sync, so it cannot be trusted. Dropping them now would mean writing them
+// again, worse, against data an attacker can write.
 #![allow(dead_code)]
 
 use serde::{Deserialize, Serialize};

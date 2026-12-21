@@ -1,14 +1,16 @@
 import { BlockRow, WorkspaceTab } from "../models/workspace.slint";
 
-/// Workspaces and the floating blocks inside them.
+/// Workspaces and the blocks inside them, in a split grid or on a free canvas.
 ///
-/// Written by `src/ui/workspace_flow.rs`. The blocks are only born again
-/// when the transport is rewritten: today the workspace exists and stays empty.
+/// Written by `src/ui/workspace_flow.rs`. The geometry of every block arrives
+/// already computed: the interface draws rectangles and owns none of them.
 export global WorkspaceStore {
     in property <[BlockRow]> blocks;
     in property <[WorkspaceTab]> tabs;
     in property <string> hint;
     in property <string> active-tab;
+    /// The open workspace is a grid, not a free canvas.
+    in property <bool> grid-active;
 
     callback tab-selected(string);
     callback tab-closed(string);
@@ -20,6 +22,12 @@ export global WorkspaceStore {
     callback block-minimize-toggled(string);
     callback block-maximize-toggled(string);
     callback block-closed(string);
+    /// A grid block's bar is held: the pointer, in the canvas's coordinates.
+    callback block-dragged(string, length, length);
+    /// The bar was released: over another cell, the two swap.
+    callback block-drag-ended(string);
+    /// Switches the open workspace between grid and free canvas.
+    callback format-toggled();
     /// Takes the block off the canvas and opens it in its own window.
     callback block-detached(string);
     /// Arranges the blocks in a mosaic, instead of the cascade they are born with.

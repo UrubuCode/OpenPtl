@@ -162,7 +162,14 @@ fn open_internal(window: &AppWindow, backend: Arc<Backend>, session: &str, path:
     store.set_editor_surface(slint::Image::default());
 
     let name = path.rsplit('/').next().unwrap_or(path);
-    super::workspace_flow::open_session_block(window, &session, name, BlockKind::Editor);
+    let connection = backend.session_profile(&session).unwrap_or_default();
+    super::workspace_flow::open_session_block(
+        window,
+        &session,
+        name,
+        &connection,
+        BlockKind::Editor,
+    );
 
     let handle = window.as_weak();
     let target = path.to_string();

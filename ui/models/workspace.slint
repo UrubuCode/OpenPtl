@@ -6,9 +6,11 @@ export struct WorkspaceTab {
     name: string,
 }
 
-/// A floating block inside the canvas of a workspace. The geometry lives in
-/// Rust: dragging and resizing send offsets, not absolute positions,
-/// so that the UI does not need to know the canvas limits.
+/// A block inside the canvas of a workspace. The geometry lives in Rust: in a
+/// free workspace dragging and resizing send offsets, not absolute positions,
+/// so that the UI does not need to know the canvas limits; in a grid the
+/// rectangle is computed from the split tree and the block never moves by
+/// itself.
 export struct BlockRow {
     id: string,
     kind: BlockKind,
@@ -22,4 +24,14 @@ export struct BlockRow {
     minimized: bool,
     maximized: bool,
     active: bool,
+    /// The block sits in a grid cell: no resize, minimize or maximize, and its
+    /// bar drags it onto another cell instead of moving it.
+    grid: bool,
+    /// The cell is under the minimum size. The model never refuses a cell, so
+    /// the view says so.
+    cramped: bool,
+    /// This block's bar is being dragged.
+    dragging: bool,
+    /// The pointer is over this cell: dropping now swaps it with the dragged one.
+    dropping: bool,
 }

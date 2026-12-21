@@ -1,0 +1,30 @@
+import { Theme } from "../theme/tokens.slint";
+import { UiIcon } from "./icon.slint";
+
+/// A small icon button of a block's bar.
+export component FrameButton inherits Rectangle {
+    in property <image> icon;
+    in property <bool> destructive: false;
+    callback clicked();
+
+    // A little smaller than the bar, to leave breathing room above and below: at
+    // the same height as the bar the buttons touched both edges.
+    width: 20px;
+    height: 20px;
+    border-radius: Theme.radius-sm;
+    background: touch.has-hover
+        ? (root.destructive ? Theme.danger : Theme.surface-hover)
+        : transparent;
+    animate background { duration: Theme.motion-fast; }
+
+    UiIcon {
+        width: 12px;
+        height: 12px;
+        source: root.icon;
+        tint: touch.has-hover && root.destructive ? Theme.text-on-accent : Theme.text-muted;
+    }
+
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}

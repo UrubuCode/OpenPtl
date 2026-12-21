@@ -444,7 +444,7 @@ fn visible_terminals() -> Vec<(String, bool)> {
                 matches!(
                     block.kind,
                     crate::ui::BlockKind::Terminal | crate::ui::BlockKind::Agent
-                ) && !block.minimized
+                ) && !block.minimized()
             })
             .map(|block| {
                 (

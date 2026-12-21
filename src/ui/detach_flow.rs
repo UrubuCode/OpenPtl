@@ -101,7 +101,8 @@ pub fn detach(
             } else {
                 BlockKind::Terminal
             };
-            super::workspace_flow::open_session_block(&main, &id, &label_owned, kind);
+            let connection = facade_for_reattach.session_profile(&id).unwrap_or_default();
+            super::workspace_flow::open_session_block(&main, &id, &label_owned, &connection, kind);
         }
     });
 

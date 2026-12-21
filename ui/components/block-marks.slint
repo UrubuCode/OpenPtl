@@ -1,0 +1,44 @@
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+
+/// What a grid cell says about itself on top of its content: the drop target
+/// while another block is dragged over it, the dragged one dimmed, and the
+/// warning of a cell too small to use.
+///
+/// Nothing here takes the pointer: it sits over the terminal and the files.
+export component BlockMarks inherits Rectangle {
+    in property <bool> cramped;
+    in property <bool> dragging;
+    in property <bool> dropping;
+
+    background: root.dragging ? Theme.canvas.with-alpha(0.45) : transparent;
+
+    if root.dropping: Rectangle {
+        background: Theme.accent.with-alpha(0.18);
+        border-width: 3px;
+        border-color: Theme.accent;
+    }
+
+    // The warning colour on the border says "cramped" from afar; the pill
+    // says why, under the bar and out of the way of the first line.
+    if root.cramped: Rectangle {
+        border-width: 2px;
+        border-color: Theme.warning;
+    }
+    if root.cramped: Rectangle {
+        x: parent.width - self.width - Theme.space-sm;
+        y: 30px;
+        width: label.preferred-width + 12px;
+        height: 18px;
+        border-radius: 9px;
+        background: Theme.warning;
+
+        label := Text {
+            x: 6px;
+            text: @tr("Too small");
+            vertical-alignment: center;
+            font-size: Type.caption;
+            color: Theme.canvas;
+        }
+    }
+}

@@ -263,9 +263,12 @@ fn run(window: &AppWindow, action: Shortcut) -> bool {
             let Some(active) = blocks.iter().find(|row| row.active) else {
                 return false;
             };
+            // `block-closed` takes the BLOCK id. Passing `session` made the
+            // shortcut close nothing at all, in silence: the handler looked a
+            // block up by an id no block has. The row carries both.
             window
                 .global::<WorkspaceStore>()
-                .invoke_block_closed(active.session.clone());
+                .invoke_block_closed(active.id.clone());
         }
         Shortcut::OpenSettings => window
             .global::<ShellStore>()
