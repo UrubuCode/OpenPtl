@@ -1,25 +1,14 @@
 import { SelectOption } from "../models/select-option.slint";
 import { FileListing } from "../models/file.slint";
 
-/// Remote browsing, transfer queue and the file editor.
-///
-/// NO WRITER: SFTP and the editor were removed to be rewritten. Split
-/// an `EditorStore` out of here when the editor comes back — while it is just an image
-/// rasterized and four fields, the extra file is not worth it.
+/// Remote browsing and the transfer queue. The text editor has its own global,
+/// `EditorStore`: it can live in a window of its own, and globals do not cross
+/// windows.
 export global FileStore {
     /// One listing per session, written by `files_flow.rs`. A files block
     /// picks its own by session id; there is no "current" folder.
     in property <[FileListing]> listings;
 
-    in property <string> editor-path;
-    in property <image> editor-surface;
-    in property <bool> editor-dirty;
-    in property <string> editor-message;
-    /// "line:column", ready for the bar: building this in Slint would require
-    /// it to know how to count characters the way the editor counts them.
-    in property <string> editor-cursor;
-    /// The content is still arriving from the server.
-    in property <bool> editor-loading: false;
     /// Editors installed on this machine, for "Open with".
     in property <[SelectOption]> editors;
     /// Session, path and id of the editor. An empty id means the internal editor.
@@ -51,23 +40,4 @@ export global FileStore {
     callback chmod-requested(string, string, int);
     /// Session and path.
     callback editor-open-requested(string, string);
-    /// Text, ctrl, alt, shift. True when the editor took the key; false lets it
-    /// go on to the application's shortcuts (Ctrl+W, Alt+1..9...).
-    callback editor-key-pressed(string, bool, bool, bool) -> bool;
-    /// `press`, `drag` or `release`, with a position in PHYSICAL pixels from the
-    /// text's origin, and the modifiers (shift 1). Rust finds the character.
-    callback editor-pointer(string, float, float, int);
-    /// How far the wheel moved, in physical pixels. The editor converts it into lines: whoever
-    /// knows the height of a line is whoever draws.
-    callback editor-scrolled(float);
-    /// Width and height in physical pixels, and physical pixels per logical one.
-    callback editor-resized(int, int, float);
-    callback editor-save-requested();
-    /// Discard the open file (and close the block that was waiting on it).
-    callback editor-close-requested();
-    callback editor-save-and-close-requested();
-    callback editor-close-cancelled();
-    /// Id of the block whose close is held back because the file has unsaved
-    /// edits. Empty when nothing is waiting.
-    in property <string> editor-close-block;
 }

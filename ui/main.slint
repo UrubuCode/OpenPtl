@@ -36,13 +36,15 @@ import {
 import { LogRow } from "models/log.slint";
 import { FileRow, FileListing } from "models/file.slint";
 import { TransferRow } from "models/transfer.slint";
-import { BlockRow, WorkspaceTab } from "models/workspace.slint";
+import { BarBlock, BlockRow, WorkspaceTab } from "models/workspace.slint";
 import { ImportBrowserRow, ImportedLoginRow, ImportStep } from "models/browser-import.slint";
 
 // The detached block window. Exported from here because `build.rs` compiles
 // only from `main.slint`: whatever it cannot reach does not exist
 // for Rust.
 export { BlockWindow } from "block-window.slint";
+export { EditorWindow } from "editor-window.slint";
+export { EditorStore } from "state/editor.slint";
 
 
 // The theme is a Slint global, but Rust needs to write it: the preference
@@ -90,7 +92,7 @@ export { KeychainGridRow, KnownHostGridRow }
 export { TransferRow }
 export { ServerRow } from "models/server.slint";
 export { LogRow } from "models/log.slint";
-export { BlockRow, BlockKind, WorkspaceTab } from "models/workspace.slint";
+export { BarBlock, BlockRow, BlockKind, WorkspaceTab } from "models/workspace.slint";
 
 export component AppWindow inherits Window {
     title: "OpenPtl";
@@ -155,21 +157,10 @@ export component AppWindow inherits Window {
                 close-requested => { WindowStore.close(); }
                 sidebar-toggled => { ShellStore.sidebar-collapsed = !ShellStore.sidebar-collapsed; }
                 show-sidebar-toggle: VaultStore.state.initialized && !VaultStore.state.locked;
-                tabs: WorkspaceStore.tabs;
-                active-tab: WorkspaceStore.active-tab;
                 // Always visible: without the item in the sidebar, the tabs are the only
                 // way back to the workspace.
                 show-tabs: VaultStore.state.initialized && !VaultStore.state.locked;
                 account-toggled => { ShellStore.account-open = !ShellStore.account-open; }
-                tab-selected(id) => {
-                    ShellStore.section = Section.workspace;
-                    WorkspaceStore.tab-selected(id);
-                }
-                tab-closed(id) => { WorkspaceStore.tab-closed(id); }
-                tab-created => {
-                    ShellStore.section = Section.workspace;
-                    WorkspaceStore.tab-created();
-                }
             }
 
             content := Rectangle {

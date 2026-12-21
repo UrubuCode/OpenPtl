@@ -20,6 +20,7 @@
 mod edit;
 mod highlight;
 mod history;
+mod indent;
 mod keys;
 mod paste;
 mod pointer;
@@ -60,6 +61,8 @@ pub struct TextEditor {
     dark: bool,
     /// The colours in the lines' attributes are out of date with the text or theme.
     needs_restyle: bool,
+    /// What Tab writes. Taken from the file, see `indent`.
+    indent: indent::Indent,
     /// A button is held after a press inside the text.
     dragging: bool,
 }
@@ -84,12 +87,20 @@ impl TextEditor {
             Shaping::Advanced,
             None,
         );
-        buffer.set_tab_width(TAB_WIDTH);
+        let indent = indent::detect(path, &contents);
+        // A level of spaces is also what one Tab key press advances by.
+        buffer.set_tab_width(match indent {
+            indent::Indent::Spaces(width) => width,
+            indent::Indent::Tabs => TAB_WIDTH,
+        });
 
         let uniform_ending = uniform_ending(&buffer);
+        let mut ed = Editor::new(buffer);
+        // Enter keeps the indentation of the line it leaves.
+        ed.set_auto_indent(true);
         Self {
             shared,
-            ed: Editor::new(buffer),
+            ed,
             history: history::History::default(),
             clicks: pointer::ClickTracker::default(),
             path: path.to_string(),
@@ -101,6 +112,7 @@ impl TextEditor {
             height: 0,
             dark: true,
             needs_restyle: true,
+            indent,
             dragging: false,
         }
     }

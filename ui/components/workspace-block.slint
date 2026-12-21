@@ -67,7 +67,12 @@ export component WorkspaceBlock inherits BlockFrame {
             session: root.data.session;
         }
 
-        if root.data.kind == BlockKind.editor: EditorView { active: root.data.active; }
+        if root.data.kind == BlockKind.editor: EditorView {
+            active: root.data.active;
+            // A click on the text makes this the active block, so Ctrl+W and the
+            // other shortcuts act on the editor the person is looking at.
+            pressed => { root.raised(); root.settled(); }
+        }
 
         // On top, until the session opens. The terminal underneath already measures the space,
         // and the remote is born the right size.

@@ -35,4 +35,9 @@ export global SettingsStore {
     in property <string> editor-label;
     in property <[SelectOption]> editors;
     callback editor-chosen(string);
+
+    // Where the built-in editor opens. `false` is its own window, the default:
+    // the stored flag is the exception, see `Preferences::editor_as_block`.
+    in-out property <bool> editor-as-block: false;
+    callback editor-as-block-chosen(bool);
 }

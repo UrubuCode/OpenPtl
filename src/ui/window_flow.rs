@@ -154,6 +154,10 @@ fn bind_buttons(window: &AppWindow) {
     let handle = window.as_weak();
     window.global::<WindowStore>().on_close(move || {
         if let Some(window) = handle.upgrade() {
+            // Unsaved edits in the editor ask first; the answer closes the window.
+            if super::editor_flow::guard_quit(&window) {
+                return;
+            }
             let _ = window.hide();
         }
     });

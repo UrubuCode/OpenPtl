@@ -418,3 +418,37 @@ fn shift_tab_inside_the_indentation_does_not_underflow() {
     editor.run(Command::Edit(Action::Unindent), Instant::now());
     assert_eq!(editor.text(), "x\n");
 }
+
+// ---- Tab writes what the file uses --------------------------------------
+
+#[test]
+fn tab_in_a_makefile_writes_a_tab() {
+    let now = Instant::now();
+    let mut editor = TextEditor::open("/srv/Makefile", "all:\n", 14.0);
+    editor.resize(400, 300, 1.0);
+    editor.run(go(Motion::BufferEnd), now);
+    editor.run(Command::Edit(Action::Indent), now);
+    type_text(&mut editor, "echo hi", now);
+    assert_eq!(editor.text(), "all:\n\techo hi");
+}
+
+#[test]
+fn tab_in_a_yaml_file_writes_its_own_width() {
+    let now = Instant::now();
+    let mut editor = TextEditor::open("/srv/a.yaml", "a:\n  b: 1\n", 14.0);
+    editor.resize(400, 300, 1.0);
+    editor.run(go(Motion::BufferEnd), now);
+    editor.run(Command::Edit(Action::Indent), now);
+    assert_eq!(editor.text(), "a:\n  b: 1\n  ");
+}
+
+#[test]
+fn enter_keeps_the_indentation_of_the_line_it_leaves() {
+    let now = Instant::now();
+    let mut editor = TextEditor::open("/srv/a.yaml", "a:\n  b: 1", 14.0);
+    editor.resize(400, 300, 1.0);
+    editor.run(go(Motion::BufferEnd), now);
+    editor.run(Command::Edit(Action::Enter), now);
+    type_text(&mut editor, "c: 2", now);
+    assert_eq!(editor.text(), "a:\n  b: 1\n  c: 2");
+}

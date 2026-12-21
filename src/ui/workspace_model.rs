@@ -135,6 +135,11 @@ pub(super) struct Tab {
     pub(super) id: String,
     pub(super) blocks: Vec<Block>,
     pub(super) format: Format,
+    /// Fixed when the tab is created, so `Workspace (3)` stays that when the
+    /// ones before it close. 0 for a tab nobody numbered (tests).
+    pub(super) number: u32,
+    /// Its group on the title bar is folded: the header shows, the blocks do not.
+    pub(super) collapsed: bool,
 }
 
 impl Tab {
@@ -148,6 +153,8 @@ impl Tab {
             id,
             blocks: Vec::new(),
             format,
+            number: 0,
+            collapsed: false,
         }
     }
 
@@ -345,6 +352,7 @@ pub(super) struct Workspaces {
     pub(super) canvas: (f32, f32),
     pub(super) drag: Option<Drag>,
     next_id: u32,
+    tab_serial: u32,
 }
 
 impl Workspaces {
@@ -355,6 +363,12 @@ impl Workspaces {
             .flat_map(|tab| &tab.blocks)
             .filter(|block| block.session == session)
             .count()
+    }
+
+    /// The number a new tab is known by: one past the last ever given.
+    pub(super) fn next_tab_number(&mut self) -> u32 {
+        self.tab_serial += 1;
+        self.tab_serial
     }
 
     pub(super) fn next_id(&mut self, prefix: &str) -> String {

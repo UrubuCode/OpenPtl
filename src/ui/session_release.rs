@@ -43,7 +43,10 @@ pub(super) fn to_retire(
 /// kept for them: listing, terminal surface and picture.
 pub(super) fn retire(window: &AppWindow, backend: &Backend, released: &[(String, BlockKind)]) {
     let ids = super::workspace_flow::with_workspaces(|state| {
-        to_retire(state, released, super::detach_flow::is_open)
+        to_retire(state, released, |session| {
+            // The editor's own window shows a file of its session too.
+            super::detach_flow::is_open(session) || super::editor_flow::window_holds(session)
+        })
     });
     for id in ids {
         backend.session_close(&id);

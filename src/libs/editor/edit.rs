@@ -14,6 +14,7 @@ use std::time::Instant;
 use cosmic_text::{Action, Buffer, Cursor, Edit, LayoutCursor, Motion, Selection};
 
 use super::history::Kind;
+use super::indent::Indent;
 use super::keys::Command;
 use super::paste::{self, Refused};
 use super::TextEditor;
@@ -165,6 +166,13 @@ impl TextEditor {
     fn edit(&mut self, action: Action, now: Instant) {
         self.drop_empty_selection();
         let had_selection = self.has_selection();
+        // In a file indented with tabs the Tab key writes one. The library only
+        // knows spaces; a selection is still indented by it, with spaces.
+        let action = if action == Action::Indent && !had_selection && self.indent == Indent::Tabs {
+            Action::Insert('\t')
+        } else {
+            action
+        };
         let before = self.ed.cursor();
         let state = self.history.current();
         let (kind, closes) = classify(action, had_selection);

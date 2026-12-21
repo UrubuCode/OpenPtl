@@ -105,6 +105,16 @@ pub struct Preferences {
     /// positive flag would silently make it the old format.
     #[serde(default)]
     pub workspace_free: bool,
+    /// Keep the text editor as a block in the workspace instead of in a window
+    /// of its own.
+    ///
+    /// The default is the window, so the stored flag is the EXCEPTION, for the
+    /// reason `workspace_free` is: `Default` is derived, a missing file reads
+    /// `false`, and `false` has to mean "window". Storing `editor_in_window:
+    /// true` instead would make a missing file mean the block, and would freeze
+    /// the window as a choice for everyone who opened Settings once.
+    #[serde(default)]
+    pub editor_as_block: bool,
 }
 
 /// The smallest and largest terminal font size, in pixels.
@@ -223,9 +233,26 @@ pub fn set_workspace_free(free: bool) -> anyhow::Result<()> {
     save(&preferences)
 }
 
+/// Writes only where the text editor opens, preserving the rest.
+pub fn set_editor_as_block(as_block: bool) -> anyhow::Result<()> {
+    let mut preferences = load();
+    preferences.editor_as_block = as_block;
+    save(&preferences)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// No file, or a file written before the setting existed, opens the window.
+    #[test]
+    fn the_editor_defaults_to_its_own_window() {
+        assert!(!Preferences::default().editor_as_block);
+        let old: Preferences = serde_json::from_str(r#"{"language":"pt-BR"}"#).unwrap();
+        assert!(!old.editor_as_block);
+        let chosen: Preferences = serde_json::from_str(r#"{"editor_as_block":true}"#).unwrap();
+        assert!(chosen.editor_as_block);
+    }
 
     /// A missing file or an older one must open the grid, the default format.
     #[test]

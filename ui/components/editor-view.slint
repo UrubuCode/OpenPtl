@@ -1,7 +1,7 @@
 import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
 import { UiIcon, Icons } from "./icon.slint";
-import { FileStore } from "../state/files.slint";
+import { EditorStore } from "../state/editor.slint";
 import { UiButton, ButtonTone } from "./button.slint";
 import { EditorSurface } from "./editor-surface.slint";
 
@@ -9,10 +9,13 @@ import { EditorSurface } from "./editor-surface.slint";
 ///
 /// The content is an image: Slint does not style text per span, so
 /// `cosmic-text` rasterizes in Rust and here only the result is shown. Keys and
-/// clicks go back there through `FileStore`.
+/// clicks go back there through `EditorStore`, which each window has its own
+/// instance of: the same view is hosted by a block or by the editor window.
 export component EditorView inherits Rectangle {
     /// The block is the active one: the keys follow it.
     in property <bool> active: false;
+    /// A click on the text: the block that holds this view becomes the active one.
+    callback pressed();
     background: Theme.terminal-bg;
 
     VerticalLayout {
@@ -30,27 +33,49 @@ export component EditorView inherits Rectangle {
                     horizontal-stretch: 1;
                     // The modified dot sits next to the name, as in every
                     // editor: it is where the eye looks before closing.
-                    text: FileStore.editor-path + (FileStore.editor-dirty ? " •" : "");
+                    text: EditorStore.path + (EditorStore.dirty ? " •" : "");
                     vertical-alignment: center;
                     font-size: Type.caption;
                     font-family: Type.mono-family;
-                    color: FileStore.editor-dirty ? Theme.warning : Theme.text-muted;
+                    color: EditorStore.dirty ? Theme.warning : Theme.text-muted;
                     overflow: elide;
                 }
 
                 Text {
-                    text: FileStore.editor-cursor;
+                    text: EditorStore.cursor;
                     vertical-alignment: center;
                     font-size: Type.caption;
                     font-family: Type.mono-family;
                     color: Theme.text-muted;
                 }
 
-                if FileStore.editor-message != "": Text {
-                    text: FileStore.editor-message;
+                if EditorStore.message != "": Text {
+                    text: EditorStore.message;
                     vertical-alignment: center;
                     font-size: Type.caption;
                     color: Theme.text-muted;
+                }
+
+                // One place at a time: this moves the editor from its block into
+                // its own window. The window has the way back in its title bar.
+                if !EditorStore.windowed: VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 24px;
+                        height: 20px;
+                        border-radius: Theme.radius-sm;
+                        background: move.has-hover ? Theme.surface-hover : transparent;
+                        UiIcon {
+                            width: 12px;
+                            height: 12px;
+                            source: Icons.detach;
+                            tint: Theme.text-muted;
+                        }
+                        move := TouchArea {
+                            mouse-cursor: MouseCursor.pointer;
+                            clicked => { EditorStore.window-requested(); }
+                        }
+                    }
                 }
 
                 VerticalLayout {
@@ -64,11 +89,11 @@ export component EditorView inherits Rectangle {
                             width: 12px;
                             height: 12px;
                             source: Icons.save;
-                            tint: FileStore.editor-dirty ? Theme.accent : Theme.text-muted;
+                            tint: EditorStore.dirty ? Theme.accent : Theme.text-muted;
                         }
                         save := TouchArea {
                             mouse-cursor: MouseCursor.pointer;
-                            clicked => { FileStore.editor-save-requested(); }
+                            clicked => { EditorStore.save-requested(); }
                         }
                     }
                 }
@@ -82,23 +107,24 @@ export component EditorView inherits Rectangle {
             EditorSurface {
                 width: 100%;
                 grab-keys: root.active;
+                pressed => { root.pressed(); }
                 height: 100%;
-                frame: FileStore.editor-surface;
-                loading: FileStore.editor-loading;
+                frame: EditorStore.surface;
+                loading: EditorStore.loading;
                 // While the close question is up, the keys are not the text's.
-                accepting: FileStore.editor-close-block == "";
+                accepting: EditorStore.close-block == "";
                 key-pressed(text, ctrl, alt, shift) => {
-                    FileStore.editor-key-pressed(text, ctrl, alt, shift)
+                    EditorStore.key-pressed(text, ctrl, alt, shift)
                 }
-                pointer(action, x, y, mods) => { FileStore.editor-pointer(action, x, y, mods); }
-                scrolled(delta) => { FileStore.editor-scrolled(delta); }
-                resized(w, h, scale) => { FileStore.editor-resized(w, h, scale); }
+                pointer(action, x, y, mods) => { EditorStore.pointer(action, x, y, mods); }
+                scrolled(delta) => { EditorStore.scrolled(delta); }
+                resized(w, h, scale) => { EditorStore.resized(w, h, scale); }
             }
 
             // While the content comes from the server. The block is already open: the
             // double click has to respond at once, and not after however long
             // the network takes.
-            if FileStore.editor-loading: Rectangle {
+            if EditorStore.loading: Rectangle {
                 background: Theme.terminal-bg;
 
                 HorizontalLayout {
@@ -137,7 +163,7 @@ export component EditorView inherits Rectangle {
             }
 
             // The block is being closed with edits that were never saved.
-            if FileStore.editor-close-block != "": Rectangle {
+            if EditorStore.close-block != "": Rectangle {
                 background: Theme.terminal-bg.with-alpha(0.92);
                 TouchArea { }
 
@@ -159,16 +185,16 @@ export component EditorView inherits Rectangle {
                             UiButton {
                                 label: @tr("Save");
                                 tone: ButtonTone.primary;
-                                clicked => { FileStore.editor-save-and-close-requested(); }
+                                clicked => { EditorStore.save-and-close-requested(); }
                             }
                             UiButton {
                                 label: @tr("Discard");
                                 tone: ButtonTone.danger;
-                                clicked => { FileStore.editor-close-requested(); }
+                                clicked => { EditorStore.close-requested(); }
                             }
                             UiButton {
                                 label: @tr("Cancel");
-                                clicked => { FileStore.editor-close-cancelled(); }
+                                clicked => { EditorStore.close-cancelled(); }
                             }
                         }
                     }

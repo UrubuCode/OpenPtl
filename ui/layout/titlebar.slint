@@ -1,21 +1,19 @@
 import { SyncStore } from "../state/sync.slint";
+import { ShellStore } from "../state/shell.slint";
+import { WorkspaceStore } from "../state/workspace.slint";
+import { Section } from "../models/section.slint";
 import { Theme } from "../theme/tokens.slint";
-import { Type } from "../theme/typography.slint";
-import { WorkspaceTab } from "../models/workspace.slint";
 import { WorkspaceTabs } from "workspace-tabs.slint";
 import { UiIcon, Icons } from "../components/icon.slint";
 import { AccountAvatar } from "account-menu.slint";
 import { WindowControl } from "../components/window-control.slint";
-import { ServerRow } from "../models/server.slint";
-
 
 // Own title bar: the window runs without the system frame, so the
-// drag and the buttons have to exist here.
+// drag and the buttons have to exist here. It is also the only bar of the
+// workspace: the workspaces and their blocks are the tabs (`WorkspaceTabs`).
 export component TitleBar inherits Rectangle {
     in property <string> title;
     in property <bool> maximized: false;
-    in property <[WorkspaceTab]> tabs;
-    in property <string> active-tab;
     in property <bool> show-tabs: false;
     in property <bool> show-sidebar-toggle: true;
     callback drag-started();
@@ -24,15 +22,11 @@ export component TitleBar inherits Rectangle {
     callback maximize-toggled();
     callback close-requested();
     callback sidebar-toggled();
-    callback tab-selected(string);
-    callback tab-closed(string);
-    callback tab-created();
     callback account-toggled();
 
     height: Theme.titlebar-height;
     // No background of its own: it shares the window's with the sidebar.
     background: transparent;
-
 
     HorizontalLayout {
         // In window mode the corners are rounded; without this margin the first
@@ -48,7 +42,7 @@ export component TitleBar inherits Rectangle {
             clicked => { root.sidebar-toggled(); }
         }
 
-        Rectangle {
+        strip := Rectangle {
             horizontal-stretch: 1;
 
             // Before the tabs in the tree: after them, this area would sit on top
@@ -70,25 +64,24 @@ export component TitleBar inherits Rectangle {
                 double-clicked => { root.maximize-toggled(); }
             }
 
-            HorizontalLayout {
-                padding-left: Theme.space-sm;
-                spacing: Theme.space-md;
-                alignment: start;
-
-                // The tabs only show in the workspace. Keeping them visible
-                // in the other sections made it look like each page was a workspace.
-                if root.show-tabs: WorkspaceTabs {
-                    // Vertical alignment stays with each tab: the strip itself
-                    // follows the bar's height.
-                    height: root.height;
-                    tabs: root.tabs;
-                    active: root.active-tab;
-                    selected(id) => { root.tab-selected(id); }
-                    closed(id) => { root.tab-closed(id); }
-                    created => { root.tab-created(); }
-                }
+            // Always visible once the vault is open: without the item in the
+            // sidebar, the tabs are the only way back to the workspace. The
+            // strip is as wide as its tabs and no wider than this cell, so the
+            // buttons to its right stay on screen however many tabs open.
+            if root.show-tabs: WorkspaceTabs {
+                x: Theme.space-sm;
+                height: root.height;
+                available: strip.width - Theme.space-sm * 2;
             }
+        }
 
+        // Only inside a workspace: it switches that workspace's format.
+        if root.show-tabs && ShellStore.section == Section.workspace && WorkspaceStore.active-tab != "": WindowControl {
+            width: 40px;
+            icon: WorkspaceStore.grid-active ? Icons.workspace : Icons.restore;
+            accessible-role: button;
+            accessible-label: WorkspaceStore.grid-active ? @tr("Use free layout") : @tr("Use grid layout");
+            clicked => { WorkspaceStore.format-toggled(); }
         }
 
         if root.show-sidebar-toggle: AccountAvatar {

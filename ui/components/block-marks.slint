@@ -14,8 +14,26 @@ export component BlockMarks inherits Rectangle {
     in property <int> drop-edge;
     /// The split would leave a cell too small, so letting go does nothing.
     in property <bool> drop-refused;
+    /// A neighbouring cell lies on this side: draw the hairline between them.
+    /// Only left and top, so two cells share ONE line instead of drawing two.
+    in property <bool> seam-left;
+    in property <bool> seam-top;
 
     background: root.dragging ? Theme.canvas.with-alpha(0.45) : transparent;
+
+    // Half a logical pixel: a hairline, drawn anti-aliased by the renderer. It
+    // is a hint of an edge, so it takes the strong border colour to survive
+    // being half as bright as a full pixel.
+    if root.seam-left: Rectangle {
+        x: 0px;
+        width: 0.5px;
+        background: Theme.border-strong;
+    }
+    if root.seam-top: Rectangle {
+        y: 0px;
+        height: 0.5px;
+        background: Theme.border-strong;
+    }
 
     // Middle: the whole cell lights up, the block will take its place.
     if root.dropping && root.drop-edge == 0: Rectangle {

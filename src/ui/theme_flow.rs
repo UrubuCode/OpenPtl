@@ -43,6 +43,9 @@ pub fn choose(window: &AppWindow, value: &str) -> ThemePreference {
     // not" about a colour would be more noise than help.
     let _ = preferences::set_theme(chosen);
 
+    // The editor's window has its own `Theme` and a picture made in the old colours.
+    super::editor_window::theme_changed(window);
+
     chosen
 }
 

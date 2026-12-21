@@ -1,36 +1,23 @@
-//! What the tabs are called, and which platform mark they wear.
+//! What the tabs are called.
 //!
-//! Two rules, kept apart because they answer different questions:
-//!
-//! - A **block** tab (second bar) is named after its connection. When the same
-//!   connection has more blocks in the workspace the later ones carry an
-//!   ordinal: `prod`, `prod (2)`, `prod (3)`. The ordinal is an ordinal, not a
-//!   count, and it is given when the block joins and kept (`Block::ordinal`),
-//!   so a tab never changes its name under the cursor.
-//! - A **workspace** tab (title bar) is named after its connection while it
-//!   holds exactly one. With more than one *distinct* connection - or none -
-//!   it is `Workspace`, and `Workspace (2)` for the second such tab. Nothing
-//!   is stored: the name follows the blocks, so it changes when the second
-//!   connection joins and when only one is left.
+//! - A **block** tab (inside its workspace's group on the title bar) is named
+//!   after its connection. When the same connection has more blocks in the
+//!   workspace the later ones carry an ordinal: `prod`, `prod (2)`,
+//!   `prod (3)`. The ordinal is an ordinal, not a count, and it is given when
+//!   the block joins and kept (`Block::ordinal`), so a tab never changes its
+//!   name under the cursor.
+//! - A **workspace** is `Workspace`, `Workspace (2)`, `Workspace (3)`: the
+//!   number is given when the workspace is created and kept. It used to be
+//!   named after its connection while it held exactly one, but the group now
+//!   lists its blocks right beside the header, so that name only repeated the
+//!   first tab beside it - and renamed the header whenever a second connection
+//!   joined.
 //!
 //! `(x)` in the owner's words is read as that ordinal; the open questions are
 //! P7 in `docs/plans/2026-12-21-workspace-em-grid.md`.
 
-use std::collections::{BTreeMap, HashSet};
-
 use super::workspace_model::{Block, Tab};
 use crate::lang;
-
-/// What a workspace tab shows.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct TabName {
-    pub(super) name: String,
-    /// Platform of the connection, when the tab holds exactly one and it is
-    /// known. Empty otherwise.
-    pub(super) platform: String,
-    /// The tab holds exactly one connection.
-    pub(super) single: bool,
-}
 
 /// The text a block is known by, before any ordinal.
 pub(super) fn base(block: &Block) -> &str {
@@ -62,50 +49,13 @@ pub(super) fn block_label(block: &Block) -> String {
     }
 }
 
-/// The distinct connections of a tab. A block with no connection (an AI
-/// screen) counts as its own: two of them are not "one connection".
-fn connections(tab: &Tab) -> Vec<&Block> {
-    let mut seen = HashSet::new();
-    tab.blocks
-        .iter()
-        .filter(|block| {
-            let key = if block.connection.is_empty() {
-                format!("block:{}", block.id)
-            } else {
-                block.connection.clone()
-            };
-            seen.insert(key)
-        })
-        .collect()
-}
-
-/// Names of all tabs, in tab order. `platforms` maps a connection id to the
-/// platform discovered for it.
-pub(super) fn tab_names(tabs: &[Tab], platforms: &BTreeMap<String, String>) -> Vec<TabName> {
-    let mut generic = 0;
-    tabs.iter()
-        .map(|tab| {
-            let held = connections(tab);
-            if let [only] = held.as_slice() {
-                return TabName {
-                    name: base(only).to_string(),
-                    platform: platforms.get(&only.connection).cloned().unwrap_or_default(),
-                    single: true,
-                };
-            }
-            generic += 1;
-            let name = if generic == 1 {
-                lang::tr("Workspace")
-            } else {
-                lang::tr_args("Workspace ({})", &[&generic])
-            };
-            TabName {
-                name,
-                platform: String::new(),
-                single: false,
-            }
-        })
-        .collect()
+/// The name of a workspace's header.
+pub(super) fn workspace_name(tab: &Tab) -> String {
+    if tab.number <= 1 {
+        lang::tr("Workspace")
+    } else {
+        lang::tr_args("Workspace ({})", &[&tab.number])
+    }
 }
 
 #[cfg(test)]
@@ -125,17 +75,9 @@ mod tests {
         tab
     }
 
-    fn names(tabs: &[Tab]) -> Vec<String> {
-        tab_names(tabs, &BTreeMap::new())
-            .into_iter()
-            .map(|tab| tab.name)
-            .collect()
-    }
-
     #[test]
     fn one_block_is_named_after_its_connection() {
         let tabs = [tab("t", vec![block("b1", "c1", "prod")])];
-        assert_eq!(names(&tabs), ["prod"]);
         assert_eq!(block_label(&tabs[0].blocks[0]), "prod");
     }
 
@@ -147,8 +89,6 @@ mod tests {
         )];
         let labels: Vec<_> = tabs[0].blocks.iter().map(block_label).collect();
         assert_eq!(labels, ["prod", "prod (2)"]);
-        // Still one connection, so the workspace keeps that connection's name.
-        assert_eq!(names(&tabs), ["prod"]);
     }
 
     #[test]
@@ -164,35 +104,15 @@ mod tests {
     }
 
     #[test]
-    fn two_connections_make_a_workspace_and_the_next_is_numbered() {
-        let two = || vec![block("b1", "c1", "prod"), block("b2", "c2", "db")];
-        let tabs = [
-            tab("a", two()),
-            tab("b", vec![block("b3", "c1", "prod")]),
-            tab("c", two()),
-        ];
-        assert_eq!(names(&tabs), ["Workspace", "prod", "Workspace (2)"]);
-    }
-
-    #[test]
-    fn an_empty_tab_is_a_workspace() {
-        assert_eq!(names(&[tab("a", vec![])]), ["Workspace"]);
-    }
-
-    #[test]
-    fn the_platform_follows_a_single_connection_only() {
-        let platforms = BTreeMap::from([("c1".to_string(), "debian".to_string())]);
-        let tabs = [
-            tab("a", vec![block("b1", "c1", "prod")]),
-            tab(
-                "b",
-                vec![block("b2", "c1", "prod"), block("b3", "c2", "db")],
-            ),
-        ];
-        let shown = tab_names(&tabs, &platforms);
-        assert_eq!(shown[0].platform, "debian");
-        assert!(shown[0].single);
-        assert_eq!(shown[1].platform, "");
-        assert!(!shown[1].single);
+    fn a_workspace_keeps_the_number_it_was_born_with() {
+        let mut first = tab("a", vec![block("b1", "c1", "prod")]);
+        let mut third = tab("c", vec![block("b2", "c2", "db")]);
+        first.number = 1;
+        third.number = 3;
+        assert_eq!(workspace_name(&first), "Workspace");
+        assert_eq!(workspace_name(&third), "Workspace (3)");
+        // What it holds never renames it.
+        assert!(third.add(block("b3", "c3", "cache"), (1280, 720)).is_ok());
+        assert_eq!(workspace_name(&third), "Workspace (3)");
     }
 }

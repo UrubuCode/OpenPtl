@@ -1,42 +1,52 @@
-//! The remote text editor, wired to the `FileStore`.
+//! The remote text editor: the document, and what happens to it.
 //!
-//! The editor lives here and not in the block because the block is a view: Slint
-//! receives only the already rasterized image and returns keys and clicks. One
-//! editor at a time, on purpose — opening two would need one per session, and that
-//! waits for the per-session state the rest of the workspace also waits for.
+//! The editor lives here and not in a view because a view is replaceable: Slint
+//! receives only the already rasterized image and returns keys and clicks, and the
+//! same document is shown by a block of the workspace or by the editor's own
+//! window (`editor_host.rs`, `editor_window.rs`). One document at a time, on
+//! purpose: several files are the editor's tabs, which do not exist yet.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::sync::Arc;
 
-use cosmic_text::Color;
-use slint::{ComponentHandle, Image, Model, Rgba8Pixel, SharedPixelBuffer};
+use slint::{ComponentHandle, Weak};
 
-use super::{AppWindow, BlockKind, FileStore, Theme, WorkspaceStore};
+use super::editor_draw::draw;
+use super::editor_host::{self, Ask};
+use super::editor_save::save;
+use super::{AppWindow, BlockKind, EditorStore, FileStore, SettingsStore, WorkspaceStore};
 use crate::backend::Backend;
 use crate::lang;
-use crate::libs::editor::{Palette, Requests, TextEditor, Ticket};
+use crate::libs::editor::{Requests, TextEditor};
+use crate::libs::preferences;
 
 thread_local! {
-    static OPEN: RefCell<Option<TextEditor>> = const { RefCell::new(None) };
+    pub(super) static OPEN: RefCell<Option<TextEditor>> = const { RefCell::new(None) };
+    /// The file the user asked for last: session AND path, plus a serial. Saving
+    /// writes THERE, and a read that arrives for anything else is discarded.
+    pub(super) static REQUESTS: RefCell<Requests> = RefCell::new(Requests::default());
+    /// A save is on its way; a second one would race the first.
+    pub(super) static SAVING: Cell<bool> = const { Cell::new(false) };
+    /// Finish the pending question when the save in flight succeeds.
+    pub(super) static CLOSE_AFTER_SAVE: Cell<bool> = const { Cell::new(false) };
     /// The size the view measured last.
     ///
     /// Kept here because the measurement arrives while the file is still being read:
     /// without it, the editor would be born with zero area and the first paint would
     /// come out empty until the user touched the window.
-    /// The file the user asked for last: session AND path, plus a serial. Saving
-    /// writes THERE, and a read that arrives for anything else is discarded.
-    static REQUESTS: RefCell<Requests> = RefCell::new(Requests::default());
-    /// A save is on its way; a second one would race the first.
-    static SAVING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// Close the editor when the save in flight succeeds.
-    static CLOSE_AFTER_SAVE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    static LAST_SIZE: std::cell::Cell<(u32, u32, f32)> = const { std::cell::Cell::new((0, 0, 1.0)) };
+    static LAST_SIZE: Cell<(u32, u32, f32)> = const { Cell::new((0, 0, 1.0)) };
 }
 
 /// The editor's font body, in pixels.
 const FONT_SIZE: f32 = 14.0;
 
 pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
+    bind_store(
+        &window.global::<EditorStore>(),
+        window.as_weak(),
+        Arc::clone(&backend),
+    );
+
     let handle = window.as_weak();
     let facade = Arc::clone(&backend);
     window
@@ -48,98 +58,156 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
             open(&window, Arc::clone(&facade), &session, &path);
         });
 
-    super::editor_input::bind(window, Arc::clone(&backend));
-
+    // Where the editor opens is a setting, and changing it moves a file that is
+    // already open: the person who flips it expects to see the effect.
+    let store = window.global::<SettingsStore>();
+    store.set_editor_as_block(preferences::load().editor_as_block);
     let handle = window.as_weak();
     let facade = Arc::clone(&backend);
-    window
-        .global::<FileStore>()
-        .on_editor_save_requested(move || {
-            let Some(window) = handle.upgrade() else {
-                return;
-            };
-            save(&window, &facade, false);
-        });
+    store.on_editor_as_block_chosen(move |as_block| {
+        let Some(window) = handle.upgrade() else {
+            return;
+        };
+        // Failing to store keeps the choice for this run: it is already on screen.
+        let _ = preferences::set_editor_as_block(as_block);
+        relocate(&window, &facade, as_block);
+    });
 
-    let handle = window.as_weak();
-    let facade = Arc::clone(&backend);
-    window
-        .global::<FileStore>()
-        .on_editor_save_and_close_requested(move || {
-            let Some(window) = handle.upgrade() else {
-                return;
-            };
-            save(&window, &facade, true);
-        });
-
+    // Alt+F4 and the taskbar close the window without going through our button.
     let handle = window.as_weak();
     window
-        .global::<FileStore>()
-        .on_editor_close_cancelled(move || {
-            if let Some(window) = handle.upgrade() {
-                window
-                    .global::<FileStore>()
-                    .set_editor_close_block("".into());
-            }
-        });
-
-    let handle = window.as_weak();
-    window
-        .global::<FileStore>()
-        .on_editor_close_requested(move || {
-            let Some(window) = handle.upgrade() else {
-                return;
-            };
-            discard(&window);
+        .window()
+        .on_close_requested(move || match handle.upgrade() {
+            Some(window) if guard_quit(&window) => slint::CloseRequestResponse::KeepWindowShown,
+            _ => slint::CloseRequestResponse::HideWindow,
         });
 }
 
-/// Throws the open file away, and with it every answer still in flight. If a
-/// block close was waiting for this decision, it goes through now.
-fn discard(window: &AppWindow) {
-    let store = window.global::<FileStore>();
-    let waiting = store.get_editor_close_block();
-    reset(window);
-    if !waiting.is_empty() {
-        window
-            .global::<WorkspaceStore>()
-            .invoke_block_closed(waiting);
+/// Wires one window's `EditorStore`. Called for the main window and again for
+/// the editor's window: each has its own instance, and both answer the same way.
+pub(super) fn bind_store(store: &EditorStore, main: Weak<AppWindow>, backend: Arc<Backend>) {
+    super::editor_input::bind(store, main.clone(), Arc::clone(&backend));
+
+    let (handle, facade) = (main.clone(), Arc::clone(&backend));
+    store.on_save_requested(move || {
+        if let Some(window) = handle.upgrade() {
+            save(&window, &facade, false);
+        }
+    });
+
+    let (handle, facade) = (main.clone(), Arc::clone(&backend));
+    store.on_save_and_close_requested(move || {
+        if let Some(window) = handle.upgrade() {
+            save(&window, &facade, true);
+        }
+    });
+
+    let handle = main.clone();
+    store.on_close_cancelled(move || {
+        if let Some(window) = handle.upgrade() {
+            // A save already asked for must not finish what was just cancelled.
+            CLOSE_AFTER_SAVE.with(|flag| flag.set(false));
+            editor_host::set_ask(&window, Ask::None);
+        }
+    });
+
+    let (handle, facade) = (main.clone(), Arc::clone(&backend));
+    store.on_close_requested(move || {
+        if let Some(window) = handle.upgrade() {
+            let ask = editor_host::take_ask(&window);
+            proceed(&window, &facade, ask);
+        }
+    });
+
+    let (handle, facade) = (main.clone(), Arc::clone(&backend));
+    store.on_window_requested(move || {
+        if let Some(window) = handle.upgrade() {
+            relocate(&window, &facade, false);
+        }
+    });
+
+    let (handle, facade) = (main, backend);
+    store.on_dock_requested(move || {
+        if let Some(window) = handle.upgrade() {
+            relocate(&window, &facade, true);
+        }
+    });
+}
+
+/// Does what the answer to the question was waiting for.
+pub(super) fn proceed(window: &AppWindow, backend: &Arc<Backend>, ask: Ask) {
+    match ask {
+        Ask::None => reset(window),
+        Ask::Block(id) => {
+            reset(window);
+            // The block's own close now finds a clean editor and goes through.
+            window
+                .global::<WorkspaceStore>()
+                .invoke_block_closed(id.into());
+        }
+        Ask::Window => finish_window(window, backend),
+        Ask::Quit => {
+            reset(window);
+            super::editor_window::drop_window();
+            let _ = window.hide();
+        }
     }
 }
 
+/// The document is gone, and with it every answer still in flight.
 fn reset(window: &AppWindow) {
     OPEN.with(|slot| *slot.borrow_mut() = None);
     REQUESTS.with(|requests| requests.borrow_mut().cancel());
     CLOSE_AFTER_SAVE.with(|flag| flag.set(false));
-    let store = window.global::<FileStore>();
-    store.set_editor_path("".into());
-    store.set_editor_dirty(false);
-    store.set_editor_message("".into());
-    store.set_editor_loading(false);
-    store.set_editor_close_block("".into());
-    store.set_editor_surface(Image::default());
+    editor_host::clear(window);
+}
+
+/// Closes the editor's window, and the session if nothing else shows it.
+fn finish_window(window: &AppWindow, backend: &Arc<Backend>) {
+    let session = current_session();
+    reset(window);
+    super::editor_window::drop_window();
+    if let Some(session) = session {
+        super::session_release::retire(window, backend, &[(session, BlockKind::Editor)]);
+    }
+}
+
+/// The editor's own window asked to close (its button, Ctrl+W, Alt+F4).
+pub(super) fn window_close_requested(window: &AppWindow, backend: &Arc<Backend>) {
+    if is_dirty() {
+        editor_host::set_ask(window, Ask::Window);
+    } else {
+        finish_window(window, backend);
+    }
 }
 
 /// Called before a block goes away. Returns true when the close must wait.
 ///
 /// Closing an editor block with unsaved edits asks first; the choice comes back
-/// through `editor-close-requested` (discard), `editor-save-and-close-requested`
-/// or `editor-close-cancelled`. A clean editor is released on the spot.
+/// through `close-requested` (discard), `save-and-close-requested` or
+/// `close-cancelled`. A clean editor is released on the spot.
+///
+/// The block is looked up in the workspace model and not in the interface's rows:
+/// the rows hold only the tab on screen, and closing a tab that is not in front
+/// used to find nothing, drop the edits and leave the editor refusing every file.
 pub fn guard_close(window: &AppWindow, block_id: &str) -> bool {
-    let is_editor = window
-        .global::<WorkspaceStore>()
-        .get_blocks()
-        .iter()
-        .any(|block| block.id == block_id && block.kind == BlockKind::Editor);
-    if !is_editor {
+    let tab = super::workspace_flow::with_workspaces(|state| {
+        state.tabs.iter().find_map(|tab| {
+            tab.blocks
+                .iter()
+                .any(|block| block.id == block_id && block.kind == BlockKind::Editor)
+                .then(|| tab.id.clone())
+        })
+    });
+    let Some(tab) = tab else {
         return false;
-    }
+    };
 
-    let dirty = OPEN.with(|slot| slot.borrow().as_ref().is_some_and(|editor| editor.dirty()));
-    if dirty {
-        window
-            .global::<FileStore>()
-            .set_editor_close_block(block_id.into());
+    if is_dirty() {
+        // The question is drawn inside the block, so the tab that holds it has to
+        // be the one on screen.
+        activate_tab(window, &tab);
+        editor_host::set_ask(window, Ask::Block(block_id.to_string()));
         return true;
     }
 
@@ -147,12 +215,48 @@ pub fn guard_close(window: &AppWindow, block_id: &str) -> bool {
     false
 }
 
-/// Opens a remote file in the editor and creates the block that shows it.
+/// Called before the application closes. Returns true when it must wait.
+pub fn guard_quit(window: &AppWindow) -> bool {
+    if is_dirty() {
+        editor_host::set_ask(window, Ask::Quit);
+        reveal(window);
+        return true;
+    }
+    // The editor's window does not outlive the application: it would keep the
+    // process alive with nothing else on screen.
+    super::editor_window::drop_window();
+    false
+}
+
+fn activate_tab(window: &AppWindow, tab: &str) {
+    super::workspace_flow::STATE.with(|state| state.borrow_mut().active = tab.to_string());
+    super::workspace_flow::publish(window);
+}
+
+/// Brings the editor in front: its window, or the tab that holds its block.
+pub(super) fn reveal(window: &AppWindow) {
+    if super::editor_window::show() {
+        return;
+    }
+    let tab = super::workspace_flow::with_workspaces(|state| {
+        state.tabs.iter().find_map(|tab| {
+            tab.blocks
+                .iter()
+                .any(|block| block.kind == BlockKind::Editor)
+                .then(|| tab.id.clone())
+        })
+    });
+    if let Some(tab) = tab {
+        activate_tab(window, &tab);
+    }
+}
+
+/// Opens a remote file in the editor.
 fn open(window: &AppWindow, backend: Arc<Backend>, session: &str, path: &str) {
     // Double click obeys the choice in Settings. Always opening in the built-in one
     // would force whoever prefers their own editor to go through the menu every
     // time, which is the friction the preference exists to remove.
-    let preferred = crate::libs::preferences::load().editor;
+    let preferred = preferences::load().editor;
     if !preferred.is_empty() {
         super::external_edit_flow::open_with(window, &backend, session, path, &preferred);
         return;
@@ -161,44 +265,51 @@ fn open(window: &AppWindow, backend: Arc<Backend>, session: &str, path: &str) {
     open_internal(window, backend, session, path)
 }
 
-/// Opens in the built-in editor.
+/// Opens in the built-in editor, in the place the setting says.
 fn open_internal(window: &AppWindow, backend: Arc<Backend>, session: &str, path: &str) {
     let session = session.to_string();
-    let store = window.global::<FileStore>();
 
     // One editor, one file: opening another over unsaved edits would throw them away
     // without a word.
-    if OPEN.with(|slot| slot.borrow().as_ref().is_some_and(|editor| editor.dirty())) {
+    if is_dirty() {
         super::files_ops::report(
             window,
             &session,
             lang::tr("Save or close the file that is open in the editor first."),
         );
+        reveal(window);
+        return;
+    }
+
+    // The file that is already open: show it instead of reading it again.
+    let same = REQUESTS.with(|requests| {
+        requests
+            .borrow()
+            .current()
+            .is_some_and(|ticket| ticket.session == session && ticket.path == path)
+    });
+    if same && OPEN.with(|slot| slot.borrow().is_some()) {
+        reveal(window);
         return;
     }
 
     let ticket = REQUESTS.with(|requests| requests.borrow_mut().begin(&session, path));
+    OPEN.with(|slot| *slot.borrow_mut() = None);
 
-    // The block opens NOW. Reading a file over SSH takes as long as the network
+    // The editor opens NOW. Reading a file over SSH takes as long as the network
     // takes, and waiting here froze the whole window with nothing on screen saying
     // the double click had registered.
-    OPEN.with(|slot| *slot.borrow_mut() = None);
-    store.set_editor_path(path.into());
-    store.set_editor_dirty(false);
-    store.set_editor_message("".into());
-    store.set_editor_loading(true);
-    store.set_editor_surface(slint::Image::default());
-
-    let name = path.rsplit('/').next().unwrap_or(path);
-    let connection = backend.session_profile(&session).unwrap_or_default();
-    let saved = super::workspace_flow::connection_name(&backend, &connection);
-    super::workspace_flow::open_session_block(
+    editor_host::clear(window);
+    editor_host::update(window, |view| {
+        view.path = path.to_string();
+        view.loading = true;
+    });
+    host(
         window,
+        &backend,
         &session,
-        name,
-        &connection,
-        &saved,
-        BlockKind::Editor,
+        path,
+        preferences::load().editor_as_block,
     );
 
     let handle = window.as_weak();
@@ -212,8 +323,7 @@ fn open_internal(window: &AppWindow, backend: Arc<Backend>, session: &str, path:
             if !REQUESTS.with(|requests| requests.borrow().accepts(&ticket)) {
                 return;
             }
-            let store = window.global::<FileStore>();
-            store.set_editor_loading(false);
+            editor_host::update(&window, |view| view.loading = false);
 
             match outcome {
                 Ok(contents) => {
@@ -226,147 +336,114 @@ fn open_internal(window: &AppWindow, backend: Arc<Backend>, session: &str, path:
                     draw(&window);
                     let replaced = with_editor(|editor| editor.replaced()).unwrap_or(0);
                     if replaced > 0 {
-                        store.set_editor_message(
-                            lang::tr_args(
-                                "{} unsupported separator(s) shown as �; saving writes them that way",
-                                &[&replaced],
-                            )
-                            .into(),
+                        let note = lang::tr_args(
+                            "{} unsupported separator(s) shown as �; saving writes them that way",
+                            &[&replaced],
                         );
+                        editor_host::update(&window, |view| view.message = note);
                     }
                 }
-                // The refusal stays in the editor's own block: the user asked to open THIS
-                // file, and that is where they are looking.
-                Err(error) => store.set_editor_message(format!("{error}").into()),
+                // The refusal stays in the editor's own view: the user asked to open
+                // THIS file, and that is where they are looking.
+                Err(error) => {
+                    editor_host::update(&window, |view| view.message = format!("{error}"))
+                }
             }
         });
     });
 }
 
-/// Writes the file back, off the interface thread.
-pub(super) fn save(window: &AppWindow, backend: &Arc<Backend>, then_close: bool) {
-    let store = window.global::<FileStore>();
-    if SAVING.with(|flag| flag.get()) {
-        return;
+/// Puts the editor where it belongs: in its window, or as the one block.
+///
+/// Moving is destroying one host and building the other; the document stays in
+/// Rust, so nothing is lost. There is never a block AND a window, and never two
+/// blocks: the picture is made for ONE size, and two views of one document were
+/// the first defect this editor had.
+fn host(window: &AppWindow, backend: &Arc<Backend>, session: &str, path: &str, as_block: bool) {
+    let released = if as_block {
+        super::editor_window::drop_window();
+        let released = remove_editor_blocks();
+        let name = path.rsplit('/').next().unwrap_or(path);
+        let connection = backend.session_profile(session).unwrap_or_default();
+        let saved = super::workspace_flow::connection_name(backend, &connection);
+        super::workspace_flow::open_session_block(
+            window,
+            session,
+            name,
+            &connection,
+            &saved,
+            BlockKind::Editor,
+        );
+        released
+    } else {
+        let released = remove_editor_blocks();
+        super::editor_window::open(window, backend);
+        super::workspace_flow::publish(window);
+        released
+    };
+    editor_host::push(window);
+    // Only now: the new host references the session, so it survives the old one.
+    if !released.is_empty() {
+        super::session_release::retire(window, backend, &released);
     }
+}
+
+/// Takes every editor block out of every tab. They are dropped without asking:
+/// the caller has already made sure nothing is unsaved, or is moving the document.
+fn remove_editor_blocks() -> Vec<(String, BlockKind)> {
+    super::workspace_flow::STATE.with(|state| {
+        let mut state = state.borrow_mut();
+        let mut released = Vec::new();
+        for tab in state.tabs.iter_mut() {
+            let ids: Vec<String> = tab
+                .blocks
+                .iter()
+                .filter(|block| block.kind == BlockKind::Editor)
+                .map(|block| block.id.clone())
+                .collect();
+            for id in ids {
+                if let Some(block) = tab.remove(&id) {
+                    released.push((block.session, block.kind));
+                }
+            }
+        }
+        released
+    })
+}
+
+/// Moves the open document to a block or to the window. Does nothing when there
+/// is no document, or it is already there.
+pub(super) fn relocate(window: &AppWindow, backend: &Arc<Backend>, as_block: bool) {
     let Some(ticket) = REQUESTS.with(|requests| requests.borrow().current().cloned()) else {
         return;
     };
-    let Some((text, state)) = with_editor(|editor| editor.snapshot()) else {
-        return;
-    };
-
-    SAVING.with(|flag| flag.set(true));
-    CLOSE_AFTER_SAVE.with(|flag| flag.set(then_close));
-    store.set_editor_message(lang::tr("Saving...").into());
-
-    let backend = Arc::clone(backend);
-    let handle = window.as_weak();
-    std::thread::spawn(move || {
-        let outcome = backend.sftp_write_text(&ticket.session, &ticket.path, &text);
-        let _ = handle.upgrade_in_event_loop(move |window| {
-            SAVING.with(|flag| flag.set(false));
-            finish_save(
-                &window,
-                &ticket,
-                state,
-                outcome.map_err(|error| error.to_string()),
-            );
-        });
-    });
-}
-
-fn finish_save(window: &AppWindow, ticket: &Ticket, state: u64, outcome: Result<(), String>) {
-    // Another file took the editor over meanwhile: this result is about a document
-    // that is no longer on screen.
-    if !REQUESTS.with(|requests| requests.borrow().accepts(ticket)) {
+    if as_block == !editor_host::windowed() {
         return;
     }
-    let store = window.global::<FileStore>();
-    let close = CLOSE_AFTER_SAVE.with(|flag| flag.replace(false));
-
-    match outcome {
-        Ok(()) => {
-            let dirty = OPEN.with(|slot| {
-                let mut slot = slot.borrow_mut();
-                let editor = slot.as_mut()?;
-                editor.mark_saved(state);
-                Some(editor.dirty())
-            });
-            store.set_editor_dirty(dirty.unwrap_or(false));
-            store.set_editor_message(lang::tr("Saved.").into());
-            if close && dirty == Some(false) {
-                discard(window);
-            } else {
-                store.set_editor_close_block("".into());
-            }
-        }
-        // The write truncates first, so a failure halfway can leave the remote file
-        // cut short. The edits stay here, marked as modified.
-        Err(error) => {
-            store.set_editor_close_block("".into());
-            store.set_editor_message(
-                lang::tr_args(
-                    "Could not save: {}. The file on the server may be incomplete; your edits are still here.",
-                    &[&error],
-                )
-                .into(),
-            );
-        }
-    }
+    // A question about closing the old host means nothing to the new one.
+    CLOSE_AFTER_SAVE.with(|flag| flag.set(false));
+    editor_host::set_ask(window, Ask::None);
+    host(window, backend, &ticket.session, &ticket.path, as_block);
+    draw(window);
 }
 
-/// Rasterizes the editor and publishes the image.
-pub(super) fn draw(window: &AppWindow) {
-    let palette = palette(window);
-    let store = window.global::<FileStore>();
-
-    let dark = window.global::<Theme>().get_dark();
-
-    OPEN.with(|slot| {
-        let mut slot = slot.borrow_mut();
-        let Some(editor) = slot.as_mut() else {
-            return;
-        };
-
-        // The highlighting follows the theme: switching to light with the dark colours
-        // would leave the comments unreadable on white paper.
-        editor.set_dark(dark);
-
-        let (width, height) = editor.size();
-        if width == 0 || height == 0 {
-            return;
-        }
-
-        let mut buffer = SharedPixelBuffer::<Rgba8Pixel>::new(width, height);
-        editor.render_into(palette, buffer.make_mut_bytes());
-        store.set_editor_surface(Image::from_rgba8(buffer));
-        store.set_editor_dirty(editor.dirty());
-
-        let (line, column) = editor.cursor();
-        store.set_editor_cursor(format!("{line}:{column}").into());
-    });
+fn is_dirty() -> bool {
+    OPEN.with(|slot| slot.borrow().as_ref().is_some_and(|editor| editor.dirty()))
 }
 
-/// The editor's colours, taken from the theme in force.
-fn palette(window: &AppWindow) -> Palette {
-    let theme = window.global::<Theme>();
-    Palette {
-        background: to_color(theme.get_terminal_bg()),
-        text: to_color(theme.get_terminal_fg()),
-        cursor: to_color(theme.get_accent()),
-        // The selection is translucent: opaque, it would erase the highlighting underneath.
-        selection: with_alpha(to_color(theme.get_accent()), 110),
-        selected_text: to_color(theme.get_text_primary()),
-    }
+/// The session of the open document.
+fn current_session() -> Option<String> {
+    REQUESTS.with(|requests| {
+        requests
+            .borrow()
+            .current()
+            .map(|ticket| ticket.session.clone())
+    })
 }
 
-fn to_color(color: slint::Color) -> Color {
-    Color::rgba(color.red(), color.green(), color.blue(), color.alpha())
-}
-
-fn with_alpha(color: Color, alpha: u8) -> Color {
-    Color::rgba(color.r(), color.g(), color.b(), alpha)
+/// Whether the editor's window is the one showing `session`'s file.
+pub(super) fn window_holds(session: &str) -> bool {
+    editor_host::windowed() && current_session().as_deref() == Some(session)
 }
 
 /// Runs `f` on the open editor, if there is one.

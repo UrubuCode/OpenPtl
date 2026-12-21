@@ -1,0 +1,79 @@
+import { Theme } from "theme/tokens.slint";
+import { BlockKind } from "models/workspace.slint";
+import { BlockTitleBar } from "components/block-titlebar.slint";
+import { EditorView } from "components/editor-view.slint";
+import { EditorStore } from "state/editor.slint";
+
+/// The text editor in a window of its own: the default home of the editor.
+///
+/// It is not a `BlockWindow`. That one is keyed by session, ends the session
+/// when it closes and is fed by property for one session; the editor is not the
+/// view of a session. This window hosts the same `EditorView` a block does, and
+/// reads its own instance of `EditorStore` — **globals are not shared between
+/// windows**, so Rust writes the document into this instance exactly as it
+/// writes it into the main window's when the editor is a block.
+export component EditorWindow inherits Window {
+    /// Not called `maximized` because `Window` already has one built in.
+    in property <bool> chrome-maximized: false;
+
+    callback drag-started();
+    callback dragged(length, length);
+    callback minimize-requested();
+    callback maximize-toggled();
+    callback close-requested();
+    callback reattach-requested();
+
+    title: EditorStore.path == "" ? "OpenPtl" : EditorStore.path;
+    background: transparent;
+    // No system frame, like every other window of the product: the bar below
+    // does what the frame would.
+    no-frame: true;
+    preferred-width: 920px;
+    preferred-height: 640px;
+    min-width: 420px;
+    min-height: 240px;
+
+    Rectangle {
+        background: Theme.surface;
+        border-radius: root.chrome-maximized ? 0px : Theme.window-radius;
+        border-width: root.chrome-maximized ? 0px : 1px;
+        border-color: Theme.border;
+        clip: true;
+
+        VerticalLayout {
+            BlockTitleBar {
+                vertical-stretch: 0;
+                compact: true;
+                label: EditorStore.path;
+                kind: BlockKind.editor;
+                back-label: @tr("Show as a block");
+                chrome-maximized: root.chrome-maximized;
+                drag-started => { root.drag-started(); }
+                dragged(dx, dy) => { root.dragged(dx, dy); }
+                minimize-requested => { root.minimize-requested(); }
+                maximize-toggled => { root.maximize-toggled(); }
+                close-requested => { root.close-requested(); }
+                reattach-requested => { root.reattach-requested(); }
+            }
+
+            // Every key is the editor's here, so the one shortcut the panel would
+            // have given it, closing, is wired by hand: the editor refuses Ctrl+W
+            // and the key comes up to this scope.
+            FocusScope {
+                vertical-stretch: 1;
+                focus-on-click: false;
+                key-pressed(event) => {
+                    if event.modifiers.control && (event.text.to-lowercase() == "w" || event.text == "\u{17}") {
+                        root.close-requested();
+                        return accept;
+                    }
+                    return reject;
+                }
+
+                EditorView {
+                    active: true;
+                }
+            }
+        }
+    }
+}

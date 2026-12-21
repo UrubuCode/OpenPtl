@@ -6,6 +6,7 @@ import { UiSelect } from "../components/select.slint";
 import { SettingsStore } from "../state/settings.slint";
 import { SessionStore } from "../state/session.slint";
 import { UiButton } from "../components/button.slint";
+import { UiToggle } from "../components/toggle.slint";
 
 /// The colour theme.
 ///
@@ -141,6 +142,20 @@ export component EditorSection inherits VerticalLayout {
 
     Text {
         text: @tr("Applies to a double click in the browser. The right-click menu still offers them all.");
+        font-size: Type.caption;
+        color: Theme.text-muted;
+        wrap: word-wrap;
+    }
+
+    // The built-in editor opens in a window of its own unless this is on. A file
+    // that is already open moves as soon as it is flipped.
+    UiToggle {
+        label: @tr("Open the built-in editor as a block in the workspace");
+        checked <=> SettingsStore.editor-as-block;
+        toggled => { SettingsStore.editor-as-block-chosen(SettingsStore.editor-as-block); }
+    }
+    Text {
+        text: @tr("By default it opens in a window of its own, with the whole keyboard to itself.");
         font-size: Type.caption;
         color: Theme.text-muted;
         wrap: word-wrap;

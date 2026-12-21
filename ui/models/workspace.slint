@@ -3,15 +3,24 @@
 /// A new variant goes at the END, never in the middle.
 export enum BlockKind { terminal, files, editor, agent, combined }
 
+/// One block tab inside a workspace group on the title bar.
+export struct BarBlock {
+    id: string,
+    kind: BlockKind,
+    /// The connection's name, with an ordinal when it repeats in this workspace.
+    label: string,
+    /// Platform id of its connection; empty while unknown or for an AI screen.
+    platform: string,
+}
+
+/// A workspace, drawn on the title bar as a group: a header, then its blocks.
 export struct WorkspaceTab {
     id: string,
-    /// Computed in Rust from the blocks: the connection name, or `Workspace`.
+    /// `Workspace N`, N fixed when the workspace is created.
     name: string,
-    /// Platform id of the connection, when the tab holds exactly one and it is
-    /// known. Empty otherwise.
-    platform: string,
-    /// The tab holds exactly one connection (its icon is a server, not a workspace).
-    single: bool,
+    /// The group is folded: `blocks` is empty then, and the bar shows the header alone.
+    collapsed: bool,
+    blocks: [BarBlock],
 }
 
 /// A block inside the canvas of a workspace. The geometry lives in Rust: in a

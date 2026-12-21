@@ -2,41 +2,44 @@ import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
 import { UiIcon, Icons } from "icon.slint";
 
-/// One tab of either bar: the workspaces on the title bar and the blocks on
-/// the bar under it. Pure: the caller says what it shows and which buttons it
-/// carries, so the two bars cannot drift apart in size or look.
+/// One tab of the title bar: a workspace's header or one of its blocks. Pure:
+/// the caller says what it shows and how wide it is, so every tab on the bar
+/// shares one look.
 ///
-/// Height and icon come from `Theme.tab-height`, the one token to adjust.
+/// The width comes from the caller (`tab-width`). It used to come from the
+/// label's minimum width, which for an eliding `Text` is the width of "…": a
+/// tab could be drawn showing nothing else. Now the strip owns the sizing rule
+/// and the label simply takes what is left.
+///
+/// Selected is a weak grey, not the accent: the bar is chrome, and a blue tab
+/// competed with the terminal under it.
 export component BarTab inherits Rectangle {
     in property <string> label;
     in property <image> icon;
     /// Colour of the icon. A platform mark brings its own brand colour, so the
     /// caller decides; passing nothing leaves the usual active/muted tint.
-    in property <color> icon-tint: root.active ? Theme.accent-bright : Theme.text-muted;
+    in property <color> icon-tint: root.active ? Theme.text-primary : Theme.text-muted;
     in property <bool> active: false;
     in property <bool> closable: true;
-    /// Shows the "open in its own window" button.
-    in property <bool> detachable: false;
+    in property <length> tab-width: 160px;
+    /// A workspace header: wears a fold arrow and a heavier label.
+    in property <bool> group: false;
+    in property <bool> collapsed: false;
     callback selected();
     callback closed();
-    callback detached();
 
-    // Room for the icon, the label and the buttons that are shown.
-    width: label.min-width + Theme.tab-icon + 36px
-        + (root.closable ? 24px : 0px) + (root.detachable ? 24px : 0px);
+    width: root.tab-width;
     height: Theme.tab-height;
     border-radius: Theme.radius-sm;
-    background: root.active ? Theme.accent.with-alpha(0.14)
+    background: root.active ? Theme.surface-hover
         : touch.has-hover ? Theme.surface
         : transparent;
-    border-width: 1px;
-    border-color: root.active ? Theme.accent.with-alpha(0.5) : transparent;
-    animate background, border-color {
+    animate background {
         duration: Theme.motion-fast;
         easing: Theme.ease-smooth;
     }
 
-    // Before the content: after it, this area would cover the buttons.
+    // Before the content: after it, this area would cover the close button.
     touch := TouchArea {
         mouse-cursor: MouseCursor.pointer;
         clicked => { root.selected(); }
@@ -47,6 +50,16 @@ export component BarTab inherits Rectangle {
         padding-right: Theme.space-xs;
         spacing: Theme.space-sm;
 
+        if root.group: UiIcon {
+            width: 12px;
+            height: 12px;
+            y: (parent.height - self.height) / 2;
+            source: Icons.chevron-down;
+            tint: Theme.text-muted;
+            transform-rotation: root.collapsed ? -90deg : 0deg;
+            animate transform-rotation { duration: Theme.motion-fast; }
+        }
+
         UiIcon {
             width: Theme.tab-icon;
             height: Theme.tab-icon;
@@ -55,35 +68,14 @@ export component BarTab inherits Rectangle {
             tint: root.icon-tint;
         }
 
-        label := Text {
+        Text {
             horizontal-stretch: 1;
             text: root.label;
             vertical-alignment: center;
             font-size: Type.body;
-            font-weight: root.active ? Type.weight-medium : Type.weight-regular;
-            color: root.active ? Theme.accent-bright : Theme.text-muted;
+            font-weight: root.group || root.active ? Type.weight-medium : Type.weight-regular;
+            color: root.active ? Theme.text-primary : Theme.text-secondary;
             overflow: elide;
-        }
-
-        if root.detachable: Rectangle {
-            width: 22px;
-            height: 22px;
-            y: (parent.height - self.height) / 2;
-            border-radius: Theme.radius-sm;
-            background: detach-touch.has-hover ? Theme.surface-hover : transparent;
-            animate background { duration: Theme.motion-fast; }
-
-            UiIcon {
-                width: 13px;
-                height: 13px;
-                source: Icons.detach;
-                tint: root.active ? Theme.accent-bright : Theme.text-muted;
-            }
-
-            detach-touch := TouchArea {
-                mouse-cursor: MouseCursor.pointer;
-                clicked => { root.detached(); }
-            }
         }
 
         if root.closable: Rectangle {
@@ -98,9 +90,7 @@ export component BarTab inherits Rectangle {
                 width: 12px;
                 height: 12px;
                 source: Icons.close;
-                tint: close-touch.has-hover ? Theme.text-on-accent
-                    : root.active ? Theme.accent-bright
-                    : Theme.text-muted;
+                tint: close-touch.has-hover ? Theme.text-on-accent : Theme.text-muted;
             }
 
             close-touch := TouchArea {

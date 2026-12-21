@@ -26,6 +26,7 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
     bind_blocks(window, backend);
     bind_canvas(window);
     super::workspace_actions::bind(window);
+    super::workspace_bar::bind(window);
     super::workspace_free::bind(window);
     super::workspace_grid_flow::bind(window);
 
@@ -51,7 +52,15 @@ fn bind_tabs(window: &AppWindow, backend: Arc<Backend>) {
         .global::<WorkspaceStore>()
         .on_tab_selected(move |id| {
             if let Some(window) = handle.upgrade() {
-                STATE.with(|state| state.borrow_mut().active = id.to_string());
+                STATE.with(|state| {
+                    let mut state = state.borrow_mut();
+                    state.active = id.to_string();
+                    // Opening a workspace unfolds its group: the click that
+                    // chose it is also the one that asks to see it.
+                    if let Some(tab) = state.tabs.iter_mut().find(|tab| tab.id == id.as_str()) {
+                        tab.collapsed = false;
+                    }
+                });
                 publish(&window);
             }
         });
@@ -246,8 +255,10 @@ pub(super) fn active_tab_mut(state: &mut Workspaces) -> Option<&mut Tab> {
 /// a workspace's own format across runs belongs to saving workspaces (step 5).
 fn new_tab(state: &mut Workspaces) -> Tab {
     let id = state.next_id("tab");
-    // Its name is not kept: it follows the blocks (`workspace_names`).
-    Tab::new(id, !preferences::load().workspace_free)
+    // Its number is kept; the bar shows what it holds beside the header.
+    let mut tab = Tab::new(id, !preferences::load().workspace_free);
+    tab.number = state.next_tab_number();
+    tab
 }
 
 /// Gives a block that found no cell a workspace of its own. Never drops it: an

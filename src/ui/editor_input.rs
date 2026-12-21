@@ -9,11 +9,14 @@ use std::cell::Cell;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use slint::{ComponentHandle, Weak};
+use slint::Weak;
 
 use super::clipboard;
-use super::editor_flow::{draw, save, set_last_size, with_editor};
-use super::{AppWindow, FileStore};
+use super::editor_draw::draw;
+use super::editor_flow::{set_last_size, with_editor};
+use super::editor_host;
+use super::editor_save::save;
+use super::{AppWindow, EditorStore};
 use crate::backend::{Backend, EDITOR_MAX_BYTES};
 use crate::lang;
 use crate::libs::editor::{to_command, Command, Refused};
@@ -27,68 +30,61 @@ thread_local! {
 /// refreshes, and each paint rasterizes the whole area.
 const FRAME: Duration = Duration::from_millis(16);
 
-pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
-    let handle = window.as_weak();
-    window
-        .global::<FileStore>()
-        .on_editor_resized(move |width, height, scale| {
-            let Some(window) = handle.upgrade() else {
-                return;
-            };
-            let (width, height) = (width.max(1) as u32, height.max(1) as u32);
-            set_last_size(width, height, scale);
-            with_editor(|editor| editor.resize(width, height, scale));
-            draw(&window);
-        });
+/// Wires the input of one window's `EditorStore`. `main` is the main window: the
+/// document is written to whichever window hosts it, found from there.
+pub fn bind(store: &EditorStore, main: Weak<AppWindow>, backend: Arc<Backend>) {
+    let handle = main.clone();
+    store.on_resized(move |width, height, scale| {
+        let Some(window) = handle.upgrade() else {
+            return;
+        };
+        let (width, height) = (width.max(1) as u32, height.max(1) as u32);
+        set_last_size(width, height, scale);
+        with_editor(|editor| editor.resize(width, height, scale));
+        draw(&window);
+    });
 
-    let handle = window.as_weak();
-    window
-        .global::<FileStore>()
-        .on_editor_key_pressed(move |text, ctrl, alt, shift| {
-            let Some(window) = handle.upgrade() else {
-                return false;
-            };
-            // A key that is not in the editor's table is not accepted: it goes
-            // on to the application's shortcuts.
-            let Some(command) = to_command(&text, ctrl, alt, shift) else {
-                return false;
-            };
-            run(&window, &backend, command);
-            true
-        });
+    let handle = main.clone();
+    store.on_key_pressed(move |text, ctrl, alt, shift| {
+        let Some(window) = handle.upgrade() else {
+            return false;
+        };
+        // A key that is not in the editor's table is not accepted: it goes
+        // on to the application's shortcuts.
+        let Some(command) = to_command(&text, ctrl, alt, shift) else {
+            return false;
+        };
+        run(&window, &backend, command);
+        true
+    });
 
-    let handle = window.as_weak();
-    window
-        .global::<FileStore>()
-        .on_editor_pointer(move |action, x, y, mods| {
-            let Some(window) = handle.upgrade() else {
-                return;
-            };
-            let now = Instant::now();
-            let shift = mods & 1 != 0;
-            match action.as_str() {
-                "press" => {
-                    with_editor(|editor| editor.press(x, y, shift, now));
-                    draw(&window);
-                }
-                "drag" => {
-                    with_editor(|editor| editor.drag(x, y));
-                    schedule_draw(&handle);
-                }
-                "release" => {
-                    with_editor(|editor| editor.release());
-                }
-                _ => {}
+    let handle = main.clone();
+    store.on_pointer(move |action, x, y, mods| {
+        let Some(window) = handle.upgrade() else {
+            return;
+        };
+        let now = Instant::now();
+        let shift = mods & 1 != 0;
+        match action.as_str() {
+            "press" => {
+                with_editor(|editor| editor.press(x, y, shift, now));
+                draw(&window);
             }
-        });
+            "drag" => {
+                with_editor(|editor| editor.drag(x, y));
+                schedule_draw(&handle);
+            }
+            "release" => {
+                with_editor(|editor| editor.release());
+            }
+            _ => {}
+        }
+    });
 
-    let handle = window.as_weak();
-    window
-        .global::<FileStore>()
-        .on_editor_scrolled(move |delta| {
-            with_editor(|editor| editor.scroll(delta));
-            schedule_draw(&handle);
-        });
+    store.on_scrolled(move |delta| {
+        with_editor(|editor| editor.scroll(delta));
+        schedule_draw(&main);
+    });
 }
 
 fn run(window: &AppWindow, backend: &Arc<Backend>, command: Command) {
@@ -106,7 +102,7 @@ fn run(window: &AppWindow, backend: &Arc<Backend>, command: Command) {
 }
 
 fn message(window: &AppWindow, text: String) {
-    window.global::<FileStore>().set_editor_message(text.into());
+    editor_host::update(window, |view| view.message = text);
 }
 
 fn copy(window: &AppWindow) {

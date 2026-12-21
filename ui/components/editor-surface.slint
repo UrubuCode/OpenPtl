@@ -25,6 +25,9 @@ export component EditorSurface inherits Rectangle {
     /// The wheel, in physical pixels.
     callback scrolled(float);
     callback resized(int, int, float);
+    /// A click on the text. The block it sits in has to become the active one:
+    /// without this, Ctrl+W closed whichever block was active before.
+    callback pressed();
 
     public function focus-input() { input.focus(); }
 
@@ -55,8 +58,14 @@ export component EditorSurface inherits Rectangle {
     changed scale => { root.report(); }
     // The text is ready to be typed in as soon as it appears.
     changed grab-keys => { if root.grab-keys && !root.loading { input.focus(); } }
-    changed is-loading => { if !root.is-loading { input.focus(); } }
-    init => { root.report(); input.focus(); }
+    changed is-loading => { if !root.is-loading && root.grab-keys { input.focus(); } }
+    // Only the active view takes the keyboard. Taking it on every creation
+    // stole it from a terminal each time the workspace rebuilt its blocks, and
+    // what was typed into a shell (a sudo password) landed in the file.
+    init => {
+        root.report();
+        if root.grab-keys && !root.loading { input.focus(); }
+    }
 
     // One image pixel is one physical pixel: the logical size follows.
     Image {
@@ -92,6 +101,7 @@ export component EditorSurface inherits Rectangle {
             }
             if event.kind == PointerEventKind.down {
                 input.focus();
+                root.pressed();
                 root.pointer("press", root.text-x(self.mouse-x), root.text-y(self.mouse-y), event.modifiers.shift ? 1 : 0);
             } else if event.kind == PointerEventKind.up {
                 root.pointer("release", root.text-x(self.mouse-x), root.text-y(self.mouse-y), 0);

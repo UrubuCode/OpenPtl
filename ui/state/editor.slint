@@ -1,0 +1,46 @@
+/// The text editor: one document, shown either as a block or in its own window.
+///
+/// Its own global, and not part of `FileStore`, because the editor can live in
+/// a window of its own and **globals are not shared between windows**: the
+/// window has its own instance of this one, and Rust (`editor_flow.rs`) writes
+/// the same state into whichever window currently hosts the editor. Nothing
+/// else belongs here, so a window that shows the editor pulls in nothing else.
+///
+/// The picture is made for ONE size, so exactly one host is alive at a time.
+export global EditorStore {
+    in property <string> path;
+    in property <image> surface;
+    in property <bool> dirty;
+    in property <string> message;
+    /// "line:column", ready for the bar: building this in Slint would require
+    /// it to know how to count characters the way the editor counts them.
+    in property <string> cursor;
+    /// The content is still arriving from the server.
+    in property <bool> loading: false;
+    /// Set when the question "save, discard or cancel?" is up: the keys are not
+    /// the text's then. Empty when nothing is waiting.
+    in property <string> close-block;
+    /// This instance lives in the editor's own window and not in a block.
+    in property <bool> windowed: false;
+
+    /// Text, ctrl, alt, shift. True when the editor took the key; false lets it
+    /// go on to the application's shortcuts (Ctrl+W, Alt+1..9...).
+    callback key-pressed(string, bool, bool, bool) -> bool;
+    /// `press`, `drag` or `release`, with a position in PHYSICAL pixels from the
+    /// text's origin, and the modifiers (shift 1). Rust finds the character.
+    callback pointer(string, float, float, int);
+    /// How far the wheel moved, in physical pixels. The editor converts it into
+    /// lines: whoever knows the height of a line is whoever draws.
+    callback scrolled(float);
+    /// Width and height in physical pixels, and physical pixels per logical one.
+    callback resized(int, int, float);
+    callback save-requested();
+    /// Discard the open file (and finish whatever was waiting on the answer).
+    callback close-requested();
+    callback save-and-close-requested();
+    callback close-cancelled();
+    /// Move the editor out of its block, into a window of its own.
+    callback window-requested();
+    /// Move the editor out of its window, into a block of the workspace.
+    callback dock-requested();
+}

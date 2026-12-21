@@ -4,22 +4,17 @@ import { UiIcon, Icons } from "../components/icon.slint";
 import { UiButton, ButtonTone } from "../components/button.slint";
 import { WorkspaceBlock } from "../components/workspace-block.slint";
 import { WorkspaceStore } from "../state/workspace.slint";
-import { BlockTabs } from "../layout/block-tabs.slint";
 
-/// The second bar on top, the canvas under it. The canvas is what is reported to
-/// Rust as the area: a grid fills it exactly, the bar excluded.
+/// The canvas fills the page: the title bar is the only bar. It is what is reported to
+/// Rust as the area, and a grid fills it exactly.
 export component WorkspacePage inherits Rectangle {
 
     background: Theme.canvas;
 
-    BlockTabs {
-        y: 0px;
-        width: parent.width;
-    }
 
     canvas := Rectangle {
-    y: Theme.tabbar-height;
-    height: parent.height - Theme.tabbar-height;
+    y: 0px;
+    height: parent.height;
     clip: true;
 
     changed width => { WorkspaceStore.canvas-resized(self.width, self.height); }
@@ -90,7 +85,7 @@ export component WorkspacePage inherits Rectangle {
         }
     }
 
-    // Canvas menu, on right click. The second bar covers the common cases (open,
+    // Canvas menu, on right click. The title bar covers the common cases (open,
     // focus, format); the menu gathers the rest without spending a toolbar.
     ContextMenuArea {
         Menu {

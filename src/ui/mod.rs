@@ -14,8 +14,15 @@ mod detach_chrome;
 mod detach_files;
 mod detach_flow;
 mod dev_unlock;
+mod editor_chrome;
+mod editor_draw;
 mod editor_flow;
+mod editor_host;
 mod editor_input;
+mod editor_save;
+mod editor_window;
+#[cfg(test)]
+mod editor_window_tests;
 mod external_edit_flow;
 mod files_drag;
 #[cfg(test)]
@@ -64,6 +71,7 @@ mod update_flow;
 mod vault_look_flow;
 mod window_flow;
 mod workspace_actions;
+mod workspace_bar;
 mod workspace_flow;
 mod workspace_free;
 mod workspace_grid_flow;

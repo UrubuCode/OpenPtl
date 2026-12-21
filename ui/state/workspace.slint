@@ -12,8 +12,21 @@ export global WorkspaceStore {
     /// The open workspace is a grid, not a free canvas.
     in property <bool> grid-active;
 
+    /// The block that has the focus in the open workspace: the bar marks its tab.
+    in property <string> active-block;
+    /// Tabs on the title bar: one per workspace plus one per block shown.
+    in property <int> bar-slots;
+
     callback tab-selected(string);
     callback tab-closed(string);
+    /// Folds or unfolds a workspace's group on the title bar.
+    callback tab-collapse-toggled(string);
+    /// A block tab was clicked: (workspace, block). Switching the workspace and
+    /// focusing the block are one step here, because the bar swaps its own model.
+    callback bar-block-selected(string, string);
+    callback bar-block-closed(string, string);
+    /// The group's own plus: opens the connection picker for that workspace.
+    callback bar-block-added(string);
     callback tab-created();
     callback block-moved(string, length, length);
     callback block-resized(string, length, length);

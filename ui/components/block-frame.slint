@@ -43,8 +43,9 @@ export component BlockFrame inherits Rectangle {
     background: Theme.surface;
     // A free block is an object floating over a canvas and needs an edge to read
     // as one: grey always, blue on the active block, so the blue says where the
-    // keyboard will land among several open blocks. In a grid the tiling already
-    // separates the cells, so the frame is dropped and the cells meet square;
+    // keyboard will land among several open blocks. In a grid the tiling
+    // separates the cells, so the frame is dropped and the cells meet square,
+    // with a half-pixel seam between them (`BlockMarks`);
     // focus is then shown by the bar (see the accent strip below).
     border-radius: root.data.grid ? 0px : Theme.radius-md;
     border-width: root.data.grid ? 0px : 1px;
@@ -150,8 +151,12 @@ export component BlockFrame inherits Rectangle {
                     compact: root.data.width < 520px;
                 }
 
-                // Not for the editor or the combined block: see `block-tabs.slint`.
-                if root.data.kind != BlockKind.editor && root.data.kind != BlockKind.combined: VerticalLayout {
+                // Not for an AI screen (it must stay where the person can see it), the
+                // combined block (the window shows one view; this is two) or the editor
+                // (no window of its own yet: it opened empty and closing it ended the
+                // session the files block still uses).
+                if root.data.kind != BlockKind.editor && root.data.kind != BlockKind.agent
+                    && root.data.kind != BlockKind.combined: VerticalLayout {
                     alignment: center;
                     FrameButton {
                         icon: Icons.detach;
@@ -238,5 +243,7 @@ export component BlockFrame inherits Rectangle {
         dropping: root.data.dropping;
         drop-edge: root.data.drop-edge;
         drop-refused: root.data.drop-refused;
+        seam-left: root.data.grid && root.data.x > 0.5px;
+        seam-top: root.data.grid && root.data.y > 0.5px;
     }
 }

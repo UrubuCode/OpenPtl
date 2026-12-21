@@ -1,64 +1,154 @@
 import { Theme } from "../theme/tokens.slint";
 import { OsIcons } from "../theme/platform.slint";
-import { WorkspaceTab } from "../models/workspace.slint";
+import { Section } from "../models/section.slint";
+import { BlockKind } from "../models/workspace.slint";
+import { ShellStore } from "../state/shell.slint";
+import { WorkspaceStore } from "../state/workspace.slint";
 import { UiIcon, Icons } from "../components/icon.slint";
 import { BarTab } from "../components/bar-tab.slint";
+import { GroupAdd } from "../components/group-add.slint";
 
-/// Strip of workspace tabs, the first bar. Each tab is a workspace; the plus
-/// creates a new one. With no workspaces open the strip is just the plus.
+/// The one bar of workspaces: each workspace is a group, a header followed by
+/// its block tabs and a pen-nib plus that adds a block to it; the plus at the
+/// far end makes a new workspace.
 ///
-/// A tab wears the platform mark of its connection while it holds exactly one;
-/// a server until the platform is discovered, and the workspace icon once it
-/// holds several. Turning a workspace into a window is not here: it is one
-/// button of the second bar, and acts on the open workspace.
-export component WorkspaceTabs inherits HorizontalLayout {
-    in property <[WorkspaceTab]> tabs;
-    in property <string> active;
-    callback selected(string);
-    callback closed(string);
-    callback created();
+/// ```text
+/// | Workspace 1 | prod [x] | files [x] | +> |   | Workspace 2 [x] |   +
+/// ```
+///
+/// Clicking the open workspace's header folds its group; clicking any other
+/// header opens that workspace. Folding does not change which workspace is
+/// open, and several groups can be unfolded at once.
+///
+/// Width rule: every tab asks for `preferred`, like a browser's tabs in a
+/// maximised window, and shrinks only when the bar runs out of room, down to
+/// `floor`, which still leaves some letters of the name. Past that the strip
+/// stops shrinking and scrolls sideways, and it never grows beyond `available`,
+/// so the window buttons beside it cannot be pushed off the window.
+/// Reads the stores directly, like the pages: it is layout.
+export component WorkspaceTabs inherits Rectangle {
+    /// Room the strip may take. Set by the title bar.
+    in property <length> available;
 
-    // Centres the tabs on the bar's height instead of pushing them to the top.
-    padding-top: (Theme.titlebar-height - Theme.tab-height) / 2;
-    padding-bottom: (Theme.titlebar-height - Theme.tab-height) / 2;
-    spacing: Theme.space-xs;
-    alignment: start;
-    horizontal-stretch: 0;
-    vertical-stretch: 0;
+    property <length> preferred: 176px;
+    property <length> floor: 120px;
+    property <length> add-width: 30px;
+    property <length> gap: 2px;
+    property <length> group-pad: 1px;
+    property <length> group-gap: Theme.space-xs;
+    property <int> groups: WorkspaceStore.tabs.length;
+    property <int> slots: WorkspaceStore.bar-slots;
 
-    for tab in root.tabs: BarTab {
-        label: tab.name;
-        icon: !tab.single ? Icons.workspace
-            : tab.platform != "" ? OsIcons.of(tab.platform)
-            : Icons.server;
-        icon-tint: tab.single && tab.platform != "" ? OsIcons.tint(tab.platform)
-            : tab.id == root.active ? Theme.accent-bright : Theme.text-muted;
-        active: tab.id == root.active;
-        // The owner's sketch draws no X on this bar. It stays because nothing
-        // else closes a workspace: set to false to follow the sketch literally.
-        closable: true;
-        selected => { root.selected(tab.id); }
-        closed => { root.closed(tab.id); }
-    }
+    // What is not a tab: each group's pad and nib, the gaps between groups, and
+    // the plus at the end.
+    property <length> overhead: root.groups * (2 * root.group-pad + root.add-width + root.group-gap)
+        + root.add-width;
+    property <length> fit: (root.available - root.overhead) / max(root.slots, 1) - root.gap;
+    property <length> tab-width: max(root.floor, min(root.preferred, root.fit));
+    property <length> content: root.overhead + root.slots * (root.tab-width + root.gap);
 
-    // No frame: it is an affix of the tab strip, not a button in its own right.
-    Rectangle {
-        width: Theme.tab-height;
-        height: Theme.tab-height;
-        border-radius: Theme.radius-sm;
-        background: add.has-hover ? Theme.surface : transparent;
-        animate background { duration: Theme.motion-fast; }
+    // The strip is as wide as its content, up to the room it has: the rest of the
+    // title bar stays free to drag the window by.
+    width: min(root.content, root.available);
 
-        UiIcon {
-            width: Theme.tab-icon;
-            height: Theme.tab-icon;
-            source: Icons.plus;
-            tint: add.has-hover ? Theme.accent : Theme.text-muted;
-        }
+    Flickable {
+        viewport-width: root.content;
+        viewport-height: root.height;
+        interactive: root.content > root.available;
 
-        add := TouchArea {
-            mouse-cursor: MouseCursor.pointer;
-            clicked => { root.created(); }
+        HorizontalLayout {
+            width: root.content;
+            height: root.height;
+            padding-top: (Theme.titlebar-height - Theme.tab-height) / 2 - root.group-pad;
+            padding-bottom: (Theme.titlebar-height - Theme.tab-height) / 2 - root.group-pad;
+            spacing: root.group-gap;
+            alignment: start;
+
+            for tab in WorkspaceStore.tabs: Rectangle {
+                width: 2 * root.group-pad + (1 + tab.blocks.length) * (root.tab-width + root.gap)
+                    + root.add-width;
+                border-radius: Theme.radius-md;
+                background: Theme.surface.with-alpha(0.5);
+
+                HorizontalLayout {
+                    padding: root.group-pad;
+                    spacing: root.gap;
+                    alignment: start;
+
+                    BarTab {
+                        group: true;
+                        collapsed: tab.collapsed;
+                        tab-width: root.tab-width;
+                        label: tab.name;
+                        icon: Icons.workspace;
+                        active: tab.id == WorkspaceStore.active-tab;
+                        // A workspace header carries the X in both states: nothing
+                        // else closes a workspace.
+                        closable: true;
+                        selected => {
+                            if (ShellStore.section == Section.workspace && tab.id == WorkspaceStore.active-tab) {
+                                WorkspaceStore.tab-collapse-toggled(tab.id);
+                            } else {
+                                ShellStore.section = Section.workspace;
+                                WorkspaceStore.tab-selected(tab.id);
+                            }
+                        }
+                        closed => { WorkspaceStore.tab-closed(tab.id); }
+                    }
+
+                    for block in tab.blocks: BarTab {
+                        tab-width: root.tab-width;
+                        label: block.label;
+                        icon: block.platform != "" ? OsIcons.of(block.platform)
+                            : block.kind == BlockKind.files ? Icons.files
+                            : block.kind == BlockKind.editor ? Icons.editor
+                            : block.kind == BlockKind.agent ? Icons.bot
+                            : Icons.terminal;
+                        icon-tint: block.platform != "" ? OsIcons.tint(block.platform)
+                            : self.active ? Theme.text-primary : Theme.text-muted;
+                        active: tab.id == WorkspaceStore.active-tab && block.id == WorkspaceStore.active-block;
+                        selected => {
+                            ShellStore.section = Section.workspace;
+                            WorkspaceStore.bar-block-selected(tab.id, block.id);
+                        }
+                        closed => { WorkspaceStore.bar-block-closed(tab.id, block.id); }
+                    }
+
+                    GroupAdd {
+                        label: @tr("Add a block to this workspace");
+                        clicked => {
+                            ShellStore.section = Section.workspace;
+                            WorkspaceStore.bar-block-added(tab.id);
+                        }
+                    }
+                }
+            }
+
+            // No frame: it is an affix of the strip, not a button in its own right.
+            Rectangle {
+                width: root.add-width;
+                height: Theme.tab-height;
+                border-radius: Theme.radius-sm;
+                background: add.has-hover ? Theme.surface : transparent;
+                animate background { duration: Theme.motion-fast; }
+
+                UiIcon {
+                    width: Theme.tab-icon;
+                    height: Theme.tab-icon;
+                    source: Icons.plus;
+                    tint: add.has-hover ? Theme.text-primary : Theme.text-muted;
+                }
+
+                add := TouchArea {
+                    accessible-role: button;
+                    accessible-label: @tr("New workspace");
+                    mouse-cursor: MouseCursor.pointer;
+                    clicked => {
+                        ShellStore.section = Section.workspace;
+                        WorkspaceStore.tab-created();
+                    }
+                }
+            }
         }
     }
 }

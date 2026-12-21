@@ -21,6 +21,9 @@ export component BlockTitleBar inherits Rectangle {
     in property <string> label;
     in property <BlockKind> kind;
     in property <bool> chrome-maximized: false;
+    /// What the way back says: the editor window returns to a block, the others
+    /// to the panel.
+    in property <string> back-label: @tr("Back to the panel");
     /// The server strip of this block's session; empty when there is none.
     in property <GaugeRow> gauge;
 
@@ -58,7 +61,7 @@ export component BlockTitleBar inherits Rectangle {
             UiIcon {
                 width: 13px;
                 height: 13px;
-                source: root.kind == BlockKind.files ? Icons.files : root.kind == BlockKind.agent ? Icons.bot : Icons.terminal;
+                source: root.kind == BlockKind.files ? Icons.files : root.kind == BlockKind.agent ? Icons.bot : root.kind == BlockKind.editor ? Icons.editor : Icons.terminal;
                 tint: Theme.accent;
             }
         }
@@ -106,7 +109,7 @@ export component BlockTitleBar inherits Rectangle {
                         }
                     }
                     Text {
-                        text: @tr("Back to the panel");
+                        text: root.back-label;
                         vertical-alignment: center;
                         font-size: Type.caption;
                         color: Theme.text-muted;

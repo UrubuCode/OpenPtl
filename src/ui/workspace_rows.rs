@@ -9,10 +9,10 @@ use std::collections::HashMap;
 
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
+use super::workspace_bar;
 use super::workspace_flow::STATE;
 use super::workspace_model::{Block, Drag, Workspaces};
-use super::workspace_names;
-use super::{AppWindow, BlockRow, WorkspaceStore, WorkspaceTab};
+use super::{AppWindow, BlockRow, WorkspaceStore};
 use crate::lang;
 use crate::libs::platform::store as platform_store;
 use crate::libs::workspace_grid::{Cell, Edge};
@@ -22,14 +22,7 @@ pub(super) fn rows(state: &Workspaces) -> Vec<BlockRow> {
     let Some(tab) = state.tabs.iter().find(|tab| tab.id == state.active) else {
         return Vec::new();
     };
-    // Who has the focus: the one asked for if it is here, else the last of the
-    // list - the top of a free stack. In a grid the list order means nothing,
-    // so this is only the fallback before anything was clicked.
-    let front = state
-        .focused
-        .as_deref()
-        .filter(|id| tab.blocks.iter().any(|block| block.id == *id))
-        .or_else(|| tab.blocks.last().map(|block| block.id.as_str()));
+    let front = workspace_bar::front(state, tab);
     let layout = tab.cells(state.area());
     let cells: HashMap<&str, &Cell> = layout
         .cells
@@ -49,6 +42,17 @@ pub(super) fn rows(state: &Workspaces) -> Vec<BlockRow> {
             )
         })
         .collect()
+}
+
+/// The focused block of the open workspace; empty with none.
+fn front_id(state: &Workspaces) -> String {
+    state
+        .tabs
+        .iter()
+        .find(|tab| tab.id == state.active)
+        .and_then(|tab| workspace_bar::front(state, tab))
+        .unwrap_or_default()
+        .to_string()
 }
 
 fn to_row(block: &Block, cell: Option<&Cell>, active: bool, drag: Option<&Drag>) -> BlockRow {
@@ -114,18 +118,7 @@ pub(super) fn publish(window: &AppWindow) {
         let store = window.global::<WorkspaceStore>();
 
         let platforms = platform_store::load();
-        let names = workspace_names::tab_names(&state.tabs, &platforms);
-        let tabs: Vec<WorkspaceTab> = state
-            .tabs
-            .iter()
-            .zip(names)
-            .map(|(tab, shown)| WorkspaceTab {
-                id: tab.id.as_str().into(),
-                name: shown.name.into(),
-                platform: shown.platform.into(),
-                single: shown.single,
-            })
-            .collect();
+        let (tabs, slots) = workspace_bar::groups(&state, &platforms);
         let grid = state
             .tabs
             .iter()
@@ -133,7 +126,9 @@ pub(super) fn publish(window: &AppWindow) {
             .is_some_and(|tab| tab.is_grid());
 
         store.set_tabs(ModelRc::new(VecModel::from(tabs)));
+        store.set_bar_slots(slots);
         store.set_active_tab(state.active.as_str().into());
+        store.set_active_block(front_id(&state).into());
         store.set_grid_active(grid);
         store.set_hint(
             lang::tr("Connect a profile or open a block to start building this area.").into(),
@@ -148,6 +143,12 @@ pub(super) fn publish(window: &AppWindow) {
 /// and the geometry of a single block change this way, during a gesture.
 pub(super) fn update_rows(window: &AppWindow) {
     let model = window.global::<WorkspaceStore>().get_blocks();
+    // The bar marks the focused block by this id: a plain property, so a click
+    // on the canvas moves the mark without swapping the bar's models.
+    let focus = STATE.with(|state| front_id(&state.borrow()));
+    window
+        .global::<WorkspaceStore>()
+        .set_active_block(focus.into());
     let fresh = STATE.with(|state| rows(&state.borrow()));
     if model.row_count() != fresh.len() {
         publish(window);
