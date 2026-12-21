@@ -1,0 +1,45 @@
+export struct MobaxtermRow {
+    name: string,
+    /// `user@host:port`, or `host:port` when the file names no user.
+    address: string,
+    /// What deserves a look: no user, gateway, SFTP only. Empty with nothing to say.
+    note: string,
+    /// It already exists in the vault and is left out.
+    repeated: bool,
+}
+
+/// A line of the file that did not become a session, and why.
+export struct MobaxtermSkipRow {
+    name: string,
+    reason: string,
+}
+
+/// `pick` is where the file is chosen; `preview` is what will be created.
+export enum MobaxtermStep { pick, preview, done }
+
+/// Importing the sessions MobaXterm keeps. Passwords are never read.
+///
+/// Written by `src/ui/mobaxterm_flow.rs`.
+export global MobaxtermStore {
+    /// Is this a platform MobaXterm runs on?
+    in property <bool> supported;
+    /// The installed edition's file was found.
+    in property <bool> installed-found;
+    in property <bool> open;
+    in property <bool> busy;
+    in property <MobaxtermStep> step;
+    in property <[MobaxtermRow]> rows;
+    in property <[MobaxtermSkipRow]> skipped;
+    /// "11 of 14 sessions", the count line.
+    in property <string> summary;
+    in property <string> notes;
+    in property <string> file-path;
+    in property <bool> nothing-new;
+    in property <string> error;
+
+    callback open-requested();
+    callback installed-chosen();
+    callback file-chosen();
+    callback import-requested();
+    callback dismissed();
+}

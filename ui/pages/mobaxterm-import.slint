@@ -1,0 +1,141 @@
+import { MobaxtermStore, MobaxtermStep, MobaxtermRow, MobaxtermSkipRow } from "../state/mobaxterm.slint";
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+import { UiButton, ButtonTone } from "../components/button.slint";
+import { Icons } from "../components/icon.slint";
+import { UiAlert, AlertTone } from "../patterns/section-card.slint";
+
+component Body inherits Text {
+    font-size: Type.body;
+    color: Theme.text-secondary;
+    wrap: word-wrap;
+}
+
+component SessionLine inherits HorizontalLayout {
+    in property <MobaxtermRow> data;
+
+    spacing: Theme.space-md;
+
+    VerticalLayout {
+        horizontal-stretch: 1;
+        Text {
+            text: root.data.name;
+            font-size: Type.body;
+            color: root.data.repeated ? Theme.text-muted : Theme.text-primary;
+            overflow: elide;
+        }
+        // Host, port and user exactly as read: this line is how a wrong field is noticed.
+        Text {
+            text: root.data.address;
+            font-size: Type.caption;
+            color: Theme.text-secondary;
+            overflow: elide;
+        }
+    }
+    Text {
+        text: root.data.repeated ? @tr("already exists") : root.data.note;
+        vertical-alignment: center;
+        horizontal-alignment: right;
+        font-size: Type.caption;
+        color: Theme.text-muted;
+    }
+}
+
+component SkipLine inherits VerticalLayout {
+    in property <MobaxtermSkipRow> data;
+
+    Text {
+        text: root.data.name;
+        font-size: Type.body;
+        color: Theme.text-primary;
+        overflow: elide;
+    }
+    Text {
+        text: root.data.reason;
+        font-size: Type.caption;
+        color: Theme.text-muted;
+        wrap: word-wrap;
+    }
+}
+
+/// Pick the file, review the sessions, save.
+export component MobaxtermImportBody inherits VerticalLayout {
+    spacing: Theme.space-md;
+
+    if MobaxtermStore.step == MobaxtermStep.pick: Body {
+        text: MobaxtermStore.supported
+            ? @tr("OpenPtl reads the sessions and folders from MobaXterm's settings file, or from an exported .mxtsessions file. Nothing is changed in MobaXterm, and you see the list before saving.")
+            : @tr("Importing from MobaXterm only works on Windows for now.");
+    }
+    if MobaxtermStore.step == MobaxtermStep.pick && MobaxtermStore.supported: UiAlert {
+        tone: AlertTone.info;
+        icon: Icons.key;
+        title: @tr("Passwords are not imported");
+        message: @tr("Only name, folder, address, port and user are read. Passwords stay in MobaXterm and have to be entered again here.");
+    }
+
+    if MobaxtermStore.step != MobaxtermStep.pick: Text {
+        text: MobaxtermStore.summary;
+        font-size: Type.title;
+        font-weight: Type.weight-semibold;
+        color: Theme.text-primary;
+        wrap: word-wrap;
+    }
+    if MobaxtermStore.step != MobaxtermStep.pick && MobaxtermStore.notes != "": Body {
+        text: MobaxtermStore.notes;
+    }
+    if MobaxtermStore.step == MobaxtermStep.preview: Text {
+        text: MobaxtermStore.file-path;
+        font-size: Type.caption;
+        color: Theme.text-muted;
+        overflow: elide;
+    }
+
+    if MobaxtermStore.error != "": Text {
+        text: MobaxtermStore.error;
+        font-size: Type.label;
+        color: Theme.danger;
+        wrap: word-wrap;
+    }
+
+    HorizontalLayout {
+        spacing: Theme.space-sm;
+        alignment: center;
+        UiButton {
+            label: MobaxtermStore.step == MobaxtermStep.done ? @tr("Close") : @tr("Cancel");
+            tone: ButtonTone.ghost;
+            enabled: !MobaxtermStore.busy;
+            clicked => { MobaxtermStore.dismissed(); }
+        }
+        if MobaxtermStore.step == MobaxtermStep.pick && MobaxtermStore.supported && MobaxtermStore.installed-found: UiButton {
+            label: @tr("Use installed MobaXterm");
+            tone: ButtonTone.primary;
+            enabled: !MobaxtermStore.busy;
+            clicked => { MobaxtermStore.installed-chosen(); }
+        }
+        if MobaxtermStore.step == MobaxtermStep.pick && MobaxtermStore.supported: UiButton {
+            label: MobaxtermStore.busy ? @tr("Reading…") : @tr("Choose a file…");
+            tone: MobaxtermStore.installed-found ? ButtonTone.ghost : ButtonTone.primary;
+            enabled: !MobaxtermStore.busy;
+            clicked => { MobaxtermStore.file-chosen(); }
+        }
+        if MobaxtermStore.step == MobaxtermStep.preview && !MobaxtermStore.nothing-new: UiButton {
+            label: MobaxtermStore.busy ? @tr("Importing…") : @tr("Import");
+            tone: ButtonTone.primary;
+            enabled: !MobaxtermStore.busy;
+            clicked => { MobaxtermStore.import-requested(); }
+        }
+    }
+
+    if MobaxtermStore.step == MobaxtermStep.preview: VerticalLayout {
+        spacing: Theme.space-md;
+        for row in MobaxtermStore.rows: SessionLine { data: row; }
+        if MobaxtermStore.skipped.length > 0: Text {
+            text: @tr("Not imported");
+            font-size: Type.label;
+            font-weight: Type.weight-semibold;
+            color: Theme.text-primary;
+        }
+        for item in MobaxtermStore.skipped: SkipLine { data: item; }
+    }
+}

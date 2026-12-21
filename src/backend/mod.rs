@@ -22,6 +22,7 @@ mod local_channel;
 mod monitor;
 mod session_pointer;
 pub use session_pointer::{MouseGesture, SearchCommand};
+mod mobaxterm;
 mod session_state;
 mod session_view;
 pub mod sessions;
@@ -62,6 +63,7 @@ pub use agent::{visible_command, AgentAnswer, AgentEvent, AgentQuestion, Questio
 pub use connecting::ConnectView;
 pub use monitor::{format_uptime, GaugeView};
 
+pub use mobaxterm::MobaxtermSummary;
 pub use termius::TermiusSummary;
 
 pub struct Backend {

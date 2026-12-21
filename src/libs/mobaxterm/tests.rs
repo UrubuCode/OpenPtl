@@ -198,3 +198,25 @@ fn reading_a_file_needs_bookmarks_and_never_writes() {
     assert!(read(&other).is_err());
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// The shapes below were seen in real `MobaXterm.ini` files published on
+/// GitHub (several installations, 2018-2025 era). The values are invented.
+#[test]
+fn shapes_seen_in_real_files() {
+    let tail = "%-1%-1%%%22%%0%0%0%%%-1%0%0%0%%1%%0%0%1#Monospace%10%0%0%-1%15%236,236,236%0,0,0%180,180,192%0%-1%0%%xterm%-1%0%0,0,0%54,54,54";
+    let text = format!(
+        "[Bookmarks]\nSubRep=\nImgNum=42\n\
+         box (root)=#109#0%10.0.0.5%22%root{tail}\n\
+         spaced= #109#0%10.0.0.6%2222%{tail}\n\
+         ssh -p 22 root@example.test (root)=#109#0%ssh -p 22 root@example.test%22%root{tail}\n\
+         Default Settings=#109#0%%22%% {tail}\n\
+         COM4 (serial)=#131#8%COM4%9600%{tail}\n\
+         WSL Ubuntu=#105#14%Ubuntu%{tail}\n"
+    );
+    let found = parse(&text);
+    assert_eq!(found.sessions.len(), 2);
+    assert_eq!(found.sessions[0].user.as_deref(), Some("root"));
+    assert_eq!(found.sessions[1].port, 2222);
+    assert_eq!(found.sessions[1].user, None);
+    assert_eq!(found.skipped.len(), 4);
+}

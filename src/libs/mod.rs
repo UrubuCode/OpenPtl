@@ -39,6 +39,7 @@ pub mod terminal_mouse;
 pub mod terminal_pointer;
 // The pixel rasteriser is not wired to the interface yet.
 pub mod mobaxterm;
+pub mod mobaxterm_plan;
 #[allow(dead_code)]
 pub mod terminal_render;
 pub mod terminal_screen;

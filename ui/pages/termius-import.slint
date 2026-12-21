@@ -1,4 +1,6 @@
 import { TermiusStore, TermiusStep, TermiusRow } from "../state/termius.slint";
+import { MobaxtermStore } from "../state/mobaxterm.slint";
+import { MobaxtermImportBody } from "mobaxterm-import.slint";
 import { BrowserImportStore } from "../state/browser-import.slint";
 import { BrowserImportBody } from "browser-import.slint";
 import { ImportStep } from "../models/browser-import.slint";
@@ -63,6 +65,17 @@ component TermiusImportBody inherits VerticalLayout {
                 : @tr("Not found on this computer");
             enabled: TermiusStore.available;
             chosen => { TermiusStore.termius-chosen(); }
+        }
+        TileCard {
+            icon: Icons.server;
+            label: "MobaXterm";
+            detail: MobaxtermStore.supported ? @tr("Sessions and folders, no passwords")
+                : @tr("Windows only");
+            enabled: MobaxtermStore.supported;
+            chosen => {
+                TermiusStore.dismissed();
+                MobaxtermStore.open-requested();
+            }
         }
         TileCard {
             icon: Icons.globe;
@@ -138,25 +151,30 @@ component TermiusImportBody inherits VerticalLayout {
 /// The only import modal: the choice of program and the steps of each one.
 export component ImportDialog inherits Modal {
     property <bool> browsing: BrowserImportStore.open;
+    property <bool> moba: MobaxtermStore.open;
 
     // Locking hides the list: names and addresses belong to the vault too.
-    open: (TermiusStore.open || root.browsing) && !VaultStore.state.locked;
+    open: (TermiusStore.open || root.browsing || root.moba) && !VaultStore.state.locked;
     panel-width: 600px;
-    title: root.browsing
+    title: root.moba ? @tr("Import from MobaXterm")
+        : root.browsing
         ? (BrowserImportStore.step == ImportStep.browser ? @tr("Import from browser")
             : BrowserImportStore.step == ImportStep.steps ? @tr("Export from {}", BrowserImportStore.chosen-label)
             : BrowserImportStore.step == ImportStep.preview ? @tr("Review before saving")
             : @tr("Done"))
         : TermiusStore.step == TermiusStep.source ? @tr("Import") : @tr("Import from Termius");
     dismissed => {
-        if (root.browsing) {
+        if (root.moba) {
+            MobaxtermStore.dismissed();
+        } else if (root.browsing) {
             BrowserImportStore.dismissed();
         } else {
             TermiusStore.dismissed();
         }
     }
 
-    if !root.browsing: TermiusImportBody { }
+    if !root.browsing && !root.moba: TermiusImportBody { }
+    if root.moba: MobaxtermImportBody { }
     if root.browsing: BrowserImportBody {
         back => {
             BrowserImportStore.dismissed();

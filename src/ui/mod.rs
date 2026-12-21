@@ -28,6 +28,7 @@ mod ledger_flow;
 mod login_groups;
 mod logs_flow;
 mod mappers;
+mod mobaxterm_flow;
 mod notes_flow;
 mod session_flow;
 mod settings_flow;
