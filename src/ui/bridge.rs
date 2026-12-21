@@ -49,7 +49,8 @@ pub fn run() -> Result<()> {
     super::files_ops::bind(&window, Arc::clone(&backend));
     super::files_perms::bind(&window, Arc::clone(&backend));
     super::editor_flow::bind(&window, Arc::clone(&backend));
-    super::external_edit_flow::bind(&window, Arc::clone(&backend));
+    // Deletes the plaintext copies of remote files when the window closes.
+    let _external_copies = super::external_edit_flow::bind(&window, Arc::clone(&backend));
     settings_flow::bind(&window, Arc::clone(&backend));
     super::shortcuts_flow::bind(&window);
     notes_flow::bind(&window, Arc::clone(&backend));

@@ -61,6 +61,31 @@ fn bind_tabs(window: &AppWindow) {
         let Some(window) = handle.upgrade() else {
             return;
         };
+        // An editor with unsaved work inside this tab asks first. Closing a
+        // block already does this; closing the whole tab reached the same
+        // editor by another door and threw the edits away in silence.
+        let editor_in_tab = STATE.with(|state| {
+            let state = state.borrow();
+            state
+                .tabs
+                .iter()
+                .find(|tab| tab.id == id.as_str())
+                .map(|tab| {
+                    tab.blocks
+                        .iter()
+                        .filter(|block| matches!(block.kind, super::BlockKind::Editor))
+                        .map(|block| block.id.clone())
+                        .collect::<Vec<_>>()
+                })
+                .unwrap_or_default()
+        });
+        if editor_in_tab
+            .iter()
+            .any(|block| super::editor_flow::guard_close(&window, block))
+        {
+            return;
+        }
+
         STATE.with(|state| {
             let mut state = state.borrow_mut();
             state.tabs.retain(|tab| tab.id != id.as_str());
@@ -128,6 +153,10 @@ fn bind_blocks(window: &AppWindow, backend: Arc<Backend>) {
             let Some(window) = handle.upgrade() else {
                 return;
             };
+            // An editor block with unsaved edits asks before it goes.
+            if super::editor_flow::guard_close(&window, id.as_str()) {
+                return;
+            }
             STATE.with(|state| {
                 let mut state = state.borrow_mut();
                 if let Some(tab) = active_tab_mut(&mut state) {

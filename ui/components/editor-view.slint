@@ -2,6 +2,7 @@ import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
 import { UiIcon, Icons } from "./icon.slint";
 import { FileStore } from "../state/files.slint";
+import { UiButton, ButtonTone } from "./button.slint";
 
 /// The remote text editor.
 ///
@@ -148,13 +149,55 @@ export component EditorView inherits Rectangle {
             }
 
             keys := FocusScope {
+                // While the close question is up, the keys are not the text's.
+                enabled: FileStore.editor-close-block == "";
                 key-pressed(event) => {
                     FileStore.editor-key-pressed(
                         event.text,
                         event.modifiers.control,
+                        event.modifiers.alt,
                         event.modifiers.shift,
                     );
                     accept
+                }
+            }
+
+            // The block is being closed with edits that were never saved.
+            if FileStore.editor-close-block != "": Rectangle {
+                background: Theme.terminal-bg.with-alpha(0.92);
+                TouchArea { }
+
+                HorizontalLayout {
+                    alignment: center;
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: Theme.space-md;
+
+                        Text {
+                            text: @tr("This file has unsaved changes.");
+                            horizontal-alignment: center;
+                            font-size: Type.caption;
+                            color: Theme.text-primary;
+                        }
+                        HorizontalLayout {
+                            alignment: center;
+                            spacing: Theme.space-sm;
+                            UiButton {
+                                label: @tr("Save");
+                                tone: ButtonTone.primary;
+                                clicked => { FileStore.editor-save-and-close-requested(); }
+                            }
+                            UiButton {
+                                label: @tr("Discard");
+                                tone: ButtonTone.danger;
+                                clicked => { FileStore.editor-close-requested(); }
+                            }
+                            UiButton {
+                                label: @tr("Cancel");
+                                clicked => { FileStore.editor-close-cancelled(); }
+                            }
+                        }
+                    }
                 }
             }
         }

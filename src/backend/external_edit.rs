@@ -12,8 +12,13 @@ use std::time::{Duration, SystemTime};
 
 use anyhow::{anyhow, Result};
 
+mod scratch;
+
 use super::Backend;
+use crate::lang;
 use crate::libs::editors::{self, ExternalEditor};
+
+pub use scratch::{finish_all, sweep_stale};
 
 /// How often the temporary file is checked.
 ///
@@ -55,11 +60,19 @@ impl Backend {
             std::fs::create_dir_all(parent)?;
         }
         std::fs::write(&local, &contents)?;
+        let copy = scratch::Scratch::track(local.clone())
+            .ok_or_else(|| anyhow!("Could not register the temporary copy"))?;
 
-        std::process::Command::new(&editor.command)
+        if let Err(error) = std::process::Command::new(&editor.command)
             .arg(&local)
             .spawn()
-            .map_err(|error| anyhow!("Could not open {}: {error}", editor.label))?;
+        {
+            copy.finish();
+            return Err(anyhow!(
+                "{}",
+                lang::tr_args("Could not open {}: {}", &[&editor.label, &error])
+            ));
+        }
 
         let (sender, receiver) = mpsc::channel();
         let facade = std::sync::Arc::clone(self);
@@ -68,44 +81,74 @@ impl Backend {
         let name = short_name(remote_path);
 
         std::thread::spawn(move || {
-            let started = SystemTime::now();
-            let mut last = modified_at(&local);
+            let report = |text: String| sender.send(text).is_ok();
+            watch(&facade, &session, &remote, &name, &copy, &report);
 
-            loop {
-                std::thread::sleep(WATCH_INTERVAL);
-
-                // The file is gone: the editor was closed and cleaned up, or
-                // someone deleted it. Stopping is better than uploading an empty
-                // one.
-                let Some(current) = modified_at(&local) else {
-                    let _ = sender.send(format!("Stopped watching {name}."));
-                    return;
-                };
-
-                if Some(current) != last {
-                    last = Some(current);
-                    let message = match std::fs::read_to_string(&local) {
-                        Ok(text) => match facade.sftp_write_text(&session, &remote, &text) {
-                            Ok(()) => format!("{name} uploaded back."),
-                            Err(error) => format!("Could not upload {name}: {error}"),
-                        },
-                        Err(error) => format!("Could not read {name}: {error}"),
-                    };
-
-                    // A closed receiver means the window is gone.
-                    if sender.send(message).is_err() {
-                        return;
-                    }
-                }
-
-                if started.elapsed().unwrap_or_default() > WATCH_LIMIT {
-                    let _ = sender.send(format!("Stopped watching {name} due to inactivity."));
-                    return;
-                }
+            // The plaintext copy goes away however the watcher ended. Edits that
+            // never reached the server are the exception: they are the only copy.
+            if !copy.finish() {
+                report(lang::tr_args(
+                    "{} was not uploaded; your edits remain at {}.",
+                    &[&name, &local.display()],
+                ));
             }
         });
 
         Ok(receiver)
+    }
+}
+
+/// Watches the copy and uploads it when it changes, until it is gone, the
+/// window stops listening, or the limit passes.
+fn watch(
+    facade: &Backend,
+    session: &str,
+    remote: &str,
+    name: &str,
+    copy: &scratch::Scratch,
+    report: &dyn Fn(String) -> bool,
+) {
+    let local = copy.path();
+    let started = SystemTime::now();
+    let mut last = modified_at(local);
+
+    loop {
+        std::thread::sleep(WATCH_INTERVAL);
+
+        // The file is gone: the editor was closed and cleaned up, or
+        // someone deleted it. Stopping is better than uploading an empty
+        // one.
+        let Some(current) = modified_at(local) else {
+            report(lang::tr_args("Stopped watching {}.", &[&name]));
+            return;
+        };
+
+        if Some(current) != last {
+            last = Some(current);
+            let message = match std::fs::read_to_string(local) {
+                Ok(text) => match facade.sftp_write_text(session, remote, &text) {
+                    Ok(()) => {
+                        copy.mark_synced(current);
+                        lang::tr_args("{} uploaded back.", &[&name])
+                    }
+                    Err(error) => lang::tr_args("Could not upload {}: {}", &[&name, &error]),
+                },
+                Err(error) => lang::tr_args("Could not read {}: {}", &[&name, &error]),
+            };
+
+            // A closed receiver means the window is gone.
+            if !report(message) {
+                return;
+            }
+        }
+
+        if started.elapsed().unwrap_or_default() > WATCH_LIMIT {
+            report(lang::tr_args(
+                "Stopped watching {} due to inactivity.",
+                &[&name],
+            ));
+            return;
+        }
     }
 }
 

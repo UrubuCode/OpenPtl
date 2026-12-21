@@ -11,7 +11,21 @@ use super::{AppWindow, FileStore, SelectOption};
 use crate::backend::Backend;
 use crate::lang;
 
-pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
+/// Deletes the downloaded copies of remote files when dropped.
+///
+/// Held by `bridge::run` for as long as the window lives, so the copies go when it
+/// closes. A crash skips it; the next start sweeps what is left.
+pub struct CopiesGuard;
+
+impl Drop for CopiesGuard {
+    fn drop(&mut self) {
+        crate::backend::finish_external_edits();
+    }
+}
+
+#[must_use]
+pub fn bind(window: &AppWindow, backend: Arc<Backend>) -> CopiesGuard {
+    crate::backend::sweep_external_edits();
     publish(window, &backend);
 
     let handle = window.as_weak();
@@ -24,6 +38,7 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
             };
             open_with(&window, &facade, &session, &path, &editor_id);
         });
+    CopiesGuard
 }
 
 /// Publishes the editors found.
@@ -66,31 +81,34 @@ pub(super) fn open_with(
         return;
     };
 
-    match backend.edit_externally(session, path, &editor) {
-        Ok(reports) => {
-            super::files_ops::report(
-                window,
-                session,
-                lang::tr_args(
+    // Downloading the file is a network read: it runs off the interface thread, and
+    // the answer comes back through the event loop.
+    let handle = window.as_weak();
+    let backend = Arc::clone(backend);
+    let session = session.to_owned();
+    let path = path.to_owned();
+    std::thread::spawn(move || {
+        let say = |text: String| {
+            let handle = handle.clone();
+            let session = session.clone();
+            let _ = handle.upgrade_in_event_loop(move |window| {
+                super::files_ops::report(&window, &session, text);
+            });
+        };
+
+        match backend.edit_externally(&session, &path, &editor) {
+            Ok(reports) => {
+                say(lang::tr_args(
                     "Opened in {}. Saving there sends it back to the server.",
                     &[&editor.label],
-                ),
-            );
-
-            // The watcher speaks through a channel; bringing its speech to the event loop is
-            // what allows saying "sent back" without the user having to ask.
-            let handle = window.as_weak();
-            let session = session.to_owned();
-            std::thread::spawn(move || {
+                ));
+                // The watcher speaks through a channel; bringing its speech to the event
+                // loop is what allows saying "sent back" without being asked.
                 while let Ok(message) = reports.recv() {
-                    let handle = handle.clone();
-                    let session = session.clone();
-                    let _ = handle.upgrade_in_event_loop(move |window| {
-                        super::files_ops::report(&window, &session, message);
-                    });
+                    say(message);
                 }
-            });
+            }
+            Err(error) => say(format!("{error}")),
         }
-        Err(error) => super::files_ops::report(window, session, format!("{error}")),
-    }
+    });
 }

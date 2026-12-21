@@ -51,12 +51,19 @@ export global FileStore {
     callback chmod-requested(string, string, int);
     /// Session and path.
     callback editor-open-requested(string, string);
-    callback editor-key-pressed(string, bool, bool);
+    /// Text, ctrl, alt, shift.
+    callback editor-key-pressed(string, bool, bool, bool);
     callback editor-clicked(int, int);
     /// How far the wheel moved, in pixels. The editor converts it into lines: whoever
     /// knows the height of a line is whoever draws.
     callback editor-scrolled(int);
     callback editor-resized(int, int);
     callback editor-save-requested();
+    /// Discard the open file (and close the block that was waiting on it).
     callback editor-close-requested();
+    callback editor-save-and-close-requested();
+    callback editor-close-cancelled();
+    /// Id of the block whose close is held back because the file has unsaved
+    /// edits. Empty when nothing is waiting.
+    in property <string> editor-close-block;
 }

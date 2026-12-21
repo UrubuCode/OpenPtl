@@ -8,12 +8,13 @@
 use std::cell::RefCell;
 use std::sync::Arc;
 
-use cosmic_text::{Action, Color, Motion};
-use slint::{ComponentHandle, Image, Rgba8Pixel, SharedPixelBuffer};
+use cosmic_text::{Action, Color};
+use slint::{ComponentHandle, Image, Model, Rgba8Pixel, SharedPixelBuffer};
 
-use super::{AppWindow, BlockKind, FileStore, Theme};
+use super::{AppWindow, BlockKind, FileStore, Theme, WorkspaceStore};
 use crate::backend::Backend;
-use crate::libs::editor::{Palette, TextEditor};
+use crate::lang;
+use crate::libs::editor::{to_action, Palette, Requests, TextEditor, Ticket};
 
 thread_local! {
     static OPEN: RefCell<Option<TextEditor>> = const { RefCell::new(None) };
@@ -22,9 +23,13 @@ thread_local! {
     /// Kept here because the measurement arrives while the file is still being read:
     /// without it, the editor would be born with zero area and the first paint would
     /// come out empty until the user touched the window.
-    /// The session the open file belongs to. Saving writes THERE, not to
-    /// whichever session happened to open last.
-    static EDITING: RefCell<String> = const { RefCell::new(String::new()) };
+    /// The file the user asked for last: session AND path, plus a serial. Saving
+    /// writes THERE, and a read that arrives for anything else is discarded.
+    static REQUESTS: RefCell<Requests> = RefCell::new(Requests::default());
+    /// A save is on its way; a second one would race the first.
+    static SAVING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// Close the editor when the save in flight succeeds.
+    static CLOSE_AFTER_SAVE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static LAST_SIZE: std::cell::Cell<(u32, u32)> = const { std::cell::Cell::new((0, 0)) };
 }
 
@@ -62,11 +67,11 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
     let handle = window.as_weak();
     window
         .global::<FileStore>()
-        .on_editor_key_pressed(move |text, ctrl, shift| {
+        .on_editor_key_pressed(move |text, ctrl, alt, shift| {
             let Some(window) = handle.upgrade() else {
                 return;
             };
-            let Some(action) = to_action(&text, ctrl, shift) else {
+            let Some(action) = to_action(&text, ctrl, alt, shift) else {
                 return;
             };
             OPEN.with(|slot| {
@@ -113,7 +118,29 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
             let Some(window) = handle.upgrade() else {
                 return;
             };
-            save(&window, &facade);
+            save(&window, &facade, false);
+        });
+
+    let handle = window.as_weak();
+    let facade = Arc::clone(&backend);
+    window
+        .global::<FileStore>()
+        .on_editor_save_and_close_requested(move || {
+            let Some(window) = handle.upgrade() else {
+                return;
+            };
+            save(&window, &facade, true);
+        });
+
+    let handle = window.as_weak();
+    window
+        .global::<FileStore>()
+        .on_editor_close_cancelled(move || {
+            if let Some(window) = handle.upgrade() {
+                window
+                    .global::<FileStore>()
+                    .set_editor_close_block("".into());
+            }
         });
 
     let handle = window.as_weak();
@@ -123,12 +150,61 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
             let Some(window) = handle.upgrade() else {
                 return;
             };
-            OPEN.with(|slot| *slot.borrow_mut() = None);
-            let store = window.global::<FileStore>();
-            store.set_editor_path("".into());
-            store.set_editor_dirty(false);
-            store.set_editor_message("".into());
+            discard(&window);
         });
+}
+
+/// Throws the open file away, and with it every answer still in flight. If a
+/// block close was waiting for this decision, it goes through now.
+fn discard(window: &AppWindow) {
+    let store = window.global::<FileStore>();
+    let waiting = store.get_editor_close_block();
+    reset(window);
+    if !waiting.is_empty() {
+        window
+            .global::<WorkspaceStore>()
+            .invoke_block_closed(waiting);
+    }
+}
+
+fn reset(window: &AppWindow) {
+    OPEN.with(|slot| *slot.borrow_mut() = None);
+    REQUESTS.with(|requests| requests.borrow_mut().cancel());
+    CLOSE_AFTER_SAVE.with(|flag| flag.set(false));
+    let store = window.global::<FileStore>();
+    store.set_editor_path("".into());
+    store.set_editor_dirty(false);
+    store.set_editor_message("".into());
+    store.set_editor_loading(false);
+    store.set_editor_close_block("".into());
+    store.set_editor_surface(Image::default());
+}
+
+/// Called before a block goes away. Returns true when the close must wait.
+///
+/// Closing an editor block with unsaved edits asks first; the choice comes back
+/// through `editor-close-requested` (discard), `editor-save-and-close-requested`
+/// or `editor-close-cancelled`. A clean editor is released on the spot.
+pub fn guard_close(window: &AppWindow, block_id: &str) -> bool {
+    let is_editor = window
+        .global::<WorkspaceStore>()
+        .get_blocks()
+        .iter()
+        .any(|block| block.id == block_id && block.kind == BlockKind::Editor);
+    if !is_editor {
+        return false;
+    }
+
+    let dirty = OPEN.with(|slot| slot.borrow().as_ref().is_some_and(|editor| editor.dirty()));
+    if dirty {
+        window
+            .global::<FileStore>()
+            .set_editor_close_block(block_id.into());
+        return true;
+    }
+
+    reset(window);
+    false
 }
 
 /// Opens a remote file in the editor and creates the block that shows it.
@@ -148,8 +224,20 @@ fn open(window: &AppWindow, backend: Arc<Backend>, session: &str, path: &str) {
 /// Opens in the built-in editor.
 fn open_internal(window: &AppWindow, backend: Arc<Backend>, session: &str, path: &str) {
     let session = session.to_string();
-    EDITING.with(|slot| slot.borrow_mut().clone_from(&session));
     let store = window.global::<FileStore>();
+
+    // One editor, one file: opening another over unsaved edits would throw them away
+    // without a word.
+    if OPEN.with(|slot| slot.borrow().as_ref().is_some_and(|editor| editor.dirty())) {
+        super::files_ops::report(
+            window,
+            &session,
+            lang::tr("Save or close the file that is open in the editor first."),
+        );
+        return;
+    }
+
+    let ticket = REQUESTS.with(|requests| requests.borrow_mut().begin(&session, path));
 
     // The block opens NOW. Reading a file over SSH takes as long as the network
     // takes, and waiting here froze the whole window with nothing on screen saying
@@ -178,6 +266,12 @@ fn open_internal(window: &AppWindow, backend: Arc<Backend>, session: &str, path:
     std::thread::spawn(move || {
         let outcome = backend.sftp_read_text(&session, &target);
         let _ = handle.upgrade_in_event_loop(move |window| {
+            // The user may have opened something else, or closed the editor, while
+            // this was being read. Installing the answer would put this file's text
+            // under another file's identity, and the next save would write it there.
+            if !REQUESTS.with(|requests| requests.borrow().accepts(&ticket)) {
+                return;
+            }
             let store = window.global::<FileStore>();
             store.set_editor_loading(false);
 
@@ -203,29 +297,76 @@ fn open_internal(window: &AppWindow, backend: Arc<Backend>, session: &str, path:
     });
 }
 
-fn save(window: &AppWindow, backend: &Backend) {
-    let session = EDITING.with(|slot| slot.borrow().clone());
+/// Writes the file back, off the interface thread.
+fn save(window: &AppWindow, backend: &Arc<Backend>, then_close: bool) {
     let store = window.global::<FileStore>();
-
-    let Some((path, text)) = OPEN.with(|slot| {
-        slot.borrow()
-            .as_ref()
-            .map(|editor| (editor.path().to_string(), editor.text()))
-    }) else {
+    if SAVING.with(|flag| flag.get()) {
+        return;
+    }
+    let Some(ticket) = REQUESTS.with(|requests| requests.borrow().current().cloned()) else {
+        return;
+    };
+    let Some(text) = OPEN.with(|slot| slot.borrow().as_ref().map(|editor| editor.text())) else {
         return;
     };
 
-    match backend.sftp_write_text(&session, &path, &text) {
+    SAVING.with(|flag| flag.set(true));
+    CLOSE_AFTER_SAVE.with(|flag| flag.set(then_close));
+    store.set_editor_message(lang::tr("Saving...").into());
+
+    let backend = Arc::clone(backend);
+    let handle = window.as_weak();
+    std::thread::spawn(move || {
+        let outcome = backend.sftp_write_text(&ticket.session, &ticket.path, &text);
+        let _ = handle.upgrade_in_event_loop(move |window| {
+            SAVING.with(|flag| flag.set(false));
+            finish_save(
+                &window,
+                &ticket,
+                text,
+                outcome.map_err(|error| error.to_string()),
+            );
+        });
+    });
+}
+
+fn finish_save(window: &AppWindow, ticket: &Ticket, text: String, outcome: Result<(), String>) {
+    // Another file took the editor over meanwhile: this result is about a document
+    // that is no longer on screen.
+    if !REQUESTS.with(|requests| requests.borrow().accepts(ticket)) {
+        return;
+    }
+    let store = window.global::<FileStore>();
+    let close = CLOSE_AFTER_SAVE.with(|flag| flag.replace(false));
+
+    match outcome {
         Ok(()) => {
-            OPEN.with(|slot| {
-                if let Some(editor) = slot.borrow_mut().as_mut() {
-                    editor.mark_saved();
-                }
+            let dirty = OPEN.with(|slot| {
+                let mut slot = slot.borrow_mut();
+                let editor = slot.as_mut()?;
+                editor.mark_saved_as(text);
+                Some(editor.dirty())
             });
-            store.set_editor_dirty(false);
-            store.set_editor_message("Salvo.".into());
+            store.set_editor_dirty(dirty.unwrap_or(false));
+            store.set_editor_message(lang::tr("Saved.").into());
+            if close && dirty == Some(false) {
+                discard(window);
+            } else {
+                store.set_editor_close_block("".into());
+            }
         }
-        Err(error) => store.set_editor_message(format!("{error}").into()),
+        // The write truncates first, so a failure halfway can leave the remote file
+        // cut short. The edits stay here, marked as modified.
+        Err(error) => {
+            store.set_editor_close_block("".into());
+            store.set_editor_message(
+                lang::tr_args(
+                    "Could not save: {}. The file on the server may be incomplete; your edits are still here.",
+                    &[&error],
+                )
+                .into(),
+            );
+        }
     }
 }
 
@@ -280,97 +421,4 @@ fn to_color(color: slint::Color) -> Color {
 
 fn with_alpha(color: Color, alpha: u8) -> Color {
     Color::rgba(color.r(), color.g(), color.b(), alpha)
-}
-
-/// Translates a Slint key into an editor action.
-///
-/// The codes are the same ones the terminal uses, and they are in
-/// `libs/terminal_keys.rs`; here they become movement instead of bytes.
-fn to_action(text: &str, ctrl: bool, shift: bool) -> Option<Action> {
-    let first = text.chars().next()?;
-
-    let motion = match first {
-        '\u{F700}' => Some(Motion::Up),
-        '\u{F701}' => Some(Motion::Down),
-        '\u{F702}' => Some(if ctrl {
-            Motion::PreviousWord
-        } else {
-            Motion::Left
-        }),
-        '\u{F703}' => Some(if ctrl {
-            Motion::NextWord
-        } else {
-            Motion::Right
-        }),
-        '\u{F729}' => Some(Motion::Home),
-        '\u{F72B}' => Some(Motion::End),
-        '\u{F72C}' => Some(Motion::PageUp),
-        '\u{F72D}' => Some(Motion::PageDown),
-        _ => None,
-    };
-
-    if let Some(motion) = motion {
-        return Some(Action::Motion(motion));
-    }
-
-    match first {
-        // Backspace erases backwards; Delete erases forwards. The two used to fall in the
-        // same place, and the Delete key did not do what it says.
-        '\u{0008}' => Some(Action::Backspace),
-        '\u{007f}' => Some(Action::Delete),
-        '\u{000a}' | '\u{000d}' => Some(Action::Enter),
-        '\u{0009}' => Some(if shift {
-            Action::Unindent
-        } else {
-            Action::Indent
-        }),
-        '\u{001b}' => Some(Action::Escape),
-        // Ctrl held is a shortcut, not text: letting it through would write the control
-        // character inside the file.
-        _ if ctrl => None,
-        _ if first.is_control() => None,
-        _ => Some(Action::Insert(first)),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Ctrl held does not write: without this a Ctrl+S would write a U+0013 into the
-    /// file before saving.
-    #[test]
-    fn a_shortcut_never_becomes_text() {
-        assert!(to_action("s", true, false).is_none());
-        assert!(to_action("\u{13}", true, false).is_none());
-        assert!(matches!(
-            to_action("s", false, false),
-            Some(Action::Insert('s'))
-        ));
-    }
-
-    #[test]
-    fn the_arrows_move_instead_of_typing() {
-        assert!(matches!(
-            to_action("\u{F700}", false, false),
-            Some(Action::Motion(Motion::Up))
-        ));
-        assert!(matches!(
-            to_action("\u{F702}", true, false),
-            Some(Action::Motion(Motion::PreviousWord))
-        ));
-    }
-
-    /// Tab with Shift takes one level off, which is what every editor does.
-    #[test]
-    fn tab_indents_and_shift_tab_does_the_opposite() {
-        assert!(matches!(
-            to_action("\t", false, false),
-            Some(Action::Indent)
-        ));
-        assert!(matches!(
-            to_action("\t", false, true),
-            Some(Action::Unindent)
-        ));
-    }
 }

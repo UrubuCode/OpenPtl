@@ -12,12 +12,17 @@
 //! `regex-fancy`, applied by hand.
 
 mod highlight;
+mod keys;
+mod request;
 
 use cosmic_text::{
-    Action, Attrs, Buffer, Color, Edit, Editor, Family, FontSystem, Metrics, Shaping, SwashCache,
+    Action, Attrs, Buffer, Color, Edit, Editor, Family, FontSystem, LineEnding, Metrics, Shaping,
+    SwashCache,
 };
 
 pub use highlight::Palette;
+pub use keys::to_action;
+pub use request::{Requests, Ticket};
 
 /// A file open for editing.
 pub struct TextEditor {
@@ -29,6 +34,9 @@ pub struct TextEditor {
     path: String,
     /// The content as it came from the server, to know whether it changed.
     original: String,
+    /// The one line ending the whole file used, when it used only one. Lines the
+    /// user adds then follow it; a file that mixed endings keeps each line's own.
+    uniform_ending: Option<LineEnding>,
     width: u32,
     height: u32,
 }
@@ -53,6 +61,7 @@ impl TextEditor {
             );
         });
 
+        let uniform_ending = editor.with_buffer(uniform_ending);
         let mut editor = Self {
             fonts,
             cache: SwashCache::new(),
@@ -60,6 +69,7 @@ impl TextEditor {
             highlighter: highlight::Highlighter::new(),
             path: path.to_string(),
             original: contents.to_string(),
+            uniform_ending,
             width: 0,
             height: 0,
         };
@@ -69,14 +79,26 @@ impl TextEditor {
     }
 
     /// The current text, ready to go back to the server.
+    ///
+    /// Each line keeps the ending it was read with, so a CRLF file comes back as
+    /// CRLF and a file with no final newline comes back without one. Lines the
+    /// user created carry the library's default (LF); in a file that used a single
+    /// ending throughout, they take that one instead.
     pub fn text(&self) -> String {
         self.editor.with_buffer(|buffer| {
+            let last = buffer.lines.len().saturating_sub(1);
             let mut out = String::new();
             for (index, line) in buffer.lines.iter().enumerate() {
-                if index > 0 {
-                    out.push('\n');
-                }
                 out.push_str(line.text());
+                if index == last {
+                    break;
+                }
+                let ending = match (self.uniform_ending, line.ending()) {
+                    (Some(uniform), _) => uniform,
+                    (None, LineEnding::None) => LineEnding::default(),
+                    (None, own) => own,
+                };
+                out.push_str(ending.as_str());
             }
             out
         })
@@ -91,14 +113,10 @@ impl TextEditor {
         self.text() != self.original
     }
 
-    /// The file that is open.
-    pub fn path(&self) -> &str {
-        &self.path
-    }
-
-    /// The content was written: what is on screen becomes the original.
-    pub fn mark_saved(&mut self) {
-        self.original = self.text();
+    /// `written` reached the server. It becomes the original, so typing that
+    /// happened while the save was in flight stays marked as modified.
+    pub fn mark_saved_as(&mut self, written: String) {
+        self.original = written;
     }
 
     /// Where the cursor is, in line and column, counting from 1.
@@ -172,6 +190,10 @@ impl TextEditor {
         // the action has changed the text keeps the colours up to date without holding
         // the key waiting for the parser.
         self.restyle();
+
+        // Follows the cursor: the library scrolls to it only when asked to shape,
+        // and nothing else asks.
+        Edit::shape_as_needed(&mut self.editor, &mut self.fonts, false);
     }
 
     /// Reapplies the highlighting on all lines.
@@ -220,6 +242,20 @@ impl TextEditor {
 
         pixels
     }
+}
+
+/// The ending every line of the file shares, if there is exactly one kind.
+fn uniform_ending(buffer: &Buffer) -> Option<LineEnding> {
+    let mut found = None;
+    for line in &buffer.lines {
+        match (line.ending(), found) {
+            (LineEnding::None, _) => {}
+            (ending, None) => found = Some(ending),
+            (ending, Some(seen)) if ending != seen => return None,
+            _ => {}
+        }
+    }
+    found
 }
 
 /// Blends a colour rectangle into the buffer.
@@ -296,9 +332,53 @@ mod tests {
         let mut editor = TextEditor::open("/tmp/a.txt", "abc", 14.0);
         editor.act(Action::Insert('x'));
         assert!(editor.dirty());
-        editor.mark_saved();
+        let written = editor.text();
+        editor.mark_saved_as(written);
         assert!(!editor.dirty());
         assert_eq!(editor.text(), "xabc");
+    }
+
+    #[test]
+    fn crlf_comes_back_as_crlf_and_is_not_modified() {
+        let source = "a\r\nb\r\nc\r\n";
+        let editor = TextEditor::open("/tmp/a.txt", source, 14.0);
+        assert_eq!(editor.text(), source);
+        assert!(!editor.dirty());
+    }
+
+    #[test]
+    fn a_missing_final_newline_stays_missing() {
+        let editor = TextEditor::open("/tmp/a.txt", "a\r\nb", 14.0);
+        assert_eq!(editor.text(), "a\r\nb");
+        assert!(!editor.dirty());
+    }
+
+    /// A line the user adds to a CRLF file is CRLF too.
+    #[test]
+    fn a_new_line_follows_the_file() {
+        let mut editor = TextEditor::open("/tmp/a.txt", "a\r\nb", 14.0);
+        editor.act(Action::Enter);
+        assert_eq!(editor.text(), "\r\na\r\nb");
+        assert!(editor.dirty());
+    }
+
+    /// A file that mixed endings gets each of them back, untouched.
+    #[test]
+    fn mixed_endings_are_preserved_line_by_line() {
+        let source = "a\r\nb\nc\rd";
+        let editor = TextEditor::open("/tmp/a.txt", source, 14.0);
+        assert_eq!(editor.text(), source);
+        assert!(!editor.dirty());
+    }
+
+    /// Typing while a save is in flight must not be marked as saved.
+    #[test]
+    fn typing_during_a_save_stays_modified() {
+        let mut editor = TextEditor::open("/tmp/a.txt", "abc", 14.0);
+        let written = editor.text();
+        editor.act(Action::Insert('x'));
+        editor.mark_saved_as(written);
+        assert!(editor.dirty());
     }
 
     /// Blends over an opaque background: zero alpha writes nothing, full alpha replaces.

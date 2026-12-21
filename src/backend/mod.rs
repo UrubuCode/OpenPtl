@@ -14,6 +14,7 @@ mod browser_import;
 pub use browser_import::{ImportOutcome, ImportPlan};
 mod connecting;
 mod external_edit;
+pub use external_edit::{finish_all as finish_external_edits, sweep_stale as sweep_external_edits};
 mod forwarding;
 mod groups;
 mod idle;

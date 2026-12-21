@@ -1,6 +1,6 @@
 import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
-import { BlockRow } from "../models/workspace.slint";
+import { BlockRow, BlockKind } from "../models/workspace.slint";
 import { UiIcon, Icons } from "./icon.slint";
 import { SessionGauge } from "./session-gauge.slint";
 import { SessionStore } from "../state/session.slint";
@@ -150,7 +150,8 @@ export component BlockFrame inherits Rectangle {
                     compact: root.data.width < 520px;
                 }
 
-                VerticalLayout {
+                // Not for the editor: see `block-tabs.slint`.
+                if root.data.kind != BlockKind.editor: VerticalLayout {
                     alignment: center;
                     FrameButton {
                         icon: Icons.detach;
