@@ -15,7 +15,6 @@ pub(super) use super::workspace_rows::publish;
 use super::workspace_rows::update_rows;
 use super::{AppWindow, BlockKind, ConnectionStore, WorkspaceStore};
 use crate::backend::Backend;
-use crate::lang;
 use crate::libs::preferences;
 
 thread_local! {
@@ -175,6 +174,15 @@ fn bind_blocks(window: &AppWindow, backend: Arc<Backend>) {
         });
 }
 
+/// The saved name of a connection, which names its tabs. Empty when it is gone
+/// from the vault: the tab then falls back to the block's own title.
+pub(super) fn connection_name(backend: &Backend, id: &str) -> String {
+    backend
+        .connection(id)
+        .map(|profile| profile.name)
+        .unwrap_or_default()
+}
+
 /// Reads the workspace, for a sibling flow that needs to know what is on
 /// screen without owning the thread-local.
 pub(super) fn with_workspaces<R>(read: impl FnOnce(&Workspaces) -> R) -> R {
@@ -188,10 +196,15 @@ pub(super) fn active_tab_mut(state: &mut Workspaces) -> Option<&mut Tab> {
 
 /// A new empty tab in the format the person last chose: the grid until they
 /// pick the free canvas once, and then that, until they change it back.
+///
+/// Each tab then keeps its own format in `Tab::format` for as long as the app
+/// runs. Workspaces are memory-only, so that per-workspace choice is lost on
+/// exit; only the *next new* default survives, in `preferences.json`. Keeping
+/// a workspace's own format across runs belongs to saving workspaces (step 5).
 fn new_tab(state: &mut Workspaces) -> Tab {
     let id = state.next_id("tab");
-    let name = lang::tr_args("Area {}", &[&(state.tabs.len() + 1)]);
-    Tab::new(id, name, !preferences::load().workspace_free)
+    // Its name is not kept: it follows the blocks (`workspace_names`).
+    Tab::new(id, !preferences::load().workspace_free)
 }
 
 /// Gives a block that found no cell a workspace of its own. Never drops it: an
@@ -230,6 +243,7 @@ pub fn open_session_block(
     session_id: &str,
     label: &str,
     connection: &str,
+    name: &str,
     kind: BlockKind,
 ) {
     STATE.with(|state| {
@@ -242,7 +256,7 @@ pub fn open_session_block(
         }
 
         let id = state.next_id("block");
-        let block = Block::new(id.clone(), kind, label, session_id, connection);
+        let block = Block::new(id.clone(), kind, label, session_id, connection).named(name);
         let area = state.area();
 
         let refused = active_tab_mut(&mut state)

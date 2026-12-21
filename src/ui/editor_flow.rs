@@ -163,11 +163,13 @@ fn open_internal(window: &AppWindow, backend: Arc<Backend>, session: &str, path:
 
     let name = path.rsplit('/').next().unwrap_or(path);
     let connection = backend.session_profile(&session).unwrap_or_default();
+    let saved = super::workspace_flow::connection_name(&backend, &connection);
     super::workspace_flow::open_session_block(
         window,
         &session,
         name,
         &connection,
+        &saved,
         BlockKind::Editor,
     );
 

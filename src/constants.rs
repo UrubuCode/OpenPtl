@@ -49,6 +49,9 @@ pub const AGENT_ACCESS_FILE_NAME: &str = "agent_access.bin";
 /// Applications authorized on this device. Encrypted JSON, not bincode:
 /// the list of scopes is going to grow.
 pub const APPS_FILE_NAME: &str = "apps.bin";
+/// Saved workspaces: layout, slots and SFTP folders. Local to this device for
+/// now. Encrypted JSON inside, so a field added later does not break old files.
+pub const WORKSPACE_SAVES_FILE_NAME: &str = "workspaces.bin";
 pub const AGENT_MANAGE_FILE_NAME: &str = "agent_manage.bin";
 /// Authorized browser extensions. Local to this device.
 pub const BROWSER_PAIRINGS_FILE_NAME: &str = "browser_pairings.bin";

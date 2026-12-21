@@ -35,6 +35,7 @@ mod termius;
 mod update;
 mod vault_looks;
 mod vaults;
+mod workspace_save;
 
 use std::sync::{Arc, Mutex, MutexGuard};
 

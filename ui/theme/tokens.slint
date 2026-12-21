@@ -94,6 +94,13 @@ export global Theme {
     out property <length> control-height: 36px;
     out property <length> sidebar-width: 232px;
     out property <length> titlebar-height: 40px;
+    /// Height of a tab in both bars (workspaces, blocks). It was 28px; the owner
+    /// asked for bigger and the number is a guess to be judged by eye: this is
+    /// the only place to change it, icon and bar follow.
+    out property <length> tab-height: 34px;
+    out property <length> tab-icon: root.tab-height / 2;
+    /// The second bar leaves a little air above and below its tabs.
+    out property <length> tabbar-height: root.tab-height + 8px;
 
     // Motion vocabulary inherited from the previous design: the curve is the same
     // --transition-smooth, and the entrance rises 8px while appearing.

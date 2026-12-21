@@ -78,8 +78,13 @@ pub(super) struct Block {
     pub(super) session: String,
     /// The saved connection this block came from. Empty for a block with no
     /// connection behind it (an AI screen).
-    #[allow(dead_code)] // Read by the tab names (step 3) and by saving (step 5).
     pub(super) connection: String,
+    /// The connection's saved name, which names the tab. Empty for a block with
+    /// no connection (an AI screen), whose tab falls back to `title`.
+    pub(super) name: String,
+    /// 1 for the first block of that name in the tab, then 2, 3... Given when
+    /// the block joins and kept: closing `prod` does not rename `prod (2)`.
+    pub(super) ordinal: u32,
     /// `Some` in a free tab, `None` in a grid.
     pub(super) free: Option<Free>,
 }
@@ -101,8 +106,16 @@ impl Block {
             subtitle: String::new(),
             session: session.to_string(),
             connection: connection.to_string(),
+            name: String::new(),
+            ordinal: 1,
             free: None,
         }
+    }
+
+    /// Sets the saved name of the connection, which names the tab.
+    pub(super) fn named(mut self, name: &str) -> Self {
+        self.name = name.to_string();
+        self
     }
 
     /// Only a free block can be rolled up.
@@ -119,13 +132,12 @@ pub(super) enum Format {
 
 pub(super) struct Tab {
     pub(super) id: String,
-    pub(super) name: String,
     pub(super) blocks: Vec<Block>,
     pub(super) format: Format,
 }
 
 impl Tab {
-    pub(super) fn new(id: String, name: String, grid: bool) -> Self {
+    pub(super) fn new(id: String, grid: bool) -> Self {
         let format = if grid {
             Format::Grid(Grid::new())
         } else {
@@ -133,7 +145,6 @@ impl Tab {
         };
         Self {
             id,
-            name,
             blocks: Vec::new(),
             format,
         }
@@ -149,6 +160,7 @@ impl Tab {
     /// put it somewhere -- never dropped -- and a `Block` inline in every `Ok`
     /// would make the common case carry the rare one.
     pub(super) fn add(&mut self, mut block: Block, area: (i32, i32)) -> Result<(), Box<Block>> {
+        block.ordinal = super::workspace_names::next_ordinal(&self.blocks, &block);
         match &mut self.format {
             Format::Grid(grid) => {
                 // A duplicate id cannot happen (ids are minted here); if it

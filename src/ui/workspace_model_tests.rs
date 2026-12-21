@@ -17,7 +17,7 @@ fn block(id: &str) -> Block {
 }
 
 fn grid_tab(count: usize) -> Tab {
-    let mut tab = Tab::new("t".into(), "t".into(), true);
+    let mut tab = Tab::new("t".into(), true);
     for index in 0..count {
         assert!(tab.add(block(&format!("b{index}")), AREA).is_ok());
     }
@@ -38,7 +38,7 @@ fn a_grid_block_has_no_coordinates_and_a_free_one_has() {
     let grid = grid_tab(2);
     assert!(grid.blocks.iter().all(|b| b.free.is_none()));
 
-    let mut free = Tab::new("f".into(), "f".into(), false);
+    let mut free = Tab::new("f".into(), false);
     assert!(free.add(block("a"), AREA).is_ok());
     assert!(free.blocks[0].free.is_some());
 }
@@ -76,7 +76,7 @@ fn three_blocks_follow_the_owners_drawing() {
 #[test]
 fn a_grid_with_no_room_gives_the_block_back() {
     let small = (300, 200);
-    let mut tab = Tab::new("t".into(), "t".into(), true);
+    let mut tab = Tab::new("t".into(), true);
     assert!(tab.add(block("a"), small).is_ok());
     let refused = tab
         .add(block("b"), small)
@@ -158,7 +158,7 @@ fn leaving_the_grid_keeps_the_rectangles_and_entering_it_loses_no_block() {
 /// Entering a grid on a screen that cannot hold everyone returns the surplus.
 #[test]
 fn entering_a_grid_that_is_too_small_returns_the_surplus() {
-    let mut tab = Tab::new("t".into(), "t".into(), false);
+    let mut tab = Tab::new("t".into(), false);
     for index in 0..3 {
         assert!(tab.add(block(&format!("b{index}")), AREA).is_ok());
     }
@@ -206,7 +206,7 @@ fn an_unmeasured_canvas_uses_the_fallback_area() {
 #[test]
 fn two_blocks_before_the_first_size_share_the_grid() {
     let mut state = Workspaces::default();
-    let mut tab = Tab::new("t".into(), "t".into(), true);
+    let mut tab = Tab::new("t".into(), true);
     let area = state.area();
     assert!(tab.add(block("a"), area).is_ok());
     assert!(tab.add(block("b"), area).is_ok());

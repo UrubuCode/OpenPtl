@@ -3,7 +3,13 @@ export enum BlockKind { terminal, files, editor, agent }
 
 export struct WorkspaceTab {
     id: string,
+    /// Computed in Rust from the blocks: the connection name, or `Workspace`.
     name: string,
+    /// Platform id of the connection, when the tab holds exactly one and it is
+    /// known. Empty otherwise.
+    platform: string,
+    /// The tab holds exactly one connection (its icon is a server, not a workspace).
+    single: bool,
 }
 
 /// A block inside the canvas of a workspace. The geometry lives in Rust: in a
@@ -16,6 +22,11 @@ export struct BlockRow {
     kind: BlockKind,
     title: string,
     subtitle: string,
+    /// Name on this block's tab in the second bar: the connection's, with an
+    /// ordinal when the same connection has more blocks here.
+    label: string,
+    /// Platform id of its connection; empty while unknown or for an AI screen.
+    platform: string,
     session: string,
     x: length,
     y: length,

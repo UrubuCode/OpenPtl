@@ -7,13 +7,15 @@
 
 use std::collections::HashMap;
 
-use slint::{ComponentHandle, Model, ModelRc, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use super::workspace_flow::STATE;
 use super::workspace_grid::Cell;
 use super::workspace_model::{Block, Drag, Workspaces};
+use super::workspace_names;
 use super::{AppWindow, BlockRow, WorkspaceStore, WorkspaceTab};
 use crate::lang;
+use crate::libs::platform::store as platform_store;
 
 /// Rows of the active tab, in model order.
 pub(super) fn rows(state: &Workspaces) -> Vec<BlockRow> {
@@ -55,6 +57,10 @@ fn to_row(block: &Block, cell: Option<&Cell>, active: bool, drag: Option<&Drag>)
         kind: block.kind,
         title: block.title.as_str().into(),
         subtitle: block.subtitle.as_str().into(),
+        label: super::workspace_names::block_label(block).into(),
+        // Filled by `publish`, which reads the platform store once; a gesture
+        // must not read a file per pointer move (`update_rows` keeps the old one).
+        platform: SharedString::new(),
         session: block.session.as_str().into(),
         x: 0.0,
         y: 0.0,
@@ -93,12 +99,17 @@ pub(super) fn publish(window: &AppWindow) {
         let state = state.borrow();
         let store = window.global::<WorkspaceStore>();
 
+        let platforms = platform_store::load();
+        let names = workspace_names::tab_names(&state.tabs, &platforms);
         let tabs: Vec<WorkspaceTab> = state
             .tabs
             .iter()
-            .map(|tab| WorkspaceTab {
+            .zip(names)
+            .map(|(tab, shown)| WorkspaceTab {
                 id: tab.id.as_str().into(),
-                name: tab.name.as_str().into(),
+                name: shown.name.into(),
+                platform: shown.platform.into(),
+                single: shown.single,
             })
             .collect();
         let grid = state
@@ -113,7 +124,9 @@ pub(super) fn publish(window: &AppWindow) {
         store.set_hint(
             lang::tr("Connect a profile or open a block to start building this area.").into(),
         );
-        store.set_blocks(ModelRc::new(VecModel::from(rows(&state))));
+        let mut shown = rows(&state);
+        fill_platforms(&state, &mut shown, &platforms);
+        store.set_blocks(ModelRc::new(VecModel::from(shown)));
     });
 }
 
@@ -126,9 +139,89 @@ pub(super) fn update_rows(window: &AppWindow) {
         publish(window);
         return;
     }
-    for (index, row) in fresh.into_iter().enumerate() {
+    for (index, mut row) in fresh.into_iter().enumerate() {
+        if let Some(old) = model.row_data(index).filter(|old| old.id == row.id) {
+            row.platform = old.platform;
+        }
         if model.row_data(index).as_ref() != Some(&row) {
             model.set_row_data(index, row);
         }
+    }
+}
+
+/// Gives each row the platform of its connection.
+fn fill_platforms(
+    state: &Workspaces,
+    rows: &mut [BlockRow],
+    platforms: &std::collections::BTreeMap<String, String>,
+) {
+    let Some(tab) = state.tabs.iter().find(|tab| tab.id == state.active) else {
+        return;
+    };
+    for row in rows {
+        let found = tab
+            .blocks
+            .iter()
+            .find(|block| block.id == row.id.as_str())
+            .and_then(|block| platforms.get(&block.connection));
+        if let Some(platform) = found {
+            row.platform = platform.as_str().into();
+        }
+    }
+}
+
+/// Republishes when a platform was discovered after its block opened.
+///
+/// The platform is found over the open session, a moment after the block and
+/// its tab were drawn; without this the tab keeps the generic server icon until
+/// something else republishes. Called on every redraw notice, which is as often
+/// as terminal output, so it only looks when some visible block still has no
+/// platform and at most once every two seconds.
+pub(super) fn refresh_platforms(window: &AppWindow) {
+    use std::cell::Cell;
+    use std::time::{Duration, Instant};
+
+    thread_local! {
+        static LAST: Cell<Option<Instant>> = const { Cell::new(None) };
+    }
+
+    let model = window.global::<WorkspaceStore>().get_blocks();
+    let waiting: Vec<String> = STATE.with(|state| {
+        let state = state.borrow();
+        let Some(tab) = state.tabs.iter().find(|tab| tab.id == state.active) else {
+            return Vec::new();
+        };
+        let unknown = |id: &str| {
+            model
+                .iter()
+                .any(|row| row.id.as_str() == id && row.platform.is_empty())
+        };
+        tab.blocks
+            .iter()
+            .filter(|block| !block.connection.is_empty() && unknown(&block.id))
+            .map(|block| block.connection.clone())
+            .collect()
+    });
+    if waiting.is_empty() {
+        return;
+    }
+    let due = LAST.with(|last| {
+        let due = last
+            .get()
+            .is_none_or(|at| at.elapsed() > Duration::from_secs(2));
+        if due {
+            last.set(Some(Instant::now()));
+        }
+        due
+    });
+    if !due {
+        return;
+    }
+    let known = platform_store::load();
+    if waiting
+        .iter()
+        .any(|connection| known.contains_key(connection))
+    {
+        publish(window);
     }
 }

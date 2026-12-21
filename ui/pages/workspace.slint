@@ -4,10 +4,23 @@ import { UiIcon, Icons } from "../components/icon.slint";
 import { UiButton, ButtonTone } from "../components/button.slint";
 import { WorkspaceBlock } from "../components/workspace-block.slint";
 import { WorkspaceStore } from "../state/workspace.slint";
+import { BlockTabs } from "../layout/block-tabs.slint";
 
+/// The second bar on top, the canvas under it. The canvas is what is reported to
+/// Rust as the area: a grid fills it exactly, the bar excluded.
 export component WorkspacePage inherits Rectangle {
 
     background: Theme.canvas;
+
+    BlockTabs {
+        y: 0px;
+        width: parent.width;
+    }
+
+    canvas := Rectangle {
+    y: Theme.tabbar-height;
+    height: parent.height - Theme.tabbar-height;
+    clip: true;
 
     changed width => { WorkspaceStore.canvas-resized(self.width, self.height); }
     changed height => { WorkspaceStore.canvas-resized(self.width, self.height); }
@@ -77,17 +90,13 @@ export component WorkspacePage inherits Rectangle {
         }
     }
 
-    // Canvas menu, on right click. The floating button covers the common case
-    // of opening a block; the menu gathers the rest without spending a toolbar.
+    // Canvas menu, on right click. The second bar covers the common cases (open,
+    // focus, format); the menu gathers the rest without spending a toolbar.
     ContextMenuArea {
         Menu {
             MenuItem {
                 title: @tr("New connection");
                 activated => { WorkspaceStore.block-open-connection(); }
-            }
-            MenuItem {
-                title: WorkspaceStore.grid-active ? @tr("Use free layout") : @tr("Use grid layout");
-                activated => { WorkspaceStore.format-toggled(); }
             }
             MenuItem {
                 title: @tr("Tidy blocks");
@@ -115,29 +124,5 @@ export component WorkspacePage inherits Rectangle {
         maximize-toggled => { WorkspaceStore.block-maximize-toggled(block.id); }
         closed => { WorkspaceStore.block-closed(block.id); }
     }
-    // Permanent new-block button. The "Access Connection" card only shows
-    // with zero blocks: after the first one there was no way left to open another.
-    Rectangle {
-        width: 44px;
-        height: 44px;
-        x: parent.width - self.width - Theme.space-lg;
-        y: parent.height - self.height - Theme.space-lg;
-        border-radius: 22px;
-        background: add-touch.has-hover ? Theme.accent-bright : Theme.accent;
-        drop-shadow-blur: 12px;
-        drop-shadow-color: Theme.shadow;
-        animate background { duration: Theme.motion-fast; }
-
-        UiIcon {
-            width: 18px;
-            height: 18px;
-            source: Icons.plus;
-            tint: Theme.text-on-accent;
-        }
-
-        add-touch := TouchArea {
-            mouse-cursor: MouseCursor.pointer;
-            clicked => { WorkspaceStore.block-open-connection(); }
-        }
     }
 }

@@ -198,6 +198,9 @@ impl VaultManager {
                 || name == crate::constants::BROWSER_PAIRINGS_FILE_NAME
                 || name == crate::constants::AGENT_ACCESS_FILE_NAME
                 || name == crate::constants::AGENT_MANAGE_FILE_NAME
+                // Saved layouts have no log to rebuild from: the cleanup deleting
+                // this file would lose them for good.
+                || name == crate::constants::WORKSPACE_SAVES_FILE_NAME
             {
                 continue;
             }

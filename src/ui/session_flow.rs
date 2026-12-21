@@ -57,6 +57,7 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
             // freezes.
             super::detach_flow::refresh(&window, &facade);
             super::files_flow::refresh(&window, &facade);
+            super::workspace_rows::refresh_platforms(&window);
             // The surface paints on its own frame; this only marks it, and
             // paints at once when a key is waiting for its echo.
             super::terminal_surface_flow::on_output();
@@ -245,6 +246,13 @@ pub(super) fn send_key(
     use crate::libs::terminal_keys::encode;
     use crate::libs::terminal_pointer::Pointer;
 
+    // A modifier being pressed is not a key. Slint reports it as one, inside
+    // the control range, so letting it through made Ctrl alone fire a
+    // shortcut and would send a byte to the shell besides.
+    if crate::libs::shortcuts::is_modifier_key(text) {
+        return;
+    }
+
     // Application shortcuts first: a terminal-form shortcut or Alt+digit
     // must not reach the shell as well.
     if super::shortcuts_flow::terminal_app_key(text, ctrl, shift, alt) {
@@ -315,7 +323,8 @@ fn start_session(window: &AppWindow, backend: &Backend, profile_id: &str, browse
             } else {
                 BlockKind::Terminal
             };
-            super::workspace_flow::open_session_block(window, &id, &label, profile_id, kind);
+            let name = super::workspace_flow::connection_name(backend, profile_id);
+            super::workspace_flow::open_session_block(window, &id, &label, profile_id, &name, kind);
             window
                 .global::<ShellStore>()
                 .set_section(Section::Workspace);

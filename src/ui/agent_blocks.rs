@@ -34,7 +34,7 @@ pub fn sync(window: &AppWindow, backend: &Backend, shown: &mut Shown) {
 
     screens.retain(|screen| {
         if !shown.0.contains(&screen.id) {
-            open_session_block(window, &screen.id, &screen.title, "", BlockKind::Agent);
+            open_session_block(window, &screen.id, &screen.title, "", "", BlockKind::Agent);
             let shell = window.global::<ShellStore>();
             shell.set_section(Section::Workspace);
             shown.0.insert(screen.id.clone());

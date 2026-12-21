@@ -58,6 +58,7 @@ mod site_archive;
 mod site_logins;
 mod storage;
 mod sync_target;
+mod workspace_saves;
 
 pub use additions::Additions;
 pub use browser_pairings::BrowserPairing;
