@@ -7,6 +7,7 @@
 
 use slint::{ComponentHandle, LogicalPosition};
 
+use super::system_move::{self, Handover};
 use super::BlockWindow;
 
 /// Wires up dragging and the three window buttons.
@@ -18,9 +19,24 @@ pub fn bind(window: &BlockWindow) {
     // applied twice — that was what made the window shake.
     let origin = std::rc::Rc::new(std::cell::Cell::new((0.0_f32, 0.0_f32)));
 
+    let handover = std::rc::Rc::new(Handover::default());
+
+    let reader = window.as_weak();
+    let writer = window.as_weak();
+    system_move::watch_maximized(
+        move || reader.upgrade().map(|w| w.window().is_maximized()),
+        move |maximized| {
+            if let Some(window) = writer.upgrade() {
+                window.set_chrome_maximized(maximized);
+            }
+        },
+    );
+
     let handle = window.as_weak();
     let slot = std::rc::Rc::clone(&origin);
+    let gesture = std::rc::Rc::clone(&handover);
     window.on_drag_started(move || {
+        gesture.rearm();
         if let Some(window) = handle.upgrade() {
             let at = window
                 .window()
@@ -36,6 +52,11 @@ pub fn bind(window: &BlockWindow) {
         let Some(window) = handle.upgrade() else {
             return;
         };
+
+        // On Windows the system runs the drag, which brings snapping with it.
+        if handover.take(window.window()) {
+            return;
+        }
 
         // Dragging a maximized window restores it, as the usual system behaviour
         // dictates.

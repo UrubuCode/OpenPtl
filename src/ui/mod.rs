@@ -39,6 +39,7 @@ mod site_logins_flow;
 #[path = "slint_lint_tests.rs"]
 mod slint_lint_tests;
 mod sync_flow;
+mod system_move;
 mod terminal_pointer_flow;
 mod terminal_surface_build;
 mod terminal_surface_flow;

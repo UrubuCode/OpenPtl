@@ -5,10 +5,12 @@
 //! responsibility. The resize edges live in `ui/layout/resize-edges`.
 
 use std::cell::Cell;
+use std::rc::Rc;
 
 use slint::winit_030::WinitWindowAccessor;
 use slint::{ComponentHandle, LogicalPosition, LogicalSize};
 
+use super::system_move::{self, Handover};
 use super::{AppWindow, WindowStore};
 
 /// Below this the title bar and the sidebar no longer fit.
@@ -41,18 +43,40 @@ pub fn bind(window: &AppWindow) {
 }
 
 fn bind_move(window: &AppWindow) {
+    let handover = Rc::new(Handover::default());
+
     let handle = window.as_weak();
+    let gesture = Rc::clone(&handover);
     window.global::<WindowStore>().on_drag_started(move || {
+        gesture.rearm();
         if let Some(window) = handle.upgrade() {
             GESTURE.with(|slot| slot.set(Some(frame_of(&window))));
         }
     });
+
+    // The system's own maximize changes (snap to the top edge, Win+Up) never
+    // pass through our buttons.
+    let reader = window.as_weak();
+    let writer = window.as_weak();
+    system_move::watch_maximized(
+        move || reader.upgrade().map(|w| w.window().is_maximized()),
+        move |maximized| {
+            if let Some(window) = writer.upgrade() {
+                window.global::<WindowStore>().set_maximized(maximized);
+            }
+        },
+    );
 
     let handle = window.as_weak();
     window.global::<WindowStore>().on_dragged(move |dx, dy| {
         let Some(window) = handle.upgrade() else {
             return;
         };
+
+        // On Windows the system runs the drag, which brings snapping with it.
+        if handover.take(window.window()) {
+            return;
+        }
 
         // A maximized window returns to its normal size when dragged, as the
         // system's usual behaviour dictates.
