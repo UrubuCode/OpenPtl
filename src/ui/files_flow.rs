@@ -113,6 +113,37 @@ pub(super) fn reload(window: &AppWindow, backend: &Backend, session: &str) {
     load(window, backend, session, &current);
 }
 
+/// Lists a session's folder again without holding the interface.
+///
+/// Used after a transfer: the listing is read in a thread, and only if the
+/// pane is still in the folder it was asked for does it replace the rows (the
+/// person may have gone elsewhere while the transfer ran). A held file is not
+/// disturbed: the result waits for the gesture to end.
+pub(super) fn reload_async(window: &AppWindow, backend: std::sync::Arc<Backend>, session: &str) {
+    if session.is_empty() {
+        return;
+    }
+    let wanted = super::files_state::path_of(session);
+    let (handle, session) = (window.as_weak(), session.to_owned());
+    std::thread::spawn(move || {
+        let outcome = listing(&backend, &session, &wanted);
+        let _ = handle.upgrade_in_event_loop(move |window| {
+            if super::files_state::path_of(&session) != wanted {
+                return;
+            }
+            super::files_state::with(&session, |files| match outcome {
+                Ok(found) => {
+                    files.path = found.path;
+                    files.rows = found.rows;
+                    files.message.clear();
+                }
+                Err(error) => files.message = format!("{error}"),
+            });
+            super::files_state::publish_soft(&window);
+        });
+    });
+}
+
 /// Reads a remote directory and publishes the rows of THAT session.
 fn load(window: &AppWindow, backend: &Backend, session: &str, path: &str) {
     if session.is_empty() {

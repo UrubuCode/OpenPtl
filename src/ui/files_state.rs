@@ -14,7 +14,7 @@ use std::collections::HashMap;
 
 use slint::{ComponentHandle, ModelRc, VecModel};
 
-use super::{AppWindow, FileListing, FileRow, FileStore, TransferRow};
+use super::{AppWindow, FileDragStore, FileListing, FileRow, FileStore, TransferRow};
 
 /// One session's explorer.
 #[derive(Default, Clone)]
@@ -72,6 +72,8 @@ impl Registry {
 
 thread_local! {
     static REGISTRY: RefCell<Registry> = RefCell::new(Registry::default());
+    /// A republish was asked for while the person held a file, and waits for them to let go.
+    static DEFERRED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// Runs something on one session's state.
@@ -97,6 +99,28 @@ pub(super) fn publish(window: &AppWindow) {
         .global::<FileStore>()
         .set_listings(ModelRc::new(VecModel::from(listings)));
     super::files_drag::cancel_if_active(window);
+}
+
+/// Republishes without disturbing a file the person is holding.
+///
+/// Rebuilding the rows destroys the one under the pointer, so `publish` ends
+/// the gesture. A refresh that arrives from the network (a transfer finishing,
+/// a listing coming back) is not a reason to take the file out of someone's
+/// hand: it waits, and `flush_deferred` shows it when the gesture ends.
+pub(super) fn publish_soft(window: &AppWindow) {
+    if window.global::<FileDragStore>().get_active() {
+        DEFERRED.with(|flag| flag.set(true));
+    } else {
+        DEFERRED.with(|flag| flag.set(false));
+        publish(window);
+    }
+}
+
+/// Shows what `publish_soft` held back.
+pub(super) fn flush_deferred(window: &AppWindow) {
+    if DEFERRED.with(|flag| flag.replace(false)) {
+        publish(window);
+    }
 }
 
 #[cfg(test)]

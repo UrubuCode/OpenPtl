@@ -112,7 +112,7 @@ impl Backend {
 /// Without `replace`, anything there is a refusal. With it, only a FILE is
 /// removed: replacing a folder would delete a tree, and that is never what a
 /// drop is asked to do.
-async fn clear_target(
+pub(super) async fn clear_target(
     sftp: &russh_sftp::client::SftpSession,
     target: &str,
     replace: bool,

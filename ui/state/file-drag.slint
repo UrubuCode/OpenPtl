@@ -17,6 +17,10 @@ export global FileDragStore {
     /// The pointer is past the window edge. Written by the layer, which is the
     /// one that knows the window size; Rust reads it before handing over.
     in-out property <bool> outside: false;
+    /// The thing held comes from the operating system (a file dragged in from
+    /// Explorer), not from a row of ours. Written by Rust, which is the one that
+    /// hears of it; the panes treat it as a drag whose source is no pane.
+    in-out property <bool> external: false;
     in-out property <string> source-session;
     in-out property <string> source-path;
     in-out property <string> source-name;
@@ -58,16 +62,21 @@ export global FileDragStore {
     callback left-window(string, string, bool);
     /// Session, and whether to replace.
     callback conflict-answered(string, bool);
+    /// The gesture ended, by whatever route. Rust shows what it held back
+    /// while the person was holding.
+    callback ended();
 
     /// Puts the gesture away. Every way a drag can end goes through here --
     /// release, cancel, the pane reloading, the session closing -- so no exit
     /// can leave `active` set and make the next press believe one is running.
     public function cancel() {
         root.active = false;
+        root.external = false;
         root.over-session = "";
         root.over-folder = "";
         root.over-folder-session = "";
         root.verdict = "";
         root.verdict-kind = 0;
+        root.ended();
     }
 }

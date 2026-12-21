@@ -25,6 +25,7 @@ mod files_ops;
 mod files_out;
 mod files_perms;
 mod files_state;
+mod files_upload;
 mod groups_flow;
 mod inactivity_flow;
 mod keychain_flow;
@@ -38,6 +39,7 @@ mod mobaxterm_flow;
 mod notes_flow;
 #[cfg(windows)]
 mod os_drag;
+mod os_drop;
 mod session_flow;
 mod settings_flow;
 mod shortcuts_flow;

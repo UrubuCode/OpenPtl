@@ -12,6 +12,7 @@
 //! treat its own gesture state as finished BEFORE calling, and put the pointer
 //! back afterwards, because the system took the button-up.
 
+use std::cell::Cell;
 use std::path::Path;
 
 use windows::core::{implement, BOOL, HRESULT, PCWSTR};
@@ -25,6 +26,16 @@ use windows::Win32::System::Ole::{
 use windows::Win32::System::SystemServices::{MK_LBUTTON, MODIFIERKEYS_FLAGS};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON};
 use windows::Win32::UI::Shell::{BHID_DataObject, IShellItem, SHCreateItemFromParsingName};
+
+thread_local! {
+    /// Our own drag is running, so our own drop target must not take it back.
+    static OUT: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Whether a drag of ours is in the system's hands right now.
+pub fn dragging_out() -> bool {
+    OUT.with(Cell::get)
+}
 
 /// Ends the drag on release or Escape and keeps the system's own cursors.
 #[implement(IDropSource)]
@@ -81,7 +92,9 @@ pub fn drag_file(path: &Path) -> Result<bool, String> {
             .map_err(|error| format!("data object: {error}"))?;
         let source: IDropSource = Source.into();
         let mut effect = DROPEFFECT(0);
+        OUT.with(|flag| flag.set(true));
         let outcome = DoDragDrop(&data, &source, DROPEFFECT_COPY, &mut effect);
+        OUT.with(|flag| flag.set(false));
         if outcome == DRAGDROP_S_DROP {
             Ok(effect.0 != 0)
         } else if outcome == DRAGDROP_S_CANCEL {

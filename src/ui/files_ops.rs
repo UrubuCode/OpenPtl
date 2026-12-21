@@ -19,9 +19,11 @@ pub(super) enum Job {
     Download {
         path: String,
     },
+    /// A file or a whole folder from this computer.
     Upload {
         local: PathBuf,
         dir: String,
+        replace: bool,
     },
     /// A drop onto a pane of ANOTHER server: streamed from one to the other.
     Copy {
@@ -39,6 +41,7 @@ pub(super) enum Job {
 }
 
 pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
+    super::os_drop::register(window, Arc::clone(&backend));
     super::files_drag::bind(window, Arc::clone(&backend));
     super::files_out::bind(window, Arc::clone(&backend));
 
@@ -76,13 +79,7 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
                 return;
             };
             let dir = super::files_state::path_of(&session);
-            start(
-                &window,
-                Arc::clone(&facade),
-                &session,
-                Job::Upload { local, dir },
-                PathBuf::new(),
-            );
+            super::files_upload::begin(&window, Arc::clone(&facade), &session, dir, vec![local]);
         });
 
     let handle = window.as_weak();
@@ -176,35 +173,153 @@ pub(super) fn start(
         let outcome = match &job {
             Job::Download { path } => backend
                 .sftp_download(&session, path, &into)
-                .map(|target| target.display().to_string()),
-            Job::Upload { local, dir } => backend.sftp_upload(&session, local, dir),
+                .map(|target| Done::Text(target.display().to_string())),
+            Job::Upload {
+                local,
+                dir,
+                replace,
+            } => {
+                let tick = ticker(handle.clone(), session.clone(), id.clone());
+                backend
+                    .sftp_upload_tree(&session, local, dir, *replace, tick)
+                    .map(Done::Upload)
+            }
             Job::Copy {
                 from_session,
                 path,
                 dir,
                 replace,
-            } => backend.sftp_copy_between(from_session, path, &session, dir, *replace),
-            Job::Move { path, dir, replace } => {
-                backend.sftp_move_into(&session, path, dir, *replace)
-            }
+            } => backend
+                .sftp_copy_between(from_session, path, &session, dir, *replace)
+                .map(Done::Text),
+            Job::Move { path, dir, replace } => backend
+                .sftp_move_into(&session, path, dir, *replace)
+                .map(Done::Text),
         };
         finish(handle, backend, session, id, outcome);
     });
 }
 
-/// Closes the queue row and, after a successful upload, lists the folder again.
+/// How a job ended, before the event loop words it.
+///
+/// The sentence is made on the event loop, not in the worker: the language is
+/// chosen there, and a failure that wrote nothing must still say what it was.
+pub(super) enum Done {
+    Text(String),
+    Upload(crate::backend::UploadOutcome),
+}
+
+/// A progress callback for the worker: at most twice a second, and only when
+/// the percentage moved, because every update republishes the pane.
+fn ticker(
+    handle: Weak<AppWindow>,
+    session: String,
+    id: String,
+) -> impl Fn(crate::backend::UploadProgress) + Send + Sync + 'static {
+    let gate = std::sync::Mutex::new((handle, std::time::Instant::now(), -1i32));
+    move |progress| {
+        let percent = percent_of(&progress);
+        let Ok(mut gate) = gate.lock() else {
+            return;
+        };
+        if gate.2 == percent
+            || gate.1.elapsed() < std::time::Duration::from_millis(500)
+            || progress.done_files >= progress.total_files
+        {
+            return;
+        }
+        gate.1 = std::time::Instant::now();
+        gate.2 = percent;
+        let (session, id) = (session.clone(), id.clone());
+        let _ = gate.0.upgrade_in_event_loop(move |window| {
+            super::files_state::with(&session, |files| {
+                for row in files
+                    .transfers
+                    .iter_mut()
+                    .filter(|row| row.id == id.as_str() && !row.done)
+                {
+                    row.progress = percent;
+                    if progress.total_files > 1 {
+                        row.detail = lang::tr_args(
+                            "{} of {} files",
+                            &[
+                                &progress.done_files.to_string(),
+                                &progress.total_files.to_string(),
+                            ],
+                        )
+                        .into();
+                    }
+                }
+            });
+            super::files_state::publish_soft(&window);
+        });
+    }
+}
+
+/// Bytes when there are any, files otherwise; never 100 before it is over.
+fn percent_of(progress: &crate::backend::UploadProgress) -> i32 {
+    let (done, total) = if progress.total_bytes > 0 {
+        (progress.done_bytes, progress.total_bytes)
+    } else {
+        (progress.done_files as u64, progress.total_files as u64)
+    };
+    if total == 0 {
+        return 0;
+    }
+    ((done.saturating_mul(100) / total) as i32).min(99)
+}
+
+/// The sentence for a finished job, and whether it failed.
+fn wording(outcome: anyhow::Result<Done>) -> (String, bool) {
+    match outcome {
+        Err(error) => (format!("{error:#}"), true),
+        Ok(Done::Text(target)) => (target, false),
+        Ok(Done::Upload(done)) => {
+            let mut text = if done.failed > 0 {
+                lang::tr_args(
+                    "{} failed: {}",
+                    &[
+                        &done.failed.to_string(),
+                        &done.first_error.clone().unwrap_or_default(),
+                    ],
+                )
+            } else {
+                done.target.clone()
+            };
+            if done.links > 0 {
+                text.push_str(" · ");
+                text.push_str(&lang::tr_args(
+                    "{} links skipped",
+                    &[&done.links.to_string()],
+                ));
+            }
+            if done.unusable > 0 {
+                text.push_str(" · ");
+                text.push_str(&lang::tr_args(
+                    "{} items skipped",
+                    &[&done.unusable.to_string()],
+                ));
+            }
+            (text, done.failed > 0)
+        }
+    }
+}
+
+/// Closes the queue row and lists the folder again.
+///
+/// On failure too: a half-written tree has put things in the folder, and
+/// leaving the pane as it was would hide exactly what went wrong. The listing
+/// is aimed at the session the transfer belonged to, not at whichever pane
+/// happens to be active, and it is read off the event loop.
 fn finish(
     handle: Weak<AppWindow>,
     backend: Arc<Backend>,
     session: String,
     id: String,
-    outcome: anyhow::Result<String>,
+    outcome: anyhow::Result<Done>,
 ) {
     let _ = handle.upgrade_in_event_loop(move |window| {
-        let (detail, failed) = match outcome {
-            Ok(target) => (target, false),
-            Err(error) => (format!("{}", error), true),
-        };
+        let (detail, failed) = wording(outcome);
 
         super::files_state::with(&session, |files| {
             for row in files
@@ -218,11 +333,8 @@ fn finish(
                 row.done = true;
             }
         });
-        super::files_state::publish(&window);
-
-        if !failed {
-            super::files_flow::reload(&window, &backend, &session);
-        }
+        super::files_state::publish_soft(&window);
+        super::files_flow::reload_async(&window, backend, &session);
     });
 }
 

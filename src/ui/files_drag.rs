@@ -160,6 +160,18 @@ fn verdict_for(from: &str, path: &str, is_dir: bool, over: &str, folder: &str) -
 }
 
 pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
+    // A refresh that came in while a file was held shows when it is let go. Deferred
+    // one turn: the gesture ends INSIDE the row's own callback.
+    let handle = window.as_weak();
+    window.global::<FileDragStore>().on_ended(move || {
+        let handle = handle.clone();
+        let _ = slint::invoke_from_event_loop(move || {
+            if let Some(window) = handle.upgrade() {
+                super::files_state::flush_deferred(&window);
+            }
+        });
+    });
+
     let handle = window.as_weak();
     window
         .global::<FileDragStore>()
@@ -167,8 +179,12 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
             let Some(window) = handle.upgrade() else {
                 return;
             };
-            let (text, kind) = describe(&verdict_for(&from, &path, is_dir, &over, &folder));
             let store = window.global::<FileDragStore>();
+            let (text, kind) = if store.get_external() {
+                super::files_upload::describe_hover(&over, &folder, super::os_drop::held_count())
+            } else {
+                describe(&verdict_for(&from, &path, is_dir, &over, &folder))
+            };
             store.set_verdict(text.into());
             store.set_verdict_kind(kind);
         });
@@ -204,6 +220,9 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
             let Some(window) = handle.upgrade() else {
                 return;
             };
+            if super::files_upload::answered(&window, Arc::clone(&backend), &session, replace) {
+                return;
+            }
             let parked = PENDING.with(|map| map.borrow_mut().remove(session.as_str()));
             set_question(&window, "", "");
             if let (Some(plan), true) = (parked, replace) {

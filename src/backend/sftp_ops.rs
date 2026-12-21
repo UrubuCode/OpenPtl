@@ -53,31 +53,6 @@ impl Backend {
         Ok(target)
     }
 
-    /// Uploads a local file to the open remote directory.
-    pub fn sftp_upload(&self, session_id: &str, local: &Path, remote_dir: &str) -> Result<String> {
-        let name = local
-            .file_name()
-            .and_then(|part| part.to_str())
-            .ok_or_else(|| anyhow!("Local path has no file name"))?
-            .to_string();
-        let target = join_remote(remote_dir, &name);
-        let session = self.sftp_session(session_id)?;
-        let source = local.to_path_buf();
-        let destination = target.clone();
-
-        self.runtime.block_on(async move {
-            let sftp = session.open_sftp().await?;
-            let mut file = tokio::fs::File::open(&source)
-                .await
-                .with_context(|| format!("Could not open {}", source.display()))?;
-            let mut remote = sftp.create(destination).await?;
-            copy(&mut file, &mut remote).await?;
-            Ok::<(), anyhow::Error>(())
-        })?;
-
-        Ok(target)
-    }
-
     /// Creates a folder inside the open remote directory.
     pub fn sftp_mkdir(&self, session_id: &str, remote_dir: &str, name: &str) -> Result<String> {
         let name = name.trim();
