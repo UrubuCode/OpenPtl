@@ -12,6 +12,26 @@ import { FileTint } from "../theme/palette.slint";
 /// One click selects, two enter. It used to be one click that entered, and that took
 /// from the user the only way to point at a folder without opening it — which is
 /// what rename, move and permissions need.
+/// The columns, and the width at which each one gives way.
+///
+/// The name is the column people read; the others are reference. In a narrow
+/// pane -- the explorer of a combined block starts at 300px -- the fixed
+/// columns added up to more than the row had, so every name elided to "...".
+/// So they drop in order of how little they are missed: permissions first,
+/// then the date, then the size. The name never drops.
+///
+/// Widths and thresholds live here because the row and the header both need
+/// them and used to repeat them; one copy cannot drift from the other.
+global FileColumns {
+    out property <length> mode-width: 88px;
+    out property <length> date-width: 116px;
+    out property <length> size-width: 72px;
+
+    pure public function shows-mode(w: length) -> bool { return w >= 560px; }
+    pure public function shows-date(w: length) -> bool { return w >= 440px; }
+    pure public function shows-size(w: length) -> bool { return w >= 320px; }
+}
+
 export component FileLine inherits Rectangle {
     in property <FileRow> data;
     in property <bool> selected: false;
@@ -129,23 +149,23 @@ export component FileLine inherits Rectangle {
                 }
             }
 
-            Text {
-                width: 88px;
+            if FileColumns.shows-mode(root.width): Text {
+                width: FileColumns.mode-width;
                 text: root.data.mode;
                 vertical-alignment: center;
                 font-size: Type.caption;
                 font-family: Type.mono-family;
                 color: Theme.text-muted;
             }
-            Text {
-                width: 116px;
+            if FileColumns.shows-date(root.width): Text {
+                width: FileColumns.date-width;
                 text: root.data.modified-at;
                 vertical-alignment: center;
                 font-size: Type.caption;
                 color: Theme.text-muted;
             }
-            Text {
-                width: 72px;
+            if FileColumns.shows-size(root.width): Text {
+                width: FileColumns.size-width;
                 text: root.data.size;
                 horizontal-alignment: right;
                 vertical-alignment: center;
@@ -156,12 +176,11 @@ export component FileLine inherits Rectangle {
     }
 }
 
-/// The table header, with the same widths as the row.
+/// The table header. It reads the same `FileColumns` as the row, so a title
+/// can never be shown over cells that are not there.
 ///
-/// The widths are written twice, here and above, and it is ugly. The
-/// alternative — a `GridLayout` over a `for` — would cost the column
-/// following the row when it moves, and the row moves: it slides when
-/// someone holds it.
+/// Not a `GridLayout` over a `for`: the column would have to follow the row
+/// when it moves, and the row moves -- it slides when someone holds it.
 export component FileHeader inherits Rectangle {
     min-height: 24px;
     background: Theme.surface;
@@ -178,22 +197,22 @@ export component FileHeader inherits Rectangle {
             font-size: Type.caption;
             color: Theme.text-muted;
         }
-        Text {
-            width: 88px;
+        if FileColumns.shows-mode(root.width): Text {
+            width: FileColumns.mode-width;
             text: @tr("Permissions");
             vertical-alignment: center;
             font-size: Type.caption;
             color: Theme.text-muted;
         }
-        Text {
-            width: 116px;
+        if FileColumns.shows-date(root.width): Text {
+            width: FileColumns.date-width;
             text: @tr("Modified");
             vertical-alignment: center;
             font-size: Type.caption;
             color: Theme.text-muted;
         }
-        Text {
-            width: 72px;
+        if FileColumns.shows-size(root.width): Text {
+            width: FileColumns.size-width;
             text: @tr("Size");
             horizontal-alignment: right;
             vertical-alignment: center;
