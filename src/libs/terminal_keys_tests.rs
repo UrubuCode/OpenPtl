@@ -316,3 +316,34 @@ fn local_keys_are_not_sent() {
     assert_eq!(act("\u{F72C}", false, false, true, FULLSCREEN), None);
     assert_eq!(act("\u{F72C}", false, false, false, PLAIN), None);
 }
+
+/// The owner's case, in the one shape that was broken: the right Alt reported
+/// as a plain Alt, carrying the character the layout made.
+///
+/// `?` is AltGr+W on ABNT2. It was going out as `ESC ?`, which readline reads
+/// as possible-completions, so the character could not be typed at all.
+#[test]
+fn a_layout_character_with_alt_is_text_not_meta() {
+    for ch in ["?", "/", "[", "]", "{", "}", "\\", "°", "¹", "£", "¬", "ã"] {
+        assert_eq!(
+            key(ch, false, true, false),
+            ch.as_bytes(),
+            "{ch:?} with Alt must be the character"
+        );
+        // And with Ctrl too, which is how Windows spells AltGr.
+        assert_eq!(
+            key(ch, true, true, false),
+            ch.as_bytes(),
+            "{ch:?} with Ctrl+Alt must be the character"
+        );
+    }
+}
+
+/// The cost of the rule above, pinned so nobody undoes it by accident: Meta
+/// still works for letters and digits, which is what `Alt+b` and `Alt+f` need.
+#[test]
+fn alt_still_means_meta_for_letters_and_digits() {
+    assert_eq!(key("b", false, true, false), b"\x1bb");
+    assert_eq!(key("f", false, true, false), b"\x1bf");
+    assert_eq!(key("7", false, true, false), b"\x1b7");
+}

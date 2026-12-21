@@ -176,6 +176,30 @@ pub fn encode(text: &str, ctrl: bool, alt: bool, shift: bool, mode: KeyMode) -> 
         }
     }
 
+    // A layout character with Alt and no Ctrl is TEXT, not Meta.
+    //
+    // This is the owner's own report: on ABNT2 the `?` is AltGr+W, and it
+    // was arriving as `ESC ?` -- which readline reads as possible-completions.
+    // A character he cannot type is a terminal he cannot use.
+    //
+    // Why it needs deciding here at all: Slint tells AltGr from a real Ctrl+Alt
+    // by comparing the text with the text the key gives unmodified, and clears
+    // both modifiers when they differ. But that check only runs for the
+    // Ctrl+Alt shape (`i-slint-core/input.rs`, `modifiers_for`). When the right
+    // Alt is reported as a plain Alt, no conversion is attempted and nothing
+    // downstream can tell AltGr from Alt -- the information is simply not in
+    // the event.
+    //
+    // So this is a choice, not a detection. **The cost is real:** Alt with
+    // punctuation stops being Meta, so readline's `Alt+.` (insert last
+    // argument) and `Alt+?` no longer reach the shell. Typing `?`, `/`, `[`
+    // and `{` -- all AltGr on common layouts -- is worth more than two
+    // bindings that have other spellings (`Tab Tab` lists completions).
+    // Letters and digits keep Meta, so `Alt+b` and `Alt+f` are untouched.
+    if alt && !ctrl && layout_character(first) {
+        return text.as_bytes().to_vec();
+    }
+
     // Alt is Meta: ESC in front, `Keyboard.ts:333-345`. xterm.js has no
     // eighth-bit mode and neither do we: setting bit 8 of a byte inside a
     // UTF-8 stream makes it invalid.
