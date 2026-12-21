@@ -243,7 +243,7 @@ pub(super) fn send_key(
     shift: bool,
 ) {
     use crate::libs::shortcuts::Shortcut;
-    use crate::libs::terminal_keys::encode;
+    use crate::libs::terminal_keys::{encode, local_action, LocalAction};
     use crate::libs::terminal_pointer::Pointer;
 
     // A modifier being pressed is not a key. Slint reports it as one, inside
@@ -273,15 +273,26 @@ pub(super) fn send_key(
         _ => {}
     }
 
-    // Shift+Insert pastes and stays out of the table: it is the traditional X
-    // shortcut, and many people only know that one. Offering it for
-    // redefinition would also offer the chance to lose a habit that is not
-    // ours.
-    if shift && text == "\u{F727}" {
-        return paste(backend, session);
+    // The traditional clipboard keys (Shift+Insert, Ctrl+Insert) and
+    // Shift+PageUp/Down stay out of the shortcut table: they are habits from
+    // X and xterm, and offering them for redefinition would offer the chance
+    // to lose them. `terminal_keys` decides, as xterm.js does.
+    let mode = backend.terminal_key_mode(session);
+    match local_action(text, ctrl, alt, shift, mode) {
+        Some(LocalAction::Paste) => return paste(backend, session),
+        Some(LocalAction::Copy) => {
+            if let Some(text) = backend.terminal_pointer(session, Pointer::Copy) {
+                super::clipboard::copy(&text);
+            }
+            return;
+        }
+        Some(LocalAction::ScrollPage { up }) => {
+            return backend.terminal_scroll_page(session, up);
+        }
+        None => {}
     }
 
-    let bytes = encode(text, ctrl, alt, shift);
+    let bytes = encode(text, ctrl, alt, shift, mode);
     if !bytes.is_empty() {
         // Typing returns to the live screen, as every terminal does.
         backend.terminal_pointer(session, Pointer::Bottom);

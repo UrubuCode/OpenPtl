@@ -21,6 +21,7 @@ mod idle;
 mod ledger;
 mod local_channel;
 mod monitor;
+mod session_keys;
 mod session_pointer;
 pub use session_pointer::{MouseGesture, SearchCommand};
 mod mobaxterm;

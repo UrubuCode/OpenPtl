@@ -5,12 +5,31 @@
 //! sequence. Sending that raw produces the `?` that shows up in the shell: the server
 //! receives UTF-8 of a character that means nothing to it.
 //!
-//! Modified special keys follow xterm: `CSI 1 ; <m> <final>`, or `CSI <n> ; <m> ~` for the
-//! tilde keys, with `m = 1 + shift + 2*alt + 4*ctrl`.
+//! The tables follow xterm.js, `src/common/input/Keyboard.ts`, cited by line
+//! where a sequence comes from there. Where this file deliberately differs the
+//! comment says so.
 //!
-//! Ctrl combinations already arrive resolved. Transforming them again is what
-//! produced garbage in place of `^C`: applying "letter minus 64" to a `U+0003` that
-//! was already the control character gives 195, which starts a UTF-8 sequence.
+//! Modified special keys follow xterm: `CSI 1 ; <m> <final>`, or `CSI <n> ; <m> ~` for the
+//! tilde keys, with `m = 1 + shift + 2*alt + 4*ctrl`. Slint reports no Meta/Super
+//! in this callback, so xterm.js's fourth bit (`Keyboard.ts:52`) is never set.
+//!
+//! Ctrl combinations may arrive resolved or as the plain letter, depending on the
+//! platform. Transforming a resolved one again is what produced garbage in place
+//! of `^C`: "letter minus 64" on a `U+0003` that was already the control
+//! character gives 195, which starts a UTF-8 sequence.
+//!
+//! ## Keyboard layouts
+//!
+//! The text Slint hands over is already what the layout produced, so `?` on
+//! AltGr+W of an ABNT2 keyboard arrives as `?`. On Windows, Slint also clears
+//! Ctrl and Alt from the modifiers when the system turned Ctrl+Alt into AltGr
+//! (`i-slint-core` `input.rs`, `modifiers_for`: it compares the text with the text
+//! the key makes without modifiers). So a Ctrl+Alt that reaches `encode` is a
+//! chord, and the guard below is only a safety net for backends that cannot tell.
+//! Dead keys compose in the system (`WM_DEADCHAR` then `WM_CHAR` in winit), so
+//! `´` then `a` arrives as a single `á`.
+
+use alacritty_terminal::term::TermMode;
 
 /// Codes Slint uses for the keys that have no text.
 mod key {
@@ -33,11 +52,69 @@ mod key {
     pub const F1: char = '\u{F704}';
 }
 
+/// What the program running in the terminal asked for, as far as keys go.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct KeyMode {
+    /// `DECCKM`: arrows, Home and End are `ESC O x` instead of `ESC [ x`.
+    pub app_cursor: bool,
+    /// A full-screen program (vim, less) owns the screen. It does not read
+    /// the readline word shortcuts, and it has no scrollback to page through.
+    pub alt_screen: bool,
+    /// macOS: Option composes characters (`Option+w` is `∑`) rather than
+    /// acting as Meta, which is xterm.js's default without `macOptionIsMeta`
+    /// (`Keyboard.ts:333-334`).
+    pub option_composes: bool,
+}
+
+impl KeyMode {
+    pub fn from_term(mode: TermMode) -> Self {
+        Self {
+            app_cursor: mode.contains(TermMode::APP_CURSOR),
+            alt_screen: mode.contains(TermMode::ALT_SCREEN),
+            option_composes: cfg!(target_os = "macos"),
+        }
+    }
+}
+
+/// A key the interface handles itself instead of sending to the shell.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LocalAction {
+    /// Shift+PageUp / Shift+PageDown scroll the history by a screen,
+    /// `Keyboard.ts:207-210` and `217-220`; the handler is
+    /// `CoreBrowserTerminal.ts:882-884`. On the alternate screen there is no
+    /// history, so the key goes to the program as a sequence instead.
+    ScrollPage { up: bool },
+    /// Ctrl+Insert, the traditional copy: `Keyboard.ts:173-177` says Ctrl or
+    /// Shift with Insert are copy and paste on some systems and sends nothing.
+    Copy,
+    /// Shift+Insert, the traditional paste.
+    Paste,
+}
+
+/// Whether the key is one the interface answers by itself.
+pub fn local_action(
+    text: &str,
+    ctrl: bool,
+    alt: bool,
+    shift: bool,
+    mode: KeyMode,
+) -> Option<LocalAction> {
+    let first = text.chars().next()?;
+    match first {
+        key::PAGE_UP if shift && !mode.alt_screen => Some(LocalAction::ScrollPage { up: true }),
+        key::PAGE_DOWN if shift && !mode.alt_screen => Some(LocalAction::ScrollPage { up: false }),
+        key::INSERT if shift && !ctrl && !alt => Some(LocalAction::Paste),
+        key::INSERT if ctrl && !shift && !alt => Some(LocalAction::Copy),
+        _ => None,
+    }
+}
+
 /// What a special key sends, before any modifier is applied.
 enum Sequence {
     /// A key with one fixed answer. Alt prefixes ESC; other modifiers change nothing.
     Fixed(&'static str),
     /// `CSI <final>`, or `CSI 1 ; <m> <final>` when modified: arrows, Home, End.
+    /// In application cursor mode the unmodified form is `SS3 <final>`.
     Csi(char),
     /// `CSI <n> ~`, or `CSI <n> ; <m> ~` when modified: Insert, Delete, Page keys, F5-F12.
     Tilde(u8),
@@ -49,29 +126,42 @@ enum Sequence {
 ///
 /// Returns empty when the key produces nothing — a lone modifier, for
 /// example.
-pub fn encode(text: &str, ctrl: bool, alt: bool, shift: bool) -> Vec<u8> {
+pub fn encode(text: &str, ctrl: bool, alt: bool, shift: bool, mode: KeyMode) -> Vec<u8> {
     let Some(first) = text.chars().next() else {
         return Vec::new();
     };
 
     // Word-wise editing is decided before the generic tables: these are the
     // readline bindings people expect from "hold Ctrl to move or erase fast".
-    if let Some(bytes) = word_editing(first, ctrl, alt, shift) {
+    if let Some(bytes) = word_editing(first, ctrl, alt, shift, mode) {
         return bytes;
     }
 
     // Special keys become an ANSI sequence. The remote terminal understands
     // nothing else, and that is what makes the arrows walk through the history.
     if let Some(sequence) = special(first) {
-        return modified(sequence, ctrl, alt, shift);
+        return modified(sequence, ctrl, alt, shift, mode);
     }
 
-    // AltGr. On Windows the system reports it as Ctrl+Alt together, and the text
-    // already carries the resolved character (`@`, `/`, `?` on a Brazilian
-    // keyboard). Treating that as a control combination turned every one of them
-    // into ESC plus the character. A real Ctrl+Alt+letter stays a combination:
-    // AltGr never produces an ASCII letter.
-    if ctrl && alt && !first.is_control() && !first.is_ascii_alphabetic() {
+    // A key Slint names with a private-use code point and this table does not
+    // know (F13-F24, Menu, PrintScreen...) sends nothing: its raw UTF-8 means
+    // nothing to the server and showed up in the shell as a stray character.
+    if ('\u{F700}'..='\u{F8FF}').contains(&first) {
+        return Vec::new();
+    }
+
+    // AltGr, when the backend still reports it as Ctrl+Alt. Slint already
+    // clears both on Windows when the system made a character out of it (see the
+    // module note), so this is a net, not the mechanism. Only a character no
+    // chord could mean passes: anything non-ASCII, or ASCII punctuation. A letter,
+    // a digit or the space is a real Ctrl+Alt chord.
+    if ctrl && alt && layout_character(first) {
+        return text.as_bytes().to_vec();
+    }
+
+    // macOS: Option composes (`Keyboard.ts:333-334`), so the text is already
+    // final and an ESC in front of it would be wrong.
+    if alt && !ctrl && mode.option_composes && !first.is_ascii() {
         return text.as_bytes().to_vec();
     }
 
@@ -86,7 +176,15 @@ pub fn encode(text: &str, ctrl: bool, alt: bool, shift: bool) -> Vec<u8> {
         }
     }
 
+    // Alt is Meta: ESC in front, `Keyboard.ts:333-345`. xterm.js has no
+    // eighth-bit mode and neither do we: setting bit 8 of a byte inside a
+    // UTF-8 stream makes it invalid.
     with_alt(text.as_bytes().to_vec(), alt)
+}
+
+/// A character a layout produced, as opposed to a letter or digit a chord names.
+fn layout_character(c: char) -> bool {
+    !c.is_control() && c != ' ' && !c.is_ascii_alphanumeric()
 }
 
 /// Ctrl+Backspace, Ctrl+Delete and Alt+Left/Right, which readline reads as words.
@@ -94,7 +192,18 @@ pub fn encode(text: &str, ctrl: bool, alt: bool, shift: bool) -> Vec<u8> {
 /// Slint may deliver Ctrl+Backspace as `U+0008` (its own Backspace) or, on
 /// Windows, as `U+007F` — which is also its Delete, so that spelling cannot be told
 /// apart and is read as Ctrl+Delete.
-fn word_editing(first: char, ctrl: bool, alt: bool, shift: bool) -> Option<Vec<u8>> {
+///
+/// This differs from xterm.js (`Keyboard.ts:86` sends `^H`, `181-182` and
+/// `124-125` the modified sequences) on purpose, for the shell only. On the
+/// alternate screen the program owns the keys, and there xterm.js's own
+/// forms are used: vim reads `ESC b` as Escape then `b`.
+fn word_editing(first: char, ctrl: bool, alt: bool, shift: bool, mode: KeyMode) -> Option<Vec<u8>> {
+    if mode.alt_screen {
+        return match first {
+            key::BACKSPACE if ctrl && !alt => Some(b"\x08".to_vec()),
+            _ => None,
+        };
+    }
     match first {
         key::BACKSPACE if ctrl && !alt => Some(b"\x17".to_vec()),
         key::DELETE if ctrl && !alt => Some(b"\x1bd".to_vec()),
@@ -105,16 +214,21 @@ fn word_editing(first: char, ctrl: bool, alt: bool, shift: bool) -> Option<Vec<u
 }
 
 /// The xterm modifier parameter: `1 + shift + 2*alt + 4*ctrl`.
+/// `Keyboard.ts:52` and the `modifiers + 1` of every modified case.
 fn modifier(ctrl: bool, alt: bool, shift: bool) -> u8 {
     1 + u8::from(shift) + 2 * u8::from(alt) + 4 * u8::from(ctrl)
 }
 
 /// Applies the modifiers to a special key, following xterm's encoding.
-fn modified(sequence: Sequence, ctrl: bool, alt: bool, shift: bool) -> Vec<u8> {
+fn modified(sequence: Sequence, ctrl: bool, alt: bool, shift: bool, mode: KeyMode) -> Vec<u8> {
     use Sequence::{Csi, Fixed, Ss3, Tilde};
     let m = modifier(ctrl, alt, shift);
     let text = match sequence {
         Fixed(fixed) => return with_alt(fixed.as_bytes().to_vec(), alt),
+        // Application cursor mode, `Keyboard.ts:126-128` (left) and the same
+        // shape for up/right/down/home/end at 139-141, 152-154, 165-167,
+        // 191-193 and 201-203: only the unmodified key changes form.
+        Csi(last) if m == 1 && mode.app_cursor => format!("\x1bO{last}"),
         Csi(last) if m == 1 => format!("\x1b[{last}"),
         Ss3(last) if m == 1 => format!("\x1bO{last}"),
         Tilde(n) if m == 1 => format!("\x1b[{n}~"),
@@ -138,18 +252,22 @@ fn special(key: char) -> Option<Sequence> {
         key::DELETE => Tilde(3),
         key::PAGE_UP => Tilde(5),
         key::PAGE_DOWN => Tilde(6),
-        // Backspace sends DEL, not BS: that is what OpenSSH and readline expect,
-        // and sending BS makes the key erase nothing in many shells.
+        // Backspace sends DEL, not BS: `Keyboard.ts:86`, and what OpenSSH and
+        // readline expect. Sending BS makes the key erase nothing in many shells.
         key::BACKSPACE => Fixed("\x7f"),
         key::TAB => Fixed("\t"),
         key::RETURN => Fixed("\r"),
         key::ESCAPE => Fixed("\x1b"),
+        // Shift+Tab, `Keyboard.ts:93-95`.
         key::BACKTAB => Fixed("\x1b[Z"),
         other => return function_key(other),
     })
 }
 
-/// F1 to F12, with xterm's numbers (the gaps at 16 and 22 are historical).
+/// F1 to F12, with xterm's numbers (the gaps at 16 and 22 are historical):
+/// `Keyboard.ts:227-311`. xterm.js stops at F12 and so does this table: the
+/// numbers of F13 and above are not in the reference, and Slint's F13-F24 are
+/// left unsent rather than guessed.
 fn function_key(key: char) -> Option<Sequence> {
     use Sequence::{Ss3, Tilde};
     let index = (key as u32).checked_sub(key::F1 as u32)?;
@@ -170,15 +288,27 @@ fn function_key(key: char) -> Option<Sequence> {
     })
 }
 
-/// The control character of a letter: Ctrl+A is 1, Ctrl+C is 3.
+/// The control character of a key held with Ctrl: Ctrl+A is 1, Ctrl+C is 3.
 fn control_code(key: char) -> Option<u8> {
-    let upper = key.to_ascii_uppercase();
-    match upper {
-        'A'..='Z' => Some(upper as u8 - b'A' + 1),
+    match key {
+        // `Keyboard.ts:315-316`.
+        'a'..='z' | 'A'..='Z' => Some(key.to_ascii_uppercase() as u8 - b'A' + 1),
+        // Space is NUL, `317-318`. `@` is Ctrl+Shift+2 (`372`). Plain Ctrl+2 is
+        // NUL in xterm too, but xterm.js only has it through Shift: this one is
+        // an addition.
+        ' ' | '@' | '2' => Some(0),
+        // Ctrl+3 to Ctrl+7: ESC, FS, GS, RS, US, `319-321`.
+        '3'..='7' => Some(key as u8 - b'3' + 27),
+        // Ctrl+8 is DEL, `322-323`.
+        '8' => Some(0x7f),
+        // Ctrl+/ and Ctrl+Shift+- are US, `324-325` and `371`.
+        '/' | '_' => Some(0x1f),
+        // `326-331`: ESC, FS and GS.
         '[' => Some(27),
         '\\' => Some(28),
         ']' => Some(29),
-        ' ' => Some(0),
+        // Ctrl+Shift+6 is RS, `373`.
+        '^' => Some(30),
         _ => None,
     }
 }
@@ -195,163 +325,8 @@ fn with_alt(mut bytes: Vec<u8>, alt: bool) -> Vec<u8> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn plain_text_passes_through() {
-        assert_eq!(encode("a", false, false, false), b"a");
-        assert_eq!(encode("ç", false, false, false), "ç".as_bytes());
-    }
-
-    /// The arrows become an ANSI sequence, not Slint's private code point.
-    ///
-    /// Sending `U+F700` raw was what made the shell show `?` and not walk through
-    /// the history.
-    #[test]
-    fn arrows_become_ansi_sequences() {
-        assert_eq!(encode("\u{F700}", false, false, false), b"\x1b[A");
-        assert_eq!(encode("\u{F701}", false, false, false), b"\x1b[B");
-        assert_eq!(encode("\u{F703}", false, false, false), b"\x1b[C");
-        assert_eq!(encode("\u{F702}", false, false, false), b"\x1b[D");
-    }
-
-    /// A Ctrl+C that ALREADY arrived resolved must not be transformed again.
-    ///
-    /// It was the garbage-on-screen defect: "letter minus 64" on a `U+0003` gives
-    /// 195, which starts a UTF-8 sequence and comes out as two replacement
-    /// characters.
-    #[test]
-    fn an_already_resolved_control_char_is_not_touched() {
-        assert_eq!(encode("\u{3}", true, false, false), vec![3]);
-        assert_eq!(encode("\u{1}", true, false, false), vec![1]);
-    }
-
-    /// Ctrl+letter that arrived as a letter becomes the control code.
-    #[test]
-    fn ctrl_with_a_letter_becomes_a_control_code() {
-        assert_eq!(encode("c", true, false, false), vec![3]);
-        assert_eq!(encode("C", true, false, false), vec![3]);
-        assert_eq!(encode("a", true, false, false), vec![1]);
-        assert_eq!(encode("d", true, false, false), vec![4]);
-    }
-
-    /// Alt puts ESC in front.
-    #[test]
-    fn alt_prefixes_escape() {
-        assert_eq!(encode("b", false, true, false), vec![0x1b, b'b']);
-        assert_eq!(encode("\u{F702}", false, true, true), b"\x1b[1;4D");
-    }
-
-    /// Backspace sends DEL: BS erases nothing in many shells.
-    #[test]
-    fn backspace_sends_del() {
-        assert_eq!(encode("\u{0008}", false, false, false), vec![0x7f]);
-    }
-
-    #[test]
-    fn enter_and_tab_send_what_the_shell_expects() {
-        assert_eq!(encode("\u{000a}", false, false, false), b"\r");
-        assert_eq!(encode("\u{0009}", false, false, false), b"\t");
-    }
-
-    #[test]
-    fn function_keys_are_mapped() {
-        assert_eq!(encode("\u{F704}", false, false, false), b"\x1bOP");
-        assert_eq!(encode("\u{F70F}", false, false, false), b"\x1b[24~");
-    }
-
-    /// A key without text sends nothing: a lone modifier is not input.
-    #[test]
-    fn an_empty_key_sends_nothing() {
-        assert!(encode("", false, false, false).is_empty());
-        assert!(encode("", true, true, false).is_empty());
-    }
-
-    fn key(text: &str, ctrl: bool, alt: bool, shift: bool) -> Vec<u8> {
-        encode(text, ctrl, alt, shift)
-    }
-
-    /// xterm: `CSI 1 ; <m> <final>` with m = 1 + shift + 2*alt + 4*ctrl.
-    #[test]
-    fn modified_arrows_carry_the_xterm_parameter() {
-        assert_eq!(key("\u{F703}", true, false, false), b"\x1b[1;5C");
-        assert_eq!(key("\u{F702}", true, false, false), b"\x1b[1;5D");
-        assert_eq!(key("\u{F702}", false, false, true), b"\x1b[1;2D");
-        assert_eq!(key("\u{F700}", true, false, true), b"\x1b[1;6A");
-        assert_eq!(key("\u{F700}", false, true, false), b"\x1b[1;3A");
-        assert_eq!(key("\u{F701}", true, true, true), b"\x1b[1;8B");
-        assert_eq!(key("\u{F729}", true, false, false), b"\x1b[1;5H");
-        assert_eq!(key("\u{F72B}", false, false, true), b"\x1b[1;2F");
-    }
-
-    /// Insert, Delete and the page keys put the parameter before the tilde.
-    #[test]
-    fn modified_tilde_keys_put_the_parameter_before_the_tilde() {
-        assert_eq!(key("\u{F72C}", true, false, false), b"\x1b[5;5~");
-        assert_eq!(key("\u{F72D}", false, false, true), b"\x1b[6;2~");
-        assert_eq!(key("\u{F727}", true, false, true), b"\x1b[2;6~");
-        // Delete is U+007F: with Shift or Alt it is the tilde key; with Ctrl it is
-        // the word kill below.
-        assert_eq!(key("\u{7f}", false, false, true), b"\x1b[3;2~");
-        assert_eq!(key("\u{7f}", false, true, false), b"\x1b[3;3~");
-    }
-
-    #[test]
-    fn modified_function_keys_follow_xterm() {
-        assert_eq!(key("\u{F704}", true, false, false), b"\x1b[1;5P");
-        assert_eq!(key("\u{F707}", false, false, true), b"\x1b[1;2S");
-        assert_eq!(key("\u{F708}", true, false, false), b"\x1b[15;5~");
-        assert_eq!(key("\u{F70F}", false, true, false), b"\x1b[24;3~");
-    }
-
-    /// Ctrl+Backspace kills the previous word (^W), however Slint spelled it.
-    #[test]
-    fn ctrl_backspace_kills_the_previous_word() {
-        assert_eq!(key("\u{8}", true, false, false), vec![0x17]);
-        // Alt+Backspace stays ESC DEL, readline's backward-kill-word.
-        assert_eq!(key("\u{8}", false, true, false), vec![0x1b, 0x7f]);
-    }
-
-    /// Ctrl+Delete is readline's kill-word: Alt+d.
-    #[test]
-    fn ctrl_delete_kills_the_next_word() {
-        assert_eq!(key("\u{7f}", true, false, false), b"\x1bd");
-    }
-
-    /// Alt+Left and Alt+Right are readline's word motions (Mac habit).
-    #[test]
-    fn alt_left_and_right_move_by_word() {
-        assert_eq!(key("\u{F702}", false, true, false), b"\x1bb");
-        assert_eq!(key("\u{F703}", false, true, false), b"\x1bf");
-    }
-
-    /// Unmodified keys keep their short forms.
-    #[test]
-    fn unmodified_special_keys_keep_the_short_forms() {
-        assert_eq!(key("\u{F729}", false, false, false), b"\x1b[H");
-        assert_eq!(key("\u{7f}", false, false, false), b"\x1b[3~");
-        assert_eq!(key("\u{F72C}", false, false, false), b"\x1b[5~");
-    }
-
-    /// AltGr arrives as Ctrl+Alt: the character it made must pass untouched.
-    #[test]
-    fn altgr_characters_are_not_control_combinations() {
-        assert_eq!(key("@", true, true, false), b"@");
-        assert_eq!(key("/", true, true, false), b"/");
-        assert_eq!(key("€", true, true, false), "€".as_bytes());
-        assert_eq!(key("[", true, true, false), b"[");
-        // A real Ctrl+Alt+letter is still a combination.
-        assert_eq!(key("c", true, true, false), vec![0x1b, 3]);
-    }
-
-    /// A composed accent typed directly is plain UTF-8.
-    #[test]
-    fn composed_accents_pass_through() {
-        assert_eq!(key("ã", false, false, false), "ã".as_bytes());
-        assert_eq!(key("ç", false, false, true), "ç".as_bytes());
-    }
-}
+#[path = "terminal_keys_tests.rs"]
+mod tests;
 
 // The choice between "application shortcut" and "input for the shell" used to live here,
 // in a `resolve` function with the combinations fixed in code. It moved to

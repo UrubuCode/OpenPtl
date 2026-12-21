@@ -96,6 +96,11 @@ impl Emulator {
         *self.term.mode()
     }
 
+    /// One screen less a line: how far Shift+PageUp moves the history.
+    pub fn page_lines(&self) -> i32 {
+        (self.term.screen_lines().saturating_sub(1)).max(1) as i32
+    }
+
     pub fn bracketed_paste(&self) -> bool {
         self.term
             .mode()
