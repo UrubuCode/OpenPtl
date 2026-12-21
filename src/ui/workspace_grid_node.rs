@@ -8,7 +8,13 @@
 
 use serde::{Deserialize, Serialize};
 
+/// The id of a leaf. It is an **opaque slot**, never a connection id: the same
+/// connection may be open twice in one workspace, and a tree refuses duplicate
+/// leaves. What a slot opens lives in a table outside the tree.
 pub(crate) type BlockId = String;
+/// Most items one area holds before it is "full": two rows of four, the last
+/// line of the owner's table. Past it a cell is subdivided instead.
+pub(crate) const MAX_AREA_ITEMS: usize = MAX_CHILDREN * 2;
 
 /// Most children one split may have: "any cell can divide into four".
 pub(crate) const MAX_CHILDREN: usize = 4;
@@ -64,7 +70,30 @@ pub(crate) enum Node {
         direction: Direction,
         ratios: Vec<f32>,
         children: Vec<Node>,
+        /// Marks the root of an *area*: a cell that was subdivided and is
+        /// still one unit. Flattening never merges an area into its parent,
+        /// so "a block divided into 3" survives when a sibling closes, and
+        /// table reflow can count the items of one level. The grid's own root
+        /// is an area whatever its mark says.
+        #[serde(default, skip_serializing_if = "is_false")]
+        area: bool,
     },
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
+/// What `Grid::insert` did. A refusal is a value, not a dropped block: the
+/// caller owns the slot and must open it somewhere else.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[must_use = "Overflow means the slot is NOT in this grid; open it in a new workspace"]
+pub(crate) enum Placement {
+    Placed,
+    /// No cell could take the slot without going under the minimum size. The
+    /// grid is untouched. The caller must give the slot its own workspace tab
+    /// (`Grid::single`); it must never be discarded.
+    Overflow,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -111,6 +140,42 @@ pub(crate) struct Layout {
 pub(super) fn leaf(block: &str) -> Node {
     Node::Leaf {
         block: block.to_string(),
+    }
+}
+
+/// A split of equal parts: the owner's cells are always equal.
+pub(super) fn split_of(direction: Direction, children: Vec<Node>, area: bool) -> Node {
+    let share = 1.0 / children.len() as f32;
+    Node::Split {
+        direction,
+        ratios: vec![share; children.len()],
+        children,
+        area,
+    }
+}
+
+/// The table: up to two items one row; from three, two rows with the top one
+/// holding the rounded-up half. A row of one item is the item itself, so a lone
+/// bottom cell stretches across. `None` for no items or more than
+/// [`MAX_AREA_ITEMS`].
+pub(super) fn arrange(mut items: Vec<Node>) -> Option<Node> {
+    let row = |mut cells: Vec<Node>| match cells.len() {
+        1 => cells.remove(0),
+        _ => split_of(Direction::Row, cells, false),
+    };
+    match items.len() {
+        0 => None,
+        1 => items.pop(),
+        2 => Some(split_of(Direction::Row, items, true)),
+        n if n <= MAX_AREA_ITEMS => {
+            let bottom = items.split_off(n.div_ceil(2));
+            Some(split_of(
+                Direction::Column,
+                vec![row(items), row(bottom)],
+                true,
+            ))
+        }
+        _ => None,
     }
 }
 
@@ -165,6 +230,17 @@ impl Node {
         }
     }
 
+    /// The items of one area in reading order: leaves and nested areas. It
+    /// looks through the unmarked splits that make up the table itself.
+    pub(super) fn items(&self, is_root: bool, out: &mut Vec<Node>) {
+        match self {
+            Node::Split { children, area, .. } if is_root || !*area => {
+                children.iter().for_each(|c| c.items(false, out));
+            }
+            other => out.push(other.clone()),
+        }
+    }
+
     pub(super) fn path_to(&self, id: &str, path: &mut Vec<usize>) -> bool {
         match self {
             Node::Leaf { block } => block == id,
@@ -197,6 +273,7 @@ impl Node {
             direction,
             ratios,
             children,
+            area,
         } = self
         else {
             return;
@@ -217,6 +294,7 @@ impl Node {
                     direction: inner_direction,
                     ratios: inner_ratios,
                     children: inner,
+                    area: false,
                 } if inner_direction == *direction
                     && merged_children.len() + after + inner.len() <= MAX_CHILDREN =>
                 {
@@ -240,7 +318,12 @@ impl Node {
         *ratios = merged_ratios;
         *children = merged_children;
         if children.len() == 1 {
-            let only = children.remove(0);
+            let was_area = *area;
+            let mut only = children.remove(0);
+            // The survivor of a collapsed area is the area now.
+            if let (true, Node::Split { area, .. }) = (was_area, &mut only) {
+                *area = true;
+            }
             *self = only;
         }
     }
@@ -256,6 +339,7 @@ impl Node {
                 direction,
                 ratios,
                 children,
+                ..
             } => {
                 let rects = child_rects(rect, *direction, ratios);
                 for (index, (child, child_rect)) in children.iter().zip(&rects).enumerate() {

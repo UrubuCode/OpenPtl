@@ -6,11 +6,19 @@ const BIG: (i32, i32) = (1601, 901);
 fn ids(grid: &Grid) -> HashSet<String> {
     grid.blocks().into_iter().collect()
 }
+/// Inserts and insists the slot was placed: a refusal here is a test failure.
+fn place(grid: &mut Grid, slot: &str, near: Option<&str>, area: (i32, i32)) {
+    assert_eq!(
+        grid.insert(slot, near, area),
+        Ok(Placement::Placed),
+        "{slot}"
+    );
+}
 
 fn build(count: usize, area: (i32, i32)) -> Grid {
     let mut grid = Grid::new();
     for n in 0..count {
-        grid.insert(&format!("b{n}"), None, area).unwrap();
+        place(&mut grid, &format!("b{n}"), None, area);
     }
     grid
 }
@@ -21,6 +29,7 @@ fn check_tree(node: &Node, depth: usize) {
         direction,
         ratios,
         children,
+        ..
     } = node
     {
         assert!(
@@ -34,11 +43,14 @@ fn check_tree(node: &Node, depth: usize) {
             if let Node::Split {
                 direction: inner,
                 children: grand,
+                area: inner_area,
                 ..
             } = child
             {
                 assert!(
-                    inner != direction || children.len() - 1 + grand.len() > MAX_CHILDREN,
+                    *inner_area
+                        || inner != direction
+                        || children.len() - 1 + grand.len() > MAX_CHILDREN,
                     "mergeable nesting left behind"
                 );
             }
@@ -106,20 +118,6 @@ fn insert_without_a_target_grows_evenly() {
 }
 
 #[test]
-fn plan_shapes_are_expressible() {
-    // |1|2| over |3|, 2x3 and 2x4 via ordinary operations.
-    let mut grid = build(3, BIG);
-    check_tree(grid.tree().unwrap(), 0);
-    assert_tiles(&grid, BIG.0, BIG.1);
-    for n in 3..8 {
-        grid.insert(&format!("b{n}"), None, (3200, 1800)).unwrap();
-        check_tree(grid.tree().unwrap(), 0);
-        assert_tiles(&grid, 3200, 1800);
-    }
-    assert_eq!(grid.blocks().len(), 8);
-}
-
-#[test]
 fn fourth_block_can_hold_three() {
     let mut grid = build(4, (3200, 1800));
     grid.split("b3", Direction::Column, "x1", (3200, 1800))
@@ -154,7 +152,7 @@ fn remove_collapses_into_sibling() {
 #[test]
 fn removing_from_a_nested_split_merges_up() {
     let mut grid = Grid::new();
-    grid.insert("a", None, BIG).unwrap();
+    place(&mut grid, "a", None, BIG);
     grid.split("a", Direction::Row, "b", BIG).unwrap();
     grid.split("b", Direction::Column, "c", BIG).unwrap();
     grid.remove("c");
@@ -181,7 +179,7 @@ fn relocate_is_atomic() {
     let before = grid.clone();
     // No room anywhere at this size: refused and untouched.
     assert!(grid
-        .relocate("b0", "b1", Direction::Row, (400, 240))
+        .relocate("b0", "b1", Direction::Column, (400, 240))
         .is_err());
     assert_eq!(grid, before);
     let mut roomy = build(3, BIG);
@@ -194,8 +192,8 @@ fn relocate_is_atomic() {
 fn minimum_cell_refuses_instead_of_producing_a_sliver() {
     let tight = (MIN_CELL_WIDTH * 2 - 1, MIN_CELL_HEIGHT);
     let mut grid = Grid::new();
-    grid.insert("a", None, tight).unwrap();
-    assert_eq!(grid.insert("b", None, tight), Err(GridError::NoRoom));
+    place(&mut grid, "a", None, tight);
+    assert_eq!(grid.insert("b", None, tight), Ok(Placement::Overflow));
     assert_eq!(grid.blocks(), vec!["a".to_string()]);
 }
 
@@ -263,18 +261,21 @@ fn json_round_trip_and_validation() {
         direction: Direction::Row,
         ratios: vec![1.0],
         children: vec![leaf("a")],
+        area: false,
     };
     assert!(Grid::from_tree(Some(lone)).is_err());
     let dup = Node::Split {
         direction: Direction::Row,
         ratios: vec![1.0, 1.0],
         children: vec![leaf("a"), leaf("a")],
+        area: false,
     };
     assert!(Grid::from_tree(Some(dup)).is_err());
     let zero = Node::Split {
         direction: Direction::Row,
         ratios: vec![0.0, 1.0],
         children: vec![leaf("a"), leaf("b")],
+        area: false,
     };
     assert!(Grid::from_tree(Some(zero)).is_err());
     let mut deep = leaf("z");
@@ -283,6 +284,7 @@ fn json_round_trip_and_validation() {
             direction: Direction::Row,
             ratios: vec![1.0, 1.0],
             children: vec![deep, leaf(&format!("d{n}"))],
+            area: false,
         };
     }
     assert!(Grid::from_tree(Some(deep)).is_err());
@@ -308,8 +310,30 @@ fn random_operations_never_lose_or_duplicate_a_block() {
                     counter += 1;
                     let id = format!("n{counter}");
                     let near = pick(&mut rng, &reference).filter(|_| rng.next(2) == 0);
-                    if grid.insert(&id, near.as_deref(), area).is_ok() {
+                    let before = grid.clone();
+                    let expected = before.arranged(&id, near.as_deref());
+                    let before_items = {
+                        let mut items = Vec::new();
+                        if let Some(root) = before.tree() {
+                            root.items(true, &mut items);
+                        }
+                        items.len()
+                    };
+                    let placed = grid.insert(&id, near.as_deref(), area).unwrap();
+                    if placed == Placement::Placed {
                         reference.insert(id);
+                    } else {
+                        assert_eq!(
+                            grid, before,
+                            "seed {seed}: overflow must not touch the grid"
+                        );
+                    }
+                    // Automatic insertion uses the table whenever it fits.
+                    if let (None, Some(table)) = (near.as_deref(), expected) {
+                        if table.cramped_cells(area) <= before.cramped_cells(area) {
+                            assert_eq!(grid, table, "seed {seed}: not the table");
+                            table::assert_table_shape(grid.tree().unwrap(), before_items + 1);
+                        }
                     }
                 }
                 2 => {
@@ -351,3 +375,8 @@ fn random_operations_never_lose_or_duplicate_a_block() {
         }
     }
 }
+
+// The table shapes the owner drew, with their own helpers. A file of its own
+// only because the two together pass the 500-line limit.
+#[path = "workspace_grid_table_tests.rs"]
+mod table;

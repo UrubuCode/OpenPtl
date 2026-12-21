@@ -12,10 +12,16 @@
 //! by [`Node::normalize`]. Four equal cells in a 2x2 are a Column of two Rows,
 //! so no shape is a special case.
 //!
+//! Areas: a cell subdivided on purpose is an *area*, marked on its root split.
+//! Automatic insertion arranges one area by the owner's table (see
+//! [`Grid::insert`]); an area survives flattening, because merging it into the
+//! parent would make "a block divided into three" stop being a unit the table
+//! can count. Leaves are opaque slot ids, never connection ids.
+//!
 //! Invariants, all re-established after every mutation: block ids are unique;
 //! every split has 2..=4 children and one positive ratio per child; a split
-//! never has a lone child; a split whose child splits the same way is merged
-//! into it whenever the result still fits in four.
+//! never has a lone child; an unmarked split whose child splits the same way is merged
+//! into it whenever the result still fits in four (an area child never is).
 //!
 //! Stored form: serde JSON, like the mutation log. A positional format would
 //! break on the first field added; JSON tolerates one. Deserialised trees must
@@ -91,30 +97,53 @@ impl Grid {
         out
     }
 
-    /// Adds a block. With `near`, that cell is split; without it, the cell with
-    /// the largest area is, along its longer side. Largest-area is what keeps a
-    /// grid even with no counting: 1, 2 halves, 3 splits one half, 4 is 2x2.
-    /// Nothing is ever replaced; with no room anywhere the call fails and the
-    /// block is not added.
+    /// A grid holding one slot.
+    pub(crate) fn single(slot: &str) -> Self {
+        Self {
+            root: Some(leaf(slot)),
+        }
+    }
+
+    /// Adds a slot, following the owner's table.
+    ///
+    /// With no `near`, the grid's root area is rearranged for its new count:
+    /// up to two items one row, from three two rows with the top one holding
+    /// the rounded-up half, a lone bottom cell stretching across. Reading order
+    /// is kept, so the new slot is the last item and the others only move when
+    /// the table says so (at 5 and 7). With `near`, that cell is subdivided
+    /// into a nested area; a slot added near a cell that already belongs to a
+    /// nested area joins that area's table instead.
+    ///
+    /// When the table cannot be used - the area is full (8 items) or the
+    /// rearranged cells would be more cramped than today - the largest cell
+    /// (or `near`) is subdivided. If even that has no room the result is
+    /// [`Placement::Overflow`], the grid is untouched, and the caller must open
+    /// the slot in a workspace of its own. Nothing is ever dropped or replaced.
     pub(crate) fn insert(
         &mut self,
-        block: &str,
+        slot: &str,
         near: Option<&str>,
         area: (i32, i32),
-    ) -> Result<(), GridError> {
-        if self.contains(block) {
+    ) -> Result<Placement, GridError> {
+        if self.contains(slot) {
             return Err(GridError::Duplicate);
         }
+        if near.is_some_and(|id| !self.contains(id)) {
+            return Err(GridError::Unknown);
+        }
         if self.root.is_none() {
-            self.root = Some(leaf(block));
-            return Ok(());
+            self.root = Some(leaf(slot));
+            return Ok(Placement::Placed);
+        }
+        if let Some(next) = self.arranged(slot, near) {
+            if next.cramped_cells(area) <= self.cramped_cells(area) {
+                *self = next;
+                return Ok(Placement::Placed);
+            }
         }
         let layout = self.layout(area.0, area.1);
         let mut candidates: Vec<&Cell> = match near {
-            Some(id) => {
-                let cell = layout.cells.iter().find(|c| c.block == id);
-                vec![cell.ok_or(GridError::Unknown)?]
-            }
+            Some(id) => layout.cells.iter().filter(|c| c.block == id).collect(),
             None => layout.cells.iter().collect(),
         };
         // Stable sort: ties keep reading order.
@@ -125,17 +154,51 @@ impl Grid {
             } else {
                 Direction::Column
             };
-            let short = match long {
-                Direction::Row => Direction::Column,
-                Direction::Column => Direction::Row,
+            // Next to a chosen cell the table's own direction comes first.
+            let order = match (near, long) {
+                (Some(_), _) | (None, Direction::Row) => [Direction::Row, Direction::Column],
+                (None, Direction::Column) => [Direction::Column, Direction::Row],
             };
-            for direction in [long, short] {
-                if self.split(&cell.block, direction, block, area).is_ok() {
-                    return Ok(());
+            for direction in order {
+                if self.split(&cell.block, direction, slot, area).is_ok() {
+                    return Ok(Placement::Placed);
                 }
             }
         }
-        Err(GridError::NoRoom)
+        Ok(Placement::Overflow)
+    }
+
+    fn cramped_cells(&self, area: (i32, i32)) -> usize {
+        let layout = self.layout(area.0, area.1);
+        layout.cells.iter().filter(|c| c.cramped).count()
+    }
+
+    /// The grid with `slot` appended to the table of its area, or `None` when
+    /// the table does not apply (target is a cell of the root area that is to
+    /// be subdivided, or the area is full).
+    fn arranged(&self, slot: &str, near: Option<&str>) -> Option<Grid> {
+        let root = self.root.as_ref()?;
+        let area_path = match near {
+            None => Vec::new(),
+            Some(id) => nearest_area(root, &self.path_of(id)?),
+        };
+        if near.is_some() && area_path.is_empty() && matches!(root, Node::Split { .. }) {
+            return None;
+        }
+        let mut next = self.clone();
+        let node = next.root.as_mut()?.at_mut(&area_path)?;
+        let mut items = Vec::new();
+        node.items(true, &mut items);
+        if items.len() >= MAX_AREA_ITEMS {
+            return None;
+        }
+        let position = near
+            .and_then(|id| items.iter().position(|i| *i == leaf(id)))
+            .map_or(items.len(), |at| at + 1);
+        items.insert(position, leaf(slot));
+        *node = arrange(items)?;
+        next.root.as_mut()?.normalize();
+        Some(next)
     }
 
     /// Splits `target` in `direction`; the new block takes the second half.
@@ -162,34 +225,14 @@ impl Grid {
         Ok(())
     }
 
+    /// Replaces the leaf at `path` with a nested area of it and the new block,
+    /// in equal halves. Marked as an area so flattening leaves it alone.
     fn split_at(&mut self, path: &[usize], direction: Direction, block: &str) {
-        let Some(root) = self.root.as_mut() else {
+        let Some(slot) = self.root.as_mut().and_then(|r| r.at_mut(path)) else {
             return;
         };
-        if let Some((index, parent_path)) = path.split_last().map(|(i, p)| (*i, p)) {
-            if let Some(Node::Split {
-                direction: parent_direction,
-                ratios,
-                children,
-            }) = root.at_mut(parent_path)
-            {
-                if *parent_direction == direction && children.len() < MAX_CHILDREN {
-                    let half = ratios[index] / 2.0;
-                    ratios[index] = half;
-                    ratios.insert(index + 1, half);
-                    children.insert(index + 1, leaf(block));
-                    return;
-                }
-            }
-        }
-        if let Some(slot) = root.at_mut(path) {
-            let old = std::mem::replace(slot, leaf(block));
-            *slot = Node::Split {
-                direction,
-                ratios: vec![0.5, 0.5],
-                children: vec![old, leaf(block)],
-            };
-        }
+        let old = std::mem::replace(slot, leaf(block));
+        *slot = split_of(direction, vec![old, leaf(block)], true);
     }
 
     /// Removes a block; its sibling(s) take the space, and a split left with
@@ -278,6 +321,7 @@ impl Grid {
                 direction,
                 ratios,
                 children,
+                ..
             } = node
             else {
                 return Err(GridError::Unknown);
@@ -323,6 +367,26 @@ impl Grid {
         ratios[index + 1] = (before + pair - fraction) as f32;
         Ok(applied)
     }
+}
+
+/// Path of the deepest area that holds the leaf at `leaf_path`: the nearest
+/// ancestor marked as an area, or the root (empty path) if there is none.
+fn nearest_area(root: &Node, leaf_path: &[usize]) -> Vec<usize> {
+    let mut found = 0;
+    let mut node = root;
+    for (depth, step) in leaf_path.iter().enumerate() {
+        let Node::Split { children, .. } = node else {
+            break;
+        };
+        let Some(child) = children.get(*step) else {
+            break;
+        };
+        if matches!(child, Node::Split { area: true, .. }) {
+            found = depth + 1;
+        }
+        node = child;
+    }
+    leaf_path[..found].to_vec()
 }
 
 #[cfg(test)]
