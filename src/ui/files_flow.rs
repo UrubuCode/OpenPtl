@@ -4,42 +4,44 @@
 //! connection, never a new handshake. Without a session there is nothing to
 //! list, and the page says so instead of staying empty with no explanation.
 
-use std::cell::RefCell;
 use std::sync::Arc;
 
-use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, SharedString};
 
-use super::{AppWindow, FileRow, FileStore, SessionStore};
+use super::{AppWindow, FileRow, FileStore};
 use crate::backend::Backend;
-use crate::lang;
 
 pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
     let handle = window.as_weak();
     let facade = Arc::clone(&backend);
-    window.global::<FileStore>().on_path_requested(move |path| {
-        if let Some(window) = handle.upgrade() {
-            load(&window, &facade, &path);
-        }
-    });
+    window
+        .global::<FileStore>()
+        .on_path_requested(move |session, path| {
+            if let Some(window) = handle.upgrade() {
+                load(&window, &facade, &session, &path);
+            }
+        });
 
     let handle = window.as_weak();
     let facade = Arc::clone(&backend);
-    window.global::<FileStore>().on_parent_requested(move || {
-        if let Some(window) = handle.upgrade() {
-            let current = window.global::<FileStore>().get_path().to_string();
-            let parent = Backend::sftp_parent(&current);
-            load(&window, &facade, &parent);
-        }
-    });
+    window
+        .global::<FileStore>()
+        .on_parent_requested(move |session| {
+            if let Some(window) = handle.upgrade() {
+                let parent = Backend::sftp_parent(&super::files_state::path_of(&session));
+                load(&window, &facade, &session, &parent);
+            }
+        });
 
     let handle = window.as_weak();
     let facade = Arc::clone(&backend);
-    window.global::<FileStore>().on_reload_requested(move || {
-        if let Some(window) = handle.upgrade() {
-            let current = window.global::<FileStore>().get_path().to_string();
-            load(&window, &facade, &current);
-        }
-    });
+    window
+        .global::<FileStore>()
+        .on_reload_requested(move |session| {
+            if let Some(window) = handle.upgrade() {
+                reload(&window, &facade, &session);
+            }
+        });
 }
 
 /// A listing ready for the screen: the canonical path and the rows.
@@ -101,37 +103,32 @@ pub(super) fn listing(backend: &Backend, session: &str, path: &str) -> anyhow::R
     Ok(Listing { path: shown, rows })
 }
 
-/// Lists the open folder again.
+/// Lists the folder a session has open, again.
 ///
 /// After creating, deleting or uploading: without this the screen keeps
 /// showing the directory as it was before the operation, and the user repeats
 /// the command thinking it failed.
-pub(super) fn reload(window: &AppWindow, backend: &Backend) {
-    let current = window.global::<FileStore>().get_path().to_string();
-    load(window, backend, &current);
+pub(super) fn reload(window: &AppWindow, backend: &Backend, session: &str) {
+    let current = super::files_state::path_of(session);
+    load(window, backend, session, &current);
 }
 
-/// Reads a remote directory and publishes the rows.
-fn load(window: &AppWindow, backend: &Backend, path: &str) {
-    let store = window.global::<FileStore>();
-    let session = window.global::<SessionStore>().get_active().to_string();
-
+/// Reads a remote directory and publishes the rows of THAT session.
+fn load(window: &AppWindow, backend: &Backend, session: &str, path: &str) {
     if session.is_empty() {
-        store.set_message(lang::tr("Open a connection to browse files.").into());
-        store.set_rows(ModelRc::new(VecModel::from(Vec::<FileRow>::new())));
         return;
     }
 
-    match listing(backend, &session, path) {
+    let outcome = listing(backend, session, path);
+    super::files_state::with(session, |files| match outcome {
         Ok(found) => {
-            store.set_path(found.path.into());
-            store.set_rows(ModelRc::new(VecModel::from(found.rows)));
-            store.set_message(SharedString::new());
+            files.path = found.path;
+            files.rows = found.rows;
+            files.message.clear();
         }
-        Err(error) => {
-            store.set_message(format!("{}", error).into());
-        }
-    }
+        Err(error) => files.message = format!("{error}"),
+    });
+    super::files_state::publish(window);
 }
 
 /// Permissions in the `rwxr-xr-x` format, the way every SFTP client shows them.
@@ -169,55 +166,48 @@ pub(super) fn human_size(bytes: u64) -> String {
     }
 }
 
-thread_local! {
-    /// The session whose root has already been listed.
-    ///
-    /// This used to be inferred from "the path or the message are not empty",
-    /// and the inference froze the screen: ANY message — including a passing
-    /// one, like "the connection is still opening" — counted as "already
-    /// listed", and the explorer never tried again. It stayed stuck on a text
-    /// that had stopped being true seconds later.
-    static LISTED: RefCell<String> = const { RefCell::new(String::new()) };
-}
-
-/// Lists the root as soon as the browsing session is ready.
+/// Lists the root of every files block whose session is ready.
 ///
 /// Called on every redraw notice. Without this the files block opened empty
 /// and waited for a click on "Reload" that the user had no reason to give:
 /// nothing on the screen said a step was missing.
 pub fn refresh(window: &AppWindow, backend: &Backend) {
-    let session = window.global::<SessionStore>().get_active().to_string();
-    let store = window.global::<FileStore>();
+    for session in files_sessions() {
+        // `is_browsing` alone is not enough: it answers for the intent, and it
+        // is true from before the handshake. Asking for the listing then
+        // returned "the connection is still opening", and the attempt had
+        // already been spent.
+        if !backend.session_is_browsing(&session) || !backend.session_is_live(&session) {
+            continue;
+        }
 
-    // The session changed: what is on screen belongs to the previous one.
-    // Clearing here is what stops one server's listing from surviving the
-    // switch to another.
-    if LISTED.with(|listed| *listed.borrow() != session) {
-        LISTED.with(|listed| listed.borrow_mut().clear());
-        store.set_path("".into());
-        store.set_message("".into());
-        store.set_rows(ModelRc::new(VecModel::from(Vec::<FileRow>::new())));
+        // Already listed: listing again on every frame would flood the server
+        // with requests.
+        let first = super::files_state::with(&session, |files| {
+            let first = !files.listed;
+            files.listed = true;
+            first
+        });
+        if first {
+            load(window, backend, &session, ".");
+        }
     }
+}
 
-    // `is_browsing` alone is not enough: it answers for the intent, and it is
-    // true from before the handshake. Asking for the listing then returned
-    // "the connection is still opening", and the attempt had already been
-    // spent.
-    if session.is_empty()
-        || !backend.session_is_browsing(&session)
-        || !backend.session_is_live(&session)
-    {
-        return;
-    }
-
-    // Already listed: listing again on every frame would flood the server
-    // with requests.
-    if LISTED.with(|listed| *listed.borrow() == session) {
-        return;
-    }
-
-    LISTED.with(|listed| *listed.borrow_mut() = session);
-    load(window, backend, ".");
+/// The sessions that have a files block in the workspace, each once.
+fn files_sessions() -> Vec<String> {
+    super::workspace_flow::with_workspaces(|state| {
+        let mut sessions: Vec<String> = Vec::new();
+        for block in state.tabs.iter().flat_map(|tab| &tab.blocks) {
+            if matches!(block.kind, super::BlockKind::Files)
+                && !block.session.is_empty()
+                && !sessions.contains(&block.session)
+            {
+                sessions.push(block.session.clone());
+            }
+        }
+        sessions
+    })
 }
 
 #[cfg(test)]

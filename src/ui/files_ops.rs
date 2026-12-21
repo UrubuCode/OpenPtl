@@ -8,9 +8,9 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use slint::{ComponentHandle, Model, ModelRc, VecModel, Weak};
+use slint::{ComponentHandle, Weak};
 
-use super::{AppWindow, FileStore, SessionStore, TransferRow};
+use super::{AppWindow, FileStore, TransferRow};
 use crate::backend::Backend;
 use crate::lang;
 
@@ -25,7 +25,7 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
     let facade = Arc::clone(&backend);
     window
         .global::<FileStore>()
-        .on_download_requested(move |path| {
+        .on_download_requested(move |session, path| {
             let Some(window) = handle.upgrade() else {
                 return;
             };
@@ -35,6 +35,7 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
             start(
                 &window,
                 Arc::clone(&facade),
+                &session,
                 Job::Download {
                     path: path.to_string(),
                 },
@@ -44,72 +45,77 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
 
     let handle = window.as_weak();
     let facade = Arc::clone(&backend);
-    window.global::<FileStore>().on_upload_requested(move || {
-        let Some(window) = handle.upgrade() else {
-            return;
-        };
-        let Some(local) = pick_file() else {
-            return;
-        };
-        let dir = window.global::<FileStore>().get_path().to_string();
-        start(
-            &window,
-            Arc::clone(&facade),
-            Job::Upload {
-                local,
-                dir: dir.clone(),
-            },
-            PathBuf::new(),
-        );
-    });
-
-    let handle = window.as_weak();
-    let facade = Arc::clone(&backend);
-    window.global::<FileStore>().on_folder_created(move |name| {
-        let Some(window) = handle.upgrade() else {
-            return;
-        };
-        let store = window.global::<FileStore>();
-        let session = window.global::<SessionStore>().get_active().to_string();
-        let dir = store.get_path().to_string();
-        match facade.sftp_mkdir(&session, &dir, &name) {
-            Ok(_) => super::files_flow::reload(&window, &facade),
-            Err(error) => store.set_message(format!("{}", error).into()),
-        }
-    });
+    window
+        .global::<FileStore>()
+        .on_upload_requested(move |session| {
+            let Some(window) = handle.upgrade() else {
+                return;
+            };
+            let Some(local) = pick_file() else {
+                return;
+            };
+            let dir = super::files_state::path_of(&session);
+            start(
+                &window,
+                Arc::clone(&facade),
+                &session,
+                Job::Upload { local, dir },
+                PathBuf::new(),
+            );
+        });
 
     let handle = window.as_weak();
     let facade = Arc::clone(&backend);
     window
         .global::<FileStore>()
-        .on_delete_requested(move |path, is_dir| {
+        .on_folder_created(move |session, name| {
             let Some(window) = handle.upgrade() else {
                 return;
             };
-            let store = window.global::<FileStore>();
-            let session = window.global::<SessionStore>().get_active().to_string();
-            match facade.sftp_remove(&session, &path, is_dir) {
-                Ok(()) => super::files_flow::reload(&window, &facade),
-                Err(error) => store.set_message(format!("{}", error).into()),
+            let dir = super::files_state::path_of(&session);
+            match facade.sftp_mkdir(&session, &dir, &name) {
+                Ok(_) => super::files_flow::reload(&window, &facade, &session),
+                Err(error) => report(&window, &session, format!("{error}")),
             }
         });
 
     let handle = window.as_weak();
-    window.global::<FileStore>().on_transfers_cleared(move || {
-        if let Some(window) = handle.upgrade() {
-            window
-                .global::<FileStore>()
-                .set_transfers(ModelRc::new(VecModel::from(Vec::<TransferRow>::new())));
-        }
-    });
+    let facade = Arc::clone(&backend);
+    window
+        .global::<FileStore>()
+        .on_delete_requested(move |session, path, is_dir| {
+            let Some(window) = handle.upgrade() else {
+                return;
+            };
+            match facade.sftp_remove(&session, &path, is_dir) {
+                Ok(()) => super::files_flow::reload(&window, &facade, &session),
+                Err(error) => report(&window, &session, format!("{error}")),
+            }
+        });
+
+    let handle = window.as_weak();
+    window
+        .global::<FileStore>()
+        .on_transfers_cleared(move |session| {
+            if let Some(window) = handle.upgrade() {
+                super::files_state::with(&session, |files| files.transfers.clear());
+                super::files_state::publish(&window);
+            }
+        });
+}
+
+/// Shows a failure in the block of the session it happened to.
+pub(super) fn report(window: &AppWindow, session: &str, message: String) {
+    super::files_state::with(session, |files| files.message = message);
+    super::files_state::publish(window);
 }
 
 /// Puts the row in the queue and sends the work off the event loop.
-fn start(window: &AppWindow, backend: Arc<Backend>, job: Job, into: PathBuf) {
-    let session = window.global::<SessionStore>().get_active().to_string();
+fn start(window: &AppWindow, backend: Arc<Backend>, session: &str, job: Job, into: PathBuf) {
     if session.is_empty() {
         return;
     }
+    let session = session.to_owned();
 
     let id = uuid::Uuid::new_v4().to_string();
     let (name, direction) = match &job {
@@ -123,9 +129,8 @@ fn start(window: &AppWindow, backend: Arc<Backend>, job: Job, into: PathBuf) {
         ),
     };
 
-    push(
-        window,
-        TransferRow {
+    super::files_state::with(&session, |files| {
+        files.transfers.push(TransferRow {
             id: id.clone().into(),
             name: name.clone().into(),
             direction: direction.into(),
@@ -133,8 +138,9 @@ fn start(window: &AppWindow, backend: Arc<Backend>, job: Job, into: PathBuf) {
             detail: lang::tr("in progress").into(),
             failed: false,
             done: false,
-        },
-    );
+        });
+    });
+    super::files_state::publish(window);
 
     let handle = window.as_weak();
     std::thread::spawn(move || {
@@ -144,7 +150,7 @@ fn start(window: &AppWindow, backend: Arc<Backend>, job: Job, into: PathBuf) {
                 .map(|target| target.display().to_string()),
             Job::Upload { local, dir } => backend.sftp_upload(&session, local, dir),
         };
-        finish(handle, backend, id, outcome);
+        finish(handle, backend, session, id, outcome);
     });
 }
 
@@ -152,6 +158,7 @@ fn start(window: &AppWindow, backend: Arc<Backend>, job: Job, into: PathBuf) {
 fn finish(
     handle: Weak<AppWindow>,
     backend: Arc<Backend>,
+    session: String,
     id: String,
     outcome: anyhow::Result<String>,
 ) {
@@ -161,34 +168,24 @@ fn finish(
             Err(error) => (format!("{}", error), true),
         };
 
-        let store = window.global::<FileStore>();
-        let rows: Vec<TransferRow> = store
-            .get_transfers()
-            .iter()
-            .map(|mut row| {
-                if row.id == id.as_str() {
-                    row.progress = 100;
-                    row.detail = detail.clone().into();
-                    row.failed = failed;
-                    row.done = true;
-                }
-                row
-            })
-            .collect();
-        store.set_transfers(ModelRc::new(VecModel::from(rows)));
+        super::files_state::with(&session, |files| {
+            for row in files
+                .transfers
+                .iter_mut()
+                .filter(|row| row.id == id.as_str())
+            {
+                row.progress = 100;
+                row.detail = detail.clone().into();
+                row.failed = failed;
+                row.done = true;
+            }
+        });
+        super::files_state::publish(&window);
 
         if !failed {
-            super::files_flow::reload(&window, &backend);
+            super::files_flow::reload(&window, &backend, &session);
         }
     });
-}
-
-/// Appends a row to the queue, keeping the ones already there.
-fn push(window: &AppWindow, row: TransferRow) {
-    let store = window.global::<FileStore>();
-    let mut rows: Vec<TransferRow> = store.get_transfers().iter().collect();
-    rows.push(row);
-    store.set_transfers(ModelRc::new(VecModel::from(rows)));
 }
 
 pub(super) fn last_segment(path: &str) -> String {

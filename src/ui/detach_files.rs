@@ -182,10 +182,11 @@ pub fn bind(window: &BlockWindow, main: &AppWindow, backend: Arc<Backend>, sessi
     // an image that lives in its `FileStore`, and globals do not cross windows. Two
     // editors, one per window, would be two states of the same file.
     let editing = main.as_weak();
+    let id = session_id.to_string();
     window.on_edit_requested(move |path| {
         if let Some(main) = editing.upgrade() {
             main.global::<FileStore>()
-                .invoke_editor_open_requested(path);
+                .invoke_editor_open_requested(id.as_str().into(), path);
         }
     });
 }

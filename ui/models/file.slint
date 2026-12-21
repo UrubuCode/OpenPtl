@@ -1,3 +1,5 @@
+import { TransferRow } from "transfer.slint";
+
 export struct FileRow {
     // Family of the file (secret, config, js, ts...). The colour comes from it in
     // the palette: classifying is Rust's job, choosing the tone is the theme's.
@@ -11,4 +13,14 @@ export struct FileRow {
     // permissions dialog needs them to mark the switches.
     mode: string,
     mode-bits: int,
+}
+
+/// What ONE files block shows. Keyed by `session`, the way `TerminalFrame` is:
+/// two blocks on two servers (or two folders of one) must not share a list.
+export struct FileListing {
+    session: string,
+    path: string,
+    message: string,
+    rows: [FileRow],
+    transfers: [TransferRow],
 }

@@ -140,30 +140,25 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
             }
         });
 
-    let handle = window.as_weak();
     let facade = Arc::clone(&backend);
-    window
-        .global::<SessionStore>()
-        .on_terminal_input_sent(move |text, ctrl, alt, shift| {
-            let Some(window) = handle.upgrade() else {
-                return;
-            };
-            // The FIRST parameter is the typed text, not the id: the block calls
-            // `terminal-input-sent(text, ctrl, alt)`. The session comes from the
-            // store.
-            let session = window.global::<SessionStore>().get_active().to_string();
+    window.global::<SessionStore>().on_terminal_input_sent(
+        move |session, text, ctrl, alt, shift| {
+            // The block names its own session: where a key goes is decided by
+            // the block that received it, never by what opened last.
             if session.is_empty() {
                 return;
             }
 
             send_key(&facade, &session, &text, ctrl, alt, shift);
-        });
+        },
+    );
 
     let handle = window.as_weak();
     let facade = Arc::clone(&backend);
     window.global::<SessionStore>().on_closed(move |id| {
         facade.session_close(&id);
         if let Some(window) = handle.upgrade() {
+            super::files_state::forget(&window, &id);
             refresh_rows(&window, &facade);
         }
     });

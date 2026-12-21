@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use slint::ComponentHandle;
 
-use super::{AppWindow, FileStore, SessionStore};
+use super::{AppWindow, FileStore};
 use crate::backend::Backend;
 
 pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
@@ -15,15 +15,13 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
     let facade = Arc::clone(&backend);
     window
         .global::<FileStore>()
-        .on_rename_requested(move |from, to| {
+        .on_rename_requested(move |session, from, to| {
             let Some(window) = handle.upgrade() else {
                 return;
             };
-            let store = window.global::<FileStore>();
-            let session = window.global::<SessionStore>().get_active().to_string();
             match facade.sftp_rename(&session, &from, &to) {
-                Ok(_) => super::files_flow::reload(&window, &facade),
-                Err(error) => store.set_message(format!("{error}").into()),
+                Ok(_) => super::files_flow::reload(&window, &facade, &session),
+                Err(error) => super::files_ops::report(&window, &session, format!("{error}")),
             }
         });
 
@@ -32,9 +30,10 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
     let handle = window.as_weak();
     window
         .global::<FileStore>()
-        .on_permissions_requested(move |path, bits, is_dir| {
+        .on_permissions_requested(move |session, path, bits, is_dir| {
             if let Some(window) = handle.upgrade() {
                 let store = window.global::<FileStore>();
+                store.set_permissions_session(session);
                 store.set_permissions_target(path);
                 store.set_permissions_bits(bits);
                 store.set_permissions_is_dir(is_dir);
@@ -55,12 +54,11 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
     let facade = Arc::clone(&backend);
     window
         .global::<FileStore>()
-        .on_chmod_requested(move |path, mode| {
+        .on_chmod_requested(move |session, path, mode| {
             let Some(window) = handle.upgrade() else {
                 return;
             };
             let store = window.global::<FileStore>();
-            let session = window.global::<SessionStore>().get_active().to_string();
             store.set_permissions_open(false);
             // The top three bits — setuid, setgid and sticky — do not appear
             // among the nine switches and are preserved. Without this,
@@ -68,8 +66,8 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
             // and a shared folder lost the setgid that makes it work.
             let kept = store.get_permissions_bits().max(0) as u32 & 0o7000;
             match facade.sftp_chmod(&session, &path, (mode.max(0) as u32 & 0o777) | kept) {
-                Ok(()) => super::files_flow::reload(&window, &facade),
-                Err(error) => store.set_message(format!("{error}").into()),
+                Ok(()) => super::files_flow::reload(&window, &facade, &session),
+                Err(error) => super::files_ops::report(&window, &session, format!("{error}")),
             }
         });
 

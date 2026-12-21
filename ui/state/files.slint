@@ -1,6 +1,5 @@
 import { SelectOption } from "../models/select-option.slint";
-import { FileRow } from "../models/file.slint";
-import { TransferRow } from "../models/transfer.slint";
+import { FileListing } from "../models/file.slint";
 
 /// Remote browsing, transfer queue and the file editor.
 ///
@@ -8,10 +7,9 @@ import { TransferRow } from "../models/transfer.slint";
 /// an `EditorStore` out of here when the editor comes back — while it is just an image
 /// rasterized and four fields, the extra file is not worth it.
 export global FileStore {
-    in property <[FileRow]> rows;
-    in property <string> path;
-    in property <string> message;
-    in property <[TransferRow]> transfers;
+    /// One listing per session, written by `files_flow.rs`. A files block
+    /// picks its own by session id; there is no "current" folder.
+    in property <[FileListing]> listings;
 
     in property <string> editor-path;
     in property <image> editor-surface;
@@ -24,18 +22,19 @@ export global FileStore {
     in property <bool> editor-loading: false;
     /// Editors installed on this machine, for "Open with".
     in property <[SelectOption]> editors;
-    /// Path and id of the editor. An empty id means the internal editor.
-    callback open-with-requested(string, string);
+    /// Session, path and id of the editor. An empty id means the internal editor.
+    callback open-with-requested(string, string, string);
 
-    callback path-requested(string);
-    callback parent-requested();
-    callback reload-requested();
-    callback folder-created(string);
-    callback delete-requested(string, bool);
-    callback download-requested(string);
-    callback upload-requested();
-    callback transfers-cleared();
-    callback rename-requested(string, string);
+    // Every callback below starts with the session of the block it came from.
+    callback path-requested(string, string);
+    callback parent-requested(string);
+    callback reload-requested(string);
+    callback folder-created(string, string);
+    callback delete-requested(string, string, bool);
+    callback download-requested(string, string);
+    callback upload-requested(string);
+    callback transfers-cleared(string);
+    callback rename-requested(string, string, string);
     callback copy-path-requested(string);
 
     // Permissions dialog. The state comes from Rust, not from Slint: what decided
@@ -43,12 +42,15 @@ export global FileStore {
     // listed, and keeping a single writer is the rule of this layer.
     in property <bool> permissions-open: false;
     in property <string> permissions-target;
+    /// The session whose file the dialog is about.
+    in property <string> permissions-session;
     in property <int> permissions-bits;
     in property <bool> permissions-is-dir;
-    callback permissions-requested(string, int, bool);
+    callback permissions-requested(string, string, int, bool);
     callback permissions-dismissed();
-    callback chmod-requested(string, int);
-    callback editor-open-requested(string);
+    callback chmod-requested(string, string, int);
+    /// Session and path.
+    callback editor-open-requested(string, string);
     callback editor-key-pressed(string, bool, bool);
     callback editor-clicked(int, int);
     /// How far the wheel moved, in pixels. The editor converts it into lines: whoever

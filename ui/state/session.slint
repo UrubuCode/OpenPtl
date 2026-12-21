@@ -13,6 +13,8 @@ import { SelectOption } from "../models/select-option.slint";
 export global SessionStore {
     in property <HostChallenge> challenge;
     in property <[SessionRow]> rows;
+    /// The session that opened most recently. It drives the status line and
+    /// nothing else: keys, files and gestures carry the id of their own block.
     in property <string> active;
     in property <string> status-message;
     /// The ones that are opening or stopped along the way.
@@ -47,9 +49,9 @@ export global SessionStore {
     callback challenge-rejected();
     callback selected(string);
     callback closed(string);
-    /// Text, Ctrl, Alt, Shift. Shift is included because the copy and
+    /// Session, text, Ctrl, Alt, Shift. Shift is included because the copy and
     /// paste shortcuts are Ctrl+Shift: Ctrl+C alone must keep interrupting.
-    callback terminal-input-sent(string, bool, bool, bool);
+    callback terminal-input-sent(string, string, bool, bool, bool);
 
     /// What the terminal shortcuts call. The names are the shortcut ids, so
     /// a binding wires in with one `invoke_` and no translation.

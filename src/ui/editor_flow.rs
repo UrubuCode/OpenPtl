@@ -11,7 +11,7 @@ use std::sync::Arc;
 use cosmic_text::{Action, Color, Motion};
 use slint::{ComponentHandle, Image, Rgba8Pixel, SharedPixelBuffer};
 
-use super::{AppWindow, BlockKind, FileStore, SessionStore, Theme};
+use super::{AppWindow, BlockKind, FileStore, Theme};
 use crate::backend::Backend;
 use crate::libs::editor::{Palette, TextEditor};
 
@@ -22,6 +22,9 @@ thread_local! {
     /// Kept here because the measurement arrives while the file is still being read:
     /// without it, the editor would be born with zero area and the first paint would
     /// come out empty until the user touched the window.
+    /// The session the open file belongs to. Saving writes THERE, not to
+    /// whichever session happened to open last.
+    static EDITING: RefCell<String> = const { RefCell::new(String::new()) };
     static LAST_SIZE: std::cell::Cell<(u32, u32)> = const { std::cell::Cell::new((0, 0)) };
 }
 
@@ -33,11 +36,11 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
     let facade = Arc::clone(&backend);
     window
         .global::<FileStore>()
-        .on_editor_open_requested(move |path| {
+        .on_editor_open_requested(move |session, path| {
             let Some(window) = handle.upgrade() else {
                 return;
             };
-            open(&window, Arc::clone(&facade), &path);
+            open(&window, Arc::clone(&facade), &session, &path);
         });
 
     let handle = window.as_weak();
@@ -129,22 +132,23 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
 }
 
 /// Opens a remote file in the editor and creates the block that shows it.
-fn open(window: &AppWindow, backend: Arc<Backend>, path: &str) {
+fn open(window: &AppWindow, backend: Arc<Backend>, session: &str, path: &str) {
     // Double click obeys the choice in Settings. Always opening in the built-in one
     // would force whoever prefers their own editor to go through the menu every
     // time, which is the friction the preference exists to remove.
     let preferred = crate::libs::preferences::load().editor;
     if !preferred.is_empty() {
-        super::external_edit_flow::open_with(window, &backend, path, &preferred);
+        super::external_edit_flow::open_with(window, &backend, session, path, &preferred);
         return;
     }
 
-    open_internal(window, backend, path)
+    open_internal(window, backend, session, path)
 }
 
 /// Opens in the built-in editor.
-fn open_internal(window: &AppWindow, backend: Arc<Backend>, path: &str) {
-    let session = window.global::<SessionStore>().get_active().to_string();
+fn open_internal(window: &AppWindow, backend: Arc<Backend>, session: &str, path: &str) {
+    let session = session.to_string();
+    EDITING.with(|slot| slot.borrow_mut().clone_from(&session));
     let store = window.global::<FileStore>();
 
     // The block opens NOW. Reading a file over SSH takes as long as the network
@@ -191,7 +195,7 @@ fn open_internal(window: &AppWindow, backend: Arc<Backend>, path: &str) {
 }
 
 fn save(window: &AppWindow, backend: &Backend) {
-    let session = window.global::<SessionStore>().get_active().to_string();
+    let session = EDITING.with(|slot| slot.borrow().clone());
     let store = window.global::<FileStore>();
 
     let Some((path, text)) = OPEN.with(|slot| {

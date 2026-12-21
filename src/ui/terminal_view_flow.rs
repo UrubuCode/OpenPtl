@@ -62,12 +62,10 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
         }
     });
 
-    // The search shortcut acts on the session the user is working in.
-    let handle = window.as_weak();
+    // The search shortcut acts on the terminal that has the focus.
     let facade = Arc::clone(&backend);
     store.on_terminal_search(move || {
-        if let Some(window) = handle.upgrade() {
-            let session = window.global::<SessionStore>().get_active().to_string();
+        if let Some(session) = focused_terminal() {
             open_search(&facade, &session);
         }
     });
@@ -177,6 +175,20 @@ fn to_overlay(state: &OverlayState) -> TerminalOverlay {
         link_session: SharedString::from(state.link_session.as_str()),
         link_segments: ModelRc::new(VecModel::from(segments)),
     }
+}
+
+/// The session of the focused block, when that block is a terminal.
+fn focused_terminal() -> Option<String> {
+    super::workspace_flow::with_workspaces(|state| {
+        let focused = state.focused.as_deref()?;
+        state
+            .tabs
+            .iter()
+            .flat_map(|tab| &tab.blocks)
+            .find(|block| block.id == focused)
+            .filter(|block| matches!(block.kind, super::BlockKind::Terminal))
+            .map(|block| block.session.clone())
+    })
 }
 
 /// Opens the search bar over a session, or puts the caret back if it is open.
