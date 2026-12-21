@@ -1,0 +1,63 @@
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+import { FileColumns } from "./file-line.slint";
+
+/// The table header. It reads the same `FileColumns` as the row, so a title
+/// can never be shown over cells that are not there.
+///
+/// Not a `GridLayout` over a `for`: the column would have to follow the row
+/// when it moves, and the row moves -- it slides when someone holds it.
+export component FileHeader inherits Rectangle {
+    /// The width to judge the columns by, handed down by the browser.
+    ///
+    /// NOT `root.width`: which columns are shown would then decide the
+    /// header's own layout size, which decides its width -- a binding loop,
+    /// and Slint says such a loop may panic at runtime. The browser knows its
+    /// width without asking the header, so the decision belongs there.
+    in property <length> avail;
+
+    min-height: 24px;
+    background: Theme.surface;
+
+    HorizontalLayout {
+        padding-left: Theme.space-sm;
+        padding-right: Theme.space-md;
+        spacing: Theme.space-md;
+
+        Text {
+            horizontal-stretch: 1;
+            text: @tr("Name");
+            vertical-alignment: center;
+            font-size: Type.caption;
+            color: Theme.text-muted;
+        }
+        if FileColumns.shows-mode(root.avail): Text {
+            width: FileColumns.mode-width;
+            text: @tr("Permissions");
+            vertical-alignment: center;
+            font-size: Type.caption;
+            color: Theme.text-muted;
+        }
+        if FileColumns.shows-date(root.avail): Text {
+            width: FileColumns.date-width;
+            text: @tr("Modified");
+            vertical-alignment: center;
+            font-size: Type.caption;
+            color: Theme.text-muted;
+        }
+        if FileColumns.shows-size(root.avail): Text {
+            width: FileColumns.size-width;
+            text: @tr("Size");
+            horizontal-alignment: right;
+            vertical-alignment: center;
+            font-size: Type.caption;
+            color: Theme.text-muted;
+        }
+    }
+
+    Rectangle {
+        y: parent.height - 1px;
+        height: 1px;
+        background: Theme.border;
+    }
+}

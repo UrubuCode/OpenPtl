@@ -1,0 +1,91 @@
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+import { UiIcon, Icons } from "../components/icon.slint";
+import { FileTint } from "../theme/palette.slint";
+import { FileDragStore } from "../state/file-drag.slint";
+
+/// What follows the pointer while a file is dragged: a square with its icon,
+/// the name, and the sentence saying what releasing would do.
+///
+/// Drawn at the window's top level because the panes clip their content and a
+/// square inside the source row would be cut at its edge. Slint cannot draw
+/// past the window itself: a drag that leaves it keeps its last position on
+/// the edge and a release there does nothing.
+///
+/// Also the one place that tells Rust the target changed, so the sentence is
+/// recomputed only when it can differ and not on every pixel.
+export component FileDragLayer inherits Rectangle {
+    property <length> chip-width: 232px;
+    // Mirrors, because `changed` needs a property of this component.
+    property <string> over-session: FileDragStore.over-session;
+    property <string> over-folder: FileDragStore.target-folder;
+    changed over-session => { root.hover(); }
+    changed over-folder => { root.hover(); }
+
+    function hover() {
+        if (FileDragStore.active) {
+            FileDragStore.hover-changed(FileDragStore.source-session, FileDragStore.source-path,
+                FileDragStore.source-is-dir, FileDragStore.over-session, FileDragStore.target-folder);
+        }
+    }
+
+    if FileDragStore.active: Rectangle {
+        // The pointer is in window coordinates, this layer may not start at the corner.
+        x: Math.max(0px, Math.min(FileDragStore.x - root.absolute-position.x + 14px, root.width - self.width - 4px));
+        y: Math.max(0px, Math.min(FileDragStore.y - root.absolute-position.y + 14px, root.height - self.height - 4px));
+        width: root.chip-width;
+        height: 48px;
+
+        HorizontalLayout {
+            spacing: Theme.space-sm;
+
+            Rectangle {
+                width: 44px;
+                height: 44px;
+                y: 2px;
+                border-radius: Theme.radius-md;
+                background: Theme.surface-raised;
+                border-width: 2px;
+                border-color: FileDragStore.verdict-kind == 0 ? Theme.border : FileDragStore.tone;
+                drop-shadow-blur: 12px;
+                drop-shadow-offset-y: 3px;
+                drop-shadow-color: Theme.shadow-strong;
+
+                UiIcon {
+                    width: 22px;
+                    height: 22px;
+                    source: Icons.for-file(FileDragStore.source-kind);
+                    tint: FileTint.of(FileDragStore.source-kind);
+                }
+            }
+
+            // The label sits on its own pill: over a terminal or a busy list
+            // bare text would not be readable.
+            Rectangle {
+                horizontal-stretch: 1;
+                border-radius: Theme.radius-sm;
+                background: Theme.surface-raised;
+                drop-shadow-blur: 8px;
+                drop-shadow-color: Theme.shadow;
+
+                VerticalLayout {
+                    padding-left: Theme.space-sm;
+                    padding-right: Theme.space-sm;
+                    alignment: center;
+                    Text {
+                        text: FileDragStore.source-name;
+                        font-size: Type.caption;
+                        color: Theme.text-primary;
+                        overflow: elide;
+                    }
+                    if FileDragStore.verdict != "": Text {
+                        text: FileDragStore.verdict;
+                        font-size: Type.caption;
+                        color: FileDragStore.tone;
+                        overflow: elide;
+                    }
+                }
+            }
+        }
+    }
+}

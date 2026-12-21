@@ -22,7 +22,7 @@ import { FileTint } from "../theme/palette.slint";
 ///
 /// Widths and thresholds live here because the row and the header both need
 /// them and used to repeat them; one copy cannot drift from the other.
-global FileColumns {
+export global FileColumns {
     out property <length> mode-width: 88px;
     out property <length> date-width: 116px;
     out property <length> size-width: 72px;
@@ -33,6 +33,11 @@ global FileColumns {
 }
 
 export component FileLine inherits Rectangle {
+    /// The width to judge the columns by, handed down by the browser, for the
+    /// reason `FileHeader.avail` spells out: a row that sizes itself from the
+    /// columns it chose is a binding loop waiting to happen.
+    in property <length> avail;
+
     in property <FileRow> data;
     in property <bool> selected: false;
     callback opened(FileRow);
@@ -41,9 +46,38 @@ export component FileLine inherits Rectangle {
     /// where to open, and the one that knows the position is the area that received the event.
     callback menu-requested(FileRow, length, length);
 
+    // Drag and drop. Only the pane that wired it enables it: a detached window
+    // has no second pane to drop on, so its rows stay plain.
+    in property <bool> drag-enabled: false;
+    /// Path of the row being dragged anywhere in the window; empty when none.
+    in property <string> drag-source: "";
+    /// The pointer in WINDOW coordinates, already cut to this list's visible
+    /// area by the explorer. Far outside when the gesture is not over it.
+    in property <length> pointer-x: -10000px;
+    in property <length> pointer-y: -10000px;
+    in property <color> drop-tone: Theme.accent;
+    callback drag-started(FileRow);
+    callback drag-moved(FileRow, length, length);
+    callback drag-ended(FileRow);
+    /// This folder row is (or stopped being) the one under the dragged item.
+    callback target-changed(FileRow, bool);
+
     /// Really holding, and not just clicking: the delay below separates the
     /// two things, otherwise every click would give the row a jolt.
     property <bool> held: false;
+    /// The gesture became a drag: the pointer moved while holding.
+    property <bool> drag-live: false;
+    property <bool> left-down: false;
+    /// A drag ends with a release over the row, which Slint also reports as a
+    /// click. Without this the dropped item would also become the selection.
+    property <bool> suppress-click: false;
+    property <bool> targeted: root.drag-enabled && root.data.is-dir
+        && root.drag-source != "" && root.data.path != root.drag-source
+        && root.pointer-x >= root.absolute-position.x
+        && root.pointer-x < root.absolute-position.x + root.width
+        && root.pointer-y >= root.absolute-position.y
+        && root.pointer-y < root.absolute-position.y + root.height;
+    changed targeted => { root.target-changed(root.data, root.targeted); }
 
     // `min-height` and not just `height`: inside a layout the preferred height
     // rules, and a `Rectangle` whose only child is positioned by
@@ -69,9 +103,12 @@ export component FileLine inherits Rectangle {
     surface := Rectangle {
         width: parent.width;
         height: parent.height;
+        opacity: root.drag-live ? 0.45 : 1.0;
         x: root.held ? 6px : 0px;
         border-radius: root.held || root.selected ? Theme.radius-sm : 0px;
-        background: root.held
+        background: root.targeted
+            ? root.drop-tone.with-alpha(0.28)
+            : root.held
             ? Theme.accent.with-alpha(0.22)
             : (root.selected
                 ? Theme.accent.with-alpha(0.13)
@@ -97,7 +134,17 @@ export component FileLine inherits Rectangle {
         touch := TouchArea {
             mouse-cursor: root.held ? MouseCursor.grabbing : MouseCursor.default;
             pointer-event(event) => {
+                if (event.kind == PointerEventKind.down) {
+                    root.left-down = event.button == PointerEventButton.left;
+                    root.suppress-click = false;
+                }
                 if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) {
+                    if (root.drag-live) {
+                        root.drag-live = false;
+                        root.suppress-click = true;
+                        root.drag-ended(root.data);
+                    }
+                    root.left-down = false;
                     root.held = false;
                     hold.running = false;
                 }
@@ -110,8 +157,22 @@ export component FileLine inherits Rectangle {
                 }
             }
             clicked => {
-                if (!root.held) {
+                if (!root.held && !root.suppress-click) {
                     root.picked(root.data);
+                }
+            }
+            moved => {
+                // Needs the delay (`held`) and a left button: a right click or a quick
+                // click with a wobble is not a drag. ".." is a place, not an item.
+                if (root.held && root.left-down && root.drag-enabled && root.data.path != "..") {
+                    if (!root.drag-live && (Math.abs(self.mouse-x - self.pressed-x) > 4px
+                        || Math.abs(self.mouse-y - self.pressed-y) > 4px)) {
+                        root.drag-live = true;
+                        root.drag-started(root.data);
+                    }
+                    if (root.drag-live) {
+                        root.drag-moved(root.data, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                    }
                 }
             }
             double-clicked => {
@@ -149,7 +210,7 @@ export component FileLine inherits Rectangle {
                 }
             }
 
-            if FileColumns.shows-mode(root.width): Text {
+            if FileColumns.shows-mode(root.avail): Text {
                 width: FileColumns.mode-width;
                 text: root.data.mode;
                 vertical-alignment: center;
@@ -157,14 +218,14 @@ export component FileLine inherits Rectangle {
                 font-family: Type.mono-family;
                 color: Theme.text-muted;
             }
-            if FileColumns.shows-date(root.width): Text {
+            if FileColumns.shows-date(root.avail): Text {
                 width: FileColumns.date-width;
                 text: root.data.modified-at;
                 vertical-alignment: center;
                 font-size: Type.caption;
                 color: Theme.text-muted;
             }
-            if FileColumns.shows-size(root.width): Text {
+            if FileColumns.shows-size(root.avail): Text {
                 width: FileColumns.size-width;
                 text: root.data.size;
                 horizontal-alignment: right;
@@ -173,57 +234,5 @@ export component FileLine inherits Rectangle {
                 color: Theme.text-muted;
             }
         }
-    }
-}
-
-/// The table header. It reads the same `FileColumns` as the row, so a title
-/// can never be shown over cells that are not there.
-///
-/// Not a `GridLayout` over a `for`: the column would have to follow the row
-/// when it moves, and the row moves -- it slides when someone holds it.
-export component FileHeader inherits Rectangle {
-    min-height: 24px;
-    background: Theme.surface;
-
-    HorizontalLayout {
-        padding-left: Theme.space-sm;
-        padding-right: Theme.space-md;
-        spacing: Theme.space-md;
-
-        Text {
-            horizontal-stretch: 1;
-            text: @tr("Name");
-            vertical-alignment: center;
-            font-size: Type.caption;
-            color: Theme.text-muted;
-        }
-        if FileColumns.shows-mode(root.width): Text {
-            width: FileColumns.mode-width;
-            text: @tr("Permissions");
-            vertical-alignment: center;
-            font-size: Type.caption;
-            color: Theme.text-muted;
-        }
-        if FileColumns.shows-date(root.width): Text {
-            width: FileColumns.date-width;
-            text: @tr("Modified");
-            vertical-alignment: center;
-            font-size: Type.caption;
-            color: Theme.text-muted;
-        }
-        if FileColumns.shows-size(root.width): Text {
-            width: FileColumns.size-width;
-            text: @tr("Size");
-            horizontal-alignment: right;
-            vertical-alignment: center;
-            font-size: Type.caption;
-            color: Theme.text-muted;
-        }
-    }
-
-    Rectangle {
-        y: parent.height - 1px;
-        height: 1px;
-        background: Theme.border;
     }
 }

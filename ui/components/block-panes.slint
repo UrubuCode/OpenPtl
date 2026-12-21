@@ -1,5 +1,6 @@
 import { SessionStore } from "../state/session.slint";
 import { FileStore } from "../state/files.slint";
+import { FileDragStore } from "../state/file-drag.slint";
 import { TerminalSurfaceHost } from "./terminal-surface.slint";
 import { FileBrowser } from "./file-browser.slint";
 
@@ -45,6 +46,21 @@ export component TerminalPane inherits Rectangle {
 export component FilesPane inherits Rectangle {
     in property <string> session;
 
+    /// The dragged item is over this pane. Geometry only: Rust decides what a
+    /// release would do from the session this pane shows.
+    property <bool> hot: FileDragStore.active
+        && FileDragStore.x >= self.absolute-position.x
+        && FileDragStore.x < self.absolute-position.x + self.width
+        && FileDragStore.y >= self.absolute-position.y
+        && FileDragStore.y < self.absolute-position.y + self.height;
+    changed hot => {
+        if (root.hot) {
+            FileDragStore.over-session = root.session;
+        } else if (FileDragStore.over-session == root.session) {
+            FileDragStore.over-session = "";
+        }
+    }
+
     for listing in FileStore.listings: Rectangle {
         width: 100%;
         height: 100%;
@@ -56,6 +72,44 @@ export component FilesPane inherits Rectangle {
             message: listing.message;
             transfers: listing.transfers;
             editors: FileStore.editors;
+            drag-enabled: true;
+            drag-source: FileDragStore.active
+                ? (FileDragStore.source-session == root.session ? FileDragStore.source-path : "*")
+                : "";
+            drag-x: FileDragStore.active ? FileDragStore.x : -10000px;
+            drag-y: FileDragStore.active ? FileDragStore.y : -10000px;
+            drop-tone: FileDragStore.tone;
+            conflict: FileDragStore.conflict-session == root.session ? FileDragStore.conflict-name : "";
+            conflict-answered(replace) => { FileDragStore.conflict-answered(root.session, replace); }
+            drag-started(row) => {
+                FileDragStore.source-session = root.session;
+                FileDragStore.source-path = row.path;
+                FileDragStore.source-name = row.name;
+                FileDragStore.source-kind = row.kind;
+                FileDragStore.source-is-dir = row.is-dir;
+                FileDragStore.over-session = "";
+                FileDragStore.over-folder = "";
+                FileDragStore.active = true;
+            }
+            drag-moved(row, px, py) => {
+                FileDragStore.x = px;
+                FileDragStore.y = py;
+            }
+            drag-ended(row) => {
+                FileDragStore.released(FileDragStore.source-session, FileDragStore.source-path,
+                    FileDragStore.source-is-dir, FileDragStore.over-session, FileDragStore.target-folder);
+                FileDragStore.active = false;
+                FileDragStore.over-session = "";
+                FileDragStore.over-folder = "";
+            }
+            folder-targeted(path, on) => {
+                if (on) {
+                    FileDragStore.over-folder = path;
+                    FileDragStore.over-folder-session = root.session;
+                } else if (FileDragStore.over-folder == path && FileDragStore.over-folder-session == root.session) {
+                    FileDragStore.over-folder = "";
+                }
+            }
             path-requested(p) => { FileStore.path-requested(root.session, p); }
             parent-requested => { FileStore.parent-requested(root.session); }
             reload-requested => { FileStore.reload-requested(root.session); }
@@ -70,5 +124,13 @@ export component FilesPane inherits Rectangle {
             open-with-requested(p, id) => { FileStore.open-with-requested(root.session, p, id); }
             transfers-cleared => { FileStore.transfers-cleared(root.session); }
         }
+    }
+
+    // The target frame, in the colour of what the release would do. A
+    // rectangle with no background takes no pointer, so the list stays usable.
+    if root.hot && FileDragStore.verdict-kind != 0: Rectangle {
+        border-width: 2px;
+        border-color: FileDragStore.tone;
+        background: FileDragStore.tone.with-alpha(0.06);
     }
 }

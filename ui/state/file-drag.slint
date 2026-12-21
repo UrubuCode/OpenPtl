@@ -1,0 +1,55 @@
+import { Theme } from "../theme/tokens.slint";
+
+/// A file being dragged between folders and panes of the main window.
+///
+/// The gesture is the pointer's own, like the workspace block drag: Slint's
+/// `DragArea`/`DropArea` are operating-system drag and drop with an opaque
+/// payload, and the source stops receiving pointer events under them.
+///
+/// Who writes what, because this store has two writers on purpose:
+/// - Slint writes the gesture (`active`, the item, the pointer, what is under
+///   it): it is geometry, and only Slint knows where its elements are.
+/// - Rust writes the verdict (`verdict`, `verdict-kind`) and the overwrite
+///   question, because deciding what a drop would do needs the folder each pane
+///   shows and the session each belongs to.
+export global FileDragStore {
+    in-out property <bool> active: false;
+    in-out property <string> source-session;
+    in-out property <string> source-path;
+    in-out property <string> source-name;
+    in-out property <string> source-kind;
+    in-out property <bool> source-is-dir;
+    /// The pointer, in window coordinates.
+    in-out property <length> x;
+    in-out property <length> y;
+    /// The pane under the pointer (its session), and the folder row under it.
+    /// Empty when there is none; the window edge is "none", and a release
+    /// there does nothing.
+    in-out property <string> over-session;
+    in-out property <string> over-folder;
+    /// The pane that folder row belongs to. A folder only counts when it is in
+    /// the pane under the pointer: two panes can show the same path, and the
+    /// order in which their rows notice the pointer leaving is not defined.
+    in-out property <string> over-folder-session;
+    out property <string> target-folder: root.over-folder-session == root.over-session
+        ? root.over-folder : "";
+
+    /// What releasing now would do, in a sentence, and its class:
+    /// 0 nothing to say, 1 copy, 2 move, 3 refused or no change.
+    in property <string> verdict;
+    in property <int> verdict-kind: 0;
+
+    out property <color> tone: root.verdict-kind == 1 ? Theme.accent
+        : (root.verdict-kind == 2 ? Theme.warning : Theme.danger);
+
+    /// The pane that must ask before replacing, and what with. Empty when
+    /// nothing is waiting for an answer.
+    in property <string> conflict-session;
+    in property <string> conflict-name;
+
+    /// Source session, path, is-dir, then the pane and folder under the pointer.
+    callback hover-changed(string, string, bool, string, string);
+    callback released(string, string, bool, string, string);
+    /// Session, and whether to replace.
+    callback conflict-answered(string, bool);
+}

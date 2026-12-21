@@ -17,6 +17,7 @@ mod dev_unlock;
 mod editor_flow;
 mod editor_input;
 mod external_edit_flow;
+mod files_drag;
 mod files_flow;
 mod files_ops;
 mod files_perms;

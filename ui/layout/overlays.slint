@@ -17,6 +17,7 @@ import { NoteForm } from "../pages/note-form.slint";
 import { SiteLoginForm } from "../pages/site-login-form.slint";
 import { PermissionsDialog } from "../patterns/permissions-dialog.slint";
 import { FileStore } from "../state/files.slint";
+import { FileDragLayer } from "file-drag-layer.slint";
 import { ConnectionStore } from "../state/connections.slint";
 import { KeychainStore } from "../state/keychain.slint";
 import { NoteStore } from "../state/notes.slint";
@@ -144,5 +145,11 @@ export component Overlays inherits Rectangle {
         is-dir: FileStore.permissions-is-dir;
         applied(mode) => { FileStore.chmod-requested(FileStore.permissions-session, FileStore.permissions-target, mode); }
         dismissed => { FileStore.permissions-dismissed(); }
+    }
+
+    // Last, so the dragged file is drawn over everything else.
+    FileDragLayer {
+        width: 100%;
+        height: 100%;
     }
 }

@@ -1,0 +1,50 @@
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+import { UiButton, ButtonTone } from "./button.slint";
+
+/// A question in a coloured strip under the toolbar, with a confirming button
+/// and a cancelling one. The delete confirmation and the overwrite question
+/// are the same shape, so they share it.
+export component FileAskBar inherits Rectangle {
+    in property <string> text;
+    in property <string> confirm-label;
+    callback confirmed();
+    callback cancelled();
+
+    min-height: 30px;
+    vertical-stretch: 0;
+    background: Theme.danger-surface;
+
+    HorizontalLayout {
+        padding-left: Theme.space-md;
+        padding-right: Theme.space-sm;
+        spacing: Theme.space-sm;
+
+        Text {
+            horizontal-stretch: 1;
+            text: root.text;
+            vertical-alignment: center;
+            font-size: Type.caption;
+            color: Theme.text-primary;
+            overflow: elide;
+        }
+        VerticalLayout {
+            alignment: center;
+            UiButton {
+                label: root.confirm-label;
+                tone: ButtonTone.danger;
+                compact: true;
+                clicked => { root.confirmed(); }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            UiButton {
+                label: @tr("Cancel");
+                tone: ButtonTone.ghost;
+                compact: true;
+                clicked => { root.cancelled(); }
+            }
+        }
+    }
+}

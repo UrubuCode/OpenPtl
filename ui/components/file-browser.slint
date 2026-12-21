@@ -4,8 +4,9 @@ import { Type } from "../theme/typography.slint";
 import { FileRow } from "../models/file.slint";
 import { TransferRow } from "../models/transfer.slint";
 import { FileToolbar } from "./file-toolbar.slint";
-import { UiButton, ButtonTone } from "./button.slint";
-import { FileLine, FileHeader } from "./file-line.slint";
+import { FileAskBar } from "./file-bars.slint";
+import { FileLine } from "./file-line.slint";
+import { FileHeader } from "./file-header.slint";
 import { TransferQueue } from "./transfer-queue.slint";
 import { UiContextMenu } from "./context-menu.slint";
 import { MenuEntry } from "../models/menu.slint";
@@ -32,6 +33,23 @@ export component FileBrowser inherits VerticalLayout {
     callback open-with-requested(string, string);
     callback upload-requested();
     callback transfers-cleared();
+
+    // Drag and drop between folders and panes. Off unless the pane that owns
+    // the window-level layer turns it on; the detached window has none.
+    in property <bool> drag-enabled: false;
+    /// Path being dragged anywhere in the window, empty when none.
+    in property <string> drag-source: "";
+    /// The pointer in window coordinates.
+    in property <length> drag-x: -10000px;
+    in property <length> drag-y: -10000px;
+    in property <color> drop-tone: Theme.accent;
+    /// The file name waiting for an answer to "replace it?", empty when none.
+    in property <string> conflict: "";
+    callback conflict-answered(bool);
+    callback drag-started(FileRow);
+    callback drag-moved(FileRow, length, length);
+    callback drag-ended(FileRow);
+    callback folder-targeted(string, bool);
 
     /// The selected path. One click selects, two enter: without this there
     /// was no way to point at a folder without opening it, which is what rename,
@@ -109,48 +127,27 @@ export component FileBrowser inherits VerticalLayout {
     // Delete confirmation, in the bar. It EXISTED on the row and was lost
     // when the row became a table and the actions went to the menu: a remote
     // delete has no trash and no undo, and a menu item is not a warning.
-    if root.deleting != "": Rectangle {
-        min-height: 30px;
-        vertical-stretch: 0;
-        background: Theme.danger-surface;
-
-        HorizontalLayout {
-            padding-left: Theme.space-md;
-            padding-right: Theme.space-sm;
-            spacing: Theme.space-sm;
-
-            Text {
-                horizontal-stretch: 1;
-                text: @tr("Delete {}? This cannot be undone.", root.deleting-name);
-                vertical-alignment: center;
-                font-size: Type.caption;
-                color: Theme.text-primary;
-                overflow: elide;
-            }
-            VerticalLayout {
-                alignment: center;
-                UiButton {
-                    label: @tr("Delete");
-                    tone: ButtonTone.danger;
-                    compact: true;
-                    clicked => {
-                        root.delete-requested(root.deleting, root.deleting-is-dir);
-                        root.deleting = "";
-                    }
-                }
-            }
-            VerticalLayout {
-                alignment: center;
-                UiButton {
-                    label: @tr("Cancel");
-                    tone: ButtonTone.ghost;
-                    compact: true;
-                    clicked => { root.deleting = ""; }
-                }
-            }
+    if root.deleting != "": FileAskBar {
+        text: @tr("Delete {}? This cannot be undone.", root.deleting-name);
+        confirm-label: @tr("Delete");
+        confirmed => {
+            root.delete-requested(root.deleting, root.deleting-is-dir);
+            root.deleting = "";
         }
+        cancelled => { root.deleting = ""; }
     }
-    FileHeader { vertical-stretch: 0; }
+
+    // A drop onto a name that already exists asks before replacing it.
+    if root.conflict != "": FileAskBar {
+        text: @tr("{} already exists here. Replace it?", root.conflict);
+        confirm-label: @tr("Replace");
+        confirmed => { root.conflict-answered(true); }
+        cancelled => { root.conflict-answered(false); }
+    }
+    FileHeader {
+        vertical-stretch: 0;
+        avail: root.width;
+    }
 
     menu := UiContextMenu {
         x: root.menu-x;
@@ -193,12 +190,26 @@ export component FileBrowser inherits VerticalLayout {
         }
     }
 
-    ScrollView {
+    scroller := ScrollView {
         vertical-stretch: 1;
         VerticalLayout {
             alignment: start;
             for entry in root.rows: FileLine {
+                avail: root.width;
                 data: entry;
+                drag-enabled: root.drag-enabled;
+                drag-source: root.drag-source;
+                drop-tone: root.drop-tone;
+                // Only while the pointer is over the visible part of the list: rows
+                // scrolled out of view still have a position under the toolbar.
+                pointer-x: root.drag-x;
+                pointer-y: root.drag-y >= scroller.absolute-position.y
+                    && root.drag-y < scroller.absolute-position.y + scroller.height
+                    ? root.drag-y : -10000px;
+                drag-started(row) => { root.drag-started(row); }
+                drag-moved(row, px, py) => { root.drag-moved(row, px, py); }
+                drag-ended(row) => { root.drag-ended(row); }
+                target-changed(row, on) => { root.folder-targeted(row.path, on); }
                 selected: root.selected == entry.path;
                 picked(row) => { root.selected = row.path; }
                 menu-requested(row, mx, my) => {

@@ -15,12 +15,32 @@ use crate::backend::Backend;
 use crate::lang;
 
 /// What a transfer does, so the row knows what to write.
-enum Job {
-    Download { path: String },
-    Upload { local: PathBuf, dir: String },
+pub(super) enum Job {
+    Download {
+        path: String,
+    },
+    Upload {
+        local: PathBuf,
+        dir: String,
+    },
+    /// A drop onto a pane of ANOTHER server: streamed from one to the other.
+    Copy {
+        from_session: String,
+        path: String,
+        dir: String,
+        replace: bool,
+    },
+    /// A drop inside one server: a rename, so nothing travels.
+    Move {
+        path: String,
+        dir: String,
+        replace: bool,
+    },
 }
 
 pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
+    super::files_drag::bind(window, Arc::clone(&backend));
+
     let handle = window.as_weak();
     let facade = Arc::clone(&backend);
     window
@@ -111,7 +131,13 @@ pub(super) fn report(window: &AppWindow, session: &str, message: String) {
 }
 
 /// Puts the row in the queue and sends the work off the event loop.
-fn start(window: &AppWindow, backend: Arc<Backend>, session: &str, job: Job, into: PathBuf) {
+pub(super) fn start(
+    window: &AppWindow,
+    backend: Arc<Backend>,
+    session: &str,
+    job: Job,
+    into: PathBuf,
+) {
     if session.is_empty() {
         return;
     }
@@ -120,6 +146,8 @@ fn start(window: &AppWindow, backend: Arc<Backend>, session: &str, job: Job, int
     let id = uuid::Uuid::new_v4().to_string();
     let (name, direction) = match &job {
         Job::Download { path } => (last_segment(path), lang::tr("downloading")),
+        Job::Copy { path, .. } => (last_segment(path), lang::tr("copying")),
+        Job::Move { path, .. } => (last_segment(path), lang::tr("moving")),
         Job::Upload { local, .. } => (
             local
                 .file_name()
@@ -149,6 +177,15 @@ fn start(window: &AppWindow, backend: Arc<Backend>, session: &str, job: Job, int
                 .sftp_download(&session, path, &into)
                 .map(|target| target.display().to_string()),
             Job::Upload { local, dir } => backend.sftp_upload(&session, local, dir),
+            Job::Copy {
+                from_session,
+                path,
+                dir,
+                replace,
+            } => backend.sftp_copy_between(from_session, path, &session, dir, *replace),
+            Job::Move { path, dir, replace } => {
+                backend.sftp_move_into(&session, path, dir, *replace)
+            }
         };
         finish(handle, backend, session, id, outcome);
     });

@@ -233,7 +233,7 @@ fn is_reserved(name: &str) -> bool {
 /// `..` would land on the home's parent, which for someone logging in as
 /// root is `/`. The interface already avoids offering this, but the refusal
 /// lives here because this is where the damage would be done.
-fn refuse_relative(path: &str) -> Result<()> {
+pub(super) fn refuse_relative(path: &str) -> Result<()> {
     let trimmed = path.trim();
     if trimmed.is_empty() || trimmed == "." || trimmed == ".." {
         return Err(anyhow!("That path does not point to a file or folder"));
@@ -241,7 +241,7 @@ fn refuse_relative(path: &str) -> Result<()> {
     Ok(())
 }
 /// Joins directory and name without duplicating the slash.
-fn join_remote(dir: &str, name: &str) -> String {
+pub(super) fn join_remote(dir: &str, name: &str) -> String {
     if dir.is_empty() {
         name.to_string()
     } else if dir.ends_with('/') {
