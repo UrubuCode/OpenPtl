@@ -53,7 +53,7 @@ export component BlockWindow inherits Window {
     in property <bool> chrome-maximized: false;
 
     callback input-sent(string, bool, bool, bool);
-    callback surface-resized(int, int, float, bool);
+    callback surface-resized(int, int, float, bool, color, color);
     callback surface-pointer(string, float, float, int, int);
     callback reattach-requested();
     in property <HostChallenge> challenge;
@@ -153,7 +153,7 @@ export component BlockWindow inherits Window {
                 session: root.session;
                 overlay: root.overlay;
                 key-pressed(text, ctrl, alt, shift) => { root.input-sent(text, ctrl, alt, shift); }
-                resized(w, h, scale, dark) => { root.surface-resized(w, h, scale, dark); }
+                resized(w, h, scale, dark, bg, fg) => { root.surface-resized(w, h, scale, dark, bg, fg); }
                 pointer(action, x, y, button, mods) => { root.surface-pointer(action, x, y, button, mods); }
             }
 

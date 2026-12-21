@@ -60,7 +60,7 @@ export global SessionStore {
     callback terminal-font-chosen(string);
     /// New rasteriser: session, width and height in PHYSICAL pixels, the scale
     /// factor, and whether the theme is dark. Rust divides by the cell.
-    callback surface-resized(string, int, int, float, bool);
+    callback surface-resized(string, int, int, float, bool, color, color);
     /// New rasteriser: session, gesture, and a position in physical pixels.
     /// Rust turns the position into a cell with the same table it painted.
     callback surface-pointer(string, string, float, float, int, int);

@@ -41,6 +41,7 @@ mod terminal_pointer_flow;
 mod terminal_surface_build;
 mod terminal_surface_flow;
 mod terminal_surface_input;
+mod terminal_theme;
 mod terminal_view_flow;
 mod termius_flow;
 mod theme_flow;

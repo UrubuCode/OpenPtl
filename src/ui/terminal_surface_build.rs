@@ -51,7 +51,11 @@ fn install(session: String, surface: Surface, font: (String, f32), scale: f32) {
             font,
             widget: (0, 0),
             scale,
-            dark: true,
+            skin: super::terminal_theme::Skin::of(
+                true,
+                slint::Color::from_rgb_u8(13, 14, 17),
+                slint::Color::from_rgb_u8(231, 233, 239),
+            ),
             grid: (0, 0),
             dirty: true,
             needs_full: true,
@@ -64,8 +68,8 @@ fn install(session: String, surface: Surface, font: (String, f32), scale: f32) {
         state.entries.insert(session.clone(), entry);
         Some(state.waiting.remove(&session))
     });
-    if let Some(Some((w, h, scale, dark))) = waiting {
-        resized(&session, w, h, scale, dark);
+    if let Some(Some((w, h, scale, skin))) = waiting {
+        resized(&session, w, h, scale, skin);
     }
 }
 

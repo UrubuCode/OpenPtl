@@ -66,8 +66,9 @@ pub fn detach(
 
     // Physical pixels in; the cell is found in Rust.
     let id = session_id.to_string();
-    window.on_surface_resized(move |width, height, scale, dark| {
-        super::terminal_surface_flow::resized(&id, width, height, scale, dark);
+    window.on_surface_resized(move |width, height, scale, dark, bg, fg| {
+        let skin = super::terminal_theme::Skin::of(dark, bg, fg);
+        super::terminal_surface_flow::resized(&id, width, height, scale, skin);
     });
 
     // An AI connection's window is read-only: no key and no gesture is wired,

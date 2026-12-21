@@ -45,7 +45,7 @@ export component WorkspaceBlock inherits BlockFrame {
                     overlay: SessionStore.terminal-overlay;
                     pressed => { root.raised(); root.settled(); }
                     key-pressed(text, ctrl, alt, shift) => { SessionStore.terminal-input-sent(text, ctrl, alt, shift); }
-                    resized(w, h, scale, dark) => { SessionStore.surface-resized(root.data.session, w, h, scale, dark); }
+                    resized(w, h, scale, dark, bg, fg) => { SessionStore.surface-resized(root.data.session, w, h, scale, dark, bg, fg); }
                     pointer(action, x, y, button, mods) => { SessionStore.surface-pointer(root.data.session, action, x, y, button, mods); }
                 }
             }
@@ -68,7 +68,7 @@ export component WorkspaceBlock inherits BlockFrame {
                     session: root.data.session;
                     overlay: SessionStore.terminal-overlay;
                     pressed => { root.raised(); root.settled(); }
-                    resized(w, h, scale, dark) => { SessionStore.surface-resized(root.data.session, w, h, scale, dark); }
+                    resized(w, h, scale, dark, bg, fg) => { SessionStore.surface-resized(root.data.session, w, h, scale, dark, bg, fg); }
                 }
             }
         }

@@ -33,9 +33,10 @@ use slint::{
 };
 
 use super::terminal_surface_build::{ensure, fit};
+use super::terminal_theme::{theme_for, Skin};
 use super::{AppWindow, BlockKind, BlockWindow, Section, SessionStore, ShellStore, TerminalFrame};
 use crate::backend::Backend;
-use crate::libs::terminal_render::{Screen, Surface, Theme, Underline};
+use crate::libs::terminal_render::{Screen, Surface, Underline};
 
 const FRAME: Duration = Duration::from_millis(16);
 const BLINK: Duration = Duration::from_millis(500);
@@ -51,7 +52,7 @@ pub(super) struct Entry {
     /// The widget, in physical pixels.
     pub(super) widget: (u32, u32),
     pub(super) scale: f32,
-    pub(super) dark: bool,
+    pub(super) skin: Skin,
     /// Columns and rows last sent to the remote PTY.
     pub(super) grid: (u32, u32),
     pub(super) dirty: bool,
@@ -79,7 +80,7 @@ pub(super) struct State {
     /// Sessions whose first surface is being built off the interface thread.
     pub(super) building: HashSet<String>,
     /// The last size a widget reported while its surface was not ready.
-    pub(super) waiting: HashMap<String, (i32, i32, f32, bool)>,
+    pub(super) waiting: HashMap<String, (i32, i32, f32, Skin)>,
 }
 
 thread_local! {
@@ -103,8 +104,8 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
     let store = window.global::<SessionStore>();
     store.set_terminal_frames(ModelRc::from(frames));
 
-    store.on_surface_resized(|session, w, h, scale, dark| {
-        resized(&session, w, h, scale, dark);
+    store.on_surface_resized(|session, w, h, scale, dark, bg, fg| {
+        resized(&session, w, h, scale, Skin::of(dark, bg, fg));
     });
     let facade = Arc::clone(&backend);
     store.on_surface_pointer(move |session, action, x, y, button, mods| {
@@ -183,7 +184,7 @@ pub(super) fn with_entry<R>(session: &str, action: impl FnOnce(&mut Entry) -> R)
 }
 
 /// A widget reported its physical size.
-pub(super) fn resized(session: &str, width: i32, height: i32, scale: f32, dark: bool) {
+pub(super) fn resized(session: &str, width: i32, height: i32, scale: f32, skin: Skin) {
     let Some(backend) = context().map(|(_, backend)| backend) else {
         return;
     };
@@ -193,7 +194,7 @@ pub(super) fn resized(session: &str, width: i32, height: i32, scale: f32, dark: 
         if state.building.contains(session) {
             state
                 .waiting
-                .insert(session.to_owned(), (width, height, scale, dark));
+                .insert(session.to_owned(), (width, height, scale, skin));
         }
     });
     let (family, size) = STATE.with(|state| {
@@ -203,7 +204,7 @@ pub(super) fn resized(session: &str, width: i32, height: i32, scale: f32, dark: 
     with_entry(session, |entry| {
         entry.widget = (width.max(0) as u32, height.max(0) as u32);
         entry.scale = scale;
-        entry.dark = dark;
+        entry.skin = skin;
         fit(entry, session, &family, size, &backend);
     });
 }
@@ -337,7 +338,7 @@ fn render(session: &str, focused: bool) {
         entry.dirty = false;
         entry.needs_full = false;
         entry.typed = false;
-        let theme = theme_for(entry.dark);
+        let theme = theme_for(entry.skin);
         let fresh = entry.surface.paint(&screen, &theme).map(|frame| {
             let pixels = SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(
                 frame.rgba,
@@ -384,19 +385,6 @@ fn decorate(screen: &mut Screen, focused: bool, blink_on: bool, link: &[(i32, i3
                 screen.cell_mut(row as usize, col as usize).underline = Underline::Single;
             }
         }
-    }
-}
-
-/// The colours the window uses, so the picture and the block agree.
-fn theme_for(dark: bool) -> Theme {
-    // Each theme brings its own ANSI palette, selection and search colours.
-    // Starting from the dark one and swapping only foreground and background
-    // left sixteen colours chosen for a dark background sitting on a light
-    // one, where bright yellow, bright white and plain white vanish.
-    if dark {
-        Theme::dark()
-    } else {
-        Theme::light()
     }
 }
 

@@ -532,7 +532,6 @@
   "The passwords do not match.": "As senhas não coincidem.",
   "The passwords go with them, on the devices that sync this vault too. They skip the trash and this cannot be undone.": "As senhas vão junto, também nos aparelhos que sincronizam este cofre. Não passam pela lixeira e não dá para desfazer.",
   "The proxy opened the way": "O proxy abriu o caminho",
-  "The saved password or key will be used with this new destination. The connection stops being released to the AI.": "A senha ou chave guardada passa a ser usada neste novo destino. A conexão deixa de estar liberada para IA.",
   "The secret disappears from the vault and from every device that syncs. There is no trash, and connections that use this entry stop opening.": "O segredo some do cofre e de todos os aparelhos que sincronizam. Não há lixeira, e as conexões que usam esta entrada param de abrir.",
   "The server accepted none of the agent's keys": "O servidor não aceitou nenhuma chave do agente",
   "The server accepts: {}": "O servidor aceita: {}",
@@ -716,7 +715,6 @@
     "{n} servidores confiáveis"
   ],
   "{} already uses {} in {}.": "{} ja usa {} em {}.",
-  "{} connections, {} keys and {} new trusted servers; {} connections go into their folder and {} receive the missing credential.": "{} conexões, {} chaves e {} servidores confiáveis novos; {} conexões vão para o grupo delas e {} recebem a credencial que falta.",
   "{} of {}": "{} de {}",
   "{} opens. Paste {} in the address bar and press Enter — the address is already copied.": "O {} abre. Cole {} na barra de endereços e tecle Enter — o endereço já está copiado.",
   "{} passwords to save; {} are already in the vault and are left out.": "{} senhas para guardar; {} já estão no cofre e ficam de fora.",

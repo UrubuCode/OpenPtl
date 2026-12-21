@@ -25,7 +25,7 @@ export component TerminalSurface inherits Rectangle {
     callback pressed();
     /// Width and height in physical pixels, the scale factor, and whether
     /// the theme is dark (the rasteriser needs the colours the window uses).
-    callback resized(int, int, float, bool);
+    callback resized(int, int, float, bool, color, color);
     /// `press`, `drag`, `release`, `paste`, `hover`, `hover-clear`, `link`,
     /// `scroll` (the delta is in `y`), `zoom-in`, `zoom-out`: with a position
     /// in physical pixels.
@@ -68,7 +68,9 @@ export component TerminalSurface inherits Rectangle {
             Math.floor((self.width - 2 * root.pad) / 1phx),
             Math.floor((self.height - 2 * root.pad) / 1phx),
             1px / 1phx,
-            Theme.dark
+            Theme.dark,
+            Theme.terminal-bg,
+            Theme.terminal-fg
         );
     }
     changed width => { root.report(); }
@@ -96,7 +98,11 @@ export component TerminalSurface inherits Rectangle {
     }
 
     TouchArea {
-        mouse-cursor: root.over-link ? MouseCursor.pointer : MouseCursor.text;
+        // The arrow, not the I-beam. The beam says "this is a text field", and
+        // the whole block wearing it reads as if everything were being
+        // selected. A terminal is a surface you click; the hand appears only
+        // over an address, which is the one place a click goes somewhere.
+        mouse-cursor: root.over-link ? MouseCursor.pointer : MouseCursor.default;
 
         clicked => {
             input.focus();
@@ -176,7 +182,7 @@ export component TerminalSurfaceHost inherits Rectangle {
     in property <TerminalOverlay> overlay;
     callback key-pressed(string, bool, bool, bool);
     callback pressed();
-    callback resized(int, int, float, bool);
+    callback resized(int, int, float, bool, color, color);
     callback pointer(string, float, float, int, int);
 
     /// The overlay is for every surface at once; each draws what is its own.
@@ -189,7 +195,7 @@ export component TerminalSurfaceHost inherits Rectangle {
         over-link: root.mine(root.overlay.link-session) && root.overlay.link-segments.length > 0;
         key-pressed(text, ctrl, alt, shift) => { root.key-pressed(text, ctrl, alt, shift); }
         pressed => { root.pressed(); }
-        resized(w, h, scale, dark) => { root.resized(w, h, scale, dark); }
+        resized(w, h, scale, dark, bg, fg) => { root.resized(w, h, scale, dark, bg, fg); }
         pointer(action, x, y, button, mods) => { root.pointer(action, x, y, button, mods); }
     }
 
