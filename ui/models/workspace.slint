@@ -43,6 +43,11 @@ export struct BlockRow {
     cramped: bool,
     /// This block's bar is being dragged.
     dragging: bool,
-    /// The pointer is over this cell: dropping now swaps it with the dragged one.
+    /// The pointer is over this cell: dropping now swaps it with the dragged one,
+    /// or, with `drop-edge`, splits it.
     dropping: bool,
+    /// Where in the cell: 0 middle (swap), 1 left, 2 right, 3 top, 4 bottom.
+    drop-edge: int,
+    /// The split would leave a cell too small; dropping does nothing.
+    drop-refused: bool,
 }

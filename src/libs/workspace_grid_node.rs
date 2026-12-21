@@ -1,11 +1,11 @@
 //! Types, geometry and tree surgery of the grid; the operations live in
 //! `workspace_grid`.
 
-// What is still unused is waiting for a step that is planned, not for a
-// decision: `validate`, `MAX_DEPTH` and `GridError::Invalid` guard a tree
-// loaded from a saved workspace (step 5), and that tree arrives from the
-// sync, so it cannot be trusted. Dropping them now would mean writing them
-// again, worse, against data an attacker can write.
+// Unused for now, each waiting on a step the plan already names, not on a
+// decision: `set_divider` and `axis_min` are the draggable dividers (P5 of
+// docs/plans/2026-12-21-workspace-em-grid.md, deliberately not drawn yet),
+// and `single`, `tree` and `is_empty` are the one-slot grid a refused block
+// gets and the accessors a saved workspace reads.
 #![allow(dead_code)]
 
 use serde::{Deserialize, Serialize};
@@ -33,6 +33,30 @@ pub(crate) enum Direction {
     Row,
     /// Children stacked, dividers horizontal.
     Column,
+}
+
+/// A side of a cell: where a dropped block lands when it splits the cell.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Edge {
+    Left,
+    Right,
+    Top,
+    Bottom,
+}
+
+impl Edge {
+    /// The split this edge makes: left and right put cells side by side.
+    pub(crate) fn direction(self) -> Direction {
+        match self {
+            Edge::Left | Edge::Right => Direction::Row,
+            Edge::Top | Edge::Bottom => Direction::Column,
+        }
+    }
+
+    /// Whether the dropped block takes the first half (left or top).
+    pub(crate) fn before(self) -> bool {
+        matches!(self, Edge::Left | Edge::Top)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

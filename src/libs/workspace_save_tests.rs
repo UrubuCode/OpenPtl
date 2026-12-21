@@ -1,5 +1,5 @@
 use super::*;
-use crate::ui::workspace_grid::Direction;
+use crate::libs::workspace_grid::Direction;
 use serde_json::json;
 
 fn slot(connection: &str, kind: SavedKind, path: Option<&str>) -> SavedSlot {

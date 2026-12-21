@@ -53,7 +53,6 @@ mod window_flow;
 mod workspace_actions;
 mod workspace_flow;
 mod workspace_free;
-pub(crate) mod workspace_grid;
 mod workspace_grid_flow;
 mod workspace_layout;
 mod workspace_model;

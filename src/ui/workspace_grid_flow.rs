@@ -8,6 +8,9 @@
 //! pointer and the layout, and `window_flow` already depends on the same fact
 //! (events keep arriving outside the element while the button is held).
 //!
+//! Dropping on the middle of a cell swaps; dropping on an edge band splits the
+//! cell and the block takes that half (`workspace_grid_zone`).
+//!
 //! The title bar reports the pointer in canvas coordinates, Rust finds the cell
 //! under it and only marks rows while the gesture lasts: the model is not
 //! swapped until the button is released, because that would recreate the
@@ -74,7 +77,8 @@ pub fn bind(window: &AppWindow) {
         });
 }
 
-/// Records which cell the pointer is over. Returns whether the marks changed.
+/// Records which cell, and which part of it, the pointer is over. Returns
+/// whether the marks changed.
 fn hover(id: &str, x: f32, y: f32) -> bool {
     STATE.with(|state| {
         let mut state = state.borrow_mut();
@@ -87,10 +91,20 @@ fn hover(id: &str, x: f32, y: f32) -> bool {
         }
         // Over its own cell, or over nothing, there is no target: dropping
         // there leaves everything as it was.
-        let target = tab.cell_at(area, x, y).filter(|block| block != id);
+        let over = tab.zone_at(area, x, y).filter(|(block, _)| block != id);
+        let (target, edge) = match over {
+            Some((block, edge)) => (Some(block), edge),
+            None => (None, None),
+        };
+        let refused = match (&target, edge) {
+            (Some(target), Some(edge)) => !tab.can_relocate(id, target, edge, area),
+            _ => false,
+        };
         let next = Some(Drag {
             block: id.to_string(),
             target,
+            edge,
+            refused,
         });
         if state.drag == next {
             return false;
@@ -100,22 +114,32 @@ fn hover(id: &str, x: f32, y: f32) -> bool {
     })
 }
 
-/// Ends the gesture; swaps the two cells if the pointer was over another one.
-/// Returns whether the grid changed.
+/// Ends the gesture. On the middle of another cell the two swap; on an edge the
+/// dragged block splits that cell. Returns whether the grid changed.
+///
+/// An edge drop that would leave a cell under the minimum was already shown as
+/// refused while the button was held, and changes nothing here.
 fn drop_block(id: &str) -> bool {
     STATE.with(|state| {
         let mut state = state.borrow_mut();
+        let area = state.area();
         let Some(drag) = state.drag.take() else {
             return false;
         };
         let Some(target) = drag.target.filter(|_| drag.block == id) else {
             return false;
         };
-        let swapped = active_tab_mut(&mut state).is_some_and(|tab| tab.swap(id, &target));
-        if swapped {
+        let Some(tab) = active_tab_mut(&mut state) else {
+            return false;
+        };
+        let moved = match drag.edge {
+            None => tab.swap(id, &target),
+            Some(edge) => tab.relocate(id, &target, edge, area),
+        };
+        if moved {
             state.focused = Some(id.to_string());
         }
-        swapped
+        moved
     })
 }
 

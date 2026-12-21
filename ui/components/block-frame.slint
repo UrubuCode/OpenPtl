@@ -41,12 +41,13 @@ export component BlockFrame inherits Rectangle {
     width: root.data.width;
     height: root.data.minimized ? root.bar-height : root.data.height;
     background: Theme.surface;
-    border-radius: Theme.radius-md;
-    // Grey always, blue on the active block. The border separates one block from another
-    // when they touch on the canvas, which the bar alone did not do; and the
-    // blue says where the keyboard will land, which on a canvas with several
-    // open blocks cannot be guessed.
-    border-width: 1px;
+    // A free block is an object floating over a canvas and needs an edge to read
+    // as one: grey always, blue on the active block, so the blue says where the
+    // keyboard will land among several open blocks. In a grid the tiling already
+    // separates the cells, so the frame is dropped and the cells meet square;
+    // focus is then shown by the bar (see the accent strip below).
+    border-radius: root.data.grid ? 0px : Theme.radius-md;
+    border-width: root.data.grid ? 0px : 1px;
     border-color: root.data.active ? Theme.accent : Theme.border;
     animate border-color { duration: Theme.motion-fast; }
     clip: true;
@@ -75,6 +76,15 @@ export component BlockFrame inherits Rectangle {
             vertical-stretch: 0;
             background: root.data.active ? Theme.surface-raised : Theme.surface-inset;
             animate background { duration: Theme.motion-fast; }
+
+            // Focus in a grid, now that there is no frame: an accent line across
+            // the top of the focused block's bar.
+            if root.data.grid && root.data.active: Rectangle {
+                y: 0px;
+                height: 2px;
+                width: parent.width;
+                background: Theme.accent;
+            }
 
             drag := TouchArea {
                 mouse-cursor: MouseCursor.move;
@@ -225,5 +235,7 @@ export component BlockFrame inherits Rectangle {
         cramped: root.data.cramped;
         dragging: root.data.dragging;
         dropping: root.data.dropping;
+        drop-edge: root.data.drop-edge;
+        drop-refused: root.data.drop-refused;
     }
 }

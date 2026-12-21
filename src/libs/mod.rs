@@ -49,4 +49,6 @@ pub mod totp;
 pub mod updater;
 pub mod vault;
 pub mod vault_looks;
+pub(crate) mod workspace_grid;
+pub(crate) mod workspace_grid_zone;
 pub mod workspace_save;

@@ -27,11 +27,11 @@
 //! break on the first field added; JSON tolerates one. Deserialised trees must
 //! go through [`Grid::from_tree`], because synced data is not trusted.
 
-// What is still unused is waiting for a step that is planned, not for a
-// decision: `validate`, `MAX_DEPTH` and `GridError::Invalid` guard a tree
-// loaded from a saved workspace (step 5), and that tree arrives from the
-// sync, so it cannot be trusted. Dropping them now would mean writing them
-// again, worse, against data an attacker can write.
+// Unused for now, each waiting on a step the plan already names, not on a
+// decision: `set_divider` and `axis_min` are the draggable dividers (P5 of
+// docs/plans/2026-12-21-workspace-em-grid.md, deliberately not drawn yet),
+// and `single`, `tree` and `is_empty` are the one-slot grid a refused block
+// gets and the accessors a saved workspace reads.
 #![allow(dead_code)]
 
 use serde::{Deserialize, Serialize};
@@ -212,12 +212,25 @@ impl Grid {
         block: &str,
         area: (i32, i32),
     ) -> Result<(), GridError> {
+        self.split_sided(target, direction, false, block, area)
+    }
+
+    /// [`Grid::split`] with the choice of half: `before` puts the new block in
+    /// the first one (left or top).
+    fn split_sided(
+        &mut self,
+        target: &str,
+        direction: Direction,
+        before: bool,
+        block: &str,
+        area: (i32, i32),
+    ) -> Result<(), GridError> {
         if self.contains(block) {
             return Err(GridError::Duplicate);
         }
         let path = self.path_of(target).ok_or(GridError::Unknown)?;
         let mut next = self.clone();
-        next.split_at(&path, direction, block);
+        next.split_at(&path, direction, before, block);
         let layout = next.layout(area.0, area.1);
         let touched = |id: &str| layout.cells.iter().any(|c| c.block == id && c.cramped);
         if touched(target) || touched(block) {
@@ -229,12 +242,17 @@ impl Grid {
 
     /// Replaces the leaf at `path` with a nested area of it and the new block,
     /// in equal halves. Marked as an area so flattening leaves it alone.
-    fn split_at(&mut self, path: &[usize], direction: Direction, block: &str) {
+    fn split_at(&mut self, path: &[usize], direction: Direction, before: bool, block: &str) {
         let Some(slot) = self.root.as_mut().and_then(|r| r.at_mut(path)) else {
             return;
         };
         let old = std::mem::replace(slot, leaf(block));
-        *slot = split_of(direction, vec![old, leaf(block)], true);
+        let pair = if before {
+            vec![leaf(block), old]
+        } else {
+            vec![old, leaf(block)]
+        };
+        *slot = split_of(direction, pair, true);
     }
 
     /// Removes a block; its sibling(s) take the space, and a split left with
@@ -300,6 +318,28 @@ impl Grid {
         let mut next = self.clone();
         next.remove(block);
         next.split(target, direction, block, area)?;
+        *self = next;
+        Ok(())
+    }
+
+    /// [`Grid::relocate`] for a drop on one side of the target: the block ends
+    /// up in the half that touches that edge.
+    pub(crate) fn relocate_edge(
+        &mut self,
+        block: &str,
+        target: &str,
+        edge: Edge,
+        area: (i32, i32),
+    ) -> Result<(), GridError> {
+        if block == target {
+            return Ok(());
+        }
+        if !self.contains(block) || !self.contains(target) {
+            return Err(GridError::Unknown);
+        }
+        let mut next = self.clone();
+        next.remove(block);
+        next.split_sided(target, edge.direction(), edge.before(), block, area)?;
         *self = next;
         Ok(())
     }

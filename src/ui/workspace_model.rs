@@ -1,6 +1,6 @@
 //! What a workspace holds: tabs, blocks and the two formats a tab can have.
 //!
-//! A tab is either a **grid** (a split tree, `workspace_grid`) or a **free**
+//! A tab is either a **grid** (a split tree, `libs::workspace_grid`) or a **free**
 //! canvas. The geometry of the free format lives in `Block::free` and exists
 //! only there: in grid mode a block has no coordinates, its place is a leaf of
 //! the tree and the rectangle is computed from the area on demand. So the list
@@ -8,8 +8,9 @@
 //!
 //! Pure Rust, no Slint window: everything here is testable.
 
-use super::workspace_grid::{Grid, Layout, Placement, Rect};
 use super::BlockKind;
+use crate::libs::workspace_grid::{Edge, Grid, Layout, Placement, Rect};
+use crate::libs::workspace_grid_zone::edge_at;
 
 /// Minimum size of a free block. Below this the header does not fit and the
 /// little window stops being usable.
@@ -210,15 +211,57 @@ impl Tab {
         }
     }
 
-    /// The block whose cell holds this point, in canvas coordinates.
-    pub(super) fn cell_at(&self, area: (i32, i32), x: f32, y: f32) -> Option<String> {
-        let (x, y) = (x as i32, y as i32);
+    /// The cell under a point and the part of it the point is over.
+    pub(super) fn zone_at(
+        &self,
+        area: (i32, i32),
+        x: f32,
+        y: f32,
+    ) -> Option<(String, Option<Edge>)> {
         let layout = self.cells(area);
-        let found = layout.cells.iter().find(|cell| {
+        let cell = layout.cells.iter().find(|cell| {
             let r = cell.rect;
-            x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height
-        });
-        found.map(|cell| cell.block.clone())
+            x >= r.x as f32
+                && x < (r.x + r.width) as f32
+                && y >= r.y as f32
+                && y < (r.y + r.height) as f32
+        })?;
+        Some((cell.block.clone(), edge_at(cell.rect, x, y)))
+    }
+
+    /// Whether `block` can be dropped on that side of `target` without leaving
+    /// a cell under the minimum. Nothing changes.
+    pub(super) fn can_relocate(
+        &self,
+        block: &str,
+        target: &str,
+        edge: Edge,
+        area: (i32, i32),
+    ) -> bool {
+        match &self.format {
+            Format::Grid(grid) => grid
+                .clone()
+                .relocate_edge(block, target, edge, area)
+                .is_ok(),
+            Format::Free => false,
+        }
+    }
+
+    /// Takes `block` out of its cell and splits `target` with it. Returns
+    /// whether anything changed; on a refusal the grid is untouched.
+    pub(super) fn relocate(
+        &mut self,
+        block: &str,
+        target: &str,
+        edge: Edge,
+        area: (i32, i32),
+    ) -> bool {
+        match &mut self.format {
+            Format::Grid(grid) => {
+                block != target && grid.relocate_edge(block, target, edge, area).is_ok()
+            }
+            Format::Free => false,
+        }
     }
 
     /// Exchanges the cells of two blocks. Returns whether anything changed.
@@ -283,6 +326,12 @@ pub(super) struct Drag {
     pub(super) block: String,
     /// The block whose cell is under the pointer, if any.
     pub(super) target: Option<String>,
+    /// Which side of the target the pointer is on; `None` is its middle, which
+    /// swaps. Only meaningful with a target.
+    pub(super) edge: Option<Edge>,
+    /// Dropping on that edge would leave a cell too small, so the drop does
+    /// nothing; the view says so while the button is held.
+    pub(super) refused: bool,
 }
 
 #[derive(Default)]

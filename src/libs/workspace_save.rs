@@ -28,7 +28,7 @@ use anyhow::{anyhow, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::ui::workspace_grid::{Grid, Node, Rect, MIN_CELL_HEIGHT, MIN_CELL_WIDTH};
+use crate::libs::workspace_grid::{Grid, Node, Rect, MIN_CELL_HEIGHT, MIN_CELL_WIDTH};
 
 /// Slots per saved workspace. A tree is at most 16 deep with 4 children, which
 /// is billions of leaves; nobody has that many terminals, and data from

@@ -10,12 +10,12 @@ use std::collections::HashMap;
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use super::workspace_flow::STATE;
-use super::workspace_grid::Cell;
 use super::workspace_model::{Block, Drag, Workspaces};
 use super::workspace_names;
 use super::{AppWindow, BlockRow, WorkspaceStore, WorkspaceTab};
 use crate::lang;
 use crate::libs::platform::store as platform_store;
+use crate::libs::workspace_grid::{Cell, Edge};
 
 /// Rows of the active tab, in model order.
 pub(super) fn rows(state: &Workspaces) -> Vec<BlockRow> {
@@ -52,6 +52,7 @@ pub(super) fn rows(state: &Workspaces) -> Vec<BlockRow> {
 }
 
 fn to_row(block: &Block, cell: Option<&Cell>, active: bool, drag: Option<&Drag>) -> BlockRow {
+    let drop = drag.filter(|drag| drag.target.as_deref() == Some(block.id.as_str()));
     let mut row = BlockRow {
         id: block.id.as_str().into(),
         kind: block.kind,
@@ -72,7 +73,9 @@ fn to_row(block: &Block, cell: Option<&Cell>, active: bool, drag: Option<&Drag>)
         grid: false,
         cramped: false,
         dragging: drag.is_some_and(|drag| drag.block == block.id),
-        dropping: drag.is_some_and(|drag| drag.target.as_deref() == Some(block.id.as_str())),
+        dropping: drop.is_some(),
+        drop_edge: drop.map_or(0, |drag| edge_code(drag.edge)),
+        drop_refused: drop.is_some_and(|drag| drag.refused),
     };
     if let Some(free) = &block.free {
         (row.x, row.y) = (free.x, free.y);
@@ -90,6 +93,17 @@ fn to_row(block: &Block, cell: Option<&Cell>, active: bool, drag: Option<&Drag>)
         row.grid = true;
     }
     row
+}
+
+/// What `BlockRow.drop-edge` says: 0 is the middle (a swap), then the sides.
+fn edge_code(edge: Option<Edge>) -> i32 {
+    match edge {
+        None => 0,
+        Some(Edge::Left) => 1,
+        Some(Edge::Right) => 2,
+        Some(Edge::Top) => 3,
+        Some(Edge::Bottom) => 4,
+    }
 }
 
 /// Replaces the whole projection. Not for the middle of a gesture: swapping the

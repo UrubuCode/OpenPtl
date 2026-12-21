@@ -10,13 +10,39 @@ export component BlockMarks inherits Rectangle {
     in property <bool> cramped;
     in property <bool> dragging;
     in property <bool> dropping;
+    /// Where in the cell the pointer is: 0 middle (swap), 1 left, 2 right, 3 top, 4 bottom.
+    in property <int> drop-edge;
+    /// The split would leave a cell too small, so letting go does nothing.
+    in property <bool> drop-refused;
 
     background: root.dragging ? Theme.canvas.with-alpha(0.45) : transparent;
 
-    if root.dropping: Rectangle {
+    // Middle: the whole cell lights up, the block will take its place.
+    if root.dropping && root.drop-edge == 0: Rectangle {
         background: Theme.accent.with-alpha(0.18);
         border-width: 3px;
         border-color: Theme.accent;
+    }
+
+    // An edge: only the half the block will occupy lights up, so a split can
+    // never be mistaken for a swap. Warning colour when the split is refused.
+    if root.dropping && root.drop-edge != 0: Rectangle {
+        x: root.drop-edge == 2 ? parent.width / 2 : 0px;
+        y: root.drop-edge == 4 ? parent.height / 2 : 0px;
+        width: (root.drop-edge == 1 || root.drop-edge == 2) ? parent.width / 2 : parent.width;
+        height: (root.drop-edge == 3 || root.drop-edge == 4) ? parent.height / 2 : parent.height;
+        background: (root.drop-refused ? Theme.warning : Theme.accent).with-alpha(0.25);
+        border-width: 3px;
+        border-color: root.drop-refused ? Theme.warning : Theme.accent;
+
+        if root.drop-refused: Text {
+            text: @tr("Too small to split here");
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            wrap: word-wrap;
+            font-size: Type.caption;
+            color: Theme.text-primary;
+        }
     }
 
     // The warning colour on the border says "cramped" from afar; the pill

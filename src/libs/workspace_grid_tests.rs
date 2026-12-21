@@ -380,3 +380,47 @@ fn random_operations_never_lose_or_duplicate_a_block() {
 // only because the two together pass the 500-line limit.
 #[path = "workspace_grid_table_tests.rs"]
 mod table;
+
+fn rect_of(grid: &Grid, block: &str, area: (i32, i32)) -> Rect {
+    let layout = grid.layout(area.0, area.1);
+    layout.cells.iter().find(|c| c.block == block).unwrap().rect
+}
+
+/// Dropping on the left or top edge puts the block in the first half; on the
+/// right or bottom, in the second.
+#[test]
+fn an_edge_drop_puts_the_block_on_that_side() {
+    for edge in [Edge::Left, Edge::Right, Edge::Top, Edge::Bottom] {
+        let mut grid = build(2, BIG);
+        grid.relocate_edge("b0", "b1", edge, BIG).unwrap();
+        let (moved, target) = (rect_of(&grid, "b0", BIG), rect_of(&grid, "b1", BIG));
+        match edge {
+            Edge::Left => assert!(moved.x < target.x && moved.y == target.y),
+            Edge::Right => assert!(moved.x > target.x && moved.y == target.y),
+            Edge::Top => assert!(moved.y < target.y && moved.x == target.x),
+            Edge::Bottom => assert!(moved.y > target.y && moved.x == target.x),
+        }
+        assert_eq!(ids(&grid).len(), 2, "nothing lost or duplicated");
+    }
+}
+
+/// Dropping one block on the bottom edge of the other stacks them, full width.
+#[test]
+fn an_edge_drop_can_build_a_nested_shape() {
+    let mut grid = Grid::new();
+    place(&mut grid, "a", None, BIG);
+    place(&mut grid, "b", None, BIG);
+    grid.relocate_edge("a", "b", Edge::Bottom, BIG).unwrap();
+    let (a, b) = (rect_of(&grid, "a", BIG), rect_of(&grid, "b", BIG));
+    assert_eq!((a.x, a.width), (b.x, b.width), "stacked, full width");
+    assert!(a.y > b.y);
+}
+
+#[test]
+fn an_edge_drop_that_leaves_no_room_changes_nothing() {
+    let mut grid = build(3, (400, 240));
+    let before = grid.clone();
+    let result = grid.relocate_edge("b0", "b1", Edge::Top, (400, 240));
+    assert_eq!(result, Err(GridError::NoRoom));
+    assert_eq!(grid, before);
+}

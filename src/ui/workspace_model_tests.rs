@@ -2,6 +2,7 @@
 //! switching format keeps.
 
 use super::*;
+use crate::libs::workspace_grid::Edge;
 use crate::ui::workspace_rows::rows;
 
 const AREA: (i32, i32) = (1600, 900);
@@ -123,20 +124,6 @@ fn swapping_exchanges_the_two_cells_and_nothing_else() {
 }
 
 #[test]
-fn the_cell_under_a_point_is_found() {
-    let tab = grid_tab(4);
-    let layout = tab.cells(AREA);
-    let target = &layout.cells[3];
-    let (x, y) = (target.rect.x + 5, target.rect.y + 5);
-    assert_eq!(
-        tab.cell_at(AREA, x as f32, y as f32),
-        Some(target.block.clone())
-    );
-    assert_eq!(tab.cell_at(AREA, -5.0, 10.0), None);
-    assert_eq!(tab.cell_at(AREA, 10.0, AREA.1 as f32 + 5.0), None);
-}
-
-#[test]
 fn leaving_the_grid_keeps_the_rectangles_and_entering_it_loses_no_block() {
     let mut tab = grid_tab(4);
     let cells = tab.cells(AREA);
@@ -187,6 +174,8 @@ fn drag_marks_the_source_and_the_target_only() {
     state.drag = Some(Drag {
         block: "b0".into(),
         target: Some("b2".into()),
+        edge: None,
+        refused: false,
     });
     let shown = rows(&state);
     let by = |id: &str| shown.iter().find(|r| r.id == id).unwrap().clone();
@@ -212,4 +201,33 @@ fn two_blocks_before_the_first_size_share_the_grid() {
     assert!(tab.add(block("b"), area).is_ok());
     state.tabs.push(tab);
     assert_eq!(state.tabs[0].cells(area).cells.len(), 2);
+}
+
+#[test]
+fn an_edge_drop_marks_only_the_target_with_its_side() {
+    let mut state = state_with(grid_tab(3));
+    state.drag = Some(Drag {
+        block: "b0".into(),
+        target: Some("b2".into()),
+        edge: Some(Edge::Top),
+        refused: true,
+    });
+    let shown = rows(&state);
+    let by = |id: &str| shown.iter().find(|r| r.id == id).unwrap().clone();
+    assert!(by("b2").dropping && by("b2").drop_edge == 3 && by("b2").drop_refused);
+    assert!(!by("b1").dropping && by("b1").drop_edge == 0 && !by("b1").drop_refused);
+}
+
+#[test]
+fn zone_at_tells_the_middle_from_an_edge() {
+    let tab = grid_tab(2);
+    let cell = tab.cells(AREA).cells[0].rect;
+    let (mx, my) = (
+        (cell.x + cell.width / 2) as f32,
+        (cell.y + cell.height / 2) as f32,
+    );
+    let (block, edge) = tab.zone_at(AREA, mx, my).unwrap();
+    assert_eq!((block.as_str(), edge), ("b0", None));
+    let (_, edge) = tab.zone_at(AREA, cell.x as f32 + 5.0, my).unwrap();
+    assert_eq!(edge, Some(Edge::Left));
 }
