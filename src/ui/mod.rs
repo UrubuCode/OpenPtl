@@ -51,6 +51,7 @@ mod vault_look_flow;
 mod window_flow;
 mod workspace_actions;
 mod workspace_flow;
+mod workspace_grid;
 mod workspace_layout;
 
 slint::include_modules!();
