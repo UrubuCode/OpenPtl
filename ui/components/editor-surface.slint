@@ -15,6 +15,8 @@ export component EditorSurface inherits Rectangle {
     in property <bool> loading: false;
     /// False while a question over the text is up: the keys are not its own then.
     in property <bool> accepting: true;
+    /// The block was activated by something other than a click on the text.
+    in property <bool> grab-keys: false;
     /// True when the editor took the key. False lets the application's own
     /// shortcuts have it, which is how Ctrl+W still closes the block.
     callback key-pressed(string, bool, bool, bool) -> bool;
@@ -52,6 +54,7 @@ export component EditorSurface inherits Rectangle {
     changed height => { root.report(); }
     changed scale => { root.report(); }
     // The text is ready to be typed in as soon as it appears.
+    changed grab-keys => { if root.grab-keys && !root.loading { input.focus(); } }
     changed is-loading => { if !root.is-loading { input.focus(); } }
     init => { root.report(); input.focus(); }
 

@@ -31,6 +31,7 @@ pub mod sessions;
 mod sftp;
 mod sftp_drop;
 mod sftp_ops;
+mod sftp_replace;
 pub(crate) mod sftp_stage;
 mod sftp_text;
 mod sftp_tree;

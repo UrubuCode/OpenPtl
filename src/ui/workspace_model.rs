@@ -348,6 +348,15 @@ pub(super) struct Workspaces {
 }
 
 impl Workspaces {
+    /// How many blocks, in any tab, are a view of this session.
+    pub(super) fn references(&self, session: &str) -> usize {
+        self.tabs
+            .iter()
+            .flat_map(|tab| &tab.blocks)
+            .filter(|block| block.session == session)
+            .count()
+    }
+
     pub(super) fn next_id(&mut self, prefix: &str) -> String {
         self.next_id += 1;
         format!("{prefix}-{}", self.next_id)

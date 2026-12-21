@@ -24,6 +24,9 @@ impl EventListener for Silent {
     fn send_event(&self, _event: Event) {}
 }
 
+/// alacritty's `MIN_COLUMNS` (`term/mod.rs`); one column breaks its arithmetic.
+const MIN_COLS: u16 = 2;
+
 /// The grid of a session.
 pub struct Emulator {
     pub(super) pointer: PointerState,
@@ -37,7 +40,7 @@ pub struct Emulator {
 impl Emulator {
     pub fn new(cols: u16, rows: u16) -> Self {
         let size = TermSize {
-            columns: cols.max(1) as usize,
+            columns: cols.max(MIN_COLS) as usize,
             screen_lines: rows.max(1) as usize,
         };
         Self {
@@ -80,7 +83,7 @@ impl Emulator {
 
     pub fn resize(&mut self, cols: u16, rows: u16) {
         self.term.resize(TermSize {
-            columns: cols.max(1) as usize,
+            columns: cols.max(MIN_COLS) as usize,
             screen_lines: rows.max(1) as usize,
         });
         self.search.invalidate();

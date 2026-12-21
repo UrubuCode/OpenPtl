@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
 /// The folder every copy lives in, inside the system temporary directory.
-fn root() -> PathBuf {
+pub(crate) fn root() -> PathBuf {
     std::env::temp_dir().join("openptl-edit")
 }
 
@@ -28,6 +28,10 @@ static LIVE: Mutex<Vec<Arc<Scratch>>> = Mutex::new(Vec::new());
 pub struct Scratch {
     dir: PathBuf,
     file: PathBuf,
+    /// A copy staged for a drag out of the window: nobody edits it, so it is
+    /// deleted whatever its modification time says.
+    staged: bool,
+    born: SystemTime,
     /// Modification time of the file when it last matched the server.
     synced: Mutex<Option<SystemTime>>,
 }
@@ -38,6 +42,23 @@ impl Scratch {
         let dir = file.parent()?.to_path_buf();
         let scratch = Arc::new(Self {
             synced: Mutex::new(modified_at(&file)),
+            staged: false,
+            born: SystemTime::now(),
+            dir,
+            file,
+        });
+        LIVE.lock().ok()?.push(Arc::clone(&scratch));
+        Some(scratch)
+    }
+
+    /// Registers a copy staged for a drag. It is deleted by `purge`, when its
+    /// time runs out, on exit and at the next start.
+    pub fn track_staged(file: PathBuf) -> Option<Arc<Self>> {
+        let dir = file.parent()?.to_path_buf();
+        let scratch = Arc::new(Self {
+            synced: Mutex::new(None),
+            staged: true,
+            born: SystemTime::now(),
             dir,
             file,
         });
@@ -63,13 +84,14 @@ impl Scratch {
             live.retain(|other| !std::ptr::eq(Arc::as_ptr(other), self));
         }
 
-        let unsent = match (
-            modified_at(&self.file),
-            self.synced.lock().ok().and_then(|s| *s),
-        ) {
-            (Some(now), Some(synced)) => now != synced,
-            _ => false,
-        };
+        let unsent = !self.staged
+            && match (
+                modified_at(&self.file),
+                self.synced.lock().ok().and_then(|s| *s),
+            ) {
+                (Some(now), Some(synced)) => now != synced,
+                _ => false,
+            };
         if unsent {
             return false;
         }
@@ -87,6 +109,37 @@ pub fn finish_all() {
         .unwrap_or_default();
     for scratch in all {
         scratch.finish();
+    }
+}
+
+/// Deletes one staged copy by its path, tracked or not. Anything outside the
+/// scratch root is left alone.
+pub fn purge_staged(file: &Path) {
+    if let Ok(mut live) = LIVE.lock() {
+        live.retain(|other| !(other.staged && other.file == file));
+    }
+    if let Some(folder) = file.parent() {
+        if folder.parent() == Some(root().as_path()) {
+            let _ = std::fs::remove_dir_all(folder);
+        }
+    }
+}
+
+/// Deletes the staged copies older than `age`, for a session that stays open
+/// longer than the startup sweep would ever reach.
+pub fn sweep_staged(age: Duration) {
+    let old: Vec<Arc<Scratch>> = LIVE
+        .lock()
+        .map(|mut live| {
+            let (old, kept) = std::mem::take(&mut *live).into_iter().partition(|scratch| {
+                scratch.staged && scratch.born.elapsed().is_ok_and(|elapsed| elapsed >= age)
+            });
+            *live = kept;
+            old
+        })
+        .unwrap_or_default();
+    for scratch in old {
+        let _ = std::fs::remove_dir_all(&scratch.dir);
     }
 }
 
@@ -181,5 +234,60 @@ mod tests {
         sweep_older_than(&root, Duration::ZERO);
         assert!(!old.exists() && !fresh.exists());
         let _ = std::fs::remove_dir_all(&root);
+    }
+}
+
+#[cfg(test)]
+mod staged_tests {
+    use super::*;
+
+    fn staged_file() -> PathBuf {
+        let dir = root().join(format!("staged-test-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("remote.conf");
+        std::fs::write(&file, "token=abc").unwrap();
+        file
+    }
+
+    #[test]
+    fn a_staged_copy_is_purged_even_if_its_time_changed() {
+        let file = staged_file();
+        let owner = Scratch::track_staged(file.clone()).unwrap();
+        std::thread::sleep(Duration::from_millis(30));
+        std::fs::write(&file, "touched").unwrap();
+        assert!(owner.finish(), "nobody edits a staged copy: it always goes");
+        assert!(!file.exists());
+    }
+
+    #[test]
+    fn purging_by_path_removes_the_folder_and_the_owner() {
+        let file = staged_file();
+        let folder = file.parent().unwrap().to_path_buf();
+        Scratch::track_staged(file.clone()).unwrap();
+        purge_staged(&file);
+        assert!(!folder.exists());
+    }
+
+    #[test]
+    fn the_staged_sweep_only_takes_old_staged_copies() {
+        let young = staged_file();
+        Scratch::track_staged(young.clone()).unwrap();
+
+        // Born two hours ago: built by hand so the test never sweeps copies
+        // the tests running beside it have just made.
+        let old = staged_file();
+        let ancient = Arc::new(Scratch {
+            dir: old.parent().unwrap().to_path_buf(),
+            file: old.clone(),
+            staged: true,
+            born: SystemTime::now() - Duration::from_secs(7200),
+            synced: Mutex::new(None),
+        });
+        LIVE.lock().unwrap().push(ancient);
+
+        sweep_staged(Duration::from_secs(3600));
+        assert!(young.exists(), "a young copy stays");
+        assert!(!old.exists(), "an old one goes");
+        purge_staged(&young);
     }
 }

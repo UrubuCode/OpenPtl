@@ -20,6 +20,9 @@ import { TerminalSearchBar } from "./terminal-search-bar.slint";
 export component TerminalSurface inherits Rectangle {
     in property <image> frame;
     in property <bool> over-link: false;
+    /// The block this surface sits in was activated (tab, title bar or frame):
+    /// the keys move here, since a click on the surface is not the only way in.
+    in property <bool> grab-keys: false;
     callback key-pressed(string, bool, bool, bool);
     /// The user clicked on the surface.
     callback pressed();
@@ -78,7 +81,8 @@ export component TerminalSurface inherits Rectangle {
     changed dark => { root.report(); }
     changed scale => { root.report(); }
     property <bool> dark: Theme.dark;
-    init => { root.report(); }
+    changed grab-keys => { if root.grab-keys { input.focus(); } }
+    init => { root.report(); if root.grab-keys { input.focus(); } }
 
     // One image pixel is one physical pixel: the logical size follows.
     Image {
@@ -178,6 +182,7 @@ export component TerminalSurface inherits Rectangle {
 /// area; both the workspace block and the detached window use this one.
 export component TerminalSurfaceHost inherits Rectangle {
     in property <image> frame;
+    in property <bool> grab-keys: false;
     in property <string> session;
     in property <TerminalOverlay> overlay;
     callback key-pressed(string, bool, bool, bool);
@@ -192,6 +197,7 @@ export component TerminalSurfaceHost inherits Rectangle {
         width: 100%;
         height: 100%;
         frame: root.frame;
+        grab-keys: root.grab-keys;
         over-link: root.mine(root.overlay.link-session) && root.overlay.link-segments.length > 0;
         key-pressed(text, ctrl, alt, shift) => { root.key-pressed(text, ctrl, alt, shift); }
         pressed => { root.pressed(); }

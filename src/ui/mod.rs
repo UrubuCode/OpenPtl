@@ -41,9 +41,12 @@ mod notes_flow;
 mod os_drag;
 mod os_drop;
 mod session_flow;
+mod session_release;
 mod settings_flow;
 mod shortcuts_flow;
 mod site_logins_flow;
+#[cfg(test)]
+mod slint_binding_tests;
 #[cfg(test)]
 #[path = "slint_lint_tests.rs"]
 mod slint_lint_tests;

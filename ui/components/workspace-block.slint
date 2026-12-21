@@ -29,6 +29,7 @@ export component WorkspaceBlock inherits BlockFrame {
         // Rust draws, `TerminalPane` only shows the picture of its session.
         if root.data.kind == BlockKind.terminal: TerminalPane {
             session: root.data.session;
+            active: root.data.active;
             pressed => { root.raised(); root.settled(); }
         }
 
@@ -66,7 +67,7 @@ export component WorkspaceBlock inherits BlockFrame {
             session: root.data.session;
         }
 
-        if root.data.kind == BlockKind.editor: EditorView { }
+        if root.data.kind == BlockKind.editor: EditorView { active: root.data.active; }
 
         // On top, until the session opens. The terminal underneath already measures the space,
         // and the remote is born the right size.

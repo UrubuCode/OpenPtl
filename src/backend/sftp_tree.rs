@@ -355,8 +355,7 @@ async fn send_file(
         // Closing is what flushes: the rename must not run ahead of the last
         // write, and a handle left open is a file some servers do not list.
         sink.shutdown().await?;
-        super::sftp_drop::clear_target(sftp, remote, replace).await?;
-        sftp.rename(part.clone(), remote.to_string()).await?;
+        super::sftp_replace::install(sftp, &part, remote, replace).await?;
         Ok(())
     }
     .await;

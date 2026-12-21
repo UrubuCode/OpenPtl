@@ -170,6 +170,7 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
         facade.session_close(&id);
         if let Some(window) = handle.upgrade() {
             super::files_state::forget(&window, &id);
+            super::terminal_surface_flow::forget(&id);
             refresh_rows(&window, &facade);
         }
     });
@@ -181,7 +182,7 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
     refresh_rows(window, &backend);
 }
 
-fn refresh_rows(window: &AppWindow, backend: &Backend) {
+pub(super) fn refresh_rows(window: &AppWindow, backend: &Backend) {
     let rows: Vec<SessionRow> = backend
         .session_rows()
         .into_iter()

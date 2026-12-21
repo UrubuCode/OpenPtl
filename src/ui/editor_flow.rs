@@ -224,6 +224,16 @@ fn open_internal(window: &AppWindow, backend: Arc<Backend>, session: &str, path:
                     let (width, height, scale) = LAST_SIZE.with(|size| size.get());
                     with_editor(|editor| editor.resize(width.max(1), height.max(1), scale));
                     draw(&window);
+                    let replaced = with_editor(|editor| editor.replaced()).unwrap_or(0);
+                    if replaced > 0 {
+                        store.set_editor_message(
+                            lang::tr_args(
+                                "{} unsupported separator(s) shown as �; saving writes them that way",
+                                &[&replaced],
+                            )
+                            .into(),
+                        );
+                    }
                 }
                 // The refusal stays in the editor's own block: the user asked to open THIS
                 // file, and that is where they are looking.

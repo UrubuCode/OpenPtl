@@ -19,6 +19,7 @@ use crate::lang;
 use crate::libs::editors::{self, ExternalEditor};
 
 pub use scratch::{finish_all, sweep_stale};
+pub(super) use scratch::{purge_staged, root as scratch_root, sweep_staged, Scratch};
 
 /// How often the temporary file is checked.
 ///

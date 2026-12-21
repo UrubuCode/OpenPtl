@@ -22,7 +22,7 @@ thread_local! {
 }
 
 pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
-    bind_tabs(window);
+    bind_tabs(window, Arc::clone(&backend));
     bind_blocks(window, backend);
     bind_canvas(window);
     super::workspace_actions::bind(window);
@@ -32,7 +32,7 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
     publish(window);
 }
 
-fn bind_tabs(window: &AppWindow) {
+fn bind_tabs(window: &AppWindow, backend: Arc<Backend>) {
     let handle = window.as_weak();
     window.global::<WorkspaceStore>().on_tab_created(move || {
         if let Some(window) = handle.upgrade() {
@@ -57,6 +57,7 @@ fn bind_tabs(window: &AppWindow) {
         });
 
     let handle = window.as_weak();
+    let facade = backend;
     window.global::<WorkspaceStore>().on_tab_closed(move |id| {
         let Some(window) = handle.upgrade() else {
             return;
@@ -86,8 +87,15 @@ fn bind_tabs(window: &AppWindow) {
             return;
         }
 
-        STATE.with(|state| {
+        let released = STATE.with(|state| {
             let mut state = state.borrow_mut();
+            let released: Vec<_> = state
+                .tabs
+                .iter()
+                .filter(|tab| tab.id == id.as_str())
+                .flat_map(|tab| &tab.blocks)
+                .map(|block| (block.session.clone(), block.kind))
+                .collect();
             state.tabs.retain(|tab| tab.id != id.as_str());
             // Closing the last area does not create another: the strip goes
             // back to being just the plus, and the next area is born when a
@@ -99,8 +107,10 @@ fn bind_tabs(window: &AppWindow) {
                     .map(|tab| tab.id.clone())
                     .unwrap_or_default();
             }
+            released
         });
         publish(&window);
+        super::session_release::retire(&window, &facade, &released);
     });
 }
 
@@ -147,6 +157,7 @@ fn bind_blocks(window: &AppWindow, backend: Arc<Backend>) {
     });
 
     let handle = window.as_weak();
+    let facade = Arc::clone(&backend);
     window
         .global::<WorkspaceStore>()
         .on_block_closed(move |id| {
@@ -157,13 +168,16 @@ fn bind_blocks(window: &AppWindow, backend: Arc<Backend>) {
             if super::editor_flow::guard_close(&window, id.as_str()) {
                 return;
             }
-            STATE.with(|state| {
+            let released = STATE.with(|state| {
                 let mut state = state.borrow_mut();
-                if let Some(tab) = active_tab_mut(&mut state) {
-                    tab.remove(id.as_str());
-                }
+                active_tab_mut(&mut state)
+                    .and_then(|tab| tab.remove(id.as_str()))
+                    .map(|block| (block.session, block.kind))
             });
             publish(&window);
+            if let Some(released) = released {
+                super::session_release::retire(&window, &facade, &[released]);
+            }
         });
 
     // Detaching removes the block from the canvas and opens the window: Slint

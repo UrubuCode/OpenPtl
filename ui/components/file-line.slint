@@ -152,6 +152,8 @@ export component FileLine inherits Rectangle {
                             root.drag-ended(root.data);
                         }
                     }
+                    // Lets the row drag again: a no-op drag used to kill it.
+                    root.drag-live = false;
                     root.left-down = false;
                     root.held = false;
                     hold.running = false;

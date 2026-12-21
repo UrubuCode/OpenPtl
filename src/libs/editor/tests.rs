@@ -376,3 +376,45 @@ fn an_empty_selection_does_not_swallow_backspace() {
 }
 
 mod more;
+
+/// Latin, U+2029, Hebrew: cosmic-text keeps it as one line, the bidi pass sees
+/// two paragraphs of different direction, and `ShapeLine::build` asserted.
+#[test]
+fn a_paragraph_separator_between_scripts_does_not_abort_shaping() {
+    for hostile in [
+        "abc\u{2029}\u{5d0}\u{5d1}\n",
+        "abc\u{85}\u{5d0}",
+        "abc\u{1c}\u{5d0}",
+        "abc\u{2028}\u{5d0}",
+    ] {
+        let mut editor = open(hostile);
+        let mut pixels = vec![0u8; 400 * 300 * 4];
+        editor.render_into(palette(), &mut pixels);
+        assert!(!editor.text().contains('\u{2029}'));
+        assert!(!editor.text().contains('\u{85}'));
+    }
+    assert_eq!(open("a\u{2029}\u{5d0}").replaced(), 1);
+}
+
+#[test]
+fn pasting_a_paragraph_separator_between_scripts_is_safe() {
+    let mut editor = open("abc");
+    editor
+        .paste("x\u{2029}\u{5d0}\u{5d1}", 1 << 20, Instant::now())
+        .unwrap();
+    let mut pixels = vec![0u8; 400 * 300 * 4];
+    editor.render_into(palette(), &mut pixels);
+    assert_eq!(editor.text(), "x\n\u{5d0}\u{5d1}abc");
+}
+
+/// The caret sits two columns into four spaces: cosmic-text subtracted the
+/// width of the removed indent from an index smaller than it.
+#[test]
+fn shift_tab_inside_the_indentation_does_not_underflow() {
+    let mut editor = open("    x\n");
+    editor.run(go(Motion::Home), Instant::now());
+    editor.run(go(Motion::Right), Instant::now());
+    editor.run(go(Motion::Right), Instant::now());
+    editor.run(Command::Edit(Action::Unindent), Instant::now());
+    assert_eq!(editor.text(), "x\n");
+}

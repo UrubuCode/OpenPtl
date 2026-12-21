@@ -116,3 +116,14 @@ fn the_cached_screen_equals_a_full_read() {
     assert_eq!(cached.cells, full.cells);
     assert_eq!(cached.cursor, full.cursor);
 }
+
+/// alacritty's MIN_COLUMNS is 2: a one-column grid is never built, at birth or
+/// by a resize, and text still flows through it.
+#[test]
+fn a_grid_is_never_narrower_than_alacritty_allows() {
+    let mut term = Emulator::new(1, 1);
+    term.feed(b"abc\r\ndef");
+    term.resize(0, 0);
+    term.feed(b"ghi");
+    assert!(term.screen().cols >= 2);
+}

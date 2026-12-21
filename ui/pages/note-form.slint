@@ -40,6 +40,11 @@ export component NoteForm inherits Rectangle {
     background: Theme.overlay.with-alpha(0.72 * root.veil);
 
     property <NoteDraft> edited: root.draft;
+    // Editing a field breaks the binding to `draft`, so each opening copies it
+    // again: otherwise the next record shows the previous one's content and
+    // saving writes onto the previous record's id.
+    property <bool> shown: root.open;
+    changed shown => { root.edited = root.draft; }
     property <float> veil: root.open ? 1.0 : 0.0;
     animate veil {
         duration: Theme.motion-base;

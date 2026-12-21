@@ -16,6 +16,8 @@ import { FileBrowser } from "./file-browser.slint";
 /// block, it reads the stores directly (see CLAUDE.md, "Workspace blocks").
 export component TerminalPane inherits Rectangle {
     in property <string> session;
+    /// The block is the active one; its keys follow.
+    in property <bool> active: false;
     /// The surface was clicked: the block it sits in takes the focus.
     callback pressed();
 
@@ -25,6 +27,7 @@ export component TerminalPane inherits Rectangle {
         visible: shot.session == root.session;
 
         if shot.session == root.session: TerminalSurfaceHost {
+            grab-keys: root.active;
             width: 100%;
             height: 100%;
             frame: shot.image;

@@ -135,6 +135,11 @@ mod native {
         // The system took the button-up; Slint's touch area still thinks it is down.
         release_pointer(window);
         crate::ui::files_drag::cancel(window);
+        // Cancelled or failed: nothing took the copy. A completed drop keeps it
+        // until exit, because the target may still be reading it.
+        if !matches!(outcome, Ok(true)) {
+            discard(&staged);
+        }
         if let Err(error) = outcome {
             crate::ui::files_ops::report(
                 window,

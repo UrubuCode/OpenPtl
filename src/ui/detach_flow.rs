@@ -140,17 +140,15 @@ pub fn detach(
 
     super::detach_chrome::bind(&window);
     super::detach_files::bind(&window, main, Arc::clone(&backend), session_id);
-
-    // Closing the window ends the session, and does not just hide the window:
-    // leaving the connection alive with nothing to show it would make it impossible
-    // to close.
+    // Closing the window ends the session unless another view of it is still on
+    // screen (an editor block shares its files block's session): `retire` counts.
     let facade = Arc::clone(&backend);
     let id = session_id.to_string();
+    let closing = main.as_weak();
     window.on_close_requested(move || {
         close(&id);
-        // The AI's one drops by itself for being left without a block, in `agent_blocks`.
-        if !matches!(kind, BlockKind::Agent) {
-            facade.session_close(&id);
+        if let Some(main) = closing.upgrade() {
+            super::session_release::retire(&main, &facade, &[(id.clone(), kind)]);
         }
     });
 

@@ -27,6 +27,10 @@ import { ShortcutStore } from "../state/shortcuts.slint";
 export component SettingsPage inherits VerticalLayout {
     in property <string> version;
 
+    // Reseeded on a new draft: writing a field destroys the binding, so this
+    // page kept the PREVIOUS vault's edits after a switch. `source` is bound.
+    property <SettingsDraft> source: SettingsStore.draft;
+    changed source => { root.edited = root.source; }
     property <SettingsDraft> edited: SettingsStore.draft;
     property <int> tab: 0;
 

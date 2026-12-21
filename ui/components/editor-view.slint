@@ -11,6 +11,8 @@ import { EditorSurface } from "./editor-surface.slint";
 /// `cosmic-text` rasterizes in Rust and here only the result is shown. Keys and
 /// clicks go back there through `FileStore`.
 export component EditorView inherits Rectangle {
+    /// The block is the active one: the keys follow it.
+    in property <bool> active: false;
     background: Theme.terminal-bg;
 
     VerticalLayout {
@@ -79,6 +81,7 @@ export component EditorView inherits Rectangle {
 
             EditorSurface {
                 width: 100%;
+                grab-keys: root.active;
                 height: 100%;
                 frame: FileStore.editor-surface;
                 loading: FileStore.editor-loading;

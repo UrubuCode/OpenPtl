@@ -6,19 +6,20 @@
 //! is refused with a sentence instead of freezing a drag the person is holding.
 //!
 //! The staged copy is plain text on disk, exactly as a download would be, and
-//! is swept after `STAGE_TTL` the next time something is staged.
+//! is owned by `external_edit::scratch`: deleted when a drag is cancelled or
+//! fails, after `STAGE_TTL`, on exit, and swept at the next start.
 
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 use anyhow::{anyhow, Result};
 
+use super::external_edit::{purge_staged, scratch_root, sweep_staged, Scratch};
 use super::Backend;
 
 /// Largest file that is staged for a drag out: 128 MiB.
 pub const STAGE_LIMIT: u64 = 128 * 1024 * 1024;
 const STAGE_TTL: Duration = Duration::from_secs(30 * 60);
-const STAGE_DIR: &str = "openptl-drag";
 
 /// What staging refused, so the interface can say it in the person's language.
 #[derive(Debug, PartialEq, Eq)]
@@ -62,12 +63,16 @@ impl Backend {
             return Err(anyhow!(StageError::TooLarge));
         }
 
-        let root = std::env::temp_dir().join(STAGE_DIR);
-        sweep(&root);
-        let folder = root.join(uuid::Uuid::new_v4().to_string());
+        // The folder belongs to the edit scratch area: one owner per copy, deleted
+        // on discard, on exit and by the sweep at the next start.
+        sweep_staged(STAGE_TTL);
+        let folder = scratch_root().join(uuid::Uuid::new_v4().to_string());
         std::fs::create_dir_all(&folder)?;
         match self.sftp_download(session_id, remote_path, &folder) {
-            Ok(path) => Ok(path),
+            Ok(path) => {
+                Scratch::track_staged(path.clone());
+                Ok(path)
+            }
             Err(error) => {
                 let _ = std::fs::remove_dir_all(&folder);
                 Err(error)
@@ -76,31 +81,9 @@ impl Backend {
     }
 }
 
-/// Removes staged folders older than the time to live.
-fn sweep(root: &Path) {
-    let Ok(entries) = std::fs::read_dir(root) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let old = entry
-            .metadata()
-            .and_then(|meta| meta.modified())
-            .ok()
-            .and_then(|at| SystemTime::now().duration_since(at).ok())
-            .is_some_and(|age| age > STAGE_TTL);
-        if old {
-            let _ = std::fs::remove_dir_all(entry.path());
-        }
-    }
-}
-
 /// Removes one staged copy (its folder) when it will not be used.
 pub fn discard(staged: &Path) {
-    if let Some(folder) = staged.parent() {
-        if folder.parent().and_then(|p| p.file_name()) == Some(std::ffi::OsStr::new(STAGE_DIR)) {
-            let _ = std::fs::remove_dir_all(folder);
-        }
-    }
+    purge_staged(staged);
 }
 
 #[cfg(test)]
@@ -117,10 +100,11 @@ mod tests {
 
     #[test]
     fn discard_never_leaves_the_staging_folder() {
-        let root = std::env::temp_dir().join(STAGE_DIR).join("test-discard");
+        let root = scratch_root().join(format!("test-discard-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&root).unwrap();
         let file = root.join("a.txt");
         std::fs::write(&file, b"x").unwrap();
+        Scratch::track_staged(file.clone());
         discard(&file);
         assert!(!root.exists());
         // A path elsewhere is left alone.

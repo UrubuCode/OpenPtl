@@ -53,6 +53,41 @@ fn sanitize(ed: &mut cosmic_text::Editor<'static>) {
     ed.set_selection(selection);
 }
 
+/// Moves a caret or anchor that sits inside a line's leading whitespace to its end.
+///
+/// cosmic-text's Unindent computes `index -= after_whitespace - last_indent`
+/// for a caret inside the indentation, which underflows when the caret is
+/// nearer the line start than the width removed (debug panics, release wraps).
+/// From the end of the whitespace the subtraction is always in range.
+fn leave_indentation(ed: &mut cosmic_text::Editor<'static>) {
+    let cursor = ed.cursor();
+    let moved = ed.with_buffer(|b| after_indent(b, cursor));
+    ed.set_cursor(moved);
+    let selection = match ed.selection() {
+        Selection::None => Selection::None,
+        Selection::Normal(a) => Selection::Normal(ed.with_buffer(|b| after_indent(b, a))),
+        Selection::Line(a) => Selection::Line(ed.with_buffer(|b| after_indent(b, a))),
+        Selection::Word(a) => Selection::Word(ed.with_buffer(|b| after_indent(b, a))),
+    };
+    ed.set_selection(selection);
+}
+
+fn after_indent(buffer: &Buffer, at: Cursor) -> Cursor {
+    let Some(line) = buffer.lines.get(at.line) else {
+        return at;
+    };
+    let text = line.text();
+    let end = text
+        .char_indices()
+        .find(|(_, c)| !c.is_whitespace())
+        .map_or(text.len(), |(index, _)| index);
+    if at.index < end {
+        Cursor::new_with_affinity(at.line, end, at.affinity)
+    } else {
+        at
+    }
+}
+
 /// What kind of edit an action is, and whether it ends the group of keystrokes.
 fn classify(action: Action, had_selection: bool) -> (Kind, bool) {
     if had_selection {
@@ -137,6 +172,9 @@ impl TextEditor {
         let shared = self.shared.clone();
         let mut shared = shared.borrow_mut();
         let ed = self.live();
+        if action == Action::Unindent {
+            leave_indentation(ed);
+        }
         ed.start_change();
         ed.action(&mut shared.fonts, action);
         let change = ed.finish_change();

@@ -799,6 +799,7 @@
   "{} opens. Paste {} in the address bar and press Enter — the address is already copied.": "O {} abre. Cole {} na barra de endereços e tecle Enter — o endereço já está copiado.",
   "{} passwords to save; {} are already in the vault and are left out.": "{} senhas para guardar; {} já estão no cofre e ficam de fora.",
   "{} px": "{} px",
+  "{} unsupported separator(s) shown as �; saving writes them that way": "{} separador(es) não suportado(s) mostrado(s) como �; ao salvar, serão gravados assim",
   "{} uploaded back.": "{} enviado de volta.",
   "{} was not uploaded; your edits remain at {}.": "{} não foi enviado; suas alterações continuam em {}.",
   "{} · since {}": "{} · desde {}",

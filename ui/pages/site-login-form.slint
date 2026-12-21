@@ -20,6 +20,11 @@ export component SiteLoginForm inherits Drawer {
     dismissed => { root.cancelled(); }
 
     property <SiteLoginDraft> edited: root.draft;
+    // Editing a field breaks the binding to `draft`, so each opening copies it
+    // again: otherwise the next record shows the previous one's content and
+    // saving writes onto the previous record's id.
+    property <bool> shown: root.open;
+    changed shown => { root.edited = root.draft; }
 
     VerticalLayout {
         spacing: Theme.space-md;

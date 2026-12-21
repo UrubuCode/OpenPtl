@@ -58,7 +58,7 @@ impl Backend {
             if from_sftp.metadata(from.clone()).await?.is_dir() {
                 return Err(anyhow!("Folders cannot be copied between servers yet"));
             }
-            clear_target(&to_sftp, &final_path, replace).await?;
+            super::sftp_replace::check_target(&to_sftp, &final_path, replace).await?;
 
             let written: Result<()> = async {
                 let mut reader = from_sftp.open(from.clone()).await?;
@@ -67,7 +67,7 @@ impl Backend {
                 // Closing is what flushes: the rename below must not run ahead
                 // of the last write.
                 writer.shutdown().await?;
-                to_sftp.rename(part.clone(), final_path.clone()).await?;
+                super::sftp_replace::install(&to_sftp, &part, &final_path, replace).await?;
                 Ok(())
             }
             .await;
@@ -99,35 +99,11 @@ impl Backend {
 
         self.runtime.block_on(async move {
             let sftp = session.open_sftp().await?;
-            clear_target(&sftp, &to, replace).await?;
-            sftp.rename(from, to).await?;
+            super::sftp_replace::install(&sftp, &from, &to, replace).await?;
             Ok::<(), anyhow::Error>(())
         })?;
         Ok(target)
     }
-}
-
-/// Makes room at `target`, or refuses.
-///
-/// Without `replace`, anything there is a refusal. With it, only a FILE is
-/// removed: replacing a folder would delete a tree, and that is never what a
-/// drop is asked to do.
-pub(super) async fn clear_target(
-    sftp: &russh_sftp::client::SftpSession,
-    target: &str,
-    replace: bool,
-) -> Result<()> {
-    if !sftp.try_exists(target.to_string()).await.unwrap_or(false) {
-        return Ok(());
-    }
-    if !replace {
-        return Err(anyhow!("Something with that name already exists"));
-    }
-    if sftp.metadata(target.to_string()).await?.is_dir() {
-        return Err(anyhow!("A folder with that name already exists"));
-    }
-    sftp.remove_file(target.to_string()).await?;
-    Ok(())
 }
 
 /// The name a dropped item keeps, refused if it is not a plain name.

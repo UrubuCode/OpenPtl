@@ -50,6 +50,8 @@ pub struct TextEditor {
     /// The one line ending the whole file used, when it used only one. Lines the
     /// user adds then follow it; a file that mixed endings keeps each line's own.
     uniform_ending: Option<LineEnding>,
+    /// How many characters `open` replaced because the shaper cannot take them.
+    replaced: usize,
     /// The font body in logical pixels; the drawn size is this times `scale`.
     font_size: f32,
     scale: f32,
@@ -74,8 +76,10 @@ impl TextEditor {
         let shared = shared::handle();
         let metrics = Metrics::new(font_size, font_size * LINE_SPACING);
         let mut buffer = Buffer::new_empty(metrics);
+        // The file is hostile input: see `paste::from_file` for what it removes.
+        let (contents, replaced) = paste::from_file(contents);
         buffer.set_text(
-            contents,
+            &contents,
             &Attrs::new().family(Family::Monospace),
             Shaping::Advanced,
             None,
@@ -90,6 +94,7 @@ impl TextEditor {
             clicks: pointer::ClickTracker::default(),
             path: path.to_string(),
             uniform_ending,
+            replaced,
             font_size,
             scale: 1.0,
             width: 0,
@@ -98,6 +103,11 @@ impl TextEditor {
             needs_restyle: true,
             dragging: false,
         }
+    }
+
+    /// How many characters of the file were replaced on opening.
+    pub fn replaced(&self) -> usize {
+        self.replaced
     }
 
     /// The current text, ready to go back to the server.
