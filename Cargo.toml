@@ -105,6 +105,19 @@ unicode-normalization = "0.1"
 octocrab = { version = "0.55", default-features = false, features = ["default-client", "rustls", "rustls-ring", "timeout", "follow-redirect"] }
 http = "1"
 
+# Arrastar um arquivo remoto para fora da janela: o DoDragDrop do Windows.
+# Ligacoes puras em Rust, ja presentes na arvore; so Windows, so estes modulos.
+[target.'cfg(windows)'.dependencies]
+windows-core = "0.62"
+windows = { version = "0.62", default-features = false, features = [
+  "Win32_Foundation",
+  "Win32_System_Com",
+  "Win32_System_Ole",
+  "Win32_System_SystemServices",
+  "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_UI_Shell",
+] }
+
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 keyring = "2.3"
 # USB-HID do Ledger. Só no computador: no celular o transporte não existe.
@@ -125,6 +138,7 @@ panic = "unwind"
 
 [dev-dependencies]
 tempfile = "3"
+i-slint-backend-testing = "1.19"
 
 [profile.fastbench]
 inherits = "release"

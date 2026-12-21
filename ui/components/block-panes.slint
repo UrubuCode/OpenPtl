@@ -98,10 +98,9 @@ export component FilesPane inherits Rectangle {
             drag-ended(row) => {
                 FileDragStore.released(FileDragStore.source-session, FileDragStore.source-path,
                     FileDragStore.source-is-dir, FileDragStore.over-session, FileDragStore.target-folder);
-                FileDragStore.active = false;
-                FileDragStore.over-session = "";
-                FileDragStore.over-folder = "";
+                FileDragStore.cancel();
             }
+            drag-cancelled(row) => { FileDragStore.cancel(); }
             folder-targeted(path, on) => {
                 if (on) {
                     FileDragStore.over-folder = path;

@@ -31,6 +31,7 @@ pub mod sessions;
 mod sftp;
 mod sftp_drop;
 mod sftp_ops;
+pub(crate) mod sftp_stage;
 mod sftp_text;
 pub(crate) use sftp_drop::drop_name;
 pub use sftp_text::EDITOR_MAX_BYTES;

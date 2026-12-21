@@ -49,6 +49,7 @@ export component FileBrowser inherits VerticalLayout {
     callback drag-started(FileRow);
     callback drag-moved(FileRow, length, length);
     callback drag-ended(FileRow);
+    callback drag-cancelled(FileRow);
     callback folder-targeted(string, bool);
 
     /// The selected path. One click selects, two enter: without this there
@@ -209,6 +210,7 @@ export component FileBrowser inherits VerticalLayout {
                 drag-started(row) => { root.drag-started(row); }
                 drag-moved(row, px, py) => { root.drag-moved(row, px, py); }
                 drag-ended(row) => { root.drag-ended(row); }
+                drag-cancelled(row) => { root.drag-cancelled(row); }
                 target-changed(row, on) => { root.folder-targeted(row.path, on); }
                 selected: root.selected == entry.path;
                 picked(row) => { root.selected = row.path; }

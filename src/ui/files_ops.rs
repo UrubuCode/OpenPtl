@@ -40,6 +40,7 @@ pub(super) enum Job {
 
 pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
     super::files_drag::bind(window, Arc::clone(&backend));
+    super::files_out::bind(window, Arc::clone(&backend));
 
     let handle = window.as_weak();
     let facade = Arc::clone(&backend);

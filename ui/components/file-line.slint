@@ -59,6 +59,8 @@ export component FileLine inherits Rectangle {
     callback drag-started(FileRow);
     callback drag-moved(FileRow, length, length);
     callback drag-ended(FileRow);
+    /// The system took the pointer away (capture lost): nothing is dropped.
+    callback drag-cancelled(FileRow);
     /// This folder row is (or stopped being) the one under the dragged item.
     callback target-changed(FileRow, bool);
 
@@ -86,11 +88,13 @@ export component FileLine inherits Rectangle {
     min-height: 30px;
     background: transparent;
 
+    // Driven by hand from the pointer events: a `running: touch.pressed` binding
+    // is replaced by the first assignment below, and the row could never hold again.
     // The delay is the very definition of "holding". Without it, selecting (a short
     // click) would trigger the pick-up animation.
     hold := Timer {
         interval: 180ms;
-        running: touch.pressed;
+        running: false;
         triggered => {
             root.held = true;
             self.running = false;
@@ -137,12 +141,16 @@ export component FileLine inherits Rectangle {
                 if (event.kind == PointerEventKind.down) {
                     root.left-down = event.button == PointerEventButton.left;
                     root.suppress-click = false;
+                    root.held = false;
+                    hold.running = root.left-down;
                 }
                 if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) {
                     if (root.drag-live) {
-                        root.drag-live = false;
-                        root.suppress-click = true;
-                        root.drag-ended(root.data);
+                        if (event.kind == PointerEventKind.cancel) {
+                            root.drag-cancelled(root.data);
+                        } else {
+                            root.drag-ended(root.data);
+                        }
                     }
                     root.left-down = false;
                     root.held = false;
@@ -168,6 +176,8 @@ export component FileLine inherits Rectangle {
                     if (!root.drag-live && (Math.abs(self.mouse-x - self.pressed-x) > 4px
                         || Math.abs(self.mouse-y - self.pressed-y) > 4px)) {
                         root.drag-live = true;
+                        // From the start of the drag: the click after a release may come late.
+                        root.suppress-click = true;
                         root.drag-started(root.data);
                     }
                     if (root.drag-live) {

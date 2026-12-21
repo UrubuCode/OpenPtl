@@ -21,6 +21,18 @@ export component FileDragLayer inherits Rectangle {
     property <string> over-folder: FileDragStore.target-folder;
     changed over-session => { root.hover(); }
     changed over-folder => { root.hover(); }
+    // Past the window edge the pointer is still reported (the button is held),
+    // which is the cue to offer the file to the system.
+    property <bool> beyond: FileDragStore.active
+        && (FileDragStore.x < root.absolute-position.x || FileDragStore.y < root.absolute-position.y
+            || FileDragStore.x >= root.absolute-position.x + root.width
+            || FileDragStore.y >= root.absolute-position.y + root.height);
+    changed beyond => {
+        FileDragStore.outside = root.beyond;
+        if (root.beyond) {
+            FileDragStore.left-window(FileDragStore.source-session, FileDragStore.source-path, FileDragStore.source-is-dir);
+        }
+    }
 
     function hover() {
         if (FileDragStore.active) {

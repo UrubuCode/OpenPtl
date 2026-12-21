@@ -18,8 +18,11 @@ mod editor_flow;
 mod editor_input;
 mod external_edit_flow;
 mod files_drag;
+#[cfg(test)]
+mod files_drag_exits;
 mod files_flow;
 mod files_ops;
+mod files_out;
 mod files_perms;
 mod files_state;
 mod groups_flow;
@@ -33,6 +36,8 @@ mod logs_flow;
 mod mappers;
 mod mobaxterm_flow;
 mod notes_flow;
+#[cfg(windows)]
+mod os_drag;
 mod session_flow;
 mod settings_flow;
 mod shortcuts_flow;

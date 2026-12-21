@@ -96,6 +96,7 @@ pub(super) fn publish(window: &AppWindow) {
     window
         .global::<FileStore>()
         .set_listings(ModelRc::new(VecModel::from(listings)));
+    super::files_drag::cancel_if_active(window);
 }
 
 #[cfg(test)]

@@ -134,6 +134,21 @@ pub(super) fn describe(verdict: &Verdict) -> (String, i32) {
     }
 }
 
+/// Puts the gesture away, whatever state it was in. The single way Rust ends one:
+/// the pane reloading or a session closing destroys the row that holds the
+/// pointer, and a gesture nobody can finish must not stay armed.
+pub(super) fn cancel(window: &AppWindow) {
+    window.global::<FileDragStore>().invoke_cancel();
+}
+
+/// Called whenever the rows are republished: that rebuilds every row, so a drag
+/// in progress has lost the row that was holding the pointer.
+pub(super) fn cancel_if_active(window: &AppWindow) {
+    if window.global::<FileDragStore>().get_active() {
+        cancel(window);
+    }
+}
+
 thread_local! {
     /// The drops waiting for "replace it?", by the session whose pane asked.
     static PENDING: RefCell<HashMap<String, Planned>> = RefCell::new(HashMap::new());

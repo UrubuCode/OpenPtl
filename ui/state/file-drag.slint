@@ -14,6 +14,9 @@ import { Theme } from "../theme/tokens.slint";
 ///   shows and the session each belongs to.
 export global FileDragStore {
     in-out property <bool> active: false;
+    /// The pointer is past the window edge. Written by the layer, which is the
+    /// one that knows the window size; Rust reads it before handing over.
+    in-out property <bool> outside: false;
     in-out property <string> source-session;
     in-out property <string> source-path;
     in-out property <string> source-name;
@@ -36,8 +39,8 @@ export global FileDragStore {
 
     /// What releasing now would do, in a sentence, and its class:
     /// 0 nothing to say, 1 copy, 2 move, 3 refused or no change.
-    in property <string> verdict;
-    in property <int> verdict-kind: 0;
+    in-out property <string> verdict;
+    in-out property <int> verdict-kind: 0;
 
     out property <color> tone: root.verdict-kind == 1 ? Theme.accent
         : (root.verdict-kind == 2 ? Theme.warning : Theme.danger);
@@ -50,6 +53,21 @@ export global FileDragStore {
     /// Source session, path, is-dir, then the pane and folder under the pointer.
     callback hover-changed(string, string, bool, string, string);
     callback released(string, string, bool, string, string);
+    /// The held item left the window: source session, path, is-dir. Only
+    /// where the system can take a drag (Windows) does Rust act on it.
+    callback left-window(string, string, bool);
     /// Session, and whether to replace.
     callback conflict-answered(string, bool);
+
+    /// Puts the gesture away. Every way a drag can end goes through here --
+    /// release, cancel, the pane reloading, the session closing -- so no exit
+    /// can leave `active` set and make the next press believe one is running.
+    public function cancel() {
+        root.active = false;
+        root.over-session = "";
+        root.over-folder = "";
+        root.over-folder-session = "";
+        root.verdict = "";
+        root.verdict-kind = 0;
+    }
 }
