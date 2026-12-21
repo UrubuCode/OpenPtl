@@ -51,13 +51,17 @@ export global FileStore {
     callback chmod-requested(string, string, int);
     /// Session and path.
     callback editor-open-requested(string, string);
-    /// Text, ctrl, alt, shift.
-    callback editor-key-pressed(string, bool, bool, bool);
-    callback editor-clicked(int, int);
-    /// How far the wheel moved, in pixels. The editor converts it into lines: whoever
+    /// Text, ctrl, alt, shift. True when the editor took the key; false lets it
+    /// go on to the application's shortcuts (Ctrl+W, Alt+1..9...).
+    callback editor-key-pressed(string, bool, bool, bool) -> bool;
+    /// `press`, `drag` or `release`, with a position in PHYSICAL pixels from the
+    /// text's origin, and the modifiers (shift 1). Rust finds the character.
+    callback editor-pointer(string, float, float, int);
+    /// How far the wheel moved, in physical pixels. The editor converts it into lines: whoever
     /// knows the height of a line is whoever draws.
-    callback editor-scrolled(int);
-    callback editor-resized(int, int);
+    callback editor-scrolled(float);
+    /// Width and height in physical pixels, and physical pixels per logical one.
+    callback editor-resized(int, int, float);
     callback editor-save-requested();
     /// Discard the open file (and close the block that was waiting on it).
     callback editor-close-requested();

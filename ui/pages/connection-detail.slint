@@ -70,6 +70,7 @@ export component ConnectionDetail inherits Modal {
     in property <ConnectionRow> data;
     callback connect-requested(string);
     callback open-files-requested(string);
+    callback connect-both-requested(string);
     callback edit-requested(string);
     callback delete-requested(string);
 
@@ -159,20 +160,33 @@ export component ConnectionDetail inherits Modal {
         selected(group) => { GroupStore.connection-moved(root.data.id, group); }
     }
 
-    HorizontalLayout {
+    // The three ways in. Only what the connection offers is drawn, so a
+    // connection with one protocol shows one wide button and one click opens it.
+    VerticalLayout {
         spacing: Theme.space-sm;
 
-        if root.data.has-ssh: UiButton {
-            label: @tr("Open SSH");
-            icon: Icons.terminal;
-            wide: true;
-            clicked => { root.connect-requested(root.data.id); }
+        HorizontalLayout {
+            spacing: Theme.space-sm;
+
+            if root.data.has-ssh: UiButton {
+                label: @tr("Open SSH");
+                icon: Icons.terminal;
+                wide: true;
+                clicked => { root.connect-requested(root.data.id); }
+            }
+            if root.data.has-sftp: UiButton {
+                label: @tr("Open files");
+                icon: Icons.files;
+                wide: true;
+                clicked => { root.open-files-requested(root.data.id); }
+            }
         }
-        if root.data.has-sftp: UiButton {
-            label: @tr("Open files");
-            icon: Icons.files;
+        if root.data.has-ssh && root.data.has-sftp: UiButton {
+            label: @tr("Open SSH with SFTP");
+            icon: Icons.sftp;
+            tone: ButtonTone.primary;
             wide: true;
-            clicked => { root.open-files-requested(root.data.id); }
+            clicked => { root.connect-both-requested(root.data.id); }
         }
     }
 
@@ -190,11 +204,6 @@ export component ConnectionDetail inherits Modal {
         IconAction {
             icon: Icons.pencil;
             clicked => { root.edit-requested(root.data.id); }
-        }
-        UiButton {
-            label: @tr("Connect");
-            tone: ButtonTone.primary;
-            clicked => { root.connect-requested(root.data.id); }
         }
     }
 }

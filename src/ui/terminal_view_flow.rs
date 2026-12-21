@@ -186,7 +186,12 @@ fn focused_terminal() -> Option<String> {
             .iter()
             .flat_map(|tab| &tab.blocks)
             .find(|block| block.id == focused)
-            .filter(|block| matches!(block.kind, super::BlockKind::Terminal))
+            .filter(|block| {
+                matches!(
+                    block.kind,
+                    super::BlockKind::Terminal | super::BlockKind::Combined
+                )
+            })
             .map(|block| block.session.clone())
     })
 }

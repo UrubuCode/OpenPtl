@@ -1,14 +1,12 @@
-import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
 import { UiIcon, Icons } from "./icon.slint";
 import { BlockFrame } from "./block-frame.slint";
 import { TerminalSurfaceHost } from "./terminal-surface.slint";
 import { BlockKind } from "../models/workspace.slint";
-import { FileRow } from "../models/file.slint";
 import { SessionStore } from "../state/session.slint";
-import { FileStore } from "../state/files.slint";
-import { FileBrowser } from "./file-browser.slint";
+import { TerminalPane, FilesPane } from "./block-panes.slint";
+import { CombinedPane } from "./combined-pane.slint";
 import { ConnectView } from "./connect-view.slint";
 import { EditorView } from "./editor-view.slint";
 
@@ -28,27 +26,17 @@ import { EditorView } from "./editor-view.slint";
 /// moving the window in the system.
 export component WorkspaceBlock inherits BlockFrame {
     Rectangle {
-        // Rust draws, this only shows the picture of its own session.
-        // `terminal-frames` rows are replaced in place, so the surface keeps its
-        // focus while it updates.
-        if root.data.kind == BlockKind.terminal: Rectangle {
-            for shot in SessionStore.terminal-frames: Rectangle {
-                width: 100%;
-                height: 100%;
-                visible: shot.session == root.data.session;
+        // Rust draws, `TerminalPane` only shows the picture of its session.
+        if root.data.kind == BlockKind.terminal: TerminalPane {
+            session: root.data.session;
+            pressed => { root.raised(); root.settled(); }
+        }
 
-                if shot.session == root.data.session: TerminalSurfaceHost {
-                    width: 100%;
-                    height: 100%;
-                    frame: shot.image;
-                    session: root.data.session;
-                    overlay: SessionStore.terminal-overlay;
-                    pressed => { root.raised(); root.settled(); }
-                    key-pressed(text, ctrl, alt, shift) => { SessionStore.terminal-input-sent(root.data.session, text, ctrl, alt, shift); }
-                    resized(w, h, scale, dark, bg, fg) => { SessionStore.surface-resized(root.data.session, w, h, scale, dark, bg, fg); }
-                    pointer(action, x, y, button, mods) => { SessionStore.surface-pointer(root.data.session, action, x, y, button, mods); }
-                }
-            }
+        // One session, two views: files on the left, the shell on the right.
+        // The split inside is `CombinedPane`'s; the grid sees one cell.
+        if root.data.kind == BlockKind.combined: CombinedPane {
+            session: root.data.session;
+            pressed => { root.raised(); root.settled(); }
         }
 
         // Each AI connection has its own screen: the user can watch two and
@@ -74,34 +62,8 @@ export component WorkspaceBlock inherits BlockFrame {
         }
 
         // One listing per session: two files blocks never share a folder.
-        // Every callback names the session of this block.
-        if root.data.kind == BlockKind.files: Rectangle {
-            for listing in FileStore.listings: Rectangle {
-                width: 100%;
-                height: 100%;
-                visible: listing.session == root.data.session;
-
-                if listing.session == root.data.session: FileBrowser {
-                    rows: listing.rows;
-                    path: listing.path;
-                    message: listing.message;
-                    transfers: listing.transfers;
-                    editors: FileStore.editors;
-                    path-requested(p) => { FileStore.path-requested(root.data.session, p); }
-                    parent-requested => { FileStore.parent-requested(root.data.session); }
-                    reload-requested => { FileStore.reload-requested(root.data.session); }
-                    folder-created(n) => { FileStore.folder-created(root.data.session, n); }
-                    download-requested(p) => { FileStore.download-requested(root.data.session, p); }
-                    delete-requested(p, d) => { FileStore.delete-requested(root.data.session, p, d); }
-                    upload-requested => { FileStore.upload-requested(root.data.session); }
-                    rename-requested(from, to) => { FileStore.rename-requested(root.data.session, from, to); }
-                    permissions-requested(p, bits, dir) => { FileStore.permissions-requested(root.data.session, p, bits, dir); }
-                    copy-path-requested(p) => { FileStore.copy-path-requested(p); }
-                    edit-requested(p) => { FileStore.editor-open-requested(root.data.session, p); }
-                    open-with-requested(p, id) => { FileStore.open-with-requested(root.data.session, p, id); }
-                    transfers-cleared => { FileStore.transfers-cleared(root.data.session); }
-                }
-            }
+        if root.data.kind == BlockKind.files: FilesPane {
+            session: root.data.session;
         }
 
         if root.data.kind == BlockKind.editor: EditorView { }

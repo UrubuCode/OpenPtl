@@ -1,0 +1,113 @@
+import { Theme } from "../theme/tokens.slint";
+
+/// The editor's text: one `Image` and one `TouchArea`, in the mould of
+/// `TerminalSurface`.
+///
+/// Rust rasterizes the text, the selection and the cursor into `frame`, at the
+/// pixel size reported through `resized`. This component never works out which
+/// character is under the pointer: it forwards PHYSICAL pixel positions, and
+/// `cosmic-text` hit-tests them against the layout the picture was drawn from.
+/// Physical because the picture is made in them — a logical size would be
+/// stretched on a scaled screen and the text would blur.
+export component EditorSurface inherits Rectangle {
+    in property <image> frame;
+    /// The file is still arriving; focus goes to the text once it is here.
+    in property <bool> loading: false;
+    /// False while a question over the text is up: the keys are not its own then.
+    in property <bool> accepting: true;
+    /// True when the editor took the key. False lets the application's own
+    /// shortcuts have it, which is how Ctrl+W still closes the block.
+    callback key-pressed(string, bool, bool, bool) -> bool;
+    /// `press`, `drag` or `release`: position in physical pixels, shift as 1.
+    callback pointer(string, float, float, int);
+    /// The wheel, in physical pixels.
+    callback scrolled(float);
+    callback resized(int, int, float);
+
+    public function focus-input() { input.focus(); }
+
+    background: Theme.terminal-bg;
+    clip: true;
+    forward-focus: input;
+
+    /// Breathing room between the text and the edge. Taken off the size
+    /// reported and off every pointer position, so a click still lands on the
+    /// character under it.
+    property <length> pad: 6px;
+    pure function text-x(x: length) -> float { return (x - root.pad) / 1phx; }
+    pure function text-y(y: length) -> float { return (y - root.pad) / 1phx; }
+
+    // Moving to a screen with another scale changes the pixels, not the logical size.
+    property <float> scale: 1px / 1phx;
+    property <bool> is-loading: root.loading;
+
+    function report() {
+        root.resized(
+            Math.floor((self.width - 2 * root.pad) / 1phx),
+            Math.floor((self.height - 2 * root.pad) / 1phx),
+            1px / 1phx
+        );
+    }
+    changed width => { root.report(); }
+    changed height => { root.report(); }
+    changed scale => { root.report(); }
+    // The text is ready to be typed in as soon as it appears.
+    changed is-loading => { if !root.is-loading { input.focus(); } }
+    init => { root.report(); input.focus(); }
+
+    // One image pixel is one physical pixel: the logical size follows.
+    Image {
+        x: root.pad;
+        y: root.pad;
+        source: root.frame;
+        width: root.frame.width * 1phx;
+        height: root.frame.height * 1phx;
+        image-rendering: ImageRendering.pixelated;
+    }
+
+    input := FocusScope {
+        enabled: root.accepting;
+        key-pressed(event) => {
+            if root.key-pressed(
+                event.text,
+                event.modifiers.control,
+                event.modifiers.alt,
+                event.modifiers.shift
+            ) {
+                return accept;
+            }
+            return reject;
+        }
+    }
+
+    TouchArea {
+        mouse-cursor: MouseCursor.text;
+
+        pointer-event(event) => {
+            if event.button != PointerEventButton.left {
+                return;
+            }
+            if event.kind == PointerEventKind.down {
+                input.focus();
+                root.pointer("press", root.text-x(self.mouse-x), root.text-y(self.mouse-y), event.modifiers.shift ? 1 : 0);
+            } else if event.kind == PointerEventKind.up {
+                root.pointer("release", root.text-x(self.mouse-x), root.text-y(self.mouse-y), 0);
+            }
+        }
+
+        // Slint keeps sending `moved` while the button is held, even outside
+        // the area: that is what lets a drag run past the edge and scroll.
+        moved => {
+            if self.pressed {
+                root.pointer("drag", root.text-x(self.mouse-x), root.text-y(self.mouse-y), 0);
+            }
+        }
+
+        // The wheel scrolls the EDITOR, and not what is behind it. Without
+        // consuming the event it went up to the block's `ScrollView`.
+        scroll-event(event) => {
+            root.scrolled(event.delta-y / 1phx);
+            return accept;
+        }
+    }
+}

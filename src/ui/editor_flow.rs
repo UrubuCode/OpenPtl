@@ -8,13 +8,13 @@
 use std::cell::RefCell;
 use std::sync::Arc;
 
-use cosmic_text::{Action, Color};
+use cosmic_text::Color;
 use slint::{ComponentHandle, Image, Model, Rgba8Pixel, SharedPixelBuffer};
 
 use super::{AppWindow, BlockKind, FileStore, Theme, WorkspaceStore};
 use crate::backend::Backend;
 use crate::lang;
-use crate::libs::editor::{to_action, Palette, Requests, TextEditor, Ticket};
+use crate::libs::editor::{Palette, Requests, TextEditor, Ticket};
 
 thread_local! {
     static OPEN: RefCell<Option<TextEditor>> = const { RefCell::new(None) };
@@ -30,7 +30,7 @@ thread_local! {
     static SAVING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// Close the editor when the save in flight succeeds.
     static CLOSE_AFTER_SAVE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    static LAST_SIZE: std::cell::Cell<(u32, u32)> = const { std::cell::Cell::new((0, 0)) };
+    static LAST_SIZE: std::cell::Cell<(u32, u32, f32)> = const { std::cell::Cell::new((0, 0, 1.0)) };
 }
 
 /// The editor's font body, in pixels.
@@ -48,67 +48,7 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
             open(&window, Arc::clone(&facade), &session, &path);
         });
 
-    let handle = window.as_weak();
-    window
-        .global::<FileStore>()
-        .on_editor_resized(move |width, height| {
-            let Some(window) = handle.upgrade() else {
-                return;
-            };
-            LAST_SIZE.with(|size| size.set((width.max(1) as u32, height.max(1) as u32)));
-            OPEN.with(|slot| {
-                if let Some(editor) = slot.borrow_mut().as_mut() {
-                    editor.resize(width.max(1) as u32, height.max(1) as u32);
-                }
-            });
-            draw(&window);
-        });
-
-    let handle = window.as_weak();
-    window
-        .global::<FileStore>()
-        .on_editor_key_pressed(move |text, ctrl, alt, shift| {
-            let Some(window) = handle.upgrade() else {
-                return;
-            };
-            let Some(action) = to_action(&text, ctrl, alt, shift) else {
-                return;
-            };
-            OPEN.with(|slot| {
-                if let Some(editor) = slot.borrow_mut().as_mut() {
-                    editor.act(action);
-                }
-            });
-            draw(&window);
-        });
-
-    let handle = window.as_weak();
-    window.global::<FileStore>().on_editor_clicked(move |x, y| {
-        let Some(window) = handle.upgrade() else {
-            return;
-        };
-        OPEN.with(|slot| {
-            if let Some(editor) = slot.borrow_mut().as_mut() {
-                editor.act(Action::Click { x, y });
-            }
-        });
-        draw(&window);
-    });
-
-    let handle = window.as_weak();
-    window
-        .global::<FileStore>()
-        .on_editor_scrolled(move |delta| {
-            let Some(window) = handle.upgrade() else {
-                return;
-            };
-            OPEN.with(|slot| {
-                if let Some(editor) = slot.borrow_mut().as_mut() {
-                    editor.scroll(delta);
-                }
-            });
-            draw(&window);
-        });
+    super::editor_input::bind(window, Arc::clone(&backend));
 
     let handle = window.as_weak();
     let facade = Arc::clone(&backend);
@@ -281,12 +221,8 @@ fn open_internal(window: &AppWindow, backend: Arc<Backend>, session: &str, path:
                         *slot.borrow_mut() = Some(TextEditor::open(&target, &contents, FONT_SIZE));
                     });
                     // The size was already measured by the view while it loaded.
-                    let (width, height) = LAST_SIZE.with(|size| size.get());
-                    OPEN.with(|slot| {
-                        if let Some(editor) = slot.borrow_mut().as_mut() {
-                            editor.resize(width.max(1), height.max(1));
-                        }
-                    });
+                    let (width, height, scale) = LAST_SIZE.with(|size| size.get());
+                    with_editor(|editor| editor.resize(width.max(1), height.max(1), scale));
                     draw(&window);
                 }
                 // The refusal stays in the editor's own block: the user asked to open THIS
@@ -298,7 +234,7 @@ fn open_internal(window: &AppWindow, backend: Arc<Backend>, session: &str, path:
 }
 
 /// Writes the file back, off the interface thread.
-fn save(window: &AppWindow, backend: &Arc<Backend>, then_close: bool) {
+pub(super) fn save(window: &AppWindow, backend: &Arc<Backend>, then_close: bool) {
     let store = window.global::<FileStore>();
     if SAVING.with(|flag| flag.get()) {
         return;
@@ -306,7 +242,7 @@ fn save(window: &AppWindow, backend: &Arc<Backend>, then_close: bool) {
     let Some(ticket) = REQUESTS.with(|requests| requests.borrow().current().cloned()) else {
         return;
     };
-    let Some(text) = OPEN.with(|slot| slot.borrow().as_ref().map(|editor| editor.text())) else {
+    let Some((text, state)) = with_editor(|editor| editor.snapshot()) else {
         return;
     };
 
@@ -323,14 +259,14 @@ fn save(window: &AppWindow, backend: &Arc<Backend>, then_close: bool) {
             finish_save(
                 &window,
                 &ticket,
-                text,
+                state,
                 outcome.map_err(|error| error.to_string()),
             );
         });
     });
 }
 
-fn finish_save(window: &AppWindow, ticket: &Ticket, text: String, outcome: Result<(), String>) {
+fn finish_save(window: &AppWindow, ticket: &Ticket, state: u64, outcome: Result<(), String>) {
     // Another file took the editor over meanwhile: this result is about a document
     // that is no longer on screen.
     if !REQUESTS.with(|requests| requests.borrow().accepts(ticket)) {
@@ -344,7 +280,7 @@ fn finish_save(window: &AppWindow, ticket: &Ticket, text: String, outcome: Resul
             let dirty = OPEN.with(|slot| {
                 let mut slot = slot.borrow_mut();
                 let editor = slot.as_mut()?;
-                editor.mark_saved_as(text);
+                editor.mark_saved(state);
                 Some(editor.dirty())
             });
             store.set_editor_dirty(dirty.unwrap_or(false));
@@ -371,7 +307,7 @@ fn finish_save(window: &AppWindow, ticket: &Ticket, text: String, outcome: Resul
 }
 
 /// Rasterizes the editor and publishes the image.
-fn draw(window: &AppWindow) {
+pub(super) fn draw(window: &AppWindow) {
     let palette = palette(window);
     let store = window.global::<FileStore>();
 
@@ -392,8 +328,8 @@ fn draw(window: &AppWindow) {
             return;
         }
 
-        let pixels = editor.render(palette);
-        let buffer = SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&pixels, width, height);
+        let mut buffer = SharedPixelBuffer::<Rgba8Pixel>::new(width, height);
+        editor.render_into(palette, buffer.make_mut_bytes());
         store.set_editor_surface(Image::from_rgba8(buffer));
         store.set_editor_dirty(editor.dirty());
 
@@ -410,7 +346,7 @@ fn palette(window: &AppWindow) -> Palette {
         text: to_color(theme.get_terminal_fg()),
         cursor: to_color(theme.get_accent()),
         // The selection is translucent: opaque, it would erase the highlighting underneath.
-        selection: with_alpha(to_color(theme.get_accent()), 70),
+        selection: with_alpha(to_color(theme.get_accent()), 110),
         selected_text: to_color(theme.get_text_primary()),
     }
 }
@@ -421,4 +357,14 @@ fn to_color(color: slint::Color) -> Color {
 
 fn with_alpha(color: Color, alpha: u8) -> Color {
     Color::rgba(color.r(), color.g(), color.b(), alpha)
+}
+
+/// Runs `f` on the open editor, if there is one.
+pub(super) fn with_editor<R>(f: impl FnOnce(&mut TextEditor) -> R) -> Option<R> {
+    OPEN.with(|slot| slot.borrow_mut().as_mut().map(f))
+}
+
+/// The size the view measured last, kept for an editor that is born after it.
+pub(super) fn set_last_size(width: u32, height: u32, scale: f32) {
+    LAST_SIZE.with(|size| size.set((width, height, scale)));
 }

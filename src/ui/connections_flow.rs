@@ -232,11 +232,26 @@ fn bind_connection_picker(window: &AppWindow, backend: Arc<Backend>) {
     window
         .global::<ConnectionStore>()
         .on_picker_picked(move |id| {
-            if let Some(window) = handle.upgrade() {
+            let Some(window) = handle.upgrade() else {
+                return;
+            };
+            // One click stays one click when there is nothing to choose. A
+            // connection that does both a shell and files asks which way in,
+            // with the same three buttons as its details.
+            if offers_both(&backend, &id) {
+                window.global::<ConnectionStore>().invoke_opened(id);
+            } else {
                 window.global::<SessionStore>().invoke_connect_requested(id);
             }
         });
-    let _ = backend;
+}
+
+/// Does the connection offer both a shell and files?
+fn offers_both(backend: &Backend, id: &str) -> bool {
+    use crate::libs::protocols::{has_files, has_shell};
+    backend
+        .connection(id)
+        .is_ok_and(|profile| has_shell(&profile.protocols) && has_files(&profile.protocols))
 }
 
 fn refresh_picker(window: &AppWindow, backend: &Backend) {

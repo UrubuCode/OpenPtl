@@ -1,5 +1,7 @@
 /// `agent` is the terminal of an AI connection: read-only.
-export enum BlockKind { terminal, files, editor, agent }
+/// `combined` is one session shown twice: a file pane beside a terminal.
+/// A new variant goes at the END, never in the middle.
+export enum BlockKind { terminal, files, editor, agent, combined }
 
 export struct WorkspaceTab {
     id: string,

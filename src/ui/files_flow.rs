@@ -173,11 +173,12 @@ pub(super) fn human_size(bytes: u64) -> String {
 /// nothing on the screen said a step was missing.
 pub fn refresh(window: &AppWindow, backend: &Backend) {
     for session in files_sessions() {
-        // `is_browsing` alone is not enough: it answers for the intent, and it
-        // is true from before the handshake. Asking for the listing then
+        // Only a live session can be listed: asking before the handshake
         // returned "the connection is still opening", and the attempt had
-        // already been spent.
-        if !backend.session_is_browsing(&session) || !backend.session_is_live(&session) {
+        // already been spent. The intent flag (`session_is_browsing`) is not
+        // asked: a combined block's session has a shell and is not "browse
+        // only", and `files_sessions` holds only blocks that show files.
+        if !backend.session_is_live(&session) {
             continue;
         }
 
@@ -199,8 +200,10 @@ fn files_sessions() -> Vec<String> {
     super::workspace_flow::with_workspaces(|state| {
         let mut sessions: Vec<String> = Vec::new();
         for block in state.tabs.iter().flat_map(|tab| &tab.blocks) {
-            if matches!(block.kind, super::BlockKind::Files)
-                && !block.session.is_empty()
+            if matches!(
+                block.kind,
+                super::BlockKind::Files | super::BlockKind::Combined
+            ) && !block.session.is_empty()
                 && !sessions.contains(&block.session)
             {
                 sessions.push(block.session.clone());

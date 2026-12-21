@@ -3,6 +3,7 @@ import { Type } from "../theme/typography.slint";
 import { UiIcon, Icons } from "./icon.slint";
 import { FileStore } from "../state/files.slint";
 import { UiButton, ButtonTone } from "./button.slint";
+import { EditorSurface } from "./editor-surface.slint";
 
 /// The remote text editor.
 ///
@@ -72,24 +73,24 @@ export component EditorView inherits Rectangle {
             }
         }
 
-        surface := Rectangle {
+        area := Rectangle {
             vertical-stretch: 1;
             clip: true;
 
-            Image {
+            EditorSurface {
                 width: 100%;
                 height: 100%;
-                source: FileStore.editor-surface;
-                // No smoothing: the image is already at screen resolution, and
-                // interpolating would only blur the letters.
-                image-rendering: pixelated;
+                frame: FileStore.editor-surface;
+                loading: FileStore.editor-loading;
+                // While the close question is up, the keys are not the text's.
+                accepting: FileStore.editor-close-block == "";
+                key-pressed(text, ctrl, alt, shift) => {
+                    FileStore.editor-key-pressed(text, ctrl, alt, shift)
+                }
+                pointer(action, x, y, mods) => { FileStore.editor-pointer(action, x, y, mods); }
+                scrolled(delta) => { FileStore.editor-scrolled(delta); }
+                resized(w, h, scale) => { FileStore.editor-resized(w, h, scale); }
             }
-
-            // The size goes to Rust, which is what draws: without this the
-            // editor would rasterize into a zero-size buffer.
-            changed width => { FileStore.editor-resized(self.width / 1px, self.height / 1px); }
-            changed height => { FileStore.editor-resized(self.width / 1px, self.height / 1px); }
-            init => { FileStore.editor-resized(self.width / 1px, self.height / 1px); }
 
             // While the content comes from the server. The block is already open: the
             // double click has to respond at once, and not after however long
@@ -129,36 +130,6 @@ export component EditorView inherits Rectangle {
                             color: Theme.text-muted;
                         }
                     }
-                }
-            }
-            touch := TouchArea {
-                mouse-cursor: MouseCursor.text;
-                clicked => {
-                    keys.focus();
-                    FileStore.editor-clicked(self.mouse-x / 1px, self.mouse-y / 1px);
-                }
-
-                // The wheel scrolls the EDITOR, and not what is behind it. Without
-                // consuming the event, it went up to the block's `ScrollView`
-                // and scrolled the file list while the text stayed
-                // still.
-                scroll-event(event) => {
-                    FileStore.editor-scrolled(event.delta-y / 1px);
-                    accept
-                }
-            }
-
-            keys := FocusScope {
-                // While the close question is up, the keys are not the text's.
-                enabled: FileStore.editor-close-block == "";
-                key-pressed(event) => {
-                    FileStore.editor-key-pressed(
-                        event.text,
-                        event.modifiers.control,
-                        event.modifiers.alt,
-                        event.modifiers.shift,
-                    );
-                    accept
                 }
             }
 

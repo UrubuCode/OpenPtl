@@ -45,6 +45,9 @@ export global SessionStore {
     /// both: only the click says what the user wants. Calling a single callback just
     /// threw the choice away and always opened a terminal.
     callback browse-requested(string);
+    /// One session shown twice: files on the left, the shell on the right.
+    /// One handshake, because the file pane is a channel of the shell's session.
+    callback connect-both-requested(string);
     callback challenge-accepted();
     callback challenge-rejected();
     callback selected(string);

@@ -15,6 +15,7 @@ mod detach_files;
 mod detach_flow;
 mod dev_unlock;
 mod editor_flow;
+mod editor_input;
 mod external_edit_flow;
 mod files_flow;
 mod files_ops;

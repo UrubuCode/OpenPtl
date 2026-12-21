@@ -150,8 +150,8 @@ export component BlockFrame inherits Rectangle {
                     compact: root.data.width < 520px;
                 }
 
-                // Not for the editor: see `block-tabs.slint`.
-                if root.data.kind != BlockKind.editor: VerticalLayout {
+                // Not for the editor or the combined block: see `block-tabs.slint`.
+                if root.data.kind != BlockKind.editor && root.data.kind != BlockKind.combined: VerticalLayout {
                     alignment: center;
                     FrameButton {
                         icon: Icons.detach;

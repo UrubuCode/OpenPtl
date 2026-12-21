@@ -35,10 +35,24 @@ fn scrub_paste(text: &str) -> String {
 /// Puts text on the clipboard.
 ///
 /// Serves the explorer's "copy path" and the terminal selection.
+///
+/// This one lets the write fail silently. Anything that destroys the original
+/// after copying it (the editor's cut) must use [`try_copy`] instead.
 pub fn copy(text: &str) {
-    if let Ok(mut board) = arboard::Clipboard::new() {
-        let _ = board.set_text(text.to_string());
-    }
+    let _ = try_copy(text);
+}
+
+/// Puts text on the clipboard and says whether it got there. On Windows the
+/// clipboard cannot be opened while another program holds it.
+pub fn try_copy(text: &str) -> Result<(), arboard::Error> {
+    arboard::Clipboard::new()?.set_text(text.to_string())
+}
+
+/// The clipboard text exactly as it is: no line-break conversion and no shell
+/// protection, which is what `paste_bytes` adds for a terminal. `None` when the
+/// clipboard holds no text or cannot be read.
+pub fn read_text() -> Option<String> {
+    arboard::Clipboard::new().ok()?.get_text().ok()
 }
 
 #[cfg(test)]

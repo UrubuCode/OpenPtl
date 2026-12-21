@@ -45,7 +45,11 @@ export component BlockTabs inherits Rectangle {
             // window either: it must stay where the person can see it.
             // The editor has no window of its own yet: detaching it opened an empty one
             // whose closing ended a session the files block still uses.
-            detachable: block.kind != BlockKind.agent && block.kind != BlockKind.editor;
+            // Nor has the combined block: the window holds one view of a session,
+            // and this one is two.
+
+            detachable: block.kind != BlockKind.agent && block.kind != BlockKind.editor
+                && block.kind != BlockKind.combined;
             selected => { WorkspaceStore.block-raised(block.id); WorkspaceStore.block-settled(); }
             closed => { WorkspaceStore.block-closed(block.id); }
             detached => { WorkspaceStore.block-detached(block.id); }

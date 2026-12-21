@@ -443,14 +443,19 @@ fn visible_terminals() -> Vec<(String, bool)> {
             .filter(|block| {
                 matches!(
                     block.kind,
-                    crate::ui::BlockKind::Terminal | crate::ui::BlockKind::Agent
+                    crate::ui::BlockKind::Terminal
+                        | crate::ui::BlockKind::Combined
+                        | crate::ui::BlockKind::Agent
                 ) && !block.minimized()
             })
             .map(|block| {
                 (
                     block.session.clone(),
                     state.focused.as_ref() == Some(&block.id)
-                        && matches!(block.kind, crate::ui::BlockKind::Terminal),
+                        && matches!(
+                            block.kind,
+                            crate::ui::BlockKind::Terminal | crate::ui::BlockKind::Combined
+                        ),
                 )
             })
             .collect()

@@ -25,8 +25,6 @@ pub struct Palette {
 pub struct Highlighter {
     syntaxes: SyntaxSet,
     themes: ThemeSet,
-    /// Which theme to use. Switched when the product goes from light to dark.
-    dark: bool,
 }
 
 impl Highlighter {
@@ -37,23 +35,14 @@ impl Highlighter {
             // grammars from disk would be a folder to distribute.
             syntaxes: SyntaxSet::load_defaults_newlines(),
             themes: ThemeSet::load_defaults(),
-            dark: true,
         }
     }
 
-    pub fn set_dark(&mut self, dark: bool) {
-        self.dark = dark;
-    }
-
-    pub fn is_dark(&self) -> bool {
-        self.dark
-    }
-
-    fn theme_name(&self) -> &'static str {
+    fn theme_name(dark: bool) -> &'static str {
         // Two built-in themes, one for each background: the light highlighting on a
         // dark background loses contrast on comments, which are precisely
         // what is already discreet on purpose.
-        if self.dark {
+        if dark {
             "base16-ocean.dark"
         } else {
             "InspiredGitHub"
@@ -65,7 +54,7 @@ impl Highlighter {
     /// Line by line, with the parser state carried across: a block
     /// comment opened on one line paints the following ones, and restarting the parser on
     /// every line would lose exactly that.
-    pub fn apply(&mut self, path: &str, buffer: &mut Buffer, fonts: &mut FontSystem) {
+    pub fn apply(&mut self, path: &str, dark: bool, buffer: &mut Buffer, fonts: &mut FontSystem) {
         let syntax = self
             // `find_syntax_for_file` OPENS the path on the LOCAL disk when the
             // extension is not enough. The path comes from the server: on Windows a
@@ -80,7 +69,7 @@ impl Highlighter {
             })
             .unwrap_or_else(|| self.syntaxes.find_syntax_plain_text());
 
-        let theme = &self.themes.themes[self.theme_name()];
+        let theme = &self.themes.themes[Self::theme_name(dark)];
         let mut state = HighlightLines::new(syntax, theme);
         let base = Attrs::new().family(Family::Monospace);
 

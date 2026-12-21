@@ -1,0 +1,74 @@
+import { SessionStore } from "../state/session.slint";
+import { FileStore } from "../state/files.slint";
+import { TerminalSurfaceHost } from "./terminal-surface.slint";
+import { FileBrowser } from "./file-browser.slint";
+
+/// The terminal of ONE session, as a workspace block draws it.
+///
+/// Rust draws, this only shows the picture of the session it was given.
+/// `terminal-frames` rows are replaced in place, so the surface keeps its
+/// focus while it updates. Keys go out with `session`: where a key lands is
+/// decided by the surface that received it, never by what opened last.
+///
+/// Lives apart from `WorkspaceBlock` because the terminal block and the
+/// combined block draw exactly this, and a second copy would drift. Like the
+/// block, it reads the stores directly (see CLAUDE.md, "Workspace blocks").
+export component TerminalPane inherits Rectangle {
+    in property <string> session;
+    /// The surface was clicked: the block it sits in takes the focus.
+    callback pressed();
+
+    for shot in SessionStore.terminal-frames: Rectangle {
+        width: 100%;
+        height: 100%;
+        visible: shot.session == root.session;
+
+        if shot.session == root.session: TerminalSurfaceHost {
+            width: 100%;
+            height: 100%;
+            frame: shot.image;
+            session: root.session;
+            overlay: SessionStore.terminal-overlay;
+            pressed => { root.pressed(); }
+            key-pressed(text, ctrl, alt, shift) => { SessionStore.terminal-input-sent(root.session, text, ctrl, alt, shift); }
+            resized(w, h, scale, dark, bg, fg) => { SessionStore.surface-resized(root.session, w, h, scale, dark, bg, fg); }
+            pointer(action, x, y, button, mods) => { SessionStore.surface-pointer(root.session, action, x, y, button, mods); }
+        }
+    }
+}
+
+/// The file explorer of ONE session.
+///
+/// One listing per session: two panes on different sessions never share a
+/// folder, and two panes on the same session are the same listing by design.
+/// Every callback names the session of this pane.
+export component FilesPane inherits Rectangle {
+    in property <string> session;
+
+    for listing in FileStore.listings: Rectangle {
+        width: 100%;
+        height: 100%;
+        visible: listing.session == root.session;
+
+        if listing.session == root.session: FileBrowser {
+            rows: listing.rows;
+            path: listing.path;
+            message: listing.message;
+            transfers: listing.transfers;
+            editors: FileStore.editors;
+            path-requested(p) => { FileStore.path-requested(root.session, p); }
+            parent-requested => { FileStore.parent-requested(root.session); }
+            reload-requested => { FileStore.reload-requested(root.session); }
+            folder-created(n) => { FileStore.folder-created(root.session, n); }
+            download-requested(p) => { FileStore.download-requested(root.session, p); }
+            delete-requested(p, d) => { FileStore.delete-requested(root.session, p, d); }
+            upload-requested => { FileStore.upload-requested(root.session); }
+            rename-requested(from, to) => { FileStore.rename-requested(root.session, from, to); }
+            permissions-requested(p, bits, dir) => { FileStore.permissions-requested(root.session, p, bits, dir); }
+            copy-path-requested(p) => { FileStore.copy-path-requested(p); }
+            edit-requested(p) => { FileStore.editor-open-requested(root.session, p); }
+            open-with-requested(p, id) => { FileStore.open-with-requested(root.session, p, id); }
+            transfers-cleared => { FileStore.transfers-cleared(root.session); }
+        }
+    }
+}

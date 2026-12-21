@@ -74,7 +74,7 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
         .global::<SessionStore>()
         .on_connect_requested(move |profile_id| {
             if let Some(window) = handle.upgrade() {
-                start_session(&window, &facade, &profile_id, false);
+                start_session(&window, &facade, &profile_id, Way::Shell);
             }
         });
 
@@ -88,7 +88,17 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
         .global::<SessionStore>()
         .on_browse_requested(move |profile_id| {
             if let Some(window) = handle.upgrade() {
-                start_session(&window, &facade, &profile_id, true);
+                start_session(&window, &facade, &profile_id, Way::Files);
+            }
+        });
+
+    let handle = window.as_weak();
+    let facade = Arc::clone(&backend);
+    window
+        .global::<SessionStore>()
+        .on_connect_both_requested(move |profile_id| {
+            if let Some(window) = handle.upgrade() {
+                start_session(&window, &facade, &profile_id, Way::Both);
             }
         });
 
@@ -316,7 +326,17 @@ pub(super) fn paste(backend: &Backend, session: &str) {
 /// goes on in the background: doing it here froze the window for as many
 /// seconds as the connection took, and the user saw nothing happen and did
 /// not know whether the click registered.
-fn start_session(window: &AppWindow, backend: &Backend, profile_id: &str, browse_only: bool) {
+/// What a click on a connection asks for.
+#[derive(Clone, Copy, PartialEq)]
+enum Way {
+    Shell,
+    Files,
+    /// A shell and a file pane on the same session.
+    Both,
+}
+
+fn start_session(window: &AppWindow, backend: &Backend, profile_id: &str, way: Way) {
+    let browse_only = way == Way::Files;
     let store = window.global::<SessionStore>();
 
     match backend.session_open(profile_id, browse_only) {
@@ -329,11 +349,7 @@ fn start_session(window: &AppWindow, backend: &Backend, profile_id: &str, browse
                 .map(|profile| format!("{}@{}", profile.username, profile.host))
                 .unwrap_or_else(|_| lang::tr("Session"));
 
-            let kind = if browse_only || backend.profile_is_browsing(profile_id) {
-                BlockKind::Files
-            } else {
-                BlockKind::Terminal
-            };
+            let kind = block_kind(backend, profile_id, way);
             let name = super::workspace_flow::connection_name(backend, profile_id);
             super::workspace_flow::open_session_block(window, &id, &label, profile_id, &name, kind);
             window
@@ -345,6 +361,26 @@ fn start_session(window: &AppWindow, backend: &Backend, profile_id: &str, browse
         Err(error) => {
             store.set_status_message(format!("{error}").into());
         }
+    }
+}
+
+/// The block a click opens.
+///
+/// "Both" only makes a combined block when the connection really has a shell
+/// AND files: asked of an SSH-only profile it is a plain terminal, and of an
+/// SFTP-only one a plain file block, never a pane that cannot work.
+fn block_kind(backend: &Backend, profile_id: &str, way: Way) -> BlockKind {
+    use crate::libs::protocols::{has_files, has_shell};
+
+    let protocols = backend
+        .connection(profile_id)
+        .map(|profile| profile.protocols)
+        .unwrap_or_default();
+    match way {
+        Way::Files => BlockKind::Files,
+        _ if backend.profile_is_browsing(profile_id) => BlockKind::Files,
+        Way::Both if has_shell(&protocols) && has_files(&protocols) => BlockKind::Combined,
+        _ => BlockKind::Terminal,
     }
 }
 

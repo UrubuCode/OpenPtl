@@ -1,0 +1,130 @@
+import { Theme } from "../theme/tokens.slint";
+import { UiIcon, Icons } from "./icon.slint";
+import { TerminalPane, FilesPane } from "./block-panes.slint";
+
+/// A session shown twice, the MobaXterm way: the file explorer on the left,
+/// the terminal on the right, both on ONE session (one connection, one
+/// handshake: the explorer is an SFTP channel of the shell's session).
+///
+/// The split belongs to this block and not to the grid: the cell is one cell,
+/// and what is inside it is nobody else's business.
+///
+/// - The divider drags; the width is clamped so neither pane can be lost.
+/// - The explorer collapses to a thin rail and comes back with a click. That is
+///   the only way to "close" a half: closing the block closes both, because
+///   they share a session and a half with no session is nothing.
+/// - The explorer does NOT follow the terminal's directory. Only the shell
+///   knows where it is, and it says so through an escape sequence the emulator
+///   ignores on purpose (terminal output is hostile input).
+///
+/// Keys: only the terminal surface owns a `FocusScope`, and it sends its own
+/// session. The explorer never forwards a key to the shell, so typing while
+/// the list has focus cannot reach the terminal.
+///
+/// The width and the collapsed state are local: nobody else reads them.
+export component CombinedPane inherits Rectangle {
+    in property <string> session;
+    /// Something inside was clicked: the block takes the focus.
+    callback pressed();
+
+    property <bool> files-shown: true;
+    property <length> wanted: 300px;
+    property <length> rail: 22px;
+    property <length> divider: 5px;
+    // Neither side may be squeezed out: the explorer keeps room for a name and
+    // the terminal for about forty columns.
+    property <length> files-width: root.files-shown
+        ? Math.max(160px, Math.min(root.wanted, root.width - 320px - root.divider))
+        : root.rail;
+
+    Rectangle {
+        x: 0px;
+        width: root.files-width;
+        height: 100%;
+        clip: true;
+
+        if root.files-shown: FilesPane {
+            session: root.session;
+        }
+
+        // Collapsed: a rail with one button, so the way back is always visible.
+        if !root.files-shown: Rectangle {
+            background: Theme.surface;
+
+            UiIcon {
+                width: 14px;
+                height: 14px;
+                source: Icons.files;
+                tint: expand.has-hover ? Theme.accent : Theme.text-muted;
+            }
+
+            expand := TouchArea {
+                accessible-role: button;
+                accessible-label: @tr("Show files");
+                mouse-cursor: MouseCursor.pointer;
+                clicked => { root.files-shown = true; }
+            }
+        }
+    }
+
+    // Under the divider and its handle, which straddle the seam.
+    TerminalPane {
+        x: root.files-width + root.divider;
+        width: root.width - self.x;
+        height: 100%;
+        session: root.session;
+        pressed => { root.pressed(); }
+    }
+
+    // The divider. While the explorer is collapsed it has nothing to drag.
+    Rectangle {
+        x: root.files-width;
+        width: root.divider;
+        height: 100%;
+        background: grip.has-hover || grip.pressed ? Theme.accent : Theme.border;
+        animate background { duration: Theme.motion-fast; }
+
+        grip := TouchArea {
+            mouse-cursor: root.files-shown ? MouseCursor.col-resize : MouseCursor.default;
+            property <length> start;
+            pointer-event(event) => {
+                if (event.kind == PointerEventKind.down) {
+                    self.start = root.wanted;
+                }
+            }
+            moved => {
+                if (root.files-shown) {
+                    root.wanted = self.start + (self.mouse-x - self.pressed-x);
+                }
+            }
+        }
+    }
+
+    // The handle straddles the divider, mid-height: clear of the explorer's
+    // own toolbar, and reachable whichever side is narrow. It folds the
+    // explorer away, or brings it back.
+    Rectangle {
+        x: root.files-width + root.divider / 2 - self.width / 2;
+        y: (root.height - self.height) / 2;
+        width: 14px;
+        height: 40px;
+        border-radius: Theme.radius-sm;
+        background: handle.has-hover ? Theme.surface-hover : Theme.surface;
+        border-width: 1px;
+        border-color: Theme.border;
+
+        UiIcon {
+            width: 10px;
+            height: 10px;
+            source: Icons.panel-left;
+            tint: handle.has-hover ? Theme.accent : Theme.text-muted;
+        }
+
+        handle := TouchArea {
+            accessible-role: button;
+            accessible-label: root.files-shown ? @tr("Hide files") : @tr("Show files");
+            mouse-cursor: MouseCursor.pointer;
+            clicked => { root.files-shown = !root.files-shown; }
+        }
+    }
+}

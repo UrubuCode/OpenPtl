@@ -31,6 +31,7 @@ pub mod sessions;
 mod sftp;
 mod sftp_ops;
 mod sftp_text;
+pub use sftp_text::EDITOR_MAX_BYTES;
 mod site_logins;
 mod sync;
 mod termius;
