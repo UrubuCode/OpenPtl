@@ -136,7 +136,7 @@ export component AppWindow inherits Window {
     // the sidebar runs from top to bottom and the bar takes only the content strip.
     shell := Rectangle {
         background: Theme.sidebar;
-        border-radius: WindowStore.maximized ? 0px : Theme.window-radius;
+        border-radius: Theme.frame-radius;
         clip: true;
         animate border-radius { duration: Theme.motion-fast; }
     }
@@ -192,6 +192,16 @@ export component AppWindow inherits Window {
     // the handles stay on top of everything, otherwise content flush against the edge steals
     // their pointer.
     Overlays { }
+
+    // The outline of the window, over the content and the overlays and under
+    // the resize handles. Without a background it takes no pointer, so the 5px
+    // grips still own the 1px of it. Zero width when maximised.
+    Rectangle {
+        background: transparent;
+        border-radius: Theme.frame-radius;
+        border-width: Theme.frame-border;
+        border-color: Theme.border-strong;
+    }
 
     ResizeEdges {
         enabled: !WindowStore.maximized;

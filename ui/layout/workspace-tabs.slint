@@ -41,7 +41,10 @@ export component WorkspaceTabs inherits Rectangle {
     property <float> block-share: 0.78;
     property <length> block-width: max(root.floor * root.block-share,
         root.tab-width * root.block-share);
-    property <length> add-width: 30px;
+    property <length> add-width: 38px;
+    /// The workspace plus: the same nib, narrower, so it reads as belonging to
+    /// the strip instead of a square button parked beside it.
+    property <length> new-width: 28px;
     property <length> gap: 2px;
     property <length> group-pad: 1px;
     property <length> group-gap: Theme.space-xs;
@@ -55,7 +58,7 @@ export component WorkspaceTabs inherits Rectangle {
     // What is not a tab: each group's pad and nib, the gaps between groups, the
     // detach button of each single tab, and the plus at the end.
     property <length> overhead: root.groups * (2 * root.group-pad + root.add-width + root.group-gap)
-        + root.singles * root.detach-extra + root.add-width;
+        + root.singles * root.detach-extra + root.new-width;
     // Headers and block tabs are not the same width, so the room left is
     // shared in proportion: every group pays for one header plus its blocks at
     // `block-share` each.
@@ -162,28 +165,12 @@ export component WorkspaceTabs inherits Rectangle {
             }
 
             // No frame: it is an affix of the strip, not a button in its own right.
-            Rectangle {
-                width: root.add-width;
-                height: Theme.tab-height;
-                border-radius: Theme.radius-sm;
-                background: add.has-hover ? Theme.surface : transparent;
-                animate background { duration: Theme.motion-fast; }
-
-                UiIcon {
-                    width: Theme.tab-icon;
-                    height: Theme.tab-icon;
-                    source: Icons.plus;
-                    tint: add.has-hover ? Theme.text-primary : Theme.text-muted;
-                }
-
-                add := TouchArea {
-                    accessible-role: button;
-                    accessible-label: @tr("New workspace");
-                    mouse-cursor: MouseCursor.pointer;
-                    clicked => {
-                        ShellStore.section = Section.workspace;
-                        WorkspaceStore.tab-created();
-                    }
+            GroupAdd {
+                span: root.new-width;
+                label: @tr("New workspace");
+                clicked => {
+                    ShellStore.section = Section.workspace;
+                    WorkspaceStore.tab-created();
                 }
             }
         }

@@ -8,16 +8,23 @@ export component GroupAdd inherits Rectangle {
     callback clicked();
     in property <string> label;
 
-    width: 30px;
+    /// The nib of a group is wider than the one that makes a workspace: the
+    /// two sit next to each other, and the same size read as `| +> | +>` --
+    /// one shape repeated instead of a tail and a separate button.
+    in property <length> span: 38px;
+
+    width: root.span;
     height: Theme.tab-height;
 
     // Round joins soften the corners of the point without a curve in the path.
     Path {
         width: 100%;
         height: 100%;
-        viewbox-width: 30;
-        viewbox-height: 34;
-        commands: "M 2 5 L 18 5 L 28 17 L 18 29 L 2 29 Z";
+        // The box matches the tab: 30x34 was left from a 34px tab and
+        // stretched the point once the tab got shorter.
+        viewbox-width: 38;
+        viewbox-height: 28;
+        commands: "M 1 3 L 25 3 L 36 14 L 25 25 L 1 25 Z";
         fill: touch.has-hover ? Theme.surface-hover : Theme.surface;
         stroke: self.fill;
         stroke-width: 2px;
@@ -26,7 +33,7 @@ export component GroupAdd inherits Rectangle {
     }
 
     UiIcon {
-        x: 3px;
+        x: root.span * 0.18;
         y: (parent.height - self.height) / 2;
         width: 14px;
         height: 14px;

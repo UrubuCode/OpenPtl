@@ -1,3 +1,4 @@
+import { Theme } from "../theme/tokens.slint";
 import { AccountPanel } from "account-menu.slint";
 import { ConnectionPicker } from "../pages/connection-picker.slint";
 import { ConnectionDetail } from "../pages/connection-detail.slint";
@@ -40,6 +41,13 @@ import { SiteLoginStore } from "../state/site-logins.slint";
 /// A `Rectangle` without `background` neither paints nor captures the pointer, so
 /// stacking and clicks stay as they were.
 export component Overlays inherits Rectangle {
+    // The veils of modals and drawers are rectangles over the whole window: on
+    // the rounded corners they painted square dark corners outside the window
+    // shape. Clipping the layer to the window's own rounding fixes every
+    // overlay at once, and it is square when maximised.
+    border-radius: Theme.frame-radius;
+    clip: true;
+
     // The question about the host key moved from here to INSIDE the block, in
     // `BlockStatus`: it is about that server, and a modal over everything
     // blocked the sessions that were already open.

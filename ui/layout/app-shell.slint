@@ -30,10 +30,10 @@ export component AppShell inherits Rectangle {
     // lost their own frames.
     border-width: 1px;
     border-color: Theme.border;
-    border-top-left-radius: Theme.radius-lg;
+    border-top-left-radius: Theme.frame-radius-lg;
     // The bottom-right corner is the window's: without this the content painted over
     // the rounding and left the corner square.
-    border-bottom-right-radius: Theme.window-radius;
+    border-bottom-right-radius: Theme.frame-radius;
     clip: true;
 
     Rectangle {

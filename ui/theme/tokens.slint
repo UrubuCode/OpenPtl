@@ -1,4 +1,5 @@
 import { Palette as SystemPalette } from "std-widgets.slint";
+import { WindowStore } from "../state/window.slint";
 
 // Palette inherited from the previous design, converted from the HSL tokens that lived in
 // src/index.css. The dark one is the original values: the product keeps the
@@ -115,5 +116,14 @@ export global Theme {
     out property <easing> ease-smooth: cubic-bezier(0.4, 0, 0.2, 1);
     out property <easing> ease-out-soft: cubic-bezier(0.16, 1, 0.3, 1);
     out property <length> rise: 8px;
+    /// Rounding of a window that is NOT maximised. The two detached windows read
+    /// this one: their globals are their own and never learn the main window's state.
     out property <length> window-radius: 10px;
+    /// What the main window's edges and inner corners really use: zero when
+    /// maximised, because a rounded corner there lets the desktop show through.
+    /// Read these, never `WindowStore.maximized`, so the rule lives in one place.
+    out property <length> frame-radius: WindowStore.maximized ? 0px : root.window-radius;
+    out property <length> frame-radius-lg: WindowStore.maximized ? 0px : root.radius-lg;
+    /// The outline of the whole window; it vanishes with the rounding.
+    out property <length> frame-border: WindowStore.maximized ? 0px : 1px;
 }
