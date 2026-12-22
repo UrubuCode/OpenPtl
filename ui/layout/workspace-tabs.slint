@@ -91,8 +91,18 @@ export component WorkspaceTabs inherits Rectangle {
                 width: 2 * root.group-pad + root.tab-width + root.gap
                     + tab.blocks.length * (root.block-width + root.gap)
                     + root.add-width + (tab.single ? root.detach-extra : 0px);
-                border-radius: Theme.radius-md;
-                background: Theme.surface.with-alpha(0.5);
+                // The group's own backdrop ends in a point, so the strip
+                // reads `| + >>`: the outer point is the area, the inner one
+                // the nib that adds to it. A plain rounded box made the nib
+                // look parked on top of a slab instead of finishing it.
+                Path {
+                    width: 100%;
+                    height: 100%;
+                    viewbox-width: 100;
+                    viewbox-height: 28;
+                    commands: "M 4 0 L 88 0 L 100 14 L 88 28 L 4 28 Q 0 28 0 24 L 0 4 Q 0 0 4 0 Z";
+                    fill: Theme.surface.with-alpha(0.5);
+                }
 
                 HorizontalLayout {
                     padding: root.group-pad;
@@ -164,13 +174,31 @@ export component WorkspaceTabs inherits Rectangle {
                 }
             }
 
-            // No frame: it is an affix of the strip, not a button in its own right.
-            GroupAdd {
-                span: root.new-width;
-                label: @tr("New workspace");
-                clicked => {
-                    ShellStore.section = Section.workspace;
-                    WorkspaceStore.tab-created();
+            // A rounded square, not a nib: the nib means "add to THIS group"
+            // and points into it. This one makes a new group and belongs to
+            // no group, so wearing the same shape read as a third tail.
+            Rectangle {
+                width: root.new-width;
+                height: Theme.tab-height;
+                border-radius: Theme.radius-sm;
+                background: add.has-hover ? Theme.surface : transparent;
+                animate background { duration: Theme.motion-fast; }
+
+                UiIcon {
+                    width: Theme.tab-icon;
+                    height: Theme.tab-icon;
+                    source: Icons.plus;
+                    tint: add.has-hover ? Theme.text-primary : Theme.text-muted;
+                }
+
+                add := TouchArea {
+                    accessible-role: button;
+                    accessible-label: @tr("New workspace");
+                    mouse-cursor: MouseCursor.pointer;
+                    clicked => {
+                        ShellStore.section = Section.workspace;
+                        WorkspaceStore.tab-created();
+                    }
                 }
             }
         }

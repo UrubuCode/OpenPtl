@@ -116,10 +116,19 @@ fn bind_tabs(window: &AppWindow, backend: Arc<Backend>) {
                     .map(|tab| tab.id.clone())
                     .unwrap_or_default();
             }
-            released
+            (released, state.tabs.is_empty())
         });
+        let (released, empty) = released;
         publish(&window);
         super::session_release::retire(&window, &facade, &released);
+        // Nothing left to look at: an empty workspace is a blank screen with
+        // an invitation, and the person who just closed their last one wants
+        // the list of connections, not an empty room.
+        if empty {
+            window
+                .global::<super::ShellStore>()
+                .set_section(super::Section::Home);
+        }
     });
 }
 
@@ -177,15 +186,34 @@ fn bind_blocks(window: &AppWindow, backend: Arc<Backend>) {
             if super::editor_flow::guard_close(&window, id.as_str()) {
                 return;
             }
-            let released = STATE.with(|state| {
+            let (released, empty) = STATE.with(|state| {
                 let mut state = state.borrow_mut();
-                active_tab_mut(&mut state)
+                let released = active_tab_mut(&mut state)
                     .and_then(|tab| tab.remove(id.as_str()))
-                    .map(|block| (block.session, block.kind))
+                    .map(|block| (block.session, block.kind));
+                // The last block of a workspace takes the workspace with it:
+                // an empty one is a blank screen with an invitation, and
+                // nobody closed a block in order to land there.
+                let drained = active_tab_mut(&mut state).is_some_and(|tab| tab.blocks.is_empty());
+                if drained {
+                    let active = state.active.clone();
+                    state.tabs.retain(|tab| tab.id != active);
+                    state.active = state
+                        .tabs
+                        .first()
+                        .map(|tab| tab.id.clone())
+                        .unwrap_or_default();
+                }
+                (released, state.tabs.is_empty())
             });
             publish(&window);
             if let Some(released) = released {
                 super::session_release::retire(&window, &facade, &[released]);
+            }
+            if empty {
+                window
+                    .global::<super::ShellStore>()
+                    .set_section(super::Section::Home);
             }
         });
 
