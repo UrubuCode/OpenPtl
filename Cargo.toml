@@ -142,6 +142,22 @@ panic = "unwind"
 tempfile = "3"
 i-slint-backend-testing = "1.19"
 
+# Para olhar o aplicativo, nao para entregar. O release leva onze minutos, e
+# quase tudo disso e `lto = true` com `codegen-units = 1`: otimizacoes que
+# valem num binario publicado e nao numa compilacao por hora para ver se um
+# botao mudou de lugar. Sem elas a compilacao cai para poucos minutos.
+#
+# `opt-level = 2` e nao `"s"`: medido, o rasterizador do terminal repinta uma
+# tela cheia em 5,7-8,7 ms a nivel 2 contra 15-19 ms com `"s"`. Ou seja, esta
+# compilacao e mais RAPIDA de rodar que o release -- o que tambem quer dizer
+# que ela nao serve para julgar a fluidez do que vamos publicar.
+[profile.preview]
+inherits = "release"
+opt-level = 2
+lto = false
+codegen-units = 16
+strip = false
+
 [profile.fastbench]
 inherits = "release"
 opt-level = 3
