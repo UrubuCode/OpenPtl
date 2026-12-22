@@ -21,6 +21,13 @@ export struct WorkspaceTab {
     /// The group is folded: `blocks` is empty then, and the bar shows the header alone.
     collapsed: bool,
     blocks: [BarBlock],
+    /// The workspace holds exactly one block, so the group is that block's single
+    /// tab: `name` is the connection's, `blocks` is empty, and the three fields
+    /// below describe the block. Never folded.
+    single: bool,
+    single-id: string,
+    single-kind: BlockKind,
+    single-platform: string,
 }
 
 /// A block inside the canvas of a workspace. The geometry lives in Rust: in a
@@ -52,6 +59,8 @@ export struct BlockRow {
     /// The cell is under the minimum size. The model never refuses a cell, so
     /// the view says so.
     cramped: bool,
+    /// The only block of its workspace: its tab on the bar already names it.
+    lone: bool,
     /// This block's bar is being dragged.
     dragging: bool,
     /// The pointer is over this cell: dropping now swaps it with the dragged one,

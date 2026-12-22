@@ -6,12 +6,15 @@
 //!   `prod (3)`. The ordinal is an ordinal, not a count, and it is given when
 //!   the block joins and kept (`Block::ordinal`), so a tab never changes its
 //!   name under the cursor.
-//! - A **workspace** is `Workspace`, `Workspace (2)`, `Workspace (3)`: the
-//!   number is given when the workspace is created and kept. It used to be
-//!   named after its connection while it held exactly one, but the group now
-//!   lists its blocks right beside the header, so that name only repeated the
-//!   first tab beside it - and renamed the header whenever a second connection
-//!   joined.
+//! - A **workspace** with two or more blocks is `Workspace`, `Workspace (2)`,
+//!   `Workspace (3)`: the number is given when the workspace is created and
+//!   kept. The group lists its blocks beside the header, so a name from them
+//!   would only repeat the first tab.
+//! - A workspace of **exactly one block** has no header to name: the bar shows
+//!   that block's single tab (`workspace_bar::groups`), carrying the block's
+//!   own label. This module never names it; `workspace_name` is the header's
+//!   and a lone block has none. Nothing is stored, so the second block's
+//!   arrival brings the `Workspace` header back by itself.
 //!
 //! `(x)` in the owner's words is read as that ordinal; the open questions are
 //! P7 in `docs/plans/2026-12-21-workspace-em-grid.md`.

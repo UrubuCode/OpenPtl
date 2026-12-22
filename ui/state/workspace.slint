@@ -16,6 +16,8 @@ export global WorkspaceStore {
     in property <string> active-block;
     /// Tabs on the title bar: one per workspace plus one per block shown.
     in property <int> bar-slots;
+    /// How many workspaces hold one block: their tab carries a detach button.
+    in property <int> bar-singles;
 
     callback tab-selected(string);
     callback tab-closed(string);
@@ -27,6 +29,8 @@ export global WorkspaceStore {
     callback bar-block-closed(string, string);
     /// The group's own plus: opens the connection picker for that workspace.
     callback bar-block-added(string);
+    /// The detach button of a one-block workspace's tab: (workspace, block).
+    callback bar-block-detached(string, string);
     callback tab-created();
     callback block-moved(string, length, length);
     callback block-resized(string, length, length);

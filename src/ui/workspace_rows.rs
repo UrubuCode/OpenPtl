@@ -34,12 +34,14 @@ pub(super) fn rows(state: &Workspaces) -> Vec<BlockRow> {
         .iter()
         .map(|block| {
             let cell = cells.get(block.id.as_str()).copied();
-            to_row(
+            let mut row = to_row(
                 block,
                 cell,
                 Some(block.id.as_str()) == front,
                 state.drag.as_ref(),
-            )
+            );
+            row.lone = tab.blocks.len() == 1;
+            row
         })
         .collect()
 }
@@ -74,6 +76,7 @@ fn to_row(block: &Block, cell: Option<&Cell>, active: bool, drag: Option<&Drag>)
         minimized: false,
         maximized: false,
         active,
+        lone: false,
         grid: false,
         cramped: false,
         dragging: drag.is_some_and(|drag| drag.block == block.id),
@@ -118,7 +121,7 @@ pub(super) fn publish(window: &AppWindow) {
         let store = window.global::<WorkspaceStore>();
 
         let platforms = platform_store::load();
-        let (tabs, slots) = workspace_bar::groups(&state, &platforms);
+        let (tabs, slots, singles) = workspace_bar::groups(&state, &platforms);
         let grid = state
             .tabs
             .iter()
@@ -127,6 +130,7 @@ pub(super) fn publish(window: &AppWindow) {
 
         store.set_tabs(ModelRc::new(VecModel::from(tabs)));
         store.set_bar_slots(slots);
+        store.set_bar_singles(singles);
         store.set_active_tab(state.active.as_str().into());
         store.set_active_block(front_id(&state).into());
         store.set_grid_active(grid);

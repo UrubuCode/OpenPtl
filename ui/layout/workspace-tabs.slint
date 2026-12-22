@@ -16,6 +16,9 @@ import { GroupAdd } from "../components/group-add.slint";
 /// | Workspace 1 | prod [x] | files [x] | +> |   | Workspace 2 [x] |   +
 /// ```
 ///
+/// A workspace of exactly one block is not a group: it is that block's single tab,
+/// with its connection's name and icon and a detach button, then the plus.
+///
 /// Clicking the open workspace's header folds its group; clicking any other
 /// header opens that workspace. Folding does not change which workspace is
 /// open, and several groups can be unfolded at once.
@@ -44,11 +47,15 @@ export component WorkspaceTabs inherits Rectangle {
     property <length> group-gap: Theme.space-xs;
     property <int> groups: WorkspaceStore.tabs.length;
     property <int> slots: WorkspaceStore.bar-slots;
+    // A workspace of one block is a single tab with the detach button on it,
+    // which a header does not have: that room is outside the shared width.
+    property <length> detach-extra: 28px;
+    property <int> singles: WorkspaceStore.bar-singles;
 
-    // What is not a tab: each group's pad and nib, the gaps between groups, and
-    // the plus at the end.
+    // What is not a tab: each group's pad and nib, the gaps between groups, the
+    // detach button of each single tab, and the plus at the end.
     property <length> overhead: root.groups * (2 * root.group-pad + root.add-width + root.group-gap)
-        + root.add-width;
+        + root.singles * root.detach-extra + root.add-width;
     // Headers and block tabs are not the same width, so the room left is
     // shared in proportion: every group pays for one header plus its blocks at
     // `block-share` each.
@@ -76,9 +83,11 @@ export component WorkspaceTabs inherits Rectangle {
             alignment: start;
 
             for tab in WorkspaceStore.tabs: Rectangle {
+                // A single tab has no blocks beside it, so it is the header's
+                // width (plus its detach button) and the sum stays the same.
                 width: 2 * root.group-pad + root.tab-width + root.gap
                     + tab.blocks.length * (root.block-width + root.gap)
-                    + root.add-width;
+                    + root.add-width + (tab.single ? root.detach-extra : 0px);
                 border-radius: Theme.radius-md;
                 background: Theme.surface.with-alpha(0.5);
 
@@ -88,17 +97,33 @@ export component WorkspaceTabs inherits Rectangle {
                     alignment: start;
 
                     BarTab {
-                        group: true;
+                        // One block: this is the block's tab (its connection's name
+                        // and system icon), with nothing to fold. Its X closes the
+                        // workspace, which takes the block with it.
+                        group: !tab.single;
                         collapsed: tab.collapsed;
-                        tab-width: root.tab-width;
+                        tab-width: tab.single ? root.tab-width + root.detach-extra : root.tab-width;
                         label: tab.name;
-                        icon: Icons.workspace;
+                        icon: !tab.single ? Icons.workspace
+                            : tab.single-platform != "" ? OsIcons.of(tab.single-platform)
+                            : tab.single-kind == BlockKind.files ? Icons.files
+                            : tab.single-kind == BlockKind.editor ? Icons.editor
+                            : tab.single-kind == BlockKind.agent ? Icons.bot
+                            : Icons.terminal;
+                        icon-tint: tab.single && tab.single-platform != "" ? OsIcons.tint(tab.single-platform)
+                            : self.active ? Theme.text-primary : Theme.text-muted;
                         active: tab.id == WorkspaceStore.active-tab;
                         // A workspace header carries the X in both states: nothing
                         // else closes a workspace.
                         closable: true;
+                        // The same blocks the title bar of a window never offered.
+                        detachable: tab.single && tab.single-kind != BlockKind.editor
+                            && tab.single-kind != BlockKind.agent
+                            && tab.single-kind != BlockKind.combined;
+                        detach-label: @tr("Open in a separate window");
+                        detached => { WorkspaceStore.bar-block-detached(tab.id, tab.single-id); }
                         selected => {
-                            if (ShellStore.section == Section.workspace && tab.id == WorkspaceStore.active-tab) {
+                            if (!tab.single && ShellStore.section == Section.workspace && tab.id == WorkspaceStore.active-tab) {
                                 WorkspaceStore.tab-collapse-toggled(tab.id);
                             } else {
                                 ShellStore.section = Section.workspace;

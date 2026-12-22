@@ -10,9 +10,8 @@ import { BlockMarks } from "./block-marks.slint";
 /// Frame of a floating block: a header to drag, minimize and close buttons,
 /// and a resize handle in the corner.
 ///
-/// The inner stack is a `VerticalLayout`. Placing header and body by hand,
-/// with computed `y` and `height`, left the header rendering empty;
-/// letting the layout resolve the split is simpler and does not break.
+/// The inner stack is a `VerticalLayout`: placing header and body by hand left
+/// the header rendering empty.
 export component BlockFrame inherits Rectangle {
     in property <BlockRow> data;
     callback moved(length, length);
@@ -32,9 +31,10 @@ export component BlockFrame inherits Rectangle {
     callback dragged(length, length);
     callback drag-ended();
 
-    // Lean bar: it is chrome, not content. Every pixel here comes out of the
-    // terminal, which is what the user came to see.
-    property <length> bar-height: 24px;
+    // Lean bar: chrome, not content. Zero for the only block of a grid: its tab on
+    // the title bar names it and holds detach and close. A free block keeps it:
+    // the bar is what drags and resizes it.
+    property <length> bar-height: root.data.grid && root.data.lone ? 0px : 24px;
 
     x: root.data.x;
     y: root.data.y;
@@ -74,6 +74,7 @@ export component BlockFrame inherits Rectangle {
     VerticalLayout {
         Rectangle {
             height: root.bar-height;
+            visible: root.bar-height > 0px;
             vertical-stretch: 0;
             background: root.data.active ? Theme.surface-raised : Theme.surface-inset;
             animate background { duration: Theme.motion-fast; }
