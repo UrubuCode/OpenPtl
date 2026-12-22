@@ -30,8 +30,14 @@ export component WorkspaceTabs inherits Rectangle {
     /// Room the strip may take. Set by the title bar.
     in property <length> available;
 
-    property <length> preferred: 176px;
-    property <length> floor: 120px;
+    // The group header is the wider one: it names the workspace, and the
+    // blocks beside it are read as belonging to it. A block tab at the same
+    // width made the strip read as a flat row of equals.
+    property <length> preferred: 148px;
+    property <length> floor: 104px;
+    property <float> block-share: 0.78;
+    property <length> block-width: max(root.floor * root.block-share,
+        root.tab-width * root.block-share);
     property <length> add-width: 30px;
     property <length> gap: 2px;
     property <length> group-pad: 1px;
@@ -43,9 +49,14 @@ export component WorkspaceTabs inherits Rectangle {
     // the plus at the end.
     property <length> overhead: root.groups * (2 * root.group-pad + root.add-width + root.group-gap)
         + root.add-width;
-    property <length> fit: (root.available - root.overhead) / max(root.slots, 1) - root.gap;
+    // Headers and block tabs are not the same width, so the room left is
+    // shared in proportion: every group pays for one header plus its blocks at
+    // `block-share` each.
+    property <float> weight: root.groups + root.block-share * max(root.slots - root.groups, 0);
+    property <length> fit: (root.available - root.overhead) / max(root.weight, 1.0) - root.gap;
     property <length> tab-width: max(root.floor, min(root.preferred, root.fit));
-    property <length> content: root.overhead + root.slots * (root.tab-width + root.gap);
+    property <length> content: root.overhead + root.groups * (root.tab-width + root.gap)
+        + max(root.slots - root.groups, 0) * (root.block-width + root.gap);
 
     // The strip is as wide as its content, up to the room it has: the rest of the
     // title bar stays free to drag the window by.
@@ -65,7 +76,8 @@ export component WorkspaceTabs inherits Rectangle {
             alignment: start;
 
             for tab in WorkspaceStore.tabs: Rectangle {
-                width: 2 * root.group-pad + (1 + tab.blocks.length) * (root.tab-width + root.gap)
+                width: 2 * root.group-pad + root.tab-width + root.gap
+                    + tab.blocks.length * (root.block-width + root.gap)
                     + root.add-width;
                 border-radius: Theme.radius-md;
                 background: Theme.surface.with-alpha(0.5);
@@ -97,7 +109,7 @@ export component WorkspaceTabs inherits Rectangle {
                     }
 
                     for block in tab.blocks: BarTab {
-                        tab-width: root.tab-width;
+                        tab-width: root.block-width;
                         label: block.label;
                         icon: block.platform != "" ? OsIcons.of(block.platform)
                             : block.kind == BlockKind.files ? Icons.files
