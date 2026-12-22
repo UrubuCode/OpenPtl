@@ -33,6 +33,7 @@ mod files_out;
 mod files_perms;
 mod files_state;
 mod files_upload;
+mod gauge_flow;
 mod groups_flow;
 mod inactivity_flow;
 mod keychain_flow;

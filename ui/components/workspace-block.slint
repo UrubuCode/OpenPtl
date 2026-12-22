@@ -5,7 +5,8 @@ import { BlockFrame } from "./block-frame.slint";
 import { TerminalSurfaceHost } from "./terminal-surface.slint";
 import { BlockKind } from "../models/workspace.slint";
 import { SessionStore } from "../state/session.slint";
-import { TerminalPane, FilesPane } from "./block-panes.slint";
+import { FilesPane } from "./block-panes.slint";
+import { TerminalMonitor } from "./terminal-monitor.slint";
 import { CombinedPane } from "./combined-pane.slint";
 import { ConnectView } from "./connect-view.slint";
 import { EditorView } from "./editor-view.slint";
@@ -26,8 +27,9 @@ import { EditorView } from "./editor-view.slint";
 /// moving the window in the system.
 export component WorkspaceBlock inherits BlockFrame {
     Rectangle {
-        // Rust draws, `TerminalPane` only shows the picture of its session.
-        if root.data.kind == BlockKind.terminal: TerminalPane {
+        // Rust draws, `TerminalPane` only shows the picture of its session; the
+        // monitor strip under it is there only while the connection has one.
+        if root.data.kind == BlockKind.terminal: TerminalMonitor {
             session: root.data.session;
             active: root.data.active;
             pressed => { root.raised(); root.settled(); }

@@ -2,8 +2,6 @@ import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
 import { BlockRow, BlockKind } from "../models/workspace.slint";
 import { UiIcon, Icons } from "./icon.slint";
-import { SessionGauge } from "./session-gauge.slint";
-import { SessionStore } from "../state/session.slint";
 import { FrameButton } from "./frame-button.slint";
 import { BlockMarks } from "./block-marks.slint";
 
@@ -142,14 +140,6 @@ export component BlockFrame inherits Rectangle {
                     font-weight: Type.weight-medium;
                     color: root.data.active ? Theme.text-primary : Theme.text-secondary;
                     overflow: elide;
-                }
-
-                // The server's pulse, when this session has a strip. Found by
-                // session id: the store holds one entry per monitored session.
-                for strip in SessionStore.gauges: SessionGauge {
-                    visible: strip.session == root.data.session;
-                    data: strip.session == root.data.session ? strip : { session: "" };
-                    compact: root.data.width < 520px;
                 }
 
                 // Not for an AI screen (it must stay where the person can see it), the

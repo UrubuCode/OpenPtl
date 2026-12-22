@@ -1,6 +1,7 @@
 import { Theme } from "../theme/tokens.slint";
 import { UiIcon, Icons } from "./icon.slint";
-import { TerminalPane, FilesPane } from "./block-panes.slint";
+import { FilesPane } from "./block-panes.slint";
+import { TerminalMonitor } from "./terminal-monitor.slint";
 
 /// A session shown twice, the MobaXterm way: the file explorer on the left,
 /// the terminal on the right, both on ONE session (one connection, one
@@ -68,7 +69,7 @@ export component CombinedPane inherits Rectangle {
     }
 
     // Under the divider and its handle, which straddle the seam.
-    TerminalPane {
+    TerminalMonitor {
         x: root.files-width + root.divider;
         width: root.width - self.x;
         height: 100%;

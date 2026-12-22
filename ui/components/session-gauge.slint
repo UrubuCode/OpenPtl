@@ -2,12 +2,7 @@ import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
 import { GaugeRow } from "../models/session.slint";
 
-/// Colour of a usage figure: calm until it is worth noticing.
-global GaugeLevel {
-    pure public function of(value: float) -> color {
-        return value >= 90 ? Theme.danger : value >= 70 ? Theme.warning : Theme.info;
-    }
-}
+import { GaugeLevel } from "./gauge-parts.slint";
 
 /// A short history as thin bars. The list always has the same length, so the
 /// bars keep their place and the oldest slots stay empty (`-1`) at first.

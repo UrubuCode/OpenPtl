@@ -1,0 +1,128 @@
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+import { GaugeRow } from "../models/session.slint";
+import { UiIcon } from "./icon.slint";
+import { GaugeLevel, GaugeIcons, Spark } from "./gauge-parts.slint";
+
+/// One graph of the panel: icon, name, the history large, and the number.
+component GraphRow inherits Rectangle {
+    in property <image> icon;
+    in property <string> name;
+    in property <[float]> history;
+    in property <float> value;
+
+    height: 30px;
+
+    HorizontalLayout {
+        padding-left: Theme.space-sm;
+        padding-right: Theme.space-sm;
+        padding-top: 3px;
+        padding-bottom: 3px;
+        spacing: Theme.space-sm;
+
+        VerticalLayout {
+            alignment: center;
+            UiIcon {
+                width: 14px;
+                height: 14px;
+                source: root.icon;
+                tint: Theme.text-muted;
+            }
+        }
+        Text {
+            text: root.name;
+            width: 84px;
+            overflow: elide;
+            font-size: Type.caption;
+            color: Theme.text-secondary;
+            vertical-alignment: center;
+        }
+        Spark {
+            horizontal-stretch: 1;
+            history: root.history;
+        }
+        Text {
+            text: Math.round(root.value) + "%";
+            width: 36px;
+            horizontal-alignment: right;
+            font-size: Type.caption;
+            font-weight: Type.weight-semibold;
+            color: GaugeLevel.of(root.value);
+            vertical-alignment: center;
+        }
+    }
+}
+
+/// A small label and its value, for what has no graph.
+component Fact inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> value;
+    spacing: 4px;
+    Text {
+        text: root.label;
+        font-size: Type.caption;
+        color: Theme.text-muted;
+        vertical-alignment: center;
+    }
+    Text {
+        text: root.value;
+        font-size: Type.caption;
+        font-weight: Type.weight-medium;
+        color: Theme.text-secondary;
+        vertical-alignment: center;
+    }
+}
+
+/// The strip's detail: every graph larger, then the figures with no history.
+/// It scrolls when the block is short, so a server with many disks is not cut.
+export component SessionPanel inherits Rectangle {
+    in property <GaugeRow> data;
+
+    background: Theme.surface;
+    clip: true;
+
+    Flickable {
+        content-height: rows.preferred-height;
+        rows := VerticalLayout {
+            padding-top: 4px;
+            padding-bottom: 4px;
+            alignment: start;
+
+            if root.data.cpu >= 0: GraphRow {
+                icon: GaugeIcons.cpu;
+                name: "CPU";
+                history: root.data.cpu-history;
+                value: root.data.cpu;
+            }
+            if root.data.memory >= 0: GraphRow {
+                icon: GaugeIcons.memory;
+                name: @tr("Memory");
+                history: root.data.memory-history;
+                value: root.data.memory;
+            }
+            for disk in root.data.disks: GraphRow {
+                icon: GaugeIcons.disk;
+                name: disk.mount == "/" ? @tr("root") : disk.mount;
+                history: disk.history;
+                value: disk.percent;
+            }
+            if root.data.swap >= 0 || root.data.load != "" || root.data.uptime != "": HorizontalLayout {
+                padding-left: Theme.space-sm;
+                padding-top: 2px;
+                spacing: Theme.space-md;
+                if root.data.swap >= 0: Fact {
+                    label: @tr("Swap");
+                    value: Math.round(root.data.swap) + "%";
+                }
+                if root.data.load != "": Fact {
+                    label: @tr("Load");
+                    value: root.data.load;
+                }
+                if root.data.uptime != "": Fact {
+                    label: @tr("Uptime");
+                    value: root.data.uptime;
+                }
+            }
+        }
+    }
+}

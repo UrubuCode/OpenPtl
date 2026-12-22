@@ -21,6 +21,7 @@ mod idle;
 mod ledger;
 mod local_channel;
 mod monitor;
+mod monitor_gauge;
 mod session_keys;
 mod session_pointer;
 pub use session_pointer::{MouseGesture, SearchCommand};
@@ -186,7 +187,11 @@ impl Backend {
     }
 
     pub fn connection_options_save(&self, options: ConnectionOptions) -> Result<()> {
-        self.vault()?.connection_options_save(options)
+        let saved = self.vault()?.connection_options_save(options);
+        // The session monitor reads this file. Telling it now is what lets the
+        // scan stop polling the vault for a setting that only changes here.
+        self.monitors.recheck();
+        saved
     }
 
     pub fn connection_delete(&self, id: &str) -> Result<()> {

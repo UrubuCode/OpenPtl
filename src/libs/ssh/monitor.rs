@@ -1,4 +1,5 @@
-//! What a server is doing right now: CPU, memory, swap, load, uptime, disk.
+//! What a server is doing right now: CPU, memory, swap, load, uptime.
+//! Its disks are read apart, and less often: see `monitor_disks`.
 //!
 //! One sample is one command on its OWN exec channel. It never touches the
 //! person's shell: a command typed there would land in their history and in
@@ -25,7 +26,7 @@ use crate::libs::cancel::CancelToken;
 /// Plain `;` and `echo` only: the login shell may be fish or csh, and nothing
 /// here redirects, because stderr already arrives apart from stdout.
 const COMMAND: &str = "echo @@stat;cat /proc/stat;echo @@mem;cat /proc/meminfo;\
-echo @@load;cat /proc/loadavg;echo @@up;cat /proc/uptime;echo @@df;df -P /";
+echo @@load;cat /proc/loadavg;echo @@up;cat /proc/uptime";
 
 /// A sample that takes longer than this is abandoned.
 const SAMPLE_LIMIT: Duration = Duration::from_secs(10);
@@ -46,7 +47,6 @@ pub struct Reading {
     pub swap_percent: Option<f32>,
     pub load: Option<f32>,
     pub uptime_seconds: Option<u64>,
-    pub disk_percent: Option<f32>,
 }
 
 impl Reading {
@@ -60,7 +60,7 @@ impl Reading {
     }
 
     pub fn is_empty(&self) -> bool {
-        !self.has_proc() && self.disk_percent.is_none()
+        !self.has_proc()
     }
 }
 
@@ -80,8 +80,8 @@ impl SshSession {
         match done {
             Err(_) => Sampled::Missed,
             Ok(output) if output.ended != Ended::Finished => Sampled::Missed,
-            // The exit code is ignored on purpose: the last command (`df`)
-            // decides it, and a failed `df` must not discard what `/proc` said.
+            // The exit code is ignored on purpose: the last `cat` decides it,
+            // and a file that is missing must not discard what the others said.
             Ok(output) => Sampled::Read(parse(&output.stdout.text())),
         }
     }
@@ -113,7 +113,6 @@ pub fn parse(text: &str) -> Reading {
             }
             "load" => reading.load = parse_load(body),
             "up" => reading.uptime_seconds = parse_uptime(body),
-            "df" => reading.disk_percent = parse_df(body),
             _ => {}
         }
     }
@@ -205,19 +204,6 @@ fn parse_uptime(body: &str) -> Option<u64> {
     (seconds.is_finite() && seconds >= 0.0).then_some(seconds as u64)
 }
 
-/// The capacity column of `df -P`, read from the right: the filesystem name
-/// on the left may hold spaces, the last two columns never do.
-fn parse_df(body: &str) -> Option<f32> {
-    let line = body.lines().rfind(|line| !line.trim().is_empty())?;
-    let words: Vec<&str> = line.split_whitespace().collect();
-    if words.len() < 6 {
-        return None;
-    }
-    let capacity = words[words.len() - 2].strip_suffix('%')?;
-    let value: f32 = capacity.parse().ok()?;
-    (0.0..=100.0).contains(&value).then_some(value)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -241,9 +227,6 @@ SwapFree:         786429 kB
 0.52 0.48 0.40 2/310 18734
 @@up
 351735.47 1398128.46
-@@df
-Filesystem     1024-blocks     Used Available Capacity Mounted on
-/dev/sda1         20511312  8204524  11241828      43% /
 ";
 
     #[test]
@@ -259,7 +242,6 @@ Filesystem     1024-blocks     Used Available Capacity Mounted on
         assert!((swap - 25.0).abs() < 0.01, "{swap}");
         assert_eq!(reading.load, Some(0.52));
         assert_eq!(reading.uptime_seconds, Some(351_735));
-        assert_eq!(reading.disk_percent, Some(43.0));
     }
 
     #[test]
@@ -290,7 +272,6 @@ Filesystem     1024-blocks     Used Available Capacity Mounted on
         assert!(reading.cpu.is_some() && reading.memory_percent.is_some());
         assert_eq!(reading.load, None);
         assert_eq!(reading.uptime_seconds, None);
-        assert_eq!(reading.disk_percent, None);
     }
 
     #[test]
@@ -298,41 +279,13 @@ Filesystem     1024-blocks     Used Available Capacity Mounted on
         assert_eq!(parse_stat("cpu  12 3"), None);
         assert_eq!(parse_load("0.5"), Some(0.5));
         assert_eq!(parse_uptime("12."), Some(12));
-        assert_eq!(parse_df("Filesystem 1024-blocks\n/dev/sda1 100 5"), None);
     }
 
     #[test]
     fn nothing_at_all_is_an_empty_reading_not_an_error() {
         assert!(parse("").is_empty());
         assert!(parse("garbage\nwithout markers\n").is_empty());
-        assert!(parse("@@stat\n@@mem\n@@load\n@@up\n@@df\n").is_empty());
-    }
-
-    /// A machine where `/proc` answered and `df` did not.
-    #[test]
-    fn a_failed_df_does_not_discard_proc() {
-        let without_df = &FULL[..FULL.find("@@df").expect("marker")];
-        let reading = parse(without_df);
-        assert!(reading.has_proc());
-        assert_eq!(reading.disk_percent, None);
-    }
-
-    /// macOS and the BSDs: `cat` fails on every `/proc` file (stderr only),
-    /// `df -P` works.
-    #[test]
-    fn a_machine_without_proc_still_reports_its_disk() {
-        let text = "@@stat\n@@mem\n@@load\n@@up\n@@df\nFilesystem 1024-blocks Used Available \
-Capacity Mounted on\n/dev/disk3s1s1 488245288 15032340 300000000 5% /\n";
-        let reading = parse(text);
-        assert!(!reading.has_proc());
-        assert_eq!(reading.disk_percent, Some(5.0));
-    }
-
-    #[test]
-    fn a_filesystem_name_with_spaces_does_not_shift_the_capacity() {
-        let body = "Filesystem 1024-blocks Used Available Capacity Mounted on\n\
-my volume 1 100 40 60 40% /\n";
-        assert_eq!(parse_df(body), Some(40.0));
+        assert!(parse("@@stat\n@@mem\n@@load\n@@up\n").is_empty());
     }
 
     #[test]
@@ -355,13 +308,11 @@ my volume 1 100 40 60 40% /\n";
         assert_eq!(parse_load("NaN 1 1"), None);
         assert_eq!(parse_load("-3 1 1"), None);
         assert_eq!(parse_uptime("inf 0"), None);
-        assert_eq!(parse_df("a 1 1 1 250% /"), None);
     }
 
     #[test]
     fn windows_line_endings_do_not_break_the_markers() {
         let reading = parse(&FULL.replace('\n', "\r\n"));
         assert!(reading.has_proc());
-        assert_eq!(reading.disk_percent, Some(43.0));
     }
 }

@@ -1,0 +1,87 @@
+import { Theme } from "../theme/tokens.slint";
+import { SessionStore } from "../state/session.slint";
+import { TerminalPane } from "./block-panes.slint";
+import { SessionStrip } from "./session-strip.slint";
+import { SessionPanel } from "./session-panel.slint";
+
+/// A session's terminal with the server's strip under it, and the panel that
+/// the strip opens between the two. The terminal block and the combined block
+/// both draw exactly this.
+///
+/// With the monitor off there is no entry in `SessionStore.gauges` for the
+/// session: both extra rows then have zero height and nothing is drawn, and the
+/// terminal fills the block as it always did.
+///
+/// The panel is a vertical sibling of what `CombinedPane` does sideways: its own
+/// divider, its own remembered height. It does not reuse that component, which
+/// is a left-right split of two fixed panes.
+export component TerminalMonitor inherits Rectangle {
+    in property <string> session;
+    in property <bool> active: false;
+    callback pressed();
+
+    property <bool> open: false;
+    property <length> wanted: 150px;
+    // Neither side may be squeezed out: the terminal keeps about six rows.
+    property <length> panel-height: Math.max(70px, Math.min(root.wanted, root.height - 140px));
+
+    VerticalLayout {
+        TerminalPane {
+            vertical-stretch: 1;
+            session: root.session;
+            active: root.active;
+            pressed => { root.pressed(); }
+        }
+
+        for strip in SessionStore.gauges: Rectangle {
+            property <bool> shown: root.open && strip.session == root.session
+                && (strip.cpu >= 0 || strip.memory >= 0 || strip.disks.length > 0);
+            min-height: self.shown ? root.panel-height : 0px;
+            max-height: self.shown ? root.panel-height : 0px;
+            vertical-stretch: 0;
+            visible: self.shown;
+            clip: true;
+
+            if self.shown: SessionPanel {
+                data: strip;
+            }
+
+            // The handle on the seam: drag up for more panel.
+            if self.shown: Rectangle {
+                y: 0px;
+                height: 5px;
+                background: grip.has-hover || grip.pressed ? Theme.accent : Theme.border;
+                animate background { duration: Theme.motion-fast; }
+
+                grip := TouchArea {
+                    mouse-cursor: MouseCursor.row-resize;
+                    property <length> start;
+                    pointer-event(event) => {
+                        if (event.kind == PointerEventKind.down) {
+                            self.start = root.panel-height;
+                        }
+                    }
+                    moved => {
+                        root.wanted = self.start - (self.mouse-y - self.pressed-y);
+                    }
+                }
+            }
+        }
+
+        for strip in SessionStore.gauges: Rectangle {
+            property <bool> shown: strip.session == root.session
+                && (strip.cpu >= 0 || strip.memory >= 0 || strip.disks.length > 0);
+            min-height: self.shown ? 22px : 0px;
+            max-height: self.shown ? 22px : 0px;
+            vertical-stretch: 0;
+            visible: self.shown;
+            clip: true;
+
+            if self.shown: SessionStrip {
+                data: strip;
+                open: root.open;
+                toggled => { root.open = !root.open; }
+            }
+        }
+    }
+}

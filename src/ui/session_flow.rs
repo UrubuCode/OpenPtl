@@ -10,9 +10,7 @@ use std::sync::{Arc, Mutex};
 
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
-use super::{
-    AppWindow, BlockKind, GaugeRow, HostChallenge, Section, SessionRow, SessionStore, ShellStore,
-};
+use super::{AppWindow, BlockKind, HostChallenge, Section, SessionRow, SessionStore, ShellStore};
 use crate::backend::Backend;
 use crate::lang;
 use crate::libs::known_hosts::TrustedHost;
@@ -64,7 +62,7 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
         });
     });
 
-    bind_gauges(window, &backend);
+    super::gauge_flow::bind(window, &backend);
     super::terminal_surface_flow::bind(window, Arc::clone(&backend));
     super::terminal_view_flow::bind(window, Arc::clone(&backend));
 
@@ -382,48 +380,5 @@ fn block_kind(backend: &Backend, profile_id: &str, way: Way) -> BlockKind {
         _ if backend.profile_is_browsing(profile_id) => BlockKind::Files,
         Way::Both if has_shell(&protocols) && has_files(&protocols) => BlockKind::Combined,
         _ => BlockKind::Terminal,
-    }
-}
-
-/// Publishes the server strips whenever one changes.
-///
-/// Its own notice and not the terminal's: that one fires on every byte of
-/// output, and a strip changes once every few seconds at most.
-fn bind_gauges(window: &AppWindow, backend: &Arc<Backend>) {
-    let handle = window.as_weak();
-    let facade = Arc::clone(backend);
-    backend.on_gauges_changed(move || {
-        let facade = Arc::clone(&facade);
-        let _ = handle.upgrade_in_event_loop(move |window| {
-            let rows: Vec<GaugeRow> = facade.gauges().iter().map(to_gauge_row).collect();
-            window
-                .global::<SessionStore>()
-                .set_gauges(ModelRc::new(VecModel::from(rows)));
-        });
-    });
-}
-
-/// `-1` and an empty text are how the interface spells "not read".
-fn to_gauge_row(view: &crate::backend::GaugeView) -> GaugeRow {
-    let percent = |value: Option<f32>| value.unwrap_or(-1.0);
-    let history = |points: &[f32]| ModelRc::new(VecModel::from(points.to_vec()));
-    GaugeRow {
-        session: view.session.as_str().into(),
-        cpu: percent(view.cpu),
-        memory: percent(view.memory),
-        swap: percent(view.swap),
-        disk: percent(view.disk),
-        load: view
-            .load
-            .map(|load| format!("{load:.2}"))
-            .unwrap_or_default()
-            .into(),
-        uptime: view
-            .uptime_seconds
-            .map(crate::backend::format_uptime)
-            .unwrap_or_default()
-            .into(),
-        cpu_history: history(&view.cpu_history),
-        memory_history: history(&view.memory_history),
     }
 }

@@ -1,0 +1,122 @@
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+import { GaugeRow } from "../models/session.slint";
+import { UiIcon, Icons } from "./icon.slint";
+import { GaugeLevel, GaugeIcons, Spark } from "./gauge-parts.slint";
+
+/// One figure of the strip: icon, a small history, and the number.
+component Metric inherits HorizontalLayout {
+    in property <image> icon;
+    /// Only for what there can be several of (disks). Elided, never wrapped.
+    in property <string> name;
+    in property <[float]> history;
+    in property <float> value;
+
+    spacing: 4px;
+
+    VerticalLayout {
+        alignment: center;
+        UiIcon {
+            width: 12px;
+            height: 12px;
+            source: root.icon;
+            tint: Theme.text-muted;
+        }
+    }
+    if root.name != "": Text {
+        text: root.name;
+        max-width: 72px;
+        overflow: elide;
+        font-size: Type.caption;
+        color: Theme.text-secondary;
+        vertical-alignment: center;
+    }
+    VerticalLayout {
+        alignment: center;
+        Spark {
+            width: 36px;
+            height: 12px;
+            history: root.history;
+        }
+    }
+    Text {
+        text: Math.round(root.value) + "%";
+        min-width: 28px;
+        horizontal-alignment: right;
+        font-size: Type.caption;
+        font-weight: Type.weight-medium;
+        color: GaugeLevel.of(root.value);
+        vertical-alignment: center;
+    }
+}
+
+/// The server's pulse under the terminal: CPU, memory and the first disks, each
+/// as an icon, a sparkline and a percentage. Clicking it opens the panel.
+///
+/// What was not read is not drawn (a blank is honest, a zero is a lie), and a
+/// narrow block shows fewer disks rather than clipping a number in half.
+export component SessionStrip inherits Rectangle {
+    in property <GaugeRow> data;
+    in property <bool> open;
+    callback toggled();
+
+    property <int> room: root.width > 560px ? 3 : root.width > 400px ? 2 : 1;
+
+    height: 22px;
+    background: touch.has-hover ? Theme.surface-hover : Theme.surface;
+    animate background { duration: Theme.motion-fast; }
+    clip: true;
+
+    // Seam with the terminal above.
+    Rectangle {
+        y: 0px;
+        height: 1px;
+        background: Theme.border;
+    }
+
+    HorizontalLayout {
+        padding-left: Theme.space-sm;
+        padding-right: Theme.space-sm;
+        spacing: Theme.space-md;
+
+        if root.data.cpu >= 0: Metric {
+            icon: GaugeIcons.cpu;
+            history: root.data.cpu-history;
+            value: root.data.cpu;
+        }
+        if root.data.memory >= 0: Metric {
+            icon: GaugeIcons.memory;
+            history: root.data.memory-history;
+            value: root.data.memory;
+        }
+        for disk[index] in root.data.disks: Rectangle {
+            visible: index < root.room;
+            width: index < root.room ? disk-metric.preferred-width : 0px;
+            clip: true;
+            disk-metric := Metric {
+                icon: GaugeIcons.disk;
+                name: disk.mount == "/" ? @tr("root") : disk.mount;
+                history: disk.history;
+                value: disk.percent;
+            }
+        }
+        Rectangle { horizontal-stretch: 1; }
+        VerticalLayout {
+            alignment: center;
+            UiIcon {
+                width: 10px;
+                height: 10px;
+                source: Icons.chevron-down;
+                tint: Theme.text-muted;
+                transform-rotation: root.open ? 0deg : 180deg;
+            }
+        }
+    }
+
+    touch := TouchArea {
+        accessible-role: button;
+        accessible-label: root.open ? @tr("Hide server details") : @tr("Show server details");
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { root.toggled(); }
+    }
+}

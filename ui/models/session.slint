@@ -51,6 +51,14 @@ export struct KnownHostGridRow {
     cells: [KnownHostRow],
 }
 
+/// One mounted disk of a monitored server. `mount` is already cleaned in Rust.
+export struct DiskRow {
+    mount: string,
+    percent: float,
+    /// Always the same length as the others, `-1` where nothing was read yet.
+    history: [float],
+}
+
 /// The live strip of one session, by session id. A figure that could not be
 /// read is `-1` (or an empty text): a blank is honest, a zero is a lie.
 export struct GaugeRow {
@@ -66,6 +74,8 @@ export struct GaugeRow {
     /// Always the same length, oldest first, `-1` where nothing was read yet.
     cpu-history: [float],
     memory-history: [float],
+    /// The root first, at most six; empty until the first `df` answers.
+    disks: [DiskRow],
 }
 
 /// Part of an address on one row of the grid, in cells; `end` is exclusive.

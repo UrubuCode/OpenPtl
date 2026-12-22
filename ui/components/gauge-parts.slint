@@ -1,0 +1,42 @@
+import { Theme } from "../theme/tokens.slint";
+
+/// Colour of a usage figure: calm until it is worth noticing.
+export global GaugeLevel {
+    pure public function of(value: float) -> color {
+        return value >= 90 ? Theme.danger : value >= 70 ? Theme.warning : Theme.info;
+    }
+}
+
+/// The icons of the strip. Lucide, like `Icons`, kept here because the strip is
+/// the only reader.
+export global GaugeIcons {
+    out property <image> cpu: @image-url("../../assets/icons/chip.svg");
+    out property <image> memory: @image-url("../../assets/icons/memory.svg");
+    out property <image> disk: @image-url("../../assets/icons/hard-drive.svg");
+}
+
+/// A short history as bars that share the width they are given. The list always
+/// has the same length, so the bars keep their place and the oldest slots stay
+/// empty (`-1`) at first. A `-1` takes its slot and draws nothing.
+export component Spark inherits Rectangle {
+    in property <[float]> history;
+
+    background: Theme.surface-inset;
+    border-radius: 2px;
+    clip: true;
+
+    HorizontalLayout {
+        spacing: 0.5px;
+        for point in root.history: Rectangle {
+            horizontal-stretch: 1;
+            VerticalLayout {
+                alignment: end;
+                Rectangle {
+                    visible: point >= 0;
+                    height: max(1px, root.height * clamp(point, 0, 100) / 100);
+                    background: GaugeLevel.of(point);
+                }
+            }
+        }
+    }
+}

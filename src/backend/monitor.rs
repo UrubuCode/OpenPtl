@@ -1,9 +1,9 @@
-//! The live strip of a session: CPU, memory, load, uptime, disk.
+//! The live strip of a session: CPU, memory, load, uptime and disks.
 //!
 //! Sampling is a side effect on the server (a small command, on a channel of
-//! its own, every few seconds), so it is opt-in per connection and decided
-//! ONCE, when the session opens: changing the setting reaches the next
-//! session, not the one already running.
+//! its own, every few seconds), so it is opt-in per connection. The setting is
+//! looked at again every [`RECHECK`] for each open session, so turning it on or
+//! off reaches a session that is already open, within a few seconds.
 //!
 //! One task per session, hung off the same signals the tunnels use: the
 //! session itself (the task holds only a `Weak`, so it can never keep a
@@ -12,104 +12,45 @@
 //! but its monitor does not come back by itself: a lock is the person saying
 //! "I am not here", and nothing should keep poking a server meanwhile.
 //!
-//! Nothing here writes to the journal. A server that cannot be sampled is the
-//! ordinary case (BSD, a router, a restricted shell), not an event.
+//! The history behind each sparkline lives here and nowhere else: [`HISTORY`]
+//! points per figure, in memory, gone with the session. Nothing here writes to
+//! the journal. A server that cannot be sampled is the ordinary case (BSD, a
+//! router, a restricted shell), not an event.
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, Weak};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
+use super::monitor_gauge::Gauge;
+pub use super::monitor_gauge::GaugeView;
 use super::sessions::{Redraw, SessionState, SharedSessions};
 use super::Backend;
 use crate::libs::cancel::CancelToken;
 use crate::libs::ssh::monitor::{cpu_between, CpuTicks, Reading, Sampled};
+use crate::libs::ssh::monitor_disks::Disk;
 use crate::libs::ssh::SshSession;
 
-/// Points kept per sparkline, and published to the interface.
-pub const HISTORY: usize = 24;
-/// How often the open sessions are checked for one that needs a monitor.
+/// How often the open sessions are visited.
 const SCAN: Duration = Duration::from_secs(2);
+/// How often a session's setting is read again. Reading it opens and decrypts
+/// a vault file, which is not worth doing every scan for a setting that
+/// changes by hand.
+const RECHECK: Duration = Duration::from_secs(300);
+/// How often the disks are asked for. They fill in minutes, not seconds.
+const DISK_EVERY: Duration = Duration::from_secs(60);
 /// Samples in a row that may fail before the monitor gives up and hides.
 const MAX_MISSES: u32 = 3;
 
-/// What the strip shows for one session. `None` is a figure that could not
-/// be read, and the interface shows it as nothing, never as zero.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct GaugeView {
-    pub session: String,
-    pub cpu: Option<f32>,
-    pub memory: Option<f32>,
-    pub swap: Option<f32>,
-    pub disk: Option<f32>,
-    pub load: Option<f32>,
-    pub uptime_seconds: Option<u64>,
-    /// Always [`HISTORY`] long, oldest first; `-1.0` marks "no reading yet".
-    pub cpu_history: Vec<f32>,
-    pub memory_history: Vec<f32>,
-}
-
-#[derive(Default)]
-struct Gauge {
-    cpu: Option<f32>,
-    memory: Option<f32>,
-    swap: Option<f32>,
-    disk: Option<f32>,
-    load: Option<f32>,
-    uptime_seconds: Option<u64>,
-    cpu_history: VecDeque<f32>,
-    memory_history: VecDeque<f32>,
-}
-
-impl Gauge {
-    fn absorb(&mut self, reading: &Reading, cpu: Option<f32>) {
-        self.cpu = cpu;
-        self.memory = reading.memory_percent;
-        self.swap = reading.swap_percent;
-        self.disk = reading.disk_percent;
-        self.load = reading.load;
-        self.uptime_seconds = reading.uptime_seconds;
-        push_bounded(&mut self.cpu_history, cpu);
-        push_bounded(&mut self.memory_history, reading.memory_percent);
-    }
-
-    fn view(&self, session: &str) -> GaugeView {
-        GaugeView {
-            session: session.to_string(),
-            cpu: self.cpu,
-            memory: self.memory,
-            swap: self.swap,
-            disk: self.disk,
-            load: self.load,
-            uptime_seconds: self.uptime_seconds,
-            cpu_history: padded(&self.cpu_history),
-            memory_history: padded(&self.memory_history),
-        }
-    }
-}
-
-/// A figure that was not read adds no point: a gap would be a lie in either
-/// direction, and a zero would be a worse one.
-fn push_bounded(history: &mut VecDeque<f32>, value: Option<f32>) {
-    let Some(value) = value else { return };
-    if history.len() == HISTORY {
-        history.pop_front();
-    }
-    history.push_back(value.clamp(0.0, 100.0));
-}
-
-/// Slint cannot build arrays in expressions, so the list is always the same
-/// length: the oldest slots are `-1` until enough samples have come in.
-fn padded(history: &VecDeque<f32>) -> Vec<f32> {
-    let missing = HISTORY.saturating_sub(history.len());
-    std::iter::repeat_n(-1.0, missing)
-        .chain(history.iter().copied())
-        .collect()
-}
-
 #[derive(Default)]
 struct State {
-    /// Sessions already decided about, whether or not they are monitored.
+    /// Sessions whose monitor was started while the setting is on. It stays
+    /// there after the task ends by itself (no `/proc`, a lock), so the next
+    /// visit does not start it again; turning the setting off forgets it.
     decided: HashSet<String>,
+    /// When each session's setting was last read.
+    checked: HashMap<String, Instant>,
+    /// Stops the task of a session whose setting went off.
+    running: HashMap<String, CancelToken>,
     gauges: HashMap<String, Gauge>,
 }
 
@@ -132,11 +73,28 @@ impl Monitors {
         self.changed.notify();
     }
 
-    fn clear(&self, id: &str) {
-        let had = self
-            .state
+    fn publish_disks(&self, id: &str, disks: &[Disk]) {
+        if let Ok(mut state) = self.state.lock() {
+            state
+                .gauges
+                .entry(id.to_string())
+                .or_default()
+                .absorb_disks(disks);
+        }
+        self.changed.notify();
+    }
+
+    fn has(&self, id: &str) -> bool {
+        self.state
             .lock()
-            .is_ok_and(|mut state| state.gauges.remove(id).is_some());
+            .is_ok_and(|state| state.gauges.contains_key(id))
+    }
+
+    fn clear(&self, id: &str) {
+        let had = self.state.lock().is_ok_and(|mut state| {
+            state.running.remove(id);
+            state.gauges.remove(id).is_some()
+        });
         if had {
             self.changed.notify();
         }
@@ -146,6 +104,8 @@ impl Monitors {
     fn retain(&self, open: &HashSet<String>) {
         let removed = self.state.lock().is_ok_and(|mut state| {
             state.decided.retain(|id| open.contains(id));
+            state.checked.retain(|id, _| open.contains(id));
+            state.running.retain(|id, _| open.contains(id));
             let before = state.gauges.len();
             state.gauges.retain(|id, _| open.contains(id));
             state.gauges.len() != before
@@ -155,11 +115,61 @@ impl Monitors {
         }
     }
 
-    /// Marks a session as decided; false when it already was.
-    fn decide(&self, id: &str) -> bool {
-        self.state
-            .lock()
-            .is_ok_and(|mut state| state.decided.insert(id.to_string()))
+    /// Whether this session's setting is due to be read again.
+    ///
+    /// Reading it means reading a vault file, so it happens when a session is
+    /// new or when somebody saved the connection -- not on a clock. Polling
+    /// every few seconds cost a decrypt per open session forever, including
+    /// the sessions with the monitor OFF, which is the default: a feature
+    /// nobody turned on must not cost anything.
+    ///
+    /// `RECHECK` stays as a slow backstop, in case a save happens somewhere
+    /// that forgets to call [`Monitors::recheck`].
+    fn due(&self, id: &str) -> bool {
+        self.state.lock().is_ok_and(|mut state| {
+            let due = state
+                .checked
+                .get(id)
+                .is_none_or(|at| at.elapsed() >= RECHECK);
+            if due {
+                state.checked.insert(id.to_string(), Instant::now());
+            }
+            due
+        })
+    }
+
+    /// Forgets when each session was last checked, so the next scan reads the
+    /// setting again. Called when a connection is saved.
+    pub(super) fn recheck(&self) {
+        if let Ok(mut state) = self.state.lock() {
+            state.checked.clear();
+        }
+    }
+
+    /// Marks a session as decided and remembers how to stop it; false when it
+    /// already was.
+    fn decide(&self, id: &str, stop: &CancelToken) -> bool {
+        self.state.lock().is_ok_and(|mut state| {
+            let fresh = state.decided.insert(id.to_string());
+            if fresh {
+                state.running.insert(id.to_string(), stop.clone());
+            }
+            fresh
+        })
+    }
+
+    /// The setting is off: ends the task, if any, and takes the strip away.
+    fn switch_off(&self, id: &str) {
+        let had = self.state.lock().is_ok_and(|mut state| {
+            state.decided.remove(id);
+            if let Some(stop) = state.running.remove(id) {
+                stop.cancel();
+            }
+            state.gauges.remove(id).is_some()
+        });
+        if had {
+            self.changed.notify();
+        }
     }
 
     fn views(&self) -> Vec<GaugeView> {
@@ -188,7 +198,8 @@ impl Backend {
         self.monitors.changed.set(callback);
     }
 
-    /// Starts a monitor for each session that opens with the setting on.
+    /// Starts a monitor for each session whose setting is on, and ends the
+    /// ones whose setting went off.
     pub(super) fn watch_sessions_for_monitor(&self) {
         let vault = Arc::clone(&self.vault);
         let sessions = Arc::clone(&self.sessions);
@@ -200,6 +211,9 @@ impl Backend {
                 let open = open_sessions(&sessions);
                 monitors.retain(&open.iter().map(|(id, _, _)| id.clone()).collect());
                 for (id, profile_id, session) in open {
+                    if !monitors.due(&id) {
+                        continue;
+                    }
                     // A locked vault cannot say what the setting is: look
                     // again next time rather than deciding "off".
                     let Some((options, lock)) = vault.lock().ok().and_then(|vault| {
@@ -210,7 +224,12 @@ impl Backend {
                     }) else {
                         continue;
                     };
-                    if !monitors.decide(&id) || !options.monitor {
+                    if !options.monitor {
+                        monitors.switch_off(&id);
+                        continue;
+                    }
+                    let stop = CancelToken::new();
+                    if !monitors.decide(&id, &stop) {
                         continue;
                     }
                     let task = Task {
@@ -218,6 +237,7 @@ impl Backend {
                         session,
                         interval: options.monitor_interval(),
                         lock,
+                        stop,
                         sessions: Arc::clone(&sessions),
                         monitors: monitors.clone(),
                     };
@@ -252,6 +272,8 @@ struct Task {
     session: Weak<SshSession>,
     interval: Duration,
     lock: CancelToken,
+    /// Cancelled when the setting goes off.
+    stop: CancelToken,
     sessions: SharedSessions,
     monitors: Monitors,
 }
@@ -260,16 +282,29 @@ impl Task {
     async fn run(self) {
         let mut previous: Option<CpuTicks> = None;
         let mut misses = 0;
+        let mut disks_at: Option<Instant> = None;
         // Whether the figures still on screen are worth keeping at the end.
         let mut keep = false;
         loop {
-            if self.lock.is_cancelled() || !self.still_open() {
+            if self.ended() || !self.still_open() {
                 break;
             }
             let Some(session) = self.session.upgrade() else {
                 break;
             };
             let sampled = session.sample(&self.lock).await;
+            // Disks ride along only when due, and a failure here is not a
+            // missed sample: a `df` that hangs must not take the CPU with it.
+            if matches!(sampled, Sampled::Read(_))
+                && disks_at.is_none_or(|at| at.elapsed() >= DISK_EVERY)
+            {
+                disks_at = Some(Instant::now());
+                if let Some(disks) = session.sample_disks(&self.lock).await {
+                    if !self.ended() {
+                        self.monitors.publish_disks(&self.id, &disks);
+                    }
+                }
+            }
             drop(session);
             match sampled {
                 Sampled::Read(reading) => {
@@ -279,14 +314,14 @@ impl Task {
                         .zip(previous)
                         .and_then(|(now, before)| cpu_between(before, now));
                     previous = reading.cpu;
-                    if !reading.is_empty() {
+                    if !reading.is_empty() && !self.ended() {
                         self.monitors.publish(&self.id, &reading, cpu);
                     }
                     // No `/proc` here, and there never will be: asking again
-                    // would only cost the server. The disk, if `df` answered,
-                    // stays as it was read.
+                    // would only cost the server. The disks, if `df` answered,
+                    // stay as they were read.
                     if !reading.has_proc() {
-                        keep = !reading.is_empty();
+                        keep = self.monitors.has(&self.id);
                         break;
                     }
                 }
@@ -299,12 +334,17 @@ impl Task {
             }
             tokio::select! {
                 () = self.lock.cancelled() => break,
+                () = self.stop.cancelled() => break,
                 () = tokio::time::sleep(self.interval) => {}
             }
         }
-        if !keep {
+        if !keep && !self.stop.is_cancelled() {
             self.monitors.clear(&self.id);
         }
+    }
+
+    fn ended(&self) -> bool {
+        self.lock.is_cancelled() || self.stop.is_cancelled()
     }
 
     fn still_open(&self) -> bool {
@@ -330,38 +370,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_history_is_always_the_same_length_and_never_grows() {
-        let mut gauge = Gauge::default();
-        assert_eq!(gauge.view("a").cpu_history.len(), HISTORY);
-        assert!(gauge.view("a").cpu_history.iter().all(|point| *point < 0.0));
-        for step in 0..100 {
-            let reading = Reading::default();
-            gauge.absorb(&reading, Some(step as f32 % 100.0));
-        }
-        let view = gauge.view("a");
-        assert_eq!(view.cpu_history.len(), HISTORY);
-        assert_eq!(gauge.cpu_history.len(), HISTORY);
-        assert_eq!(view.cpu_history[HISTORY - 1], 99.0);
-    }
-
-    /// A reading without a figure adds no point: not a zero.
-    #[test]
-    fn a_missing_figure_leaves_no_point() {
-        let mut gauge = Gauge::default();
-        gauge.absorb(&Reading::default(), None);
-        assert!(gauge.cpu_history.is_empty());
-        assert_eq!(gauge.view("a").cpu, None);
-    }
-
-    #[test]
-    fn a_figure_out_of_range_is_clamped_in_the_history() {
-        let mut history = VecDeque::new();
-        push_bounded(&mut history, Some(250.0));
-        push_bounded(&mut history, Some(-4.0));
-        assert_eq!(history, VecDeque::from([100.0, 0.0]));
-    }
-
-    #[test]
     fn uptime_uses_two_units_at_most() {
         assert_eq!(format_uptime(40), "40s");
         assert_eq!(format_uptime(12 * 60), "12m");
@@ -372,10 +380,36 @@ mod tests {
     #[test]
     fn a_session_is_decided_about_only_once() {
         let monitors = Monitors::default();
-        assert!(monitors.decide("a"));
-        assert!(!monitors.decide("a"));
+        let stop = CancelToken::new();
+        assert!(monitors.decide("a", &stop));
+        assert!(!monitors.decide("a", &stop));
         monitors.retain(&HashSet::new());
-        assert!(monitors.decide("a"));
+        assert!(monitors.decide("a", &stop));
+    }
+
+    /// Off and on again while the session stays open: the first task is
+    /// stopped, its strip goes, and a second one may start.
+    #[test]
+    fn turning_it_off_stops_the_task_and_allows_a_new_one() {
+        let monitors = Monitors::default();
+        let first = CancelToken::new();
+        assert!(monitors.decide("a", &first));
+        monitors.publish("a", &Reading::default(), Some(10.0));
+        monitors.switch_off("a");
+        assert!(first.is_cancelled());
+        assert!(monitors.views().is_empty());
+        let second = CancelToken::new();
+        assert!(monitors.decide("a", &second));
+        assert!(!second.is_cancelled());
+        // Off for a session that never had one is a no-op.
+        monitors.switch_off("never");
+    }
+
+    #[test]
+    fn the_setting_is_read_again_only_when_due() {
+        let monitors = Monitors::default();
+        assert!(monitors.due("a"));
+        assert!(!monitors.due("a"));
     }
 
     #[test]
