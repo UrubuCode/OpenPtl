@@ -1,0 +1,181 @@
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+import { MenuEntry } from "../models/menu.slint";
+import { UiIcon, Icons } from "./icon.slint";
+import { UiContextMenu } from "./context-menu.slint";
+
+export enum ActionTone { neutral, danger }
+
+/// A quiet action: an icon and a word on the page's own background.
+///
+/// `UiButton` is a filled, bordered box, and a row of those across the top of
+/// every page is what made the application read as a web form. This one draws
+/// no frame until the pointer is over it, so a toolbar is a line of words and
+/// not a line of boxes.
+///
+/// The root takes whatever height its row gives it and centres the face
+/// inside: a fixed-height child of a `HorizontalLayout` sits at the top of the
+/// row, and every caller would otherwise wrap it to centre it.
+export component ToolAction inherits Rectangle {
+    in property <string> label;
+    in property <image> icon;
+    in property <ActionTone> tone: ActionTone.neutral;
+    in property <bool> enabled: true;
+    /// A frame at rest too. For the one action in a strip that must be found
+    /// at a glance, like cutting an AI off.
+    in property <bool> outlined: false;
+    callback clicked();
+
+    property <bool> has-icon: root.icon.width > 0;
+    property <color> ink: !root.enabled ? Theme.text-muted
+        : root.tone == ActionTone.danger ? Theme.danger
+        : touch.has-hover ? Theme.text-primary
+        : Theme.text-secondary;
+
+    min-height: 28px;
+    horizontal-stretch: 0;
+    width: 2 * Theme.space-sm + caption.preferred-width
+        + (root.has-icon ? 14px + (root.label != "" ? 6px : 0px) : 0px);
+
+    face := Rectangle {
+        y: (parent.height - self.height) / 2;
+        height: 28px;
+        opacity: root.enabled ? 1.0 : 0.5;
+        border-radius: Theme.radius-sm;
+        border-width: root.outlined ? 1px : 0px;
+        border-color: root.tone == ActionTone.danger ? Theme.danger : Theme.border-strong;
+        background: !touch.has-hover || !root.enabled ? transparent
+            : root.tone == ActionTone.danger ? Theme.danger-surface
+            : Theme.surface-hover;
+        animate background { duration: Theme.motion-fast; }
+
+        if root.has-icon: UiIcon {
+            x: Theme.space-sm;
+            y: (parent.height - self.height) / 2;
+            width: 14px;
+            height: 14px;
+            source: root.icon;
+            tint: root.ink;
+        }
+        caption := Text {
+            x: Theme.space-sm + (root.has-icon ? 20px : 0px);
+            height: parent.height;
+            text: root.label;
+            vertical-alignment: center;
+            font-size: Type.label;
+            font-weight: Type.weight-medium;
+            color: root.ink;
+            animate color { duration: Theme.motion-fast; }
+        }
+        touch := TouchArea {
+            enabled: root.enabled;
+            mouse-cursor: MouseCursor.pointer;
+            clicked => { root.clicked(); }
+        }
+    }
+}
+
+/// "New X", with the other things that can be made behind a chevron.
+///
+/// Two targets in one frame: the word makes the usual thing in one click, the
+/// chevron lists the rest. A page with a single thing to make passes no
+/// `options` and gets no chevron - a menu of one entry is a click wasted.
+export component ToolNew inherits Rectangle {
+    in property <string> label;
+    in property <[MenuEntry]> options;
+    callback clicked();
+    /// The `id` of the entry picked from the menu.
+    callback chosen(string);
+
+    property <bool> has-menu: root.options.length > 0;
+    property <length> main-width: 30px + caption.preferred-width + Theme.space-md;
+    property <length> chevron-width: 26px;
+    property <length> inner-radius: Theme.radius-md - 1px;
+
+    min-height: 30px;
+    horizontal-stretch: 0;
+    width: root.main-width + (root.has-menu ? root.chevron-width + 1px : 1px);
+
+    face := Rectangle {
+        y: (parent.height - self.height) / 2;
+        height: 30px;
+        border-radius: Theme.radius-md;
+        border-width: 1px;
+        border-color: Theme.border-strong;
+        background: Theme.surface-inset;
+        clip: true;
+
+        Rectangle {
+            // One pixel in on every side but the seam, so the light under the
+            // pointer does not paint over the frame.
+            x: 1px;
+            y: 1px;
+            width: root.main-width - 1px;
+            height: parent.height - 2px;
+            border-top-left-radius: root.inner-radius;
+            border-bottom-left-radius: root.inner-radius;
+            border-top-right-radius: root.has-menu ? 0px : root.inner-radius;
+            border-bottom-right-radius: root.has-menu ? 0px : root.inner-radius;
+            background: main-touch.has-hover ? Theme.surface-hover : transparent;
+            animate background { duration: Theme.motion-fast; }
+
+            UiIcon {
+                x: 10px;
+                y: (parent.height - self.height) / 2;
+                width: 14px;
+                height: 14px;
+                source: Icons.plus;
+                tint: Theme.accent;
+            }
+            caption := Text {
+                x: 30px;
+                height: parent.height;
+                text: root.label;
+                vertical-alignment: center;
+                font-size: Type.label;
+                font-weight: Type.weight-medium;
+                color: Theme.text-primary;
+            }
+            main-touch := TouchArea {
+                mouse-cursor: MouseCursor.pointer;
+                clicked => { root.clicked(); }
+            }
+        }
+
+        if root.has-menu: Rectangle {
+            x: root.main-width;
+            width: 1px;
+            background: Theme.border-strong;
+        }
+        if root.has-menu: Rectangle {
+            x: root.main-width + 1px;
+            y: 1px;
+            width: root.chevron-width - 1px;
+            height: parent.height - 2px;
+            border-top-right-radius: root.inner-radius;
+            border-bottom-right-radius: root.inner-radius;
+            background: more-touch.has-hover ? Theme.surface-hover : transparent;
+            animate background { duration: Theme.motion-fast; }
+
+            UiIcon {
+                width: 14px;
+                height: 14px;
+                source: Icons.chevron-down;
+                tint: more-touch.has-hover ? Theme.text-primary : Theme.text-muted;
+            }
+            more-touch := TouchArea {
+                mouse-cursor: MouseCursor.pointer;
+                clicked => { menu.show(); }
+            }
+        }
+    }
+
+    // Under the frame, flush with its left edge, the way a select opens.
+    menu := UiContextMenu {
+        x: 0px;
+        y: face.y + face.height + Theme.space-xs;
+        width: 240px;
+        entries: root.options;
+        chosen(id) => { root.chosen(id); }
+    }
+}

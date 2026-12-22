@@ -3,100 +3,96 @@ import { LogRow } from "../models/log.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
-import { UiButton, ButtonTone } from "../components/button.slint";
+import { ToolAction } from "../components/tool-action.slint";
 import { UiIcon, Icons } from "../components/icon.slint";
-import { PageHeader } from "../patterns/page-header.slint";
+import { PageToolbar, PageBody, ToolbarNote } from "../patterns/page-toolbar.slint";
 
 
 /// Record of what the application did in this run. It is for understanding a
 /// connection failure without having to reproduce the problem with logging on.
 export component LogsPage inherits VerticalLayout {
-
-    padding: Theme.space-lg;
-    spacing: Theme.space-md;
-
-    HorizontalLayout {
-        PageHeader {
-            horizontal-stretch: 1;
-            title: @tr("Logs");
-            subtitle: @tr("Events from this run, newest to oldest.");
-        }
-        UiButton {
+    PageToolbar {
+        // Kept from the old subtitle because it is not a description: it
+        // says these lines do not outlive the run, and which end is newest.
+        ToolbarNote { text: @tr("Events from this run, newest to oldest."); }
+        ToolAction {
             label: @tr("Clear");
-            tone: ButtonTone.ghost;
             icon: Icons.trash;
+            enabled: LogStore.rows.length > 0;
             clicked => { LogStore.cleared(); }
         }
     }
 
-    if LogStore.rows.length == 0: Rectangle {
-        vertical-stretch: 1;
-        Text {
-            text: @tr("Nothing recorded yet.");
-            font-size: Type.body;
-            color: Theme.text-muted;
+    PageBody {
+        if LogStore.rows.length == 0: Rectangle {
+            vertical-stretch: 1;
+            Text {
+                text: @tr("Nothing recorded yet.");
+                font-size: Type.body;
+                color: Theme.text-muted;
+            }
         }
-    }
 
-    if LogStore.rows.length > 0: Rectangle {
-        vertical-stretch: 1;
-        background: Theme.surface;
-        border-radius: Theme.radius-lg;
-        border-width: 1px;
-        border-color: Theme.border;
-        clip: true;
+        if LogStore.rows.length > 0: Rectangle {
+            vertical-stretch: 1;
+            background: Theme.surface;
+            border-radius: Theme.radius-lg;
+            border-width: 1px;
+            border-color: Theme.border;
+            clip: true;
 
-        ScrollView {
-            VerticalLayout {
-                alignment: start;
+            ScrollView {
+                VerticalLayout {
+                    alignment: start;
 
-                for row in LogStore.rows: Rectangle {
-                    height: 30px;
-                    background: line-touch.has-hover ? Theme.surface-inset : transparent;
-                    animate background { duration: Theme.motion-fast; }
+                    for row in LogStore.rows: Rectangle {
+                        height: 30px;
+                        background: line-touch.has-hover ? Theme.surface-inset : transparent;
+                        animate background { duration: Theme.motion-fast; }
 
-                    HorizontalLayout {
-                        padding-left: Theme.space-md;
-                        padding-right: Theme.space-md;
-                        spacing: Theme.space-md;
+                        HorizontalLayout {
+                            padding-left: Theme.space-md;
+                            padding-right: Theme.space-md;
+                            spacing: Theme.space-md;
 
-                        Text {
-                            width: 72px;
-                            text: row.time;
-                            vertical-alignment: center;
-                            font-family: Type.mono-family;
-                            font-size: Type.caption;
-                            color: Theme.text-muted;
+                            Text {
+                                width: 72px;
+                                text: row.time;
+                                vertical-alignment: center;
+                                font-family: Type.mono-family;
+                                font-size: Type.caption;
+                                color: Theme.text-muted;
+                            }
+
+                            Text {
+                                width: 62px;
+                                // The level arrives as the identifier the journal writes, which is
+                                // English always: a log has to be readable by whoever
+                                // receives it. Only what is DRAWN is translated, and the
+                                // colour keeps matching on the identifier.
+                                text: row.level == "error" ? @tr("error")
+                                    : row.level == "warning" ? @tr("warning")
+                                    : @tr("info");
+                                vertical-alignment: center;
+                                font-size: Type.caption;
+                                font-weight: Type.weight-medium;
+                                color: row.level == "error" ? Theme.danger
+                                    : row.level == "warning" ? Theme.warning
+                                    : Theme.positive;
+                            }
+
+                            Text {
+                                horizontal-stretch: 1;
+                                text: row.message;
+                                vertical-alignment: center;
+                                font-size: Type.caption;
+                                color: Theme.text-secondary;
+                                overflow: elide;
+                            }
                         }
 
-                        Text {
-                            width: 62px;
-                            // The level arrives as the identifier the journal writes, which is
-                            // English always: a log has to be readable by whoever
-                            // receives it. Only what is DRAWN is translated, and the
-                            // colour keeps matching on the identifier.
-                            text: row.level == "error" ? @tr("error")
-                                : row.level == "warning" ? @tr("warning")
-                                : @tr("info");
-                            vertical-alignment: center;
-                            font-size: Type.caption;
-                            font-weight: Type.weight-medium;
-                            color: row.level == "error" ? Theme.danger
-                                : row.level == "warning" ? Theme.warning
-                                : Theme.positive;
-                        }
-
-                        Text {
-                            horizontal-stretch: 1;
-                            text: row.message;
-                            vertical-alignment: center;
-                            font-size: Type.caption;
-                            color: Theme.text-secondary;
-                            overflow: elide;
-                        }
+                        line-touch := TouchArea { }
                     }
-
-                    line-touch := TouchArea { }
                 }
             }
         }

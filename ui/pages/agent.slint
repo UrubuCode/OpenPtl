@@ -2,14 +2,15 @@ import { ScrollView } from "std-widgets.slint";
 import { AgentStore, AgentServerRow, AgentEventRow } from "../state/agent.slint";
 import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
-import { UiButton, ButtonTone } from "../components/button.slint";
+import { ToolAction, ActionTone } from "../components/tool-action.slint";
 import { UiCard } from "../components/card.slint";
 import { UiToggle } from "../components/toggle.slint";
 import { Icons } from "../components/icon.slint";
-import { PageHeader } from "../patterns/page-header.slint";
+import { PageToolbar, PageBody, ToolbarSpacer, ToolbarStatus } from "../patterns/page-toolbar.slint";
 import { ListPanel } from "../patterns/list-panel.slint";
 import { TabBar, TabContent } from "../patterns/tab-bar.slint";
-import { SectionCard, UiAlert, AlertTone } from "../patterns/section-card.slint";
+import { UiAlert, AlertTone } from "../patterns/section-card.slint";
+import { SettingsGroup, SettingRow, SettingToggle } from "../patterns/setting-row.slint";
 
 component Hint inherits Text {
     font-size: Type.caption;
@@ -27,6 +28,8 @@ component Mono inherits Text {
 component ServerLine inherits HorizontalLayout {
     in property <AgentServerRow> data;
 
+    padding-top: Theme.space-sm;
+    padding-bottom: Theme.space-sm;
     spacing: Theme.space-lg;
 
     VerticalLayout {
@@ -68,11 +71,10 @@ component EventCard inherits UiCard {
             spacing: Theme.space-md;
             Hint {
                 horizontal-stretch: 1;
+                vertical-alignment: center;
                 text: root.data.time + "  ·  " + root.data.server + "  ·  " + root.data.agent;
             }
-            if root.data.output != "": UiButton {
-                compact: true;
-                tone: ButtonTone.ghost;
+            if root.data.output != "": ToolAction {
                 label: root.expanded ? @tr("Hide output") : @tr("Show output");
                 clicked => { root.expanded = !root.expanded; }
             }
@@ -89,114 +91,141 @@ component EventCard inherits UiCard {
 /// Use of the servers by an AI, through MCP.
 export component AgentPage inherits VerticalLayout {
     property <int> tab: 0;
-
-    padding: Theme.space-lg;
-    spacing: Theme.space-lg;
+    property <bool> connected: AgentStore.connected != "";
 
     init => { AgentStore.refresh-requested(); }
 
-    HorizontalLayout {
-        PageHeader {
-            horizontal-stretch: 1;
-            title: @tr("AI");
-            subtitle: AgentStore.connected != "" ? @tr("Connected now to: {}", AgentStore.connected)
+    // The state and the way to cut it are in the strip, not in the page: the
+    // strip does not scroll and is the same on both tabs. As the first row
+    // of "Permissions" they would have scrolled away, and been absent while
+    // reading "Activity" - which is where someone is when they decide to cut.
+    PageToolbar {
+        TabBar {
+            width: 300px;
+            height: 30px;
+            horizontal-stretch: 0;
+            tabs: [@tr("Permissions"), @tr("Activity")];
+            icons: [Icons.security, Icons.logs];
+            current <=> root.tab;
+        }
+        ToolbarSpacer { }
+        ToolbarStatus {
+            text: root.connected ? @tr("Connected now to: {}", AgentStore.connected)
                 : AgentStore.enabled ? @tr("On. No AI connected.")
                 : @tr("Off. No AI uses your servers.");
+            colour: root.connected ? Theme.warning
+                : AgentStore.enabled ? Theme.positive
+                : Theme.text-muted;
         }
-        if AgentStore.connected != "": UiButton {
+        // Outlined, unlike every other action in a strip: it only exists
+        // while an AI is connected, and it has to be found without reading.
+        if root.connected: ToolAction {
             label: @tr("Cut off access");
-            tone: ButtonTone.danger;
             icon: Icons.close;
+            tone: ActionTone.danger;
+            outlined: true;
             clicked => { AgentStore.cut-requested(); }
         }
     }
 
-    TabBar {
-        tabs: [@tr("Permissions"), @tr("Activity")];
-        icons: [Icons.security, Icons.logs];
-        current <=> root.tab;
-    }
+    PageBody {
+        if AgentStore.error != "": Text {
+            text: AgentStore.error;
+            font-size: Type.label;
+            color: Theme.danger;
+            wrap: word-wrap;
+        }
 
-    if AgentStore.error != "": Text {
-        text: AgentStore.error;
-        font-size: Type.label;
-        color: Theme.danger;
-        wrap: word-wrap;
-    }
+        if root.tab == 0: ScrollView {
+            vertical-stretch: 1;
 
-    if root.tab == 0: ScrollView {
-        vertical-stretch: 1;
+            TabContent {
+                alignment: start;
+                padding-top: 0px;
+                spacing: Theme.space-lg;
 
-        TabContent {
-            alignment: start;
+                SettingsGroup {
+                    label: @tr("Use by AI");
 
-            SectionCard {
-                title: @tr("Use by AI");
-                icon: Icons.terminal;
-
-                UiToggle {
-                    label: @tr("Allow an AI to use the servers released below");
-                    checked: AgentStore.enabled;
-                    toggled => { AgentStore.enabled-changed(!AgentStore.enabled); }
-                }
-                Hint { text: @tr("It never receives a password or a key: OpenPtl connects and returns only the result. It applies on this computer and while the vault is open."); }
-                UiAlert {
-                    tone: AlertTone.warning;
-                    icon: Icons.warning;
-                    title: @tr("Whatever shows up in the output goes to the AI provider");
-                    message: @tr("A “cat .env” hands over the file's content, and text on the server may try to trick the AI. Read the commands and prefer a user with limited access.");
-                }
-            }
-
-            SectionCard {
-                title: @tr("Organize connections");
-                icon: Icons.group;
-
-                UiToggle {
-                    label: @tr("Allow the AI to organize this vault's connections");
-                    enabled: AgentStore.enabled;
-                    checked: AgentStore.manage;
-                    toggled => { AgentStore.manage-changed(!AgentStore.manage); }
-                }
-                Hint { text: @tr("Create, edit, move, delete, group and import from Termius. It sees the name, address and user of every connection, but never a password or key. Every change asks for your confirmation."); }
-            }
-
-            SectionCard {
-                title: @tr("Servers");
-                icon: Icons.server;
-
-                if AgentStore.servers.length == 0: Hint { text: @tr("No SSH connection in the vault."); }
-                for row in AgentStore.servers: ServerLine { data: row; }
-            }
-
-            SectionCard {
-                title: @tr("Register with the AI");
-                icon: Icons.key;
-
-                Hint { text: @tr("Claude Code: run once in the terminal. After updating OpenPtl, you may need to repeat it."); }
-                HorizontalLayout {
-                    spacing: Theme.space-md;
-                    Mono {
-                        horizontal-stretch: 1;
-                        vertical-alignment: center;
-                        text: AgentStore.register-command;
+                    SettingToggle {
+                        icon: Icons.terminal;
+                        title: @tr("Allow an AI to use the servers released below");
+                        hint: @tr("It never receives a password or a key: OpenPtl connects and returns only the result. It applies on this computer and while the vault is open.");
+                        checked: AgentStore.enabled;
+                        last: true;
+                        toggled(on) => { AgentStore.enabled-changed(on); }
                     }
-                    UiButton {
-                        label: @tr("Copy");
-                        tone: ButtonTone.neutral;
-                        clicked => { AgentStore.register-copied(); }
+                    VerticalLayout {
+                        padding-bottom: Theme.space-md;
+                        UiAlert {
+                            tone: AlertTone.warning;
+                            icon: Icons.warning;
+                            title: @tr("Whatever shows up in the output goes to the AI provider");
+                            message: @tr("A “cat .env” hands over the file's content, and text on the server may try to trick the AI. Read the commands and prefer a user with limited access.");
+                        }
                     }
                 }
-                Hint { text: @tr("Other AIs: register an MCP server of type stdio with this same program and the argument mcp."); }
+
+                SettingsGroup {
+                    label: @tr("Organize connections");
+
+                    SettingToggle {
+                        icon: Icons.group;
+                        title: @tr("Allow the AI to organize this vault's connections");
+                        hint: @tr("Create, edit, move, delete, group and import from Termius. It sees the name, address and user of every connection, but never a password or key. Every change asks for your confirmation.");
+                        enabled: AgentStore.enabled;
+                        checked: AgentStore.manage;
+                        last: true;
+                        toggled(on) => { AgentStore.manage-changed(on); }
+                    }
+                }
+
+                SettingsGroup {
+                    label: @tr("Servers");
+
+                    if AgentStore.servers.length == 0: VerticalLayout {
+                        padding-top: Theme.space-md;
+                        padding-bottom: Theme.space-md;
+                        Hint { text: @tr("No SSH connection in the vault."); }
+                    }
+                    for row in AgentStore.servers: ServerLine { data: row; }
+                }
+
+                SettingsGroup {
+                    label: @tr("Register with the AI");
+
+                    // Stacked: a command line does not fit a 220px column.
+                    SettingRow {
+                        stacked: true;
+                        icon: Icons.key;
+                        hint: @tr("Claude Code: run once in the terminal. After updating OpenPtl, you may need to repeat it.");
+
+                        Mono {
+                            horizontal-stretch: 1;
+                            vertical-alignment: center;
+                            text: AgentStore.register-command;
+                        }
+                        ToolAction {
+                            label: @tr("Copy");
+                            icon: Icons.paste;
+                            clicked => { AgentStore.register-copied(); }
+                        }
+                    }
+                    VerticalLayout {
+                        padding-top: Theme.space-md;
+                        padding-bottom: Theme.space-md;
+                        Hint { text: @tr("Other AIs: register an MCP server of type stdio with this same program and the argument mcp."); }
+                    }
+                }
             }
         }
-    }
 
-    if root.tab == 1: ListPanel {
-        vertical-stretch: 1;
-        empty: AgentStore.events.length == 0;
-        empty-message: @tr("Nothing yet. What the AI does shows up here until the vault locks.");
+        if root.tab == 1: ListPanel {
+            vertical-stretch: 1;
+            empty: AgentStore.events.length == 0;
+            empty-message: @tr("Nothing yet. What the AI does shows up here until the vault locks.");
 
-        for row in AgentStore.events: EventCard { data: row; }
+            for row in AgentStore.events: EventCard { data: row; }
+        }
     }
 }

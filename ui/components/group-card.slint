@@ -64,30 +64,3 @@ export component GroupCard inherits UiCard {
         }
     }
 }
-
-
-/// One step of the path. The last is where you are, and leads nowhere.
-export component PathStep inherits Rectangle {
-    in property <string> label;
-    in property <bool> last;
-    callback clicked();
-
-    horizontal-stretch: 0;
-    width: caption.preferred-width + 2 * Theme.space-sm;
-    height: 26px;
-    border-radius: Theme.radius-sm;
-    background: touch.has-hover && !root.last ? Theme.surface-hover : transparent;
-
-    caption := Text {
-        text: root.label;
-        vertical-alignment: center;
-        font-size: Type.body;
-        font-weight: root.last ? Type.weight-semibold : Type.weight-regular;
-        color: root.last ? Theme.text-primary : Theme.text-secondary;
-    }
-    touch := TouchArea {
-        enabled: !root.last;
-        mouse-cursor: root.last ? MouseCursor.default : MouseCursor.pointer;
-        clicked => { root.clicked(); }
-    }
-}

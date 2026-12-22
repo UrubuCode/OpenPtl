@@ -17,7 +17,9 @@ import { UiButton, ButtonTone } from "../components/button.slint";
 import { UiField } from "../components/field.slint";
 import { UiToggle } from "../components/toggle.slint";
 import { UiIcon, Icons } from "../components/icon.slint";
-import { PageHeader } from "../patterns/page-header.slint";
+import { ShellStore } from "../state/shell.slint";
+import { PageToolbar, PageBody } from "../patterns/page-toolbar.slint";
+import { SettingLink, RowTone } from "../patterns/setting-row.slint";
 import { TabBar, TabContent } from "../patterns/tab-bar.slint";
 import { SectionCard, UiAlert, AlertTone } from "../patterns/section-card.slint";
 import { AppearanceSection, LanguageSection, EditorSection } from "../patterns/appearance-section.slint";
@@ -25,8 +27,6 @@ import { ControlsTab } from "../patterns/controls-section.slint";
 import { ShortcutStore } from "../state/shortcuts.slint";
 
 export component SettingsPage inherits VerticalLayout {
-    in property <string> version;
-
     // Reseeded on a new draft: writing a field destroys the binding, so this
     // page kept the PREVIOUS vault's edits after a switch. `source` is bound.
     property <SettingsDraft> source: SettingsStore.draft;
@@ -34,217 +34,208 @@ export component SettingsPage inherits VerticalLayout {
     property <SettingsDraft> edited: SettingsStore.draft;
     property <int> tab: 0;
 
-    padding: Theme.space-lg;
-    spacing: Theme.space-md;
-
-    PageHeader {
-        title: @tr("Settings");
-        subtitle: root.tab == 0 ? @tr("Application")
-            : root.tab == 1 ? @tr("Terminal")
-            : root.tab == 2 ? @tr("Controls")
-            : root.tab == 3 ? @tr("Updates")
-            : @tr("Security");
+    // The tabs ARE the strip. The title above them said "Settings" under a
+    // sidebar item that says "Settings", and its subtitle repeated the tab.
+    PageToolbar {
+        TabBar {
+            height: 30px;
+            tabs: [@tr("Application"), @tr("Terminal"), @tr("Controls"), @tr("Updates"), @tr("Security")];
+            icons: [Icons.app, Icons.terminal, Icons.keychain, Icons.reload, Icons.security];
+            current <=> root.tab;
+        }
     }
 
-    TabBar {
-        tabs: [@tr("Application"), @tr("Terminal"), @tr("Controls"), @tr("Updates"), @tr("Security")];
-        icons: [Icons.app, Icons.terminal, Icons.keychain, Icons.reload, Icons.security];
-        current <=> root.tab;
-    }
+    PageBody {
+        spacing: Theme.space-md;
 
-    ScrollView {
-        vertical-stretch: 1;
+        ScrollView {
+            vertical-stretch: 1;
 
-        // `TabContent` gives the same breathing room and the same control
-        // separation the keychain form uses: two screens with tabs must look
-        // like the same thing.
-        TabContent {
-            current: root.tab;
-            alignment: start;
+            // `TabContent` gives the same breathing room and the same control
+            // separation the keychain form uses: two screens with tabs must look
+            // like the same thing.
+            TabContent {
+                padding-top: 0px;
+                current: root.tab;
+                alignment: start;
 
-            if root.tab == 0: SectionCard {
-                title: @tr("Connection");
-                icon: Icons.connections;
+                if root.tab == 0: SectionCard {
+                    title: @tr("Connection");
+                    icon: Icons.connections;
 
-                UiToggle {
-                    label: @tr("Reconnect automatically when the session is lost");
-                    checked <=> root.edited.auto-reconnect-enabled;
-                }
-                UiField {
-                    label: @tr("Wait before reconnecting (seconds)");
-                    placeholder: "5";
-                    enabled: root.edited.auto-reconnect-enabled;
-                    value <=> root.edited.reconnect-delay-seconds;
-                }
-            }
-
-            if root.tab == 0: SectionCard {
-                title: @tr("Appearance");
-                icon: Icons.app;
-
-                AppearanceSection { }
-
-                LanguageSection { }
-                EditorSection { }
-            }
-
-            if root.tab == 0: SectionCard {
-                title: @tr("Import");
-                icon: Icons.download;
-
-                ImportSection { }
-            }
-
-            // Both in one card: they are the same decision — starting a list
-            // over from scratch — and each section already says which list is its own.
-            if root.tab == 0: SectionCard {
-                title: @tr("Clear");
-                icon: Icons.trash;
-
-                ClearSection { }
-                ClearLoginsSection { }
-            }
-
-            if root.tab == 1: SectionCard {
-                title: @tr("Terminal");
-                icon: Icons.terminal;
-
-                UiToggle {
-                    label: @tr("Copy on select");
-                    checked <=> root.edited.terminal-copy-on-select;
-                }
-                UiToggle {
-                    label: @tr("Paste with right click");
-                    checked <=> root.edited.terminal-right-click-paste;
-                }
-                UiToggle {
-                    label: @tr("Ctrl+Shift shortcuts");
-                    checked <=> root.edited.terminal-ctrl-shift-shortcuts;
-                }
-            }
-            if root.tab == 2: ControlsTab { }
-            if root.tab == 3: SectionCard {
-                title: @tr("Updates");
-                icon: Icons.reload;
-
-                Text {
-                    text: @tr("Installed version: {}", root.version);
-                    font-size: Type.body;
-                    color: Theme.text-secondary;
-                }
-                UiToggle {
-                    label: @tr("Receive test versions (canary)");
-                    checked: UpdateStore.canary;
-                    toggled => { UpdateStore.channel-changed(!UpdateStore.canary); }
-                }
-                if UpdateStore.status != "": Text {
-                    text: UpdateStore.status;
-                    font-size: Type.caption;
-                    color: Theme.text-muted;
-                    wrap: word-wrap;
-                }
-                HorizontalLayout {
-                    spacing: Theme.space-sm;
-                    alignment: start;
-                    UiButton {
-                        label: @tr("Check for updates");
-                        icon: Icons.reload;
-                        clicked => { UpdateStore.check-requested(); }
+                    UiToggle {
+                        label: @tr("Reconnect automatically when the session is lost");
+                        checked <=> root.edited.auto-reconnect-enabled;
                     }
-                    UiButton {
-                        label: @tr("Download");
-                        tone: ButtonTone.primary;
-                        icon: Icons.download;
-                        clicked => { UpdateStore.download-requested(); }
-                    }
-                    if UpdateStore.ready: UiButton {
-                        label: @tr("Open installer");
-                        tone: ButtonTone.primary;
-                        clicked => { UpdateStore.install-requested(); }
+                    UiField {
+                        label: @tr("Wait before reconnecting (seconds)");
+                        placeholder: "5";
+                        enabled: root.edited.auto-reconnect-enabled;
+                        value <=> root.edited.reconnect-delay-seconds;
                     }
                 }
-            }
 
-            if root.tab == 4: SectionCard {
-                title: @tr("Security");
-                icon: Icons.security;
+                if root.tab == 0: SectionCard {
+                    title: @tr("Appearance");
+                    icon: Icons.app;
 
-                UiAlert {
-                    tone: AlertTone.danger;
-                    icon: Icons.warning;
-                    title: @tr("Critical encryption warning");
-                    message: @tr("The master password controls all of OpenPtl's local encryption. Changing it re-encrypts the application's current data.");
+                    AppearanceSection { }
+
+                    LanguageSection { }
+                    EditorSection { }
                 }
 
-                Text {
-                    text: @tr("Change master password");
-                    font-size: Type.body;
-                    font-weight: Type.weight-semibold;
-                    color: Theme.text-primary;
-                }
-                Text {
-                    text: @tr("Set a new strong password. The current password is required to confirm the change.");
-                    font-size: Type.caption;
-                    color: Theme.text-muted;
-                    wrap: word-wrap;
+                if root.tab == 0: SectionCard {
+                    title: @tr("Import");
+                    icon: Icons.download;
+
+                    ImportSection { }
                 }
 
-                MasterPasswordForm { }
+                // Both in one card: they are the same decision — starting a list
+                // over from scratch — and each section already says which list is its own.
+                if root.tab == 0: SectionCard {
+                    title: @tr("Clear");
+                    icon: Icons.trash;
 
-                Rectangle { height: 1px; background: Theme.border; }
+                    ClearSection { }
+                    ClearLoginsSection { }
+                }
 
-                LedgerSection { }
+                if root.tab == 1: SectionCard {
+                    title: @tr("Terminal");
+                    icon: Icons.terminal;
 
-                Rectangle { height: 1px; background: Theme.border; }
-
-                BrowserSection { }
-
-                Rectangle { height: 1px; background: Theme.border; }
-
-                LockSection { edited <=> root.edited; }
-
-                HorizontalLayout {
-                    spacing: Theme.space-md;
-                    alignment: start;
+                    UiToggle {
+                        label: @tr("Copy on select");
+                        checked <=> root.edited.terminal-copy-on-select;
+                    }
+                    UiToggle {
+                        label: @tr("Paste with right click");
+                        checked <=> root.edited.terminal-right-click-paste;
+                    }
+                    UiToggle {
+                        label: @tr("Ctrl+Shift shortcuts");
+                        checked <=> root.edited.terminal-ctrl-shift-shortcuts;
+                    }
+                }
+                if root.tab == 2: ControlsTab { }
+                if root.tab == 3: SectionCard {
+                    title: @tr("Updates");
+                    icon: Icons.reload;
 
                     Text {
-                        vertical-alignment: center;
-                        text: @tr("Connections: {} · Keychain: {} · Known hosts: {}",
-                            ConnectionStore.total, KeychainStore.rows.length,
-                            KnownHostsStore.rows.length);
+                        text: @tr("Installed version: {}", ShellStore.version);
+                        font-size: Type.body;
+                        color: Theme.text-secondary;
+                    }
+                    UiToggle {
+                        label: @tr("Receive test versions (canary)");
+                        checked: UpdateStore.canary;
+                        toggled => { UpdateStore.channel-changed(!UpdateStore.canary); }
+                    }
+                    if UpdateStore.status != "": Text {
+                        text: UpdateStore.status;
                         font-size: Type.caption;
                         color: Theme.text-muted;
+                        wrap: word-wrap;
+                    }
+                    HorizontalLayout {
+                        spacing: Theme.space-sm;
+                        alignment: start;
+                        UiButton {
+                            label: @tr("Check for updates");
+                            icon: Icons.reload;
+                            clicked => { UpdateStore.check-requested(); }
+                        }
+                        UiButton {
+                            label: @tr("Download");
+                            tone: ButtonTone.primary;
+                            icon: Icons.download;
+                            clicked => { UpdateStore.download-requested(); }
+                        }
+                        if UpdateStore.ready: UiButton {
+                            label: @tr("Open installer");
+                            tone: ButtonTone.primary;
+                            clicked => { UpdateStore.install-requested(); }
+                        }
+                    }
+                }
+
+                if root.tab == 4: SectionCard {
+                    title: @tr("Security");
+                    icon: Icons.security;
+
+                    UiAlert {
+                        tone: AlertTone.danger;
+                        icon: Icons.warning;
+                        title: @tr("Critical encryption warning");
+                        message: @tr("The master password controls all of OpenPtl's local encryption. Changing it re-encrypts the application's current data.");
                     }
 
-                    Rectangle { horizontal-stretch: 1; }
+                    Text {
+                        text: @tr("Change master password");
+                        font-size: Type.body;
+                        font-weight: Type.weight-semibold;
+                        color: Theme.text-primary;
+                    }
+                    Text {
+                        text: @tr("Set a new strong password. The current password is required to confirm the change.");
+                        font-size: Type.caption;
+                        color: Theme.text-muted;
+                        wrap: word-wrap;
+                    }
 
-                    UiButton {
-                        label: @tr("Lock now");
-                        tone: ButtonTone.danger;
+                    MasterPasswordForm { }
+
+                    Rectangle { height: 1px; background: Theme.border; }
+
+                    LedgerSection { }
+
+                    Rectangle { height: 1px; background: Theme.border; }
+
+                    BrowserSection { }
+
+                    Rectangle { height: 1px; background: Theme.border; }
+
+                    LockSection { edited <=> root.edited; }
+
+                    Rectangle { height: 1px; background: Theme.border; }
+
+                    // A red row at the end of the group, not a red box: the
+                    // counts say what locking puts away.
+                    SettingLink {
+                        action: true;
+                        last: true;
+                        tone: RowTone.danger;
                         icon: Icons.lock;
+                        title: @tr("Lock now");
+                        hint: @tr("Connections: {} · Keychain: {} · Known hosts: {}",
+                            ConnectionStore.total, KeychainStore.rows.length,
+                            KnownHostsStore.rows.length);
                         clicked => { SettingsStore.lock-requested(); }
                     }
                 }
             }
         }
-    }
 
-    HorizontalLayout {
-        spacing: Theme.space-md;
-        alignment: end;
-        vertical-stretch: 0;
+        HorizontalLayout {
+            spacing: Theme.space-md;
+            alignment: end;
+            vertical-stretch: 0;
 
-        if SettingsStore.message != "": Text {
-            text: SettingsStore.message;
-            vertical-alignment: center;
-            font-size: Type.label;
-            color: Theme.text-muted;
-        }
-        UiButton {
-            label: @tr("Save");
-            tone: ButtonTone.primary;
-            icon: Icons.save;
-            clicked => { SettingsStore.saved(root.edited); }
+            if SettingsStore.message != "": Text {
+                text: SettingsStore.message;
+                vertical-alignment: center;
+                font-size: Type.label;
+                color: Theme.text-muted;
+            }
+            UiButton {
+                label: @tr("Save");
+                tone: ButtonTone.primary;
+                icon: Icons.save;
+                clicked => { SettingsStore.saved(root.edited); }
+            }
         }
     }
 }

@@ -1,0 +1,81 @@
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+import { UiIcon, Icons } from "../components/icon.slint";
+
+/// Going one level in and coming back: an arrow and the path walked so far.
+///
+/// A list of nine sections does not fit in a narrow panel, and flattening
+/// them into one long scroll hides half of what it holds. Entering a level
+/// at a time needs exactly two things to stay findable - how to go back, and
+/// where this is - and this is both. The connection groups already walked a
+/// path this way; it is the same component now.
+
+/// One step of the path. The last is where you are, and leads nowhere.
+export component TrailStep inherits HorizontalLayout {
+    in property <string> label;
+    /// The first step draws no separator before itself.
+    in property <bool> first;
+    in property <bool> last;
+    callback clicked();
+
+    horizontal-stretch: 0;
+    spacing: Theme.space-xs;
+
+    if !root.first: Text {
+        text: "/";
+        vertical-alignment: center;
+        font-size: Type.body;
+        color: Theme.text-muted;
+    }
+
+    Rectangle {
+        width: caption.preferred-width + 2 * Theme.space-sm;
+        min-height: 26px;
+        border-radius: Theme.radius-sm;
+        background: touch.has-hover && !root.last ? Theme.surface-hover : transparent;
+
+        caption := Text {
+            text: root.label;
+            vertical-alignment: center;
+            font-size: Type.body;
+            font-weight: root.last ? Type.weight-semibold : Type.weight-regular;
+            color: root.last ? Theme.text-primary : Theme.text-secondary;
+        }
+        touch := TouchArea {
+            enabled: !root.last;
+            mouse-cursor: root.last ? MouseCursor.default : MouseCursor.pointer;
+            clicked => { root.clicked(); }
+        }
+    }
+}
+
+/// The back arrow, then the steps given as children.
+export component DrillTrail inherits HorizontalLayout {
+    callback back();
+
+    horizontal-stretch: 0;
+    height: 30px;
+    spacing: Theme.space-xs;
+
+    Rectangle {
+        width: 28px;
+        border-radius: Theme.radius-sm;
+        background: back-touch.has-hover ? Theme.surface-hover : transparent;
+        animate background { duration: Theme.motion-fast; }
+
+        // Only a down chevron exists in the asset set; turned, it points back.
+        UiIcon {
+            width: 16px;
+            height: 16px;
+            source: Icons.chevron-down;
+            transform-rotation: 90deg;
+            tint: back-touch.has-hover ? Theme.text-primary : Theme.text-secondary;
+        }
+        back-touch := TouchArea {
+            mouse-cursor: MouseCursor.pointer;
+            clicked => { root.back(); }
+        }
+    }
+
+    @children
+}

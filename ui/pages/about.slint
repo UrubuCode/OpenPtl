@@ -1,52 +1,62 @@
+import { ShellStore } from "../state/shell.slint";
 import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
-import { UiCard } from "../components/card.slint";
-import { PageHeader } from "../patterns/page-header.slint";
+import { Icons } from "../components/icon.slint";
+import { PageBody } from "../patterns/page-toolbar.slint";
+import { SettingsGroup, SettingRow } from "../patterns/setting-row.slint";
 
-component AboutRow inherits HorizontalLayout {
-    in property <string> label;
-    in property <string> value;
-
-    spacing: Theme.space-md;
-
-    Text {
-        width: 140px;
-        text: root.label;
-        font-size: Type.body;
-        color: Theme.text-muted;
-    }
-    Text {
-        text: root.value;
-        font-size: Type.body;
-        color: Theme.text-primary;
-        overflow: elide;
-    }
+/// What a row of this page states. Right-aligned in the control column, the
+/// way a settings screen shows a value that cannot be changed.
+component Fact inherits Text {
+    horizontal-alignment: right;
+    vertical-alignment: center;
+    font-size: Type.body;
+    color: Theme.text-secondary;
+    overflow: elide;
 }
 
-export component AboutPage inherits VerticalLayout {
-    in property <string> version;
-    in property <string> storage-path;
-
-    padding: Theme.space-lg;
-    spacing: Theme.space-lg;
+/// What is running and where it keeps its data.
+///
+/// No strip at the top: there is nothing to do here, and an empty strip is
+/// the furniture the title was. The values are read from `ShellStore` rather
+/// than taken as properties - nobody was passing them, so the version and
+/// the storage path were drawn empty.
+export component AboutPage inherits PageBody {
     alignment: start;
 
-    PageHeader {
-        title: @tr("About");
-        subtitle: @tr("Native manager for SSH and SFTP connections.");
-    }
+    SettingsGroup {
+        label: "OpenPtl";
 
-    UiCard {
-        height: rows.min-height;
-
-        rows := VerticalLayout {
-            padding: Theme.space-lg;
-            spacing: Theme.space-md;
-
-            AboutRow { label: @tr("Version"); value: root.version; }
-            AboutRow { label: @tr("Interface"); value: "Slint"; }
-            AboutRow { label: @tr("Protocols"); value: "SSH · SFTP"; }
-            AboutRow { label: @tr("Storage"); value: root.storage-path; }
+        SettingRow {
+            icon: Icons.about;
+            title: @tr("Version");
+            Fact { text: ShellStore.version; }
+        }
+        SettingRow {
+            icon: Icons.app;
+            title: @tr("Interface");
+            Fact { text: "Slint"; }
+        }
+        SettingRow {
+            icon: Icons.connections;
+            title: @tr("Protocols");
+            Fact { text: "SSH · SFTP"; }
+        }
+        // Stacked: a path is longer than the control column, and cut short
+        // it is the one value on this page nobody could use.
+        SettingRow {
+            stacked: true;
+            last: true;
+            icon: Icons.folder;
+            title: @tr("Storage");
+            Text {
+                horizontal-stretch: 1;
+                text: ShellStore.storage-path;
+                font-family: Type.mono-family;
+                font-size: Type.caption;
+                color: Theme.text-secondary;
+                wrap: char-wrap;
+            }
         }
     }
 }

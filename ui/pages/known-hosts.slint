@@ -5,7 +5,7 @@ import { KnownHostRow } from "../models/session.slint";
 import { UiButton, ButtonTone } from "../components/button.slint";
 import { UiCard } from "../components/card.slint";
 import { UiIcon, Icons } from "../components/icon.slint";
-import { PageHeader } from "../patterns/page-header.slint";
+import { PageToolbar, PageBody, ToolbarNote } from "../patterns/page-toolbar.slint";
 import { CardGrid, CardRow } from "../patterns/card-grid.slint";
 import { Modal } from "../patterns/modal.slint";
 
@@ -94,42 +94,46 @@ component KnownHostCard inherits UiCard {
 }
 
 export component KnownHostsPage inherits VerticalLayout {
-
-    padding: Theme.space-lg;
-    spacing: Theme.space-lg;
-
-    PageHeader {
-        title: @tr("Known hosts");
-        subtitle: @tr("Servers whose fingerprint you have already confirmed. Revoking requires a new confirmation on the next connection.");
+    // Nothing is made on this page - a host gets here by being confirmed in
+    // a connection - so the strip holds the one thing to know before using
+    // the only action there is. The icon on a card is a bin, and a bin says
+    // "gone"; this says what revoking actually does.
+    PageToolbar {
+        ToolbarNote {
+            text: @tr("Revoking a host asks you to confirm its fingerprint again on the next connection.");
+        }
     }
 
-    if KnownHostsStore.message != "": Text {
-        text: KnownHostsStore.message;
-        font-size: Type.caption;
-        color: Theme.danger;
-        wrap: word-wrap;
-    }
+    PageBody {
+        if KnownHostsStore.message != "": Text {
+            text: KnownHostsStore.message;
+            font-size: Type.caption;
+            color: Theme.danger;
+            wrap: word-wrap;
+        }
 
-    if KnownHostsStore.path != "": Text {
-        text: KnownHostsStore.path;
-        font-family: Type.mono-family;
-        font-size: Type.caption;
-        color: Theme.text-muted;
-        overflow: elide;
-    }
+        if KnownHostsStore.path != "": Text {
+            text: KnownHostsStore.path;
+            font-family: Type.mono-family;
+            font-size: Type.caption;
+            color: Theme.text-muted;
+            overflow: elide;
+        }
 
-    grid := CardGrid {
-        vertical-stretch: 1;
-        empty: KnownHostsStore.rows.length == 0;
-        empty-message: @tr("No confirmed hosts yet.");
+        grid := CardGrid {
+            vertical-stretch: 1;
+            empty: KnownHostsStore.rows.length == 0;
+            empty-message: @tr("No confirmed hosts yet.");
+            empty-hint: @tr("A server appears here once you confirm its fingerprint in a connection.");
 
-        for line in KnownHostsStore.grid: CardRow {
-            for cell in line.cells: KnownHostCard {
-                width: grid.column;
-                data: cell;
-                revoke-requested(host) => {
-                    KnownHostsStore.revoking = host;
-                    KnownHostsStore.revoke-open = true;
+            for line in KnownHostsStore.grid: CardRow {
+                for cell in line.cells: KnownHostCard {
+                    width: grid.column;
+                    data: cell;
+                    revoke-requested(host) => {
+                        KnownHostsStore.revoking = host;
+                        KnownHostsStore.revoke-open = true;
+                    }
                 }
             }
         }

@@ -1,0 +1,151 @@
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+import { UiIcon, Icons } from "../components/icon.slint";
+import { ToggleTrack } from "../components/toggle.slint";
+import { RowLabel, RowRule, RowTone } from "setting-parts.slint";
+
+/// The rows that are one whole target: a link and a switch.
+///
+/// Both light up under the pointer, and the light reaches 12px past the row
+/// on each side instead of the text being pushed 12px in. That keeps the
+/// title of a link exactly under the title of a plain row, and it needs the
+/// container to have at least that much padding - a card and a group do.
+
+/// A row that opens somewhere else, or does one thing.
+///
+/// As a link it is for the settings that are lists: a list of algorithms or
+/// of tunnels cannot sit in a control column, and flattening one into the
+/// page buries every row after it. With `action` it does the thing right
+/// here and draws no chevron, because a chevron promises another screen.
+export component SettingLink inherits Rectangle {
+    in property <string> title;
+    in property <string> hint;
+    /// What is set right now, said in a few words, so the list does not have
+    /// to be opened just to see whether anything is in it.
+    in property <string> summary;
+    in property <image> icon;
+    in property <RowTone> tone;
+    in property <bool> action;
+    in property <bool> enabled: true;
+    in property <bool> last;
+    callback clicked();
+
+    height: line.min-height;
+
+    Rectangle {
+        x: -Theme.space-md;
+        width: parent.width + 2 * Theme.space-md;
+        border-radius: Theme.radius-sm;
+        background: !touch.has-hover ? transparent
+            : root.tone == RowTone.danger ? Theme.danger-surface
+            : Theme.surface-hover;
+        animate background { duration: Theme.motion-fast; }
+    }
+
+    line := VerticalLayout {
+        HorizontalLayout {
+            padding-top: Theme.space-md;
+            padding-bottom: Theme.space-md;
+            spacing: Theme.space-md;
+
+            RowLabel {
+                title: root.title;
+                hint: root.hint;
+                icon: root.icon;
+                tone: root.tone;
+                enabled: root.enabled;
+            }
+
+            if root.summary != "": Text {
+                horizontal-stretch: 0;
+                text: root.summary;
+                vertical-alignment: center;
+                font-size: Type.caption;
+                color: Theme.text-muted;
+                overflow: elide;
+            }
+            // The chevron points right, and there is only a down one in the
+            // asset set. Rotating is cheaper than a second file that would
+            // then have to be kept in step with the first.
+            if !root.action: UiIcon {
+                width: 16px;
+                height: 16px;
+                y: (parent.height - self.height) / 2;
+                source: Icons.chevron-down;
+                transform-rotation: -90deg;
+                tint: Theme.text-muted;
+            }
+        }
+
+        if !root.last: RowRule { }
+    }
+
+    touch := TouchArea {
+        x: -Theme.space-md;
+        width: parent.width + 2 * Theme.space-md;
+        enabled: root.enabled;
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+/// A switch whose whole row is the target.
+///
+/// A 36px track at the far end of a 600px row is a small thing to aim at,
+/// and the sentence beside it is what the person was reading when they
+/// decided.
+///
+/// The row never flips itself. `checked` only comes in, and `toggled` says
+/// what was asked for; whoever owns the state decides and the row follows.
+/// A switch that assigns its own `checked` drops the caller's binding at the
+/// first click, and then keeps showing "on" for something Rust refused.
+export component SettingToggle inherits Rectangle {
+    in property <string> title;
+    in property <string> hint;
+    in property <image> icon;
+    in property <bool> checked;
+    in property <bool> enabled: true;
+    in property <bool> last;
+    /// The state the person asked for.
+    callback toggled(bool);
+
+    height: line.min-height;
+
+    Rectangle {
+        x: -Theme.space-md;
+        width: parent.width + 2 * Theme.space-md;
+        border-radius: Theme.radius-sm;
+        background: touch.has-hover ? Theme.surface-hover : transparent;
+        animate background { duration: Theme.motion-fast; }
+    }
+
+    line := VerticalLayout {
+        HorizontalLayout {
+            padding-top: Theme.space-md;
+            padding-bottom: Theme.space-md;
+            spacing: Theme.space-lg;
+
+            RowLabel {
+                title: root.title;
+                hint: root.hint;
+                icon: root.icon;
+                enabled: root.enabled;
+            }
+            ToggleTrack {
+                y: (parent.height - self.height) / 2;
+                checked: root.checked;
+                enabled: root.enabled;
+            }
+        }
+
+        if !root.last: RowRule { }
+    }
+
+    touch := TouchArea {
+        x: -Theme.space-md;
+        width: parent.width + 2 * Theme.space-md;
+        enabled: root.enabled;
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { root.toggled(!root.checked); }
+    }
+}

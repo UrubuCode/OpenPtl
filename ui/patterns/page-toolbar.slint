@@ -1,0 +1,93 @@
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+
+/// The strip at the top of a page, in place of its title.
+///
+/// A page used to open with its name, a sentence about itself and a rule,
+/// with the buttons pushed to the right of the name. The sidebar already
+/// says which area is open, so that was three lines of furniture before the
+/// first thing the person came for. This is one line, and it holds what can
+/// be DONE here: what to make, what to search, what to clear.
+///
+/// The rule runs edge to edge, so the strip belongs to the window's frame
+/// and the content scrolls under a fixed line. Hence `PageBody`: the page's
+/// own padding starts below the strip, not around it.
+///
+/// Every item is 30px tall or centres itself, which is what keeps one
+/// baseline across a search field, a split button and a plain word.
+export component PageToolbar inherits VerticalLayout {
+    vertical-stretch: 0;
+
+    HorizontalLayout {
+        min-height: 46px;
+        padding-left: Theme.space-lg;
+        padding-right: Theme.space-lg;
+        padding-top: Theme.space-sm;
+        padding-bottom: Theme.space-sm;
+        spacing: Theme.space-sm;
+
+        @children
+    }
+
+    Rectangle {
+        height: 1px;
+        background: Theme.border;
+    }
+}
+
+/// Pushes what follows to the right edge of the strip.
+export component ToolbarSpacer inherits Rectangle {
+    horizontal-stretch: 1;
+}
+
+/// A sentence in the strip.
+///
+/// For the pages where the sentence is not a description but a rule the
+/// person needs before acting: how long the trash keeps things, what
+/// revoking a host does. It sits beside the action it is about, which a
+/// subtitle under a title never did.
+export component ToolbarNote inherits Text {
+    horizontal-stretch: 1;
+    vertical-alignment: center;
+    font-size: Type.label;
+    color: Theme.text-muted;
+    wrap: word-wrap;
+}
+
+/// A live state in the strip: a dot and what it means.
+///
+/// The dot carries the colour and the words carry the meaning, never the
+/// colour alone - it is the only part a glance from across the room reads,
+/// and the first part a colour-blind person loses.
+export component ToolbarStatus inherits HorizontalLayout {
+    in property <string> text;
+    in property <color> colour: Theme.text-muted;
+
+    horizontal-stretch: 0;
+    spacing: Theme.space-sm;
+
+    Rectangle {
+        width: 8px;
+        height: 8px;
+        y: (parent.height - self.height) / 2;
+        border-radius: 4px;
+        background: root.colour;
+        animate background { duration: Theme.motion-base; }
+    }
+    Text {
+        text: root.text;
+        vertical-alignment: center;
+        font-size: Type.label;
+        color: Theme.text-secondary;
+        overflow: elide;
+    }
+}
+
+/// What is under the strip, with the padding every page used to carry itself.
+export component PageBody inherits VerticalLayout {
+    vertical-stretch: 1;
+    padding: Theme.space-lg;
+    spacing: Theme.space-lg;
+
+    @children
+}

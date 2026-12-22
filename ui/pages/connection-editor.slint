@@ -7,7 +7,8 @@ import { ConnectionEditorStore } from "../state/connection-editor.slint";
 import { UiButton, ButtonTone } from "../components/button.slint";
 import { UiSelect } from "../components/select.slint";
 import { UiToggle } from "../components/toggle.slint";
-import { PageHeader } from "../patterns/page-header.slint";
+import { DrillTrail, TrailStep } from "../patterns/drill-trail.slint";
+import { PageToolbar, PageBody, ToolbarNote } from "../patterns/page-toolbar.slint";
 import { SettingsRail } from "../patterns/settings-rail.slint";
 import { SettingMetrics } from "../patterns/setting-row.slint";
 import { EditorGeneral } from "connection-editor-general.slint";
@@ -90,142 +91,154 @@ export component ConnectionEditorPage inherits VerticalLayout {
     changed store-macs => { root.opts.macs = root.store-macs; }
     changed store-host-keys => { root.opts.host-keys = root.store-host-keys; }
 
-    padding: Theme.space-lg;
-    spacing: Theme.space-md;
-
-    PageHeader {
-        title: ConnectionEditorStore.creating ? @tr("New connection") : @tr("Edit connection");
-        subtitle: @tr("Choose a section on the left. A dot marks one with settings of your own.");
+    // One level in from the list, and it says so: the arrow and "Connections"
+    // leave without saving, as Cancel does. The last step is the only thing
+    // that tells creating from editing.
+    PageToolbar {
+        DrillTrail {
+            back => { ConnectionEditorStore.cancelled(); }
+            TrailStep { first: true; label: @tr("Connections"); clicked => { ConnectionEditorStore.cancelled(); } }
+            TrailStep { last: true; label: ConnectionEditorStore.creating ? @tr("New connection") : @tr("Edit connection"); }
+        }
+        // Only beside the rail it explains: the narrow layout has no dots.
+        ToolbarNote {
+            horizontal-alignment: right;
+            text: root.compact ? "" : @tr("A dot marks a section with settings of your own.");
+        }
     }
 
-    if root.compact: VerticalLayout {
-        spacing: Theme.space-sm;
-        vertical-stretch: 0;
-        UiSelect {
-            options: root.section-options;
-            current: ConnectionEditorStore.section;
-            current-label: root.section-options[root.index-of(ConnectionEditorStore.section)].label;
-            selected(id) => { ConnectionEditorStore.section-chosen(id); }
+    PageBody {
+        spacing: Theme.space-md;
+
+        if root.compact: VerticalLayout {
+            spacing: Theme.space-sm;
+            vertical-stretch: 0;
+            UiSelect {
+                options: root.section-options;
+                current: ConnectionEditorStore.section;
+                current-label: root.section-options[root.index-of(ConnectionEditorStore.section)].label;
+                selected(id) => { ConnectionEditorStore.section-chosen(id); }
+            }
+            // The switches that live in the rail's group headers.
+            HorizontalLayout {
+                spacing: Theme.space-lg;
+                HorizontalLayout {
+                    spacing: Theme.space-xs;
+                    Text {
+                        text: @tr("SSH TERMINAL");
+                        font-size: Type.caption;
+                        color: Theme.text-muted;
+                        vertical-alignment: center;
+                    }
+                    UiToggle {
+                        checked: ConnectionEditorStore.draft.use-ssh;
+                        toggled => { ConnectionEditorStore.protocol-toggled("ssh", !ConnectionEditorStore.draft.use-ssh); }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: Theme.space-xs;
+                    Text {
+                        text: @tr("SFTP FILES");
+                        font-size: Type.caption;
+                        color: Theme.text-muted;
+                        vertical-alignment: center;
+                    }
+                    UiToggle {
+                        checked: ConnectionEditorStore.draft.use-sftp;
+                        toggled => { ConnectionEditorStore.protocol-toggled("sftp", !ConnectionEditorStore.draft.use-sftp); }
+                    }
+                }
+            }
         }
-        // The switches that live in the rail's group headers.
+
         HorizontalLayout {
+            vertical-stretch: 1;
             spacing: Theme.space-lg;
-            HorizontalLayout {
-                spacing: Theme.space-xs;
-                Text {
-                    text: @tr("SSH TERMINAL");
-                    font-size: Type.caption;
-                    color: Theme.text-muted;
-                    vertical-alignment: center;
-                }
-                UiToggle {
-                    checked: ConnectionEditorStore.draft.use-ssh;
-                    toggled => { ConnectionEditorStore.protocol-toggled("ssh", !ConnectionEditorStore.draft.use-ssh); }
-                }
+
+            if !root.compact: SettingsRail {
+                items: ConnectionEditorStore.rail;
+                current: ConnectionEditorStore.section;
+                selected(id) => { ConnectionEditorStore.section-chosen(id); }
+                switch-toggled(id, on) => { ConnectionEditorStore.protocol-toggled(id, on); }
             }
-            HorizontalLayout {
-                spacing: Theme.space-xs;
-                Text {
-                    text: @tr("SFTP FILES");
-                    font-size: Type.caption;
-                    color: Theme.text-muted;
-                    vertical-alignment: center;
-                }
-                UiToggle {
-                    checked: ConnectionEditorStore.draft.use-sftp;
-                    toggled => { ConnectionEditorStore.protocol-toggled("sftp", !ConnectionEditorStore.draft.use-sftp); }
-                }
-            }
-        }
-    }
 
-    HorizontalLayout {
-        vertical-stretch: 1;
-        spacing: Theme.space-lg;
+            ScrollView {
+                horizontal-stretch: 1;
 
-        if !root.compact: SettingsRail {
-            items: ConnectionEditorStore.rail;
-            current: ConnectionEditorStore.section;
-            selected(id) => { ConnectionEditorStore.section-chosen(id); }
-            switch-toggled(id, on) => { ConnectionEditorStore.protocol-toggled(id, on); }
-        }
-
-        ScrollView {
-            horizontal-stretch: 1;
-
-            HorizontalLayout {
-                alignment: start;
-
-                VerticalLayout {
-                    width: min(root.width, SettingMetrics.content-width);
+                HorizontalLayout {
                     alignment: start;
 
-                    if ConnectionEditorStore.section == "general": EditorGeneral { }
-                    if ConnectionEditorStore.section == "signin": EditorSignin { }
-                    if ConnectionEditorStore.section == "ssh": EditorSsh {
-                        o <=> root.opts;
-                        draft: ConnectionEditorStore.draft;
-                        highlight: ConnectionEditorStore.highlight;
-                    }
-                    if ConnectionEditorStore.section == "environment": EditorEnvironment {
-                        o <=> root.opts;
-                    }
-                    if ConnectionEditorStore.section == "tunnels": EditorTunnels {
-                        forwards <=> root.forwards;
-                        added => { ConnectionEditorStore.forward-added(); }
-                        removed(id) => { ConnectionEditorStore.forward-removed(id); }
-                    }
-                    if ConnectionEditorStore.section == "sftp": EditorSftp {
-                        o <=> root.opts;
-                        draft: ConnectionEditorStore.draft;
-                        highlight: ConnectionEditorStore.highlight;
-                    }
-                    if ConnectionEditorStore.section == "network": EditorNetwork {
-                        o <=> root.opts;
-                    }
-                    if ConnectionEditorStore.section == "route": EditorRoute {
-                        o <=> root.opts;
-                        jump-hosts: ConnectionEditorStore.jump-hosts;
-                    }
-                    if ConnectionEditorStore.section == "algorithms": EditorAlgorithms {
-                        key-exchange: ConnectionEditorStore.options.key-exchange;
-                        ciphers: ConnectionEditorStore.options.ciphers;
-                        macs: ConnectionEditorStore.options.macs;
-                        host-keys: ConnectionEditorStore.options.host-keys;
-                        toggled(category, id) => { ConnectionEditorStore.algorithm-toggled(category, id); }
-                        reset(category) => { ConnectionEditorStore.algorithms-reset(category); }
+                    VerticalLayout {
+                        width: min(root.width, SettingMetrics.content-width);
+                        alignment: start;
+
+                        if ConnectionEditorStore.section == "general": EditorGeneral { }
+                        if ConnectionEditorStore.section == "signin": EditorSignin { }
+                        if ConnectionEditorStore.section == "ssh": EditorSsh {
+                            o <=> root.opts;
+                            draft: ConnectionEditorStore.draft;
+                            highlight: ConnectionEditorStore.highlight;
+                        }
+                        if ConnectionEditorStore.section == "environment": EditorEnvironment {
+                            o <=> root.opts;
+                        }
+                        if ConnectionEditorStore.section == "tunnels": EditorTunnels {
+                            forwards <=> root.forwards;
+                            added => { ConnectionEditorStore.forward-added(); }
+                            removed(id) => { ConnectionEditorStore.forward-removed(id); }
+                        }
+                        if ConnectionEditorStore.section == "sftp": EditorSftp {
+                            o <=> root.opts;
+                            draft: ConnectionEditorStore.draft;
+                            highlight: ConnectionEditorStore.highlight;
+                        }
+                        if ConnectionEditorStore.section == "network": EditorNetwork {
+                            o <=> root.opts;
+                        }
+                        if ConnectionEditorStore.section == "route": EditorRoute {
+                            o <=> root.opts;
+                            jump-hosts: ConnectionEditorStore.jump-hosts;
+                        }
+                        if ConnectionEditorStore.section == "algorithms": EditorAlgorithms {
+                            key-exchange: ConnectionEditorStore.options.key-exchange;
+                            ciphers: ConnectionEditorStore.options.ciphers;
+                            macs: ConnectionEditorStore.options.macs;
+                            host-keys: ConnectionEditorStore.options.host-keys;
+                            toggled(category, id) => { ConnectionEditorStore.algorithm-toggled(category, id); }
+                            reset(category) => { ConnectionEditorStore.algorithms-reset(category); }
+                        }
                     }
                 }
             }
         }
-    }
 
-    // Outside the scroll area: Save and Cancel are never scrolled away.
-    Rectangle {
-        height: 1px;
-        vertical-stretch: 0;
-        background: Theme.border;
-    }
-    if ConnectionEditorStore.error != "": Text {
-        text: ConnectionEditorStore.error;
-        font-family: Type.family;
-        font-size: Type.label;
-        color: Theme.danger;
-        wrap: word-wrap;
-    }
-    HorizontalLayout {
-        spacing: Theme.space-sm;
-        alignment: end;
-        vertical-stretch: 0;
-        UiButton {
-            label: @tr("Cancel");
-            clicked => { ConnectionEditorStore.cancelled(); }
+        // Outside the scroll area: Save and Cancel are never scrolled away.
+        Rectangle {
+            height: 1px;
+            vertical-stretch: 0;
+            background: Theme.border;
         }
-        UiButton {
-            label: ConnectionEditorStore.creating ? @tr("Create connection") : @tr("Save connection");
-            tone: ButtonTone.primary;
-            enabled: !ConnectionEditorStore.saving;
-            clicked => { root.submit(); }
+        if ConnectionEditorStore.error != "": Text {
+            text: ConnectionEditorStore.error;
+            font-family: Type.family;
+            font-size: Type.label;
+            color: Theme.danger;
+            wrap: word-wrap;
+        }
+        HorizontalLayout {
+            spacing: Theme.space-sm;
+            alignment: end;
+            vertical-stretch: 0;
+            UiButton {
+                label: @tr("Cancel");
+                clicked => { ConnectionEditorStore.cancelled(); }
+            }
+            UiButton {
+                label: ConnectionEditorStore.creating ? @tr("Create connection") : @tr("Save connection");
+                tone: ButtonTone.primary;
+                enabled: !ConnectionEditorStore.saving;
+                clicked => { root.submit(); }
+            }
         }
     }
 }

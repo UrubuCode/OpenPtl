@@ -2,10 +2,11 @@ import { KeychainStore } from "../state/keychain.slint";
 import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
 import { KeychainRow } from "../models/keychain.slint";
+import { ToolNew } from "../components/tool-action.slint";
 import { UiButton, ButtonTone } from "../components/button.slint";
 import { UiCard } from "../components/card.slint";
 import { UiIcon, Icons } from "../components/icon.slint";
-import { PageHeader } from "../patterns/page-header.slint";
+import { PageToolbar, PageBody } from "../patterns/page-toolbar.slint";
 import { CardGrid, CardRow } from "../patterns/card-grid.slint";
 import { Modal } from "../patterns/modal.slint";
 
@@ -125,38 +126,40 @@ component KeychainCard inherits UiCard {
 }
 
 export component KeychainPage inherits VerticalLayout {
-
-    padding: Theme.space-lg;
-    spacing: Theme.space-lg;
-
-    HorizontalLayout {
-        PageHeader {
-            horizontal-stretch: 1;
-            title: @tr("Keychain");
-            subtitle: @tr("Passwords, SSH keys and secrets kept in the vault.");
-        }
-        UiButton {
+    PageToolbar {
+        // The word opens the form on a password; the chevron names the three
+        // kinds, so someone who came to store a key does not have to open
+        // the form first to find out it can hold one. The ids are the kinds
+        // `keychain_flow.rs` knows.
+        ToolNew {
             label: @tr("New entry");
-            tone: ButtonTone.primary;
-            icon: Icons.plus;
-            clicked => { KeychainStore.create-requested(); }
+            options: [
+                { id: "password", label: @tr("Password") },
+                { id: "ssh_key", label: @tr("SSH key") },
+                { id: "secret", label: @tr("Secret") },
+            ];
+            clicked => { KeychainStore.create-requested(""); }
+            chosen(id) => { KeychainStore.create-requested(id); }
         }
     }
 
-    grid := CardGrid {
-        vertical-stretch: 1;
-        empty: KeychainStore.rows.length == 0;
-        empty-message: @tr("No entries in the keychain.");
+    PageBody {
+        grid := CardGrid {
+            vertical-stretch: 1;
+            empty: KeychainStore.rows.length == 0;
+            empty-message: @tr("No entries in the keychain.");
+            empty-hint: @tr("Passwords, SSH keys and secrets kept in the vault.");
 
-        for line in KeychainStore.grid: CardRow {
-            for cell in line.cells: KeychainCard {
-                width: grid.column;
-                data: cell;
-                edit-requested(id) => { KeychainStore.edit-requested(id); }
-                delete-requested(entry) => {
-                    KeychainStore.deleting = entry.id;
-                    KeychainStore.deleting-name = entry.name;
-                    KeychainStore.delete-open = true;
+            for line in KeychainStore.grid: CardRow {
+                for cell in line.cells: KeychainCard {
+                    width: grid.column;
+                    data: cell;
+                    edit-requested(id) => { KeychainStore.edit-requested(id); }
+                    delete-requested(entry) => {
+                        KeychainStore.deleting = entry.id;
+                        KeychainStore.deleting-name = entry.name;
+                        KeychainStore.delete-open = true;
+                    }
                 }
             }
         }

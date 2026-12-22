@@ -15,6 +15,9 @@ import { Type } from "../theme/typography.slint";
 /// model and does not build columns on its own.
 export component CardGrid inherits Rectangle {
     in property <bool> empty: false;
+    /// What the list is for, said only while it is empty: the one moment
+    /// the page cannot show it by example.
+    in property <string> empty-hint;
     in property <string> empty-message: @tr("Nothing here yet.");
     /// Height of each card. Same as the connections, unless there is a reason.
     in property <length> row-height: 60px;
@@ -23,14 +26,24 @@ export component CardGrid inherits Rectangle {
     // spread over two pixels at under half strength.
     out property <length> column: Math.floor((scroll.visible-width - 2 * Theme.space-md) / 3px) * 1px;
 
-    if root.empty: Text {
-        text: root.empty-message;
-        font-size: Type.body;
-        color: Theme.text-muted;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-        opacity: root.empty ? 1.0 : 0.0;
-        animate opacity { duration: Theme.motion-base; }
+    if root.empty: VerticalLayout {
+        alignment: center;
+        spacing: Theme.space-xs;
+
+        Text {
+            text: root.empty-message;
+            font-size: Type.body;
+            color: Theme.text-muted;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+        if root.empty-hint != "": Text {
+            text: root.empty-hint;
+            font-size: Type.caption;
+            color: Theme.text-muted;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
     }
 
     scroll := ScrollView {

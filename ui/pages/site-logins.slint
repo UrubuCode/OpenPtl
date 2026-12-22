@@ -1,14 +1,15 @@
 import { SiteLoginStore } from "../state/site-logins.slint";
+import { BrowserImportStore } from "../state/browser-import.slint";
 import { ShellStore } from "../state/shell.slint";
 import { SiteLoginRow } from "../models/site-login.slint";
 import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
-import { UiButton, ButtonTone } from "../components/button.slint";
+import { ToolAction, ToolNew, ActionTone } from "../components/tool-action.slint";
 import { UiCard } from "../components/card.slint";
+import { GroupLabel } from "../components/group-label.slint";
 import { UiIcon, Icons } from "../components/icon.slint";
-import { PageHeader } from "../patterns/page-header.slint";
+import { PageToolbar, PageBody, ToolbarSpacer, ToolbarNote } from "../patterns/page-toolbar.slint";
 import { ListPanel } from "../patterns/list-panel.slint";
-import { CardGrid, CardRow } from "../patterns/card-grid.slint";
 import { UiSearchField } from "../components/search-field.slint";
 import { LoginGroupCard, LoginAccountLine } from "../components/login-group.slint";
 import { PasskeyList } from "passkeys.slint";
@@ -77,16 +78,15 @@ component SiteLoginCard inherits UiCard {
         }
 
         if root.trashed: HorizontalLayout {
-            spacing: Theme.space-sm;
-            alignment: center;
-            UiButton {
+            spacing: Theme.space-xs;
+            ToolAction {
                 label: @tr("Restore");
-                tone: ButtonTone.ghost;
                 clicked => { SiteLoginStore.restore-requested(root.data.id); }
             }
-            UiButton {
+            ToolAction {
                 label: @tr("Erase for good");
-                tone: ButtonTone.danger;
+                icon: Icons.trash;
+                tone: ActionTone.danger;
                 clicked => { SiteLoginStore.erase-requested(root.data.id); }
             }
         }
@@ -123,86 +123,118 @@ export component SiteLoginsPage inherits VerticalLayout {
     property <bool> passkeys: ShellStore.logins-view == 1;
     property <bool> trash: ShellStore.logins-view == 2;
     property <bool> aside: root.trash || root.passkeys;
+    /// "Empty the bin" was pressed once and is waiting for the second.
+    property <bool> emptying;
+    changed trash => { root.emptying = false; }
 
-    padding: Theme.space-lg;
-    spacing: Theme.space-lg;
-
-    HorizontalLayout {
-        PageHeader {
-            horizontal-stretch: 1;
-            title: root.trash ? @tr("Trash") : root.passkeys ? @tr("Passkeys") : "Websites";
-            subtitle: root.trash ? @tr("Logins deleted on this device. They disappear for good after 30 days.")
-                : root.passkeys ? @tr("Sign in to sites without a password. The key never leaves OpenPtl.")
-                : @tr("Usernames and passwords of sites kept in the vault.");
-        }
-        if root.trash && SiteLoginStore.trash.length > 0: UiButton {
-            label: @tr("Empty the bin");
-            tone: ButtonTone.danger;
-            clicked => { SiteLoginStore.erase-requested(""); }
-        }
-        if !root.aside: UiButton {
+    // One strip, three contents: each view shows what can be done in it.
+    PageToolbar {
+        if !root.aside: ToolNew {
             label: @tr("New login");
-            tone: ButtonTone.primary;
+            options: [{ id: "import", label: @tr("Import from browser") }];
             clicked => { SiteLoginStore.create-requested(); }
+            chosen(id) => { BrowserImportStore.open-requested(); }
         }
-    }
-
-    if SiteLoginStore.error != "" && !SiteLoginStore.form-open: Text {
-        text: SiteLoginStore.error;
-        font-size: Type.label;
-        color: Theme.danger;
-        wrap: word-wrap;
-    }
-
-    if root.trash: ListPanel {
-        empty: SiteLoginStore.trash.length == 0;
-        empty-message: @tr("The trash is empty.");
-
-        for row in SiteLoginStore.trash: VerticalLayout {
-            height: 60px;
-            SiteLoginCard { data: row; trashed: true; }
+        if !root.aside: ToolbarSpacer { }
+        // The search matches domain, subdomain, title and user — and searching
+        // for a subdomain brings up its group, with the account inside.
+        if !root.aside: UiSearchField {
+            width: 320px;
+            height: 30px;
+            placeholder: @tr("Search by site, domain or user…");
+            value <=> SiteLoginStore.query;
+            changed(text) => { SiteLoginStore.query-changed(text); }
         }
-    }
 
-    if root.passkeys: PasskeyList { }
+        if root.passkeys: ToolbarNote {
+            text: @tr("Sign in to sites without a password. The key never leaves OpenPtl.");
+        }
 
-    // The search matches domain, subdomain, title and user — and searching
-    // for a subdomain brings up its group, with the account inside.
-    if !root.aside: UiSearchField {
-        vertical-stretch: 0;
-        placeholder: @tr("Search by site, domain or user…");
-        value <=> SiteLoginStore.query;
-        changed(text) => { SiteLoginStore.query-changed(text); }
-    }
-
-    if !root.aside: ListPanel {
-        empty: SiteLoginStore.groups.length == 0;
-        empty-message: SiteLoginStore.query != ""
-            ? @tr("No logins found for this search.")
-            : @tr("No logins saved.");
-
-        for item in SiteLoginStore.groups: VerticalLayout {
-            spacing: Theme.space-xs;
-
-            VerticalLayout {
-                height: 60px;
-                LoginGroupCard {
-                    data: item;
-                    toggled => { SiteLoginStore.group-toggled(item.domain); }
+        // The thirty days sit beside the button that makes them zero. Under a
+        // title they were a description; here they are what emptying costs.
+        if root.trash: ToolbarNote {
+            text: @tr("Logins deleted on this device. They disappear for good after 30 days.");
+        }
+        // Emptying has no undo and used to be one click on a red box. As a
+        // word it is easier to brush past, so it asks once before it acts.
+        if root.trash && root.emptying: ToolAction {
+            label: @tr("Cancel");
+            clicked => { root.emptying = false; }
+        }
+        if root.trash: ToolAction {
+            label: root.emptying ? @tr("Erase for good") : @tr("Empty the bin");
+            icon: Icons.trash;
+            tone: ActionTone.danger;
+            outlined: root.emptying;
+            enabled: SiteLoginStore.trash.length > 0;
+            clicked => {
+                if (root.emptying) {
+                    SiteLoginStore.erase-requested("");
                 }
+                root.emptying = !root.emptying;
             }
+        }
+    }
 
-            // Accounts are only built with the group open: it was the number of
-            // drawn components that weighed, not the decryption.
-            if item.expanded: VerticalLayout {
-                padding-left: Theme.space-lg;
-                padding-bottom: Theme.space-sm;
+    PageBody {
+        spacing: Theme.space-sm;
+
+        // Which of the three views this is. The page title used to say it,
+        // and with the sidebar collapsed to icons nothing else does.
+        GroupLabel {
+            caption: root.trash ? @tr("Trash") : root.passkeys ? @tr("Passkeys") : @tr("Websites");
+        }
+
+        if SiteLoginStore.error != "" && !SiteLoginStore.form-open: Text {
+            text: SiteLoginStore.error;
+            font-size: Type.label;
+            color: Theme.danger;
+            wrap: word-wrap;
+        }
+
+        if root.trash: ListPanel {
+            empty: SiteLoginStore.trash.length == 0;
+            empty-message: @tr("The trash is empty.");
+
+            for row in SiteLoginStore.trash: VerticalLayout {
+                height: 60px;
+                SiteLoginCard { data: row; trashed: true; }
+            }
+        }
+
+        if root.passkeys: PasskeyList { }
+
+        if !root.aside: ListPanel {
+            empty: SiteLoginStore.groups.length == 0;
+            empty-message: SiteLoginStore.query != ""
+                ? @tr("No logins found for this search.")
+                : @tr("No logins saved.");
+            empty-hint: SiteLoginStore.query != "" ? ""
+                : @tr("Usernames and passwords of sites kept in the vault.");
+
+            for item in SiteLoginStore.groups: VerticalLayout {
                 spacing: Theme.space-xs;
 
-                for account in SiteLoginStore.accounts: LoginAccountLine {
-                    data: account;
-                    reveal-toggled => { SiteLoginStore.reveal-toggled(account.id); }
-                    edit-requested => { SiteLoginStore.edit-requested(account.id); }
+                VerticalLayout {
+                    height: 60px;
+                    LoginGroupCard {
+                        data: item;
+                        toggled => { SiteLoginStore.group-toggled(item.domain); }
+                    }
+                }
+
+                // Accounts are only built with the group open: it was the number of
+                // drawn components that weighed, not the decryption.
+                if item.expanded: VerticalLayout {
+                    padding-left: Theme.space-lg;
+                    padding-bottom: Theme.space-sm;
+                    spacing: Theme.space-xs;
+
+                    for account in SiteLoginStore.accounts: LoginAccountLine {
+                        data: account;
+                        reveal-toggled => { SiteLoginStore.reveal-toggled(account.id); }
+                        edit-requested => { SiteLoginStore.edit-requested(account.id); }
+                    }
                 }
             }
         }

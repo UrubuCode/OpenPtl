@@ -3,9 +3,10 @@ import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
 import { Palette } from "../theme/palette.slint";
 import { NoteRow } from "../models/note.slint";
-import { UiButton, ButtonTone } from "../components/button.slint";
+import { ToolAction, ToolNew, ActionTone } from "../components/tool-action.slint";
 import { UiCard } from "../components/card.slint";
-import { PageHeader } from "../patterns/page-header.slint";
+import { Icons } from "../components/icon.slint";
+import { PageToolbar, PageBody } from "../patterns/page-toolbar.slint";
 import { ListPanel } from "../patterns/list-panel.slint";
 
 component NoteCard inherits UiCard {
@@ -13,6 +14,7 @@ component NoteCard inherits UiCard {
     callback edit-requested(string);
     callback pin-toggled(string);
     callback delete-requested(string);
+    property <bool> confirming;
 
     height: 82px;
 
@@ -51,47 +53,62 @@ component NoteCard inherits UiCard {
             }
         }
 
+        // Words, not boxes: three framed buttons on every card made the list
+        // read as a table of forms, with the note itself the quietest thing.
         HorizontalLayout {
-            spacing: Theme.space-sm;
-            alignment: center;
-            UiButton {
+            spacing: Theme.space-xs;
+
+            ToolAction {
                 label: root.data.pinned ? @tr("Unpin") : @tr("Pin");
-                tone: ButtonTone.ghost;
                 clicked => { root.pin-toggled(root.data.id); }
             }
-            UiButton { label: @tr("Edit"); tone: ButtonTone.ghost; clicked => { root.edit-requested(root.data.id); } }
-            UiButton { label: @tr("Delete"); tone: ButtonTone.danger; clicked => { root.delete-requested(root.data.id); } }
+            ToolAction {
+                label: @tr("Edit");
+                icon: Icons.pencil;
+                clicked => { root.edit-requested(root.data.id); }
+            }
+            // A note has no trash, so deleting asks once, in place.
+            if root.confirming: ToolAction {
+                label: @tr("Cancel");
+                clicked => { root.confirming = false; }
+            }
+            ToolAction {
+                label: root.confirming ? @tr("Delete for good") : @tr("Delete");
+                icon: Icons.trash;
+                tone: ActionTone.danger;
+                outlined: root.confirming;
+                clicked => {
+                    if (root.confirming) {
+                        root.delete-requested(root.data.id);
+                    }
+                    root.confirming = !root.confirming;
+                }
+            }
         }
     }
 }
 
 export component NotesPage inherits VerticalLayout {
-
-    padding: Theme.space-lg;
-    spacing: Theme.space-lg;
-
-    HorizontalLayout {
-        PageHeader {
-            horizontal-stretch: 1;
-            title: @tr("Notes");
-            subtitle: @tr("Notes stored encrypted in the vault, together with the profiles.");
-        }
-        UiButton {
+    PageToolbar {
+        // One thing to make, so no chevron.
+        ToolNew {
             label: @tr("New note");
-            tone: ButtonTone.primary;
             clicked => { NoteStore.create-requested(); }
         }
     }
 
-    ListPanel {
-        empty: NoteStore.rows.length == 0;
-        empty-message: @tr("No notes yet.");
+    PageBody {
+        ListPanel {
+            empty: NoteStore.rows.length == 0;
+            empty-message: @tr("No notes yet.");
+            empty-hint: @tr("Notes stored encrypted in the vault, together with the profiles.");
 
-        for row in NoteStore.rows: NoteCard {
-            data: row;
-            edit-requested(id) => { NoteStore.edit-requested(id); }
-            pin-toggled(id) => { NoteStore.pin-toggled(id); }
-            delete-requested(id) => { NoteStore.delete-requested(id); }
+            for row in NoteStore.rows: NoteCard {
+                data: row;
+                edit-requested(id) => { NoteStore.edit-requested(id); }
+                pin-toggled(id) => { NoteStore.pin-toggled(id); }
+                delete-requested(id) => { NoteStore.delete-requested(id); }
+            }
         }
     }
 }

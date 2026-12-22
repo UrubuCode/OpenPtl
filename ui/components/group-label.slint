@@ -1,0 +1,18 @@
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+
+/// The small grey word over a list or over a group of settings.
+///
+/// It replaced the page title. A title says where you are, which the sidebar
+/// already says; this says what the rows under it are, which nothing else
+/// does when a page holds more than one kind of thing.
+export component GroupLabel inherits Text {
+    in property <string> caption;
+
+    vertical-stretch: 0;
+    text: root.caption;
+    font-size: Type.caption;
+    font-weight: Type.weight-semibold;
+    color: Theme.text-muted;
+    overflow: elide;
+}

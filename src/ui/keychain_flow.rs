@@ -24,9 +24,9 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
     let handle = window.as_weak();
     window
         .global::<KeychainStore>()
-        .on_create_requested(move || {
+        .on_create_requested(move |kind| {
             if let Some(window) = handle.upgrade() {
-                open_form(&window, empty_draft());
+                open_form(&window, draft_of_kind(&kind));
             }
         });
 
@@ -271,8 +271,22 @@ fn to_draft(entry: &KeychainEntry) -> KeychainDraft {
 }
 
 fn empty_draft() -> KeychainDraft {
+    draft_of_kind("")
+}
+
+/// A blank draft that opens the form on `kind`.
+///
+/// The kind arrives as a menu id from the screen. Anything that is not one of
+/// the three opens on a password, instead of reaching the form as a kind it
+/// has no tab for.
+fn draft_of_kind(kind: &str) -> KeychainDraft {
+    let kind = match kind {
+        KIND_SSH_KEY => KIND_SSH_KEY,
+        KIND_SECRET => KIND_SECRET,
+        _ => KIND_PASSWORD,
+    };
     KeychainDraft {
-        kind: KIND_PASSWORD.into(),
+        kind: kind.into(),
         ..Default::default()
     }
 }
@@ -328,4 +342,46 @@ fn format_timestamp(seconds: i64) -> String {
 fn optional(value: &SharedString) -> Option<String> {
     let trimmed = value.trim();
     (!trimmed.is_empty()).then(|| trimmed.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{draft_of_kind, KIND_PASSWORD, KIND_SECRET, KIND_SSH_KEY};
+
+    #[test]
+    fn a_draft_opens_on_the_kind_that_was_asked_for() {
+        assert_eq!(draft_of_kind(KIND_SSH_KEY).kind, KIND_SSH_KEY);
+        assert_eq!(draft_of_kind(KIND_SECRET).kind, KIND_SECRET);
+        assert_eq!(draft_of_kind(KIND_PASSWORD).kind, KIND_PASSWORD);
+    }
+
+    /// The form has a tab for three kinds and falls back to one of them for
+    /// anything else, so an unknown id must not travel on as a fourth.
+    #[test]
+    fn an_unknown_kind_opens_on_a_password() {
+        assert_eq!(draft_of_kind("").kind, KIND_PASSWORD);
+        assert_eq!(draft_of_kind("certificate").kind, KIND_PASSWORD);
+    }
+
+    /// The "New entry" menu sends an id and Rust matches on it. An id that
+    /// matches nothing is not an error anywhere: the entry would just open a
+    /// password form, in silence, under a label that said "SSH key".
+    #[test]
+    fn the_new_entry_menu_sends_kinds_rust_knows() {
+        let page = std::fs::read_to_string("ui/pages/keychain.slint")
+            .expect("the keychain page went missing from the project");
+        let menu = page
+            .split("ToolNew {")
+            .nth(1)
+            .and_then(|rest| rest.split("clicked =>").next())
+            .expect("the keychain page lost its New entry menu");
+
+        let ids: Vec<&str> = menu
+            .split("id: \"")
+            .skip(1)
+            .filter_map(|rest| rest.split('"').next())
+            .collect();
+
+        assert_eq!(ids, [KIND_PASSWORD, KIND_SSH_KEY, KIND_SECRET]);
+    }
 }

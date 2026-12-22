@@ -14,7 +14,10 @@ export global KeychainStore {
     in property <KeychainDraft> draft;
     in property <string> error;
 
-    callback create-requested();
+    /// The kind to start the form on: `password`, `ssh_key` or `secret`.
+    /// Empty is the usual one. The "New entry" menu names the three, and the
+    /// form still lets the kind be changed after it opens.
+    callback create-requested(string);
     callback edit-requested(string);
     callback delete-requested(string);
     callback saved(KeychainDraft);

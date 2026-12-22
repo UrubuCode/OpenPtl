@@ -1,59 +1,17 @@
 import { Theme } from "../theme/tokens.slint";
-import { Type } from "../theme/typography.slint";
-import { UiIcon, Icons } from "../components/icon.slint";
+import { RowLabel, RowRule, SettingMetrics } from "setting-parts.slint";
 
-/// A card of settings, and the rows inside it.
-///
-/// One row is `title` and one sentence on the left, the control on the right.
-/// The sentence is always visible and never a tooltip: Slint has no tooltip
-/// primitive, and a hand-built popup is undiscoverable and unreachable from
-/// the keyboard. Most of these settings — "rekey", "keyboard-interactive" —
-/// mean nothing from a label alone, so the sentence IS the feature.
+// One import point for the whole family, so a page does not have to know
+// which of the four files a row lives in.
+export { SettingMetrics, RowTone } from "setting-parts.slint";
+export { SettingsCard, SettingsGroup } from "setting-group.slint";
+export { SettingLink, SettingToggle } from "setting-link.slint";
+
+/// One setting: title and sentence on the left, the control on the right.
 ///
 /// The control column is fixed and narrow on purpose. A port is five digits
 /// and a full-width box for it says the opposite; it also leaves the eye
 /// landing on empty boxes instead of on what they are for.
-
-/// Width the content is capped at. Past this a sentence becomes a line the
-/// eye has to travel back along, and the control drifts away from its label.
-export global SettingMetrics {
-    out property <length> content-width: 680px;
-    out property <length> control-width: 220px;
-}
-
-/// A titled card holding rows.
-export component SettingsCard inherits Rectangle {
-    in property <string> title;
-    in property <string> caption;
-
-    background: Theme.surface;
-    border-radius: Theme.radius-lg;
-    border-width: 1px;
-    border-color: Theme.border;
-    height: body.min-height;
-
-    body := VerticalLayout {
-        padding: Theme.space-lg;
-        spacing: Theme.space-sm;
-
-        if root.title != "": Text {
-            text: root.title;
-            font-size: Type.body;
-            font-weight: Type.weight-semibold;
-            color: Theme.text-primary;
-        }
-        if root.caption != "": Text {
-            text: root.caption;
-            font-size: Type.caption;
-            color: Theme.text-muted;
-            wrap: word-wrap;
-        }
-
-        @children
-    }
-}
-
-/// One setting.
 ///
 /// `id` exists so a search result can point at a row and the row can show it
 /// was the one meant; without it, jumping to a section leaves the person
@@ -65,6 +23,17 @@ export component SettingRow inherits Rectangle {
     in property <bool> highlighted;
     /// Last row of a card draws no rule under itself.
     in property <bool> last;
+    in property <image> icon;
+    /// Sentence above, control below at the full width.
+    ///
+    /// For a container too narrow for two columns: beside a 220px control, a
+    /// sentence in a 480px panel wraps to four or five lines. Stacking keeps
+    /// the sentence, which dropping it to make room would not.
+    ///
+    /// It is a property and not a breakpoint in `SettingMetrics`: that is a
+    /// global, and a panel and a page are on screen in the same window at
+    /// different widths. Whoever places the row knows how wide it is.
+    in property <bool> stacked;
 
     height: line.min-height;
     background: root.highlighted ? Theme.surface-inset : transparent;
@@ -72,132 +41,56 @@ export component SettingRow inherits Rectangle {
     animate background { duration: Theme.motion-base; }
 
     line := VerticalLayout {
-        HorizontalLayout {
+        VerticalLayout {
             padding-top: Theme.space-md;
             padding-bottom: Theme.space-md;
             padding-left: root.highlighted ? Theme.space-sm : 0px;
             padding-right: root.highlighted ? Theme.space-sm : 0px;
-            spacing: Theme.space-lg;
+            spacing: Theme.space-sm;
 
-            VerticalLayout {
-                horizontal-stretch: 1;
-                spacing: 2px;
-                alignment: center;
-
-                Text {
-                    text: root.title;
-                    font-size: Type.body;
-                    color: Theme.text-primary;
-                    wrap: word-wrap;
-                }
-                if root.hint != "": Text {
-                    text: root.hint;
-                    font-size: Type.caption;
-                    color: Theme.text-muted;
-                    wrap: word-wrap;
-                }
+            if root.stacked: RowLabel {
+                title: root.title;
+                hint: root.hint;
+                icon: root.icon;
             }
 
-            // The control fills the column when it can stretch (a field, a
-            // select) and sits at its right edge when it cannot (a switch).
-            //
-            // This used to be `alignment: end`. Any alignment other than
-            // stretch hands each child its PREFERRED width, and a `UiField`
-            // has none of its own: its text input is sized by its parent and
-            // reports zero, so all that was left was the 12px of padding on
-            // each side - a 24px pill at the right edge. The spacer below has
-            // stretch 0, so it takes the leftover only when nothing else in
-            // the row wants it.
-            VerticalLayout {
-                width: SettingMetrics.control-width;
-                horizontal-stretch: 0;
-                // Centred against the title and its sentence, which are
-                // usually taller than the control.
-                alignment: center;
+            HorizontalLayout {
+                spacing: root.stacked ? 0px : Theme.space-lg;
 
-                HorizontalLayout {
-                    Rectangle { horizontal-stretch: 0; }
-                    @children
+                if !root.stacked: RowLabel {
+                    title: root.title;
+                    hint: root.hint;
+                    icon: root.icon;
+                }
+
+                // The control fills the column when it can stretch (a field, a
+                // select) and sits at its right edge when it cannot (a switch).
+                //
+                // This used to be `alignment: end`. Any alignment other than
+                // stretch hands each child its PREFERRED width, and a `UiField`
+                // has none of its own: its text input is sized by its parent and
+                // reports zero, so all that was left was the 12px of padding on
+                // each side - a 24px pill at the right edge. The spacer below has
+                // stretch 0, so it takes the leftover only when nothing else in
+                // the row wants it.
+                VerticalLayout {
+                    // Minimum and maximum rather than `width`, so stacking can
+                    // let the column go: a bound `width` cannot be taken back.
+                    min-width: root.stacked ? 0px : SettingMetrics.control-width;
+                    max-width: root.stacked ? 100000px : SettingMetrics.control-width;
+                    horizontal-stretch: root.stacked ? 1 : 0;
+                    // Centred against the title and its sentence, which are
+                    // usually taller than the control.
+                    alignment: center;
+
+                    HorizontalLayout {
+                        Rectangle { horizontal-stretch: 0; }
+                        @children
+                    }
                 }
             }
         }
 
-        if !root.last: Rectangle {
-            height: 1px;
-            background: Theme.border;
-        }
-    }
-}
-
-/// A row that opens somewhere else, for the settings that are lists.
-///
-/// A list of algorithms or of tunnels cannot sit in a control column, and
-/// flattening one into the page buries every row after it.
-export component SettingLink inherits Rectangle {
-    in property <string> title;
-    in property <string> hint;
-    /// What is set right now, said in a few words, so the list does not have
-    /// to be opened just to see whether anything is in it.
-    in property <string> summary;
-    in property <bool> last;
-    callback clicked();
-
-    height: line.min-height;
-    background: touch.has-hover ? Theme.surface-hover : transparent;
-    border-radius: Theme.radius-sm;
-    animate background { duration: Theme.motion-fast; }
-
-    touch := TouchArea {
-        mouse-cursor: MouseCursor.pointer;
-        clicked => { root.clicked(); }
-    }
-
-    line := VerticalLayout {
-        HorizontalLayout {
-            padding: Theme.space-md;
-            spacing: Theme.space-md;
-
-            VerticalLayout {
-                horizontal-stretch: 1;
-                spacing: 2px;
-                alignment: center;
-
-                Text {
-                    text: root.title;
-                    font-size: Type.body;
-                    color: Theme.text-primary;
-                }
-                if root.hint != "": Text {
-                    text: root.hint;
-                    font-size: Type.caption;
-                    color: Theme.text-muted;
-                    wrap: word-wrap;
-                }
-            }
-
-            Text {
-                text: root.summary;
-                vertical-alignment: center;
-                font-size: Type.caption;
-                color: Theme.text-muted;
-                overflow: elide;
-            }
-            // The chevron points right, and there is only a down one in the
-            // asset set. Rotating is cheaper than a second file that would
-            // then have to be kept in step with the first.
-            UiIcon {
-                width: 16px;
-                height: 16px;
-                y: (parent.height - self.height) / 2;
-                source: Icons.chevron-down;
-                transform-rotation: -90deg;
-                tint: Theme.text-muted;
-            }
-        }
-
-        if !root.last: Rectangle {
-            height: 1px;
-            background: Theme.border;
-        }
+        if !root.last: RowRule { }
     }
 }

@@ -53,6 +53,13 @@ mod tests {
 
     const PASSWORD: &str = "senha-mestra-longa";
 
+    /// Long and distinctive on purpose. The test proves the id is not in the
+    /// file in plaintext, and the id it used was `w1` -- two bytes, which
+    /// random ciphertext hits by chance often enough to fail the test about
+    /// once in four runs. A short needle cannot tell "not encrypted" from
+    /// "unlucky".
+    const SAVED_ID: &str = "workspace-save-id-that-ciphertext-will-not-contain";
+
     #[test]
     fn workspace_save_file_is_encrypted_local_and_survives_a_lock() {
         let dir = tempdir().expect("temp dir");
@@ -66,19 +73,23 @@ mod tests {
         };
         let before = batches(&vault);
         let mut file = vault.workspace_saves().expect("read");
-        file.upsert(&sample("w1")).expect("upsert");
+        file.upsert(&sample(SAVED_ID)).expect("upsert");
         vault.workspace_saves_write(&file).expect("write");
         vault.seed_mutations().expect("capture");
         assert_eq!(batches(&vault), before, "step 5a never enters the log");
 
         let raw = fs::read(dir.path().join("cofre").join(WORKSPACE_SAVES_FILE_NAME)).expect("file");
         let text = String::from_utf8_lossy(&raw);
-        assert!(!text.contains("/srv/secret-folder") && !text.contains("w1"));
+        assert!(!text.contains("/srv/secret-folder") && !text.contains(SAVED_ID));
 
         vault.persist().expect("persist");
         vault.lock();
         assert!(vault.workspace_saves().is_err());
         vault.unlock(PASSWORD.into()).expect("open");
-        assert!(vault.workspace_saves().expect("read").get("w1").is_some());
+        assert!(vault
+            .workspace_saves()
+            .expect("read")
+            .get(SAVED_ID)
+            .is_some());
     }
 }

@@ -1,0 +1,82 @@
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+import { GroupLabel } from "../components/group-label.slint";
+
+/// A titled card holding rows, with the title inside the frame.
+///
+/// The connection screen uses this one: its cards are steps of one form and
+/// the title reads as a heading. `SettingsGroup` below is the other shape.
+export component SettingsCard inherits Rectangle {
+    in property <string> title;
+    in property <string> caption;
+
+    background: Theme.surface;
+    border-radius: Theme.radius-lg;
+    border-width: 1px;
+    border-color: Theme.border;
+    height: body.min-height;
+
+    body := VerticalLayout {
+        padding: Theme.space-lg;
+        spacing: Theme.space-sm;
+
+        if root.title != "": Text {
+            text: root.title;
+            font-size: Type.body;
+            font-weight: Type.weight-semibold;
+            color: Theme.text-primary;
+        }
+        if root.caption != "": Text {
+            text: root.caption;
+            font-size: Type.caption;
+            color: Theme.text-muted;
+            wrap: word-wrap;
+        }
+
+        @children
+    }
+}
+
+/// Rows under a small grey label that sits OUTSIDE the frame.
+///
+/// The shape of an application's settings rather than of a web admin panel:
+/// a card with a title strip spends its heaviest type on the name of the
+/// group, and the rows - the thing being looked for - come second. Here the
+/// label is the quietest text on the page and the rows start at the top of
+/// the frame.
+///
+/// `framed: false` drops the surface and the border, for a group that already
+/// sits on a panel of its own: a frame inside a frame is two borders for one
+/// separation.
+export component SettingsGroup inherits VerticalLayout {
+    in property <string> label;
+    in property <bool> framed: true;
+
+    spacing: Theme.space-sm;
+    vertical-stretch: 0;
+
+    if root.label != "": HorizontalLayout {
+        // Lines up with the titles inside the frame.
+        padding-left: root.framed ? Theme.space-lg : 0px;
+        GroupLabel { caption: root.label; }
+    }
+
+    Rectangle {
+        height: body.min-height;
+        background: root.framed ? Theme.surface : transparent;
+        border-radius: Theme.radius-lg;
+        border-width: root.framed ? 1px : 0px;
+        border-color: Theme.border;
+
+        // No spacing and almost no vertical padding: each row brings its own
+        // breathing room and its own rule, so the frame only has to hold them.
+        body := VerticalLayout {
+            padding-left: root.framed ? Theme.space-lg : 0px;
+            padding-right: root.framed ? Theme.space-lg : 0px;
+            padding-top: root.framed ? Theme.space-xs : 0px;
+            padding-bottom: root.framed ? Theme.space-xs : 0px;
+
+            @children
+        }
+    }
+}

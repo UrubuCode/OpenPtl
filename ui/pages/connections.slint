@@ -1,208 +1,164 @@
 import { ConnectionStore } from "../state/connections.slint";
 import { GroupStore } from "../state/groups.slint";
+import { TermiusStore } from "../state/termius.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
-import { UiButton, ButtonTone } from "../components/button.slint";
 import { ConnectionCard } from "../components/connection-card.slint";
-import { GroupCard, PathStep } from "../components/group-card.slint";
+import { GroupCard } from "../components/group-card.slint";
+import { GroupLabel } from "../components/group-label.slint";
 import { Icons } from "../components/icon.slint";
 import { UiSearchField } from "../components/search-field.slint";
-import { UiSelect } from "../components/select.slint";
-import { PageHeader } from "../patterns/page-header.slint";
+import { ToolAction, ToolNew } from "../components/tool-action.slint";
+import { DrillTrail, TrailStep } from "../patterns/drill-trail.slint";
+import { PageToolbar, PageBody, ToolbarSpacer } from "../patterns/page-toolbar.slint";
 import { UiAlert } from "../patterns/section-card.slint";
-
-/// Section label in the grid. Small, muted capitals: it separates without
-/// competing with the connection names, which is what the person is looking for.
-component SectionLabel inherits VerticalLayout {
-    in property <string> caption;
-    /// Extra space above, so the second section can breathe after the first.
-    in property <length> gap;
-
-    vertical-stretch: 0;
-    padding-top: root.gap;
-
-    Text {
-        text: root.caption;
-        font-size: Type.caption;
-        font-weight: Type.weight-semibold;
-        color: Theme.text-muted;
-        letter-spacing: 0.6px;
-    }
-}
 
 export component ConnectionsPage inherits VerticalLayout {
     property <bool> searching: ConnectionStore.query != "";
     property <bool> inside: GroupStore.path.length > 0 && !root.searching;
     property <bool> has-groups: GroupStore.grid.length > 0 && !root.searching;
+    /// The group one level up from the open one; empty is the top.
+    property <string> parent-group: GroupStore.path.length > 1
+        ? GroupStore.path[GroupStore.path.length - 2].id : "";
 
-    padding: Theme.space-lg;
-    spacing: Theme.space-lg;
-
-    HorizontalLayout {
-        spacing: Theme.space-md;
-
-        PageHeader {
-            horizontal-stretch: 1;
-            title: @tr("Connections");
-            subtitle: @tr("Manage SSH and SFTP connections in a single panel.");
-        }
-        UiButton {
-            label: @tr("New group");
-            tone: ButtonTone.ghost;
-            icon: Icons.group;
-            clicked => { GroupStore.create-requested(); }
-        }
-        UiButton {
+    PageToolbar {
+        ToolNew {
             label: @tr("New connection");
-            tone: ButtonTone.primary;
-            icon: Icons.plus;
+            options: [
+                { id: "group", label: @tr("New group") },
+                { id: "import", label: @tr("Import from another program…") },
+            ];
             clicked => { ConnectionStore.create-requested(); }
+            chosen(id) => {
+                if (id == "group") {
+                    GroupStore.create-requested();
+                } else {
+                    TermiusStore.open-requested();
+                }
+            }
         }
-    }
-
-    // Failing to delete or to list used to be written to a property only the
-    // dialog read, so the action looked like it had simply done nothing.
-    if ConnectionStore.error != "": UiAlert {
-        message: ConnectionStore.error;
-    }
-
-    HorizontalLayout {
-        spacing: Theme.space-md;
-        vertical-stretch: 0;
-
+        ToolbarSpacer { }
+        // The protocol select that sat here is gone: with two protocols that
+        // nearly every connection has together it separated almost nothing.
+        // `ConnectionStore.filter` stays in the store, for the day a third
+        // protocol makes the question worth asking again.
         UiSearchField {
-            horizontal-stretch: 1;
+            width: 320px;
+            height: 30px;
             placeholder: @tr("Search connections…");
             value <=> ConnectionStore.query;
             changed(text) => { ConnectionStore.query-changed(text); }
         }
-
-        // A dropdown and not tabs: the product will gain more protocols and a
-        // strip of tabs would stop fitting.
-        UiSelect {
-            width: 230px;
-            placeholder: @tr("All protocols");
-            options: [
-                { id: "ssh", label: "SSH" },
-                { id: "sftp", label: "SFTP" },
-            ];
-            current <=> ConnectionStore.filter;
-            current-label <=> ConnectionStore.filter-label;
-            selected(id) => { ConnectionStore.filter-changed(id); }
-        }
     }
 
-    // The path to the open group, and what can be done with it.
-    if root.inside: HorizontalLayout {
-        height: Theme.control-height;
-        vertical-stretch: 0;
-        spacing: Theme.space-xs;
-
-        VerticalLayout {
-            alignment: center;
-            PathStep {
-                label: @tr("All");
-                clicked => { GroupStore.opened(""); }
-            }
+    PageBody {
+        // Failing to delete or to list used to be written to a property only the
+        // dialog read, so the action looked like it had simply done nothing.
+        if ConnectionStore.error != "": UiAlert {
+            message: ConnectionStore.error;
         }
-        for step[index] in GroupStore.path: HorizontalLayout {
+
+        // The path to the open group, and what can be done with it.
+        if root.inside: HorizontalLayout {
+            vertical-stretch: 0;
             spacing: Theme.space-xs;
-            Text {
-                text: "/";
-                vertical-alignment: center;
-                font-size: Type.body;
-                color: Theme.text-muted;
-            }
-            VerticalLayout {
-                alignment: center;
-                PathStep {
+
+            DrillTrail {
+                back => { GroupStore.opened(root.parent-group); }
+
+                TrailStep {
+                    first: true;
+                    label: @tr("All");
+                    clicked => { GroupStore.opened(""); }
+                }
+                for step[index] in GroupStore.path: TrailStep {
                     label: step.name;
                     last: index == GroupStore.path.length - 1;
                     clicked => { GroupStore.opened(step.id); }
                 }
             }
+            ToolbarSpacer { }
+            ToolAction {
+                label: @tr("Edit group");
+                icon: Icons.pencil;
+                clicked => { GroupStore.edit-requested(GroupStore.current); }
+            }
+            ToolAction {
+                label: @tr("Delete");
+                icon: Icons.trash;
+                clicked => { GroupStore.delete-open = true; }
+            }
         }
-        Rectangle { horizontal-stretch: 1; }
-        UiButton {
-            label: @tr("Edit group");
-            tone: ButtonTone.ghost;
-            icon: Icons.pencil;
-            clicked => { GroupStore.edit-requested(GroupStore.current); }
+
+        if ConnectionStore.empty && !root.has-groups: Rectangle {
+            vertical-stretch: 1;
+            Text {
+                text: root.searching ? @tr("No connection found for this search.")
+                    : ConnectionStore.filter != "" ? @tr("No connection of this protocol here.")
+                    : root.inside ? @tr("This group is empty.")
+                    : @tr("No connection registered. Create the first one.");
+                font-size: Type.body;
+                color: Theme.text-muted;
+            }
         }
-        UiButton {
-            label: @tr("Delete");
-            tone: ButtonTone.ghost;
-            icon: Icons.trash;
-            clicked => { GroupStore.delete-open = true; }
-        }
-    }
 
-    if ConnectionStore.empty && !root.has-groups: Rectangle {
-        vertical-stretch: 1;
-        Text {
-            text: root.searching ? @tr("No connection found for this search.")
-                : ConnectionStore.filter != "" ? @tr("No connection of this protocol here.")
-                : root.inside ? @tr("This group is empty.")
-                : @tr("No connection registered. Create the first one.");
-            font-size: Type.body;
-            color: Theme.text-muted;
-        }
-    }
+        if !ConnectionStore.empty || root.has-groups: scroll := ScrollView {
+            // Three equal columns, full or not: with stretching, the last
+            // card changed width depending on how many were in the row.
+            // Floored to a whole pixel. A third of the width is a fraction two
+            // window sizes out of three, and a card on a fraction has its 1px
+            // border spread over two pixels at under half strength: at the
+            // default window, four of the six vertical edges on this screen.
+            property <length> column: Math.floor((self.visible-width - 2 * Theme.space-md) / 3px) * 1px;
 
-    if !ConnectionStore.empty || root.has-groups: scroll := ScrollView {
-        // Three equal columns, full or not: with stretching, the last
-        // card changed width depending on how many were in the row.
-        // Floored to a whole pixel. A third of the width is a fraction two
-        // window sizes out of three, and a card on a fraction has its 1px
-        // border spread over two pixels at under half strength: at the
-        // default window, four of the six vertical edges on this screen.
-        property <length> column: Math.floor((self.visible-width - 2 * Theme.space-md) / 3px) * 1px;
+            vertical-stretch: 1;
+            // The grid follows the visible width; without this it adopts the
+            // minimum width of the cards and the three columns become two wide ones.
+            content-width: self.visible-width;
 
-        vertical-stretch: 1;
-        // The grid follows the visible width; without this it adopts the
-        // minimum width of the cards and the three columns become two wide ones.
-        content-width: self.visible-width;
-
-        VerticalLayout {
-            spacing: Theme.space-md;
-            alignment: start;
-
-            // The labels only appear when both things exist: a lone "CONNECTIONS"
-            // on top of the screen's only list separates nothing.
-            if root.has-groups: SectionLabel { caption: @tr("GROUPS"); }
-
-            for line in root.searching ? [] : GroupStore.grid: HorizontalLayout {
+            VerticalLayout {
                 spacing: Theme.space-md;
-                height: 60px;
-
                 alignment: start;
 
-                for cell in line.cells: GroupCard {
-                    width: scroll.column;
-                    data: cell;
-                    opened => { GroupStore.opened(cell.id); }
+                // The labels only appear when both things exist: a lone "Connections"
+                // on top of the screen's only list separates nothing.
+                if root.has-groups: GroupLabel { caption: @tr("Groups"); }
+
+                for line in root.searching ? [] : GroupStore.grid: HorizontalLayout {
+                    spacing: Theme.space-md;
+                    height: 60px;
+
+                    alignment: start;
+
+                    for cell in line.cells: GroupCard {
+                        width: scroll.column;
+                        data: cell;
+                        opened => { GroupStore.opened(cell.id); }
+                    }
                 }
-            }
 
-            if root.has-groups && !ConnectionStore.empty: SectionLabel {
-                caption: @tr("CONNECTIONS");
-                gap: Theme.space-sm;
-            }
+                if root.has-groups && !ConnectionStore.empty: VerticalLayout {
+                    // Extra space above, so the second section can breathe
+                    // after the first.
+                    padding-top: Theme.space-sm;
+                    GroupLabel { caption: @tr("Connections"); }
+                }
 
-            for line[row] in ConnectionStore.grid: HorizontalLayout {
-                spacing: Theme.space-md;
-                height: 60px;
+                for line[row] in ConnectionStore.grid: HorizontalLayout {
+                    spacing: Theme.space-md;
+                    height: 60px;
 
-                alignment: start;
+                    alignment: start;
 
-                for cell[column] in line.cells: ConnectionCard {
-                    order: row * line.cells.length + column;
-                    staggered: !root.searching;
-                    width: scroll.column;
-                    data: cell;
-                    show-group: root.searching;
-                    opened(id) => { ConnectionStore.opened(id); }
+                    for cell[column] in line.cells: ConnectionCard {
+                        order: row * line.cells.length + column;
+                        staggered: !root.searching;
+                        width: scroll.column;
+                        data: cell;
+                        show-group: root.searching;
+                        opened(id) => { ConnectionStore.opened(id); }
+                    }
                 }
             }
         }
