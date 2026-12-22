@@ -91,18 +91,12 @@ export component WorkspaceTabs inherits Rectangle {
                 width: 2 * root.group-pad + root.tab-width + root.gap
                     + tab.blocks.length * (root.block-width + root.gap)
                     + root.add-width + (tab.single ? root.detach-extra : 0px);
-                // The group's own backdrop ends in a point, so the strip
-                // reads `| + >>`: the outer point is the area, the inner one
-                // the nib that adds to it. A plain rounded box made the nib
-                // look parked on top of a slab instead of finishing it.
-                Path {
-                    width: 100%;
-                    height: 100%;
-                    viewbox-width: 100;
-                    viewbox-height: 28;
-                    commands: "M 4 0 L 88 0 L 100 14 L 88 28 L 4 28 Q 0 28 0 24 L 0 4 Q 0 0 4 0 Z";
-                    fill: Theme.surface.with-alpha(0.5);
-                }
+                // Square, not pointed. The pointed backdrop ran behind the
+                // last block tab, so that tab came out with a point of its
+                // own -- a tab is a tab, and only the nib that adds to the
+                // group has a reason to be shaped like an arrow.
+                border-radius: Theme.radius-md;
+                background: Theme.surface.with-alpha(0.5);
 
                 HorizontalLayout {
                     padding: root.group-pad;
