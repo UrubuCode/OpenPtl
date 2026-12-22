@@ -1,32 +1,20 @@
 import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
-import { UiIcon, Icons } from "./icon.slint";
+import { Icons } from "./icon.slint";
+import { ToolAction } from "./tool-action.slint";
 import { UiTextInput } from "./text-input.slint";
 
-/// A button of the explorer's toolbar.
-component ToolButton inherits Rectangle {
-    in property <image> source;
-    callback clicked();
-
-    width: 26px;
-    height: 24px;
-    border-radius: Theme.radius-sm;
-    background: touch.has-hover ? Theme.surface-hover : transparent;
-
-    UiIcon {
-        width: 13px;
-        height: 13px;
-        source: root.source;
-        tint: touch.has-hover ? Theme.text-primary : Theme.text-muted;
-    }
-
-    touch := TouchArea {
-        mouse-cursor: MouseCursor.pointer;
-        clicked => { root.clicked(); }
-    }
-}
-
 /// The path and tools bar of the remote explorer.
+///
+/// The same strip as `PageToolbar`, at a block's scale: the surface of the
+/// page with a rule under it, and quiet actions that draw no frame until the
+/// pointer is over them. It used to be an inset band with four buttons of its
+/// own making -- a second toolbar vocabulary for one component, which drifted
+/// from the one every page uses.
+///
+/// It stays at 32px rather than the page strip's 46px. A block starts at
+/// 300px wide and shares its height with a terminal; what a page spends on
+/// air, a block owes to the list.
 ///
 /// The text field is a single one for creating a folder and for renaming, because it is a single
 /// place in the bar: `naming` and `renaming` say which of the two is in progress, and
@@ -44,26 +32,20 @@ export component FileToolbar inherits Rectangle {
     callback upload-requested();
 
     min-height: 32px;
-    background: Theme.surface-inset;
+    background: Theme.surface;
 
     HorizontalLayout {
         padding-left: Theme.space-xs;
         padding-right: Theme.space-xs;
         spacing: 2px;
 
-        VerticalLayout {
-            alignment: center;
-            ToolButton {
-                source: Icons.parent;
-                clicked => { root.parent-requested(); }
-            }
+        ToolAction {
+            icon: Icons.parent;
+            clicked => { root.parent-requested(); }
         }
-        VerticalLayout {
-            alignment: center;
-            ToolButton {
-                source: Icons.reload;
-                clicked => { root.reload-requested(); }
-            }
+        ToolAction {
+            icon: Icons.reload;
+            clicked => { root.reload-requested(); }
         }
 
         if root.naming || root.renaming != "": VerticalLayout {
@@ -100,22 +82,22 @@ export component FileToolbar inherits Rectangle {
             overflow: elide;
         }
 
-        VerticalLayout {
-            alignment: center;
-            ToolButton {
-                source: Icons.plus;
-                clicked => {
-                    root.renaming = "";
-                    root.naming = !root.naming;
-                }
+        ToolAction {
+            icon: Icons.plus;
+            clicked => {
+                root.renaming = "";
+                root.naming = !root.naming;
             }
         }
-        VerticalLayout {
-            alignment: center;
-            ToolButton {
-                source: Icons.upload;
-                clicked => { root.upload-requested(); }
-            }
+        ToolAction {
+            icon: Icons.upload;
+            clicked => { root.upload-requested(); }
         }
+    }
+
+    Rectangle {
+        y: parent.height - 1px;
+        height: 1px;
+        background: Theme.border;
     }
 }

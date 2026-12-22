@@ -19,7 +19,17 @@ export component FileHeader inherits Rectangle {
     min-height: 24px;
     background: Theme.surface;
 
+    // `x` and a width handed down, and not a plain child: a child's preferred
+    // width climbs to the browser's `width`, which is what feeds `avail` back
+    // down -- the binding loop Slint warns may panic at runtime. Setting `x`
+    // takes the layout out of its parent's size, which cuts the climb. It is
+    // the same trick `FileLine` uses on its `surface`, and the one the Slint
+    // compiler itself names in the warning.
     HorizontalLayout {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
         padding-left: Theme.space-sm;
         padding-right: Theme.space-md;
         spacing: Theme.space-md;

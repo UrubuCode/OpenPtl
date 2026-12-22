@@ -73,8 +73,8 @@ export component WorkspaceTabs inherits Rectangle {
     width: min(root.content, root.available);
 
     Flickable {
-        viewport-width: root.content;
-        viewport-height: root.height;
+        content-width: root.content;
+        content-height: root.height;
         interactive: root.content > root.available;
 
         HorizontalLayout {
