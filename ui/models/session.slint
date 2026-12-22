@@ -56,7 +56,17 @@ export struct DiskRow {
     mount: string,
     percent: float,
     /// Always the same length as the others, `-1` where nothing was read yet.
-    history: [float],
+    history: string,
+}
+
+/// One measured figure, ready to draw. `kind` picks the icon: 0 CPU,
+/// 1 memory, 2 disk. Flat on purpose -- the panel arranges them in columns
+/// and has no business knowing which is which.
+export struct GraphItem {
+    kind: int,
+    name: string,
+    history: string,
+    value: float,
 }
 
 /// The live strip of one session, by session id. A figure that could not be
@@ -72,10 +82,12 @@ export struct GaugeRow {
     load: string,
     uptime: string,
     /// Always the same length, oldest first, `-1` where nothing was read yet.
-    cpu-history: [float],
-    memory-history: [float],
+    cpu-history: string,
+    memory-history: string,
     /// The root first, at most six; empty until the first `df` answers.
     disks: [DiskRow],
+    /// CPU, memory and every disk, in that order, for the open panel.
+    graphs: [GraphItem],
 }
 
 /// Part of an address on one row of the grid, in cells; `end` is exclusive.
@@ -109,4 +121,8 @@ export struct TerminalOverlay {
 export struct TerminalFrame {
     session: string,
     image: image,
+    /// A full-screen program (btop, vim, less) owns the grid. The breathing
+    /// room around the text goes away then: that program drew for the whole
+    /// area, and a margin steals a column and a row from its own layout.
+    full-screen: bool,
 }

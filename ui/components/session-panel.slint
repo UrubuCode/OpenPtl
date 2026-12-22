@@ -1,6 +1,6 @@
 import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
-import { GaugeRow } from "../models/session.slint";
+import { GaugeRow, GraphItem } from "../models/session.slint";
 import { UiIcon } from "./icon.slint";
 import { GaugeLevel, GaugeIcons, Spark } from "./gauge-parts.slint";
 
@@ -8,16 +8,20 @@ import { GaugeLevel, GaugeIcons, Spark } from "./gauge-parts.slint";
 component GraphRow inherits Rectangle {
     in property <image> icon;
     in property <string> name;
-    in property <[float]> history;
+    in property <string> history;
     in property <float> value;
+    /// False when this row belongs to the other column: Slint cannot put an
+    /// `if` inside a `for`, so the row stands aside by taking no height.
+    in property <bool> shown: true;
 
-    height: 30px;
+    height: root.shown ? 24px : 0px;
+    visible: root.shown;
 
     HorizontalLayout {
         padding-left: Theme.space-sm;
         padding-right: Theme.space-sm;
-        padding-top: 3px;
-        padding-bottom: 3px;
+        padding-top: 2px;
+        padding-bottom: 2px;
         spacing: Theme.space-sm;
 
         VerticalLayout {
@@ -40,6 +44,7 @@ component GraphRow inherits Rectangle {
         Spark {
             horizontal-stretch: 1;
             history: root.history;
+            value: root.value;
         }
         Text {
             text: Math.round(root.value) + "%";
@@ -78,6 +83,14 @@ component Fact inherits HorizontalLayout {
 export component SessionPanel inherits Rectangle {
     in property <GaugeRow> data;
 
+    /// Side by side only when a column still has room for the graph; below
+    /// that the line would be a few pixels wide and say nothing.
+    property <bool> two-columns: root.width >= 460px && root.data.graphs.length > 1;
+
+    pure function icon-of(kind: int) -> image {
+        return kind == 0 ? GaugeIcons.cpu : kind == 1 ? GaugeIcons.memory : GaugeIcons.disk;
+    }
+
     background: Theme.surface;
     clip: true;
 
@@ -88,23 +101,31 @@ export component SessionPanel inherits Rectangle {
             padding-bottom: 4px;
             alignment: start;
 
-            if root.data.cpu >= 0: GraphRow {
-                icon: GaugeIcons.cpu;
-                name: "CPU";
-                history: root.data.cpu-history;
-                value: root.data.cpu;
-            }
-            if root.data.memory >= 0: GraphRow {
-                icon: GaugeIcons.memory;
-                name: @tr("Memory");
-                history: root.data.memory-history;
-                value: root.data.memory;
-            }
-            for disk in root.data.disks: GraphRow {
-                icon: GaugeIcons.disk;
-                name: disk.mount == "/" ? @tr("root") : disk.mount;
-                history: disk.history;
-                value: disk.percent;
+            // Two columns when there is room. A figure takes a line and a
+            // number; giving each one the whole width left most of the panel
+            // empty and pushed the disks out of sight.
+            HorizontalLayout {
+                spacing: Theme.space-sm;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    for item[i] in root.data.graphs: GraphRow {
+                        shown: !root.two-columns || Math.mod(i, 2) == 0;
+                        icon: root.icon-of(item.kind);
+                        name: item.name;
+                        history: item.history;
+                        value: item.value;
+                    }
+                }
+                if (root.two-columns): VerticalLayout {
+                    horizontal-stretch: 1;
+                    for item[i] in root.data.graphs: GraphRow {
+                        shown: Math.mod(i, 2) == 1;
+                        icon: root.icon-of(item.kind);
+                        name: item.name;
+                        history: item.history;
+                        value: item.value;
+                    }
+                }
             }
             if root.data.swap >= 0 || root.data.load != "" || root.data.uptime != "": HorizontalLayout {
                 padding-left: Theme.space-sm;

@@ -15,28 +15,29 @@ export global GaugeIcons {
     out property <image> disk: @image-url("../../assets/icons/hard-drive.svg");
 }
 
-/// A short history as bars that share the width they are given. The list always
-/// has the same length, so the bars keep their place and the oldest slots stay
-/// empty (`-1`) at first. A `-1` takes its slot and draws nothing.
+/// The recent history as a line, drawn from a path Rust builds in a 100x100
+/// box. It spans the whole width from the first reading: a slot never read is
+/// zero, not a gap, so the line starts at the floor and climbs with use
+/// instead of beginning partway across.
+///
+/// The colour follows the CURRENT figure, not each point, so the line is one
+/// colour that changes as the server gets busy. Colouring per point would
+/// need one path per band and would read as stripes.
 export component Spark inherits Rectangle {
-    in property <[float]> history;
+    in property <string> history;
+    in property <float> value;
 
     background: Theme.surface-inset;
     border-radius: 2px;
     clip: true;
 
-    HorizontalLayout {
-        spacing: 0.5px;
-        for point in root.history: Rectangle {
-            horizontal-stretch: 1;
-            VerticalLayout {
-                alignment: end;
-                Rectangle {
-                    visible: point >= 0;
-                    height: max(1px, root.height * clamp(point, 0, 100) / 100);
-                    background: GaugeLevel.of(point);
-                }
-            }
-        }
+    Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: 100;
+        viewbox-height: 100;
+        commands: root.history;
+        stroke: GaugeLevel.of(root.value);
+        stroke-width: 1.5px;
     }
 }

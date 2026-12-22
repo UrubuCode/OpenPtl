@@ -43,7 +43,9 @@ export component TerminalSurface inherits Rectangle {
     /// Breathing room between the text and the block's edge. The grid is
     /// measured inside it and pointer positions are taken from its origin, so
     /// a click still lands on the cell under the mouse.
-    property <length> pad: 8px;
+    /// Set by the block: true while a full-screen program owns the grid.
+    in property <bool> full-screen;
+    property <length> pad: root.full-screen ? 0px : 8px;
 
     /// Physical pixels from the picture's origin, not the block's: the
     /// padding must not shift which cell is under the mouse.
@@ -182,6 +184,7 @@ export component TerminalSurface inherits Rectangle {
 /// area; both the workspace block and the detached window use this one.
 export component TerminalSurfaceHost inherits Rectangle {
     in property <image> frame;
+    in property <bool> full-screen;
     in property <bool> grab-keys: false;
     in property <string> session;
     in property <TerminalOverlay> overlay;
@@ -197,6 +200,7 @@ export component TerminalSurfaceHost inherits Rectangle {
         width: 100%;
         height: 100%;
         frame: root.frame;
+        full-screen: root.full-screen;
         grab-keys: root.grab-keys;
         over-link: root.mine(root.overlay.link-session) && root.overlay.link-segments.length > 0;
         key-pressed(text, ctrl, alt, shift) => { root.key-pressed(text, ctrl, alt, shift); }

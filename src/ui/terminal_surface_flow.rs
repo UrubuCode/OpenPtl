@@ -368,7 +368,14 @@ fn render(session: &str, focused: bool) {
         backend.journal().error(failure.message());
     }
     if let Some(image) = image {
-        deliver(session, image);
+        // A full-screen program drew for the whole area, so the breathing
+        // room around the text goes away while it owns the grid: a margin
+        // would steal a column and a row from its own layout.
+        deliver(
+            session,
+            image,
+            backend.terminal_key_mode(session).alt_screen,
+        );
     }
 }
 
@@ -390,11 +397,12 @@ fn decorate(screen: &mut Screen, focused: bool, blink_on: bool, link: &[(i32, i3
 
 /// Puts the picture where its block reads it: the row of the main window and
 /// the detached window, if there is one.
-fn deliver(session: &str, image: Image) {
+fn deliver(session: &str, image: Image, full_screen: bool) {
     let frames = STATE.with(|state| Rc::clone(&state.borrow().frames));
     let row = TerminalFrame {
         session: session.into(),
         image: image.clone(),
+        full_screen,
     };
     let found = (0..frames.row_count()).find(|&index| {
         frames

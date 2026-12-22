@@ -26,13 +26,17 @@ export component BlockMarks inherits Rectangle {
     // being half as bright as a full pixel.
     if root.seam-left: Rectangle {
         x: 0px;
-        width: 0.5px;
-        background: Theme.border-strong;
+        // 1px, not the half pixel first tried: Slint works in logical pixels
+        // and at 100% scale half of one is rounded away or drawn so faint it
+        // reads as nothing. Two neighbours still share ONE line, because only
+        // the right-hand cell draws it.
+        width: 1px;
+        background: Theme.grid-seam;
     }
     if root.seam-top: Rectangle {
         y: 0px;
-        height: 0.5px;
-        background: Theme.border-strong;
+        height: 1px;
+        background: Theme.grid-seam;
     }
 
     // Middle: the whole cell lights up, the block will take its place.

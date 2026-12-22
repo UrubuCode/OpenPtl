@@ -23,6 +23,13 @@ export component AppShell inherits Rectangle {
     // The rounded corner on the left makes the content float over the
     // background shared by the sidebar and the title bar.
     background: Theme.canvas;
+    // A line on the top and left edges. Without it a page that fills its area
+    // -- a grid of blocks does -- ran straight into the title bar and the
+    // sidebar, and the window read as one flat surface with a strip of tabs
+    // floating in it. The rounded corner alone was not enough once the blocks
+    // lost their own frames.
+    border-width: 1px;
+    border-color: Theme.border;
     border-top-left-radius: Theme.radius-lg;
     // The bottom-right corner is the window's: without this the content painted over
     // the rounding and left the corner square.

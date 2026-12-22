@@ -47,6 +47,11 @@ export global Theme {
 
     out property <color> border: root.dark ? #292b32 : #dcdfe6;
     out property <color> border-strong: root.dark ? #383b45 : #bcc1cc;
+    /// The seam between two cells of a grid. Lighter than `border-strong`,
+    /// which was chosen against the panel surface and vanishes on the
+    /// terminal's near-black: a separator that cannot be seen separates
+    /// nothing.
+    out property <color> grid-seam: root.dark ? #4d525e : #c3c7d1;
 
     out property <color> text-primary: root.dark ? #e7e9ef : #171920;
     out property <color> text-secondary: root.dark ? #c2c9d6 : #3b4150;

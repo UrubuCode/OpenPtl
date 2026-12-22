@@ -9,7 +9,7 @@ component Metric inherits HorizontalLayout {
     in property <image> icon;
     /// Only for what there can be several of (disks). Elided, never wrapped.
     in property <string> name;
-    in property <[float]> history;
+    in property <string> history;
     in property <float> value;
 
     spacing: 4px;
@@ -37,6 +37,7 @@ component Metric inherits HorizontalLayout {
             width: 36px;
             height: 12px;
             history: root.history;
+            value: root.value;
         }
     }
     Text {

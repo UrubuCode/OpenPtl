@@ -4,7 +4,6 @@ import { WindowControl } from "./window-control.slint";
 import { UiIcon, Icons } from "./icon.slint";
 import { BlockKind } from "../models/workspace.slint";
 import { GaugeRow } from "../models/session.slint";
-import { SessionGauge } from "./session-gauge.slint";
 
 /// Title bar of the detached block window.
 ///
@@ -74,12 +73,6 @@ export component BlockTitleBar inherits Rectangle {
             color: Theme.text-primary;
             horizontal-stretch: 1;
             overflow: elide;
-        }
-
-        // Narrow window: graphics only, so the buttons stay where they are.
-        SessionGauge {
-            data: root.gauge;
-            compact: root.compact;
         }
 
         // Return the block to the panel. It sits far from close on

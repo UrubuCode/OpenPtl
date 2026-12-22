@@ -31,6 +31,7 @@ export component TerminalPane inherits Rectangle {
             width: 100%;
             height: 100%;
             frame: shot.image;
+            full-screen: shot.full-screen;
             session: root.session;
             overlay: SessionStore.terminal-overlay;
             pressed => { root.pressed(); }

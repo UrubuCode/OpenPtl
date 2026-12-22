@@ -75,8 +75,11 @@ export component TitleBar inherits Rectangle {
             }
         }
 
-        // Only inside a workspace: it switches that workspace's format.
-        if root.show-tabs && ShellStore.section == Section.workspace && WorkspaceStore.active-tab != "": WindowControl {
+        // Only inside a workspace, and only with more than one block: grid
+        // and free are two ways of ARRANGING blocks, and there is nothing to
+        // arrange with one. `blocks` holds the active workspace.
+        if root.show-tabs && ShellStore.section == Section.workspace
+            && WorkspaceStore.active-tab != "" && WorkspaceStore.blocks.length > 1: WindowControl {
             width: 40px;
             icon: WorkspaceStore.grid-active ? Icons.workspace : Icons.restore;
             accessible-role: button;
