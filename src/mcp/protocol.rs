@@ -56,6 +56,7 @@ pub fn tools() -> Value {
 
 fn server_tools() -> Vec<Value> {
     let connection = json!({ "type": "string", "description": "The id returned by connect." });
+    let path = json!({ "type": "string", "description": "Absolute path on the server." });
     vec![
         json!({
             "name": "list_servers",
@@ -116,6 +117,114 @@ fn server_tools() -> Vec<Value> {
             },
         }),
         json!({
+            "name": "list_files",
+            "description": "Lists a folder over SFTP, on a connection already open. Needs the \
+                            connections.sftp.list permission.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "connection": connection, "path": path },
+                "required": ["connection", "path"],
+            },
+            "annotations": { "readOnlyHint": true },
+        }),
+        json!({
+            "name": "stat_file",
+            "description": "Size, kind, permissions and date of one path. Needs \
+                            connections.sftp.read.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "connection": connection, "path": path },
+                "required": ["connection", "path"],
+            },
+            "annotations": { "readOnlyHint": true },
+        }),
+        json!({
+            "name": "read_file",
+            "description": "Reads up to 32 KiB from `offset`, base64 in `data`. For a bigger \
+                            file, call again with the next offset until `eof` is true. Needs \
+                            connections.sftp.read.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "connection": connection,
+                    "path": path,
+                    "offset": { "type": "integer", "minimum": 0, "description": "Default 0." },
+                },
+                "required": ["connection", "path"],
+            },
+            "annotations": { "readOnlyHint": true },
+        }),
+        json!({
+            "name": "write_file",
+            "description": "Writes up to 32 KiB of base64 at `offset`. Send the pieces in order \
+                            and set `last` on the final one, which puts the file in place: until \
+                            then it is a `.openptl-part` beside it. A file arrives with the \
+                            account's usual permissions and is NOT executable. Needs \
+                            connections.sftp.write.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "connection": connection,
+                    "path": path,
+                    "offset": { "type": "integer", "minimum": 0, "description": "Default 0." },
+                    "data": { "type": "string", "description": "base64 of this piece." },
+                    "last": { "type": "boolean", "description": "True on the final piece." },
+                },
+                "required": ["connection", "path", "data"],
+            },
+            "annotations": { "destructiveHint": true },
+        }),
+        json!({
+            "name": "make_folder",
+            "description": "Creates one folder. Needs connections.sftp.write.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "connection": connection, "path": path },
+                "required": ["connection", "path"],
+            },
+        }),
+        json!({
+            "name": "rename_path",
+            "description": "Renames or moves. Needs connections.sftp.write.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "connection": connection,
+                    "from": { "type": "string" },
+                    "to": { "type": "string" },
+                },
+                "required": ["connection", "from", "to"],
+            },
+        }),
+        json!({
+            "name": "delete_path",
+            "description": "Deletes a file, or an EMPTY folder. There is no recursive delete: \
+                            write `rm -r` with execute, so the user reads it. Needs \
+                            connections.sftp.write.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "connection": connection, "path": path },
+                "required": ["connection", "path"],
+            },
+            "annotations": { "destructiveHint": true },
+        }),
+        json!({
+            "name": "set_permissions",
+            "description": "Changes the mode of a path, as an octal number such as 493 for 0755. \
+                            This is what makes a file executable, so it has its own permission: \
+                            connections.sftp.chmod.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "connection": connection,
+                    "path": path,
+                    "mode": { "type": "integer", "description": "Decimal of the octal mode." },
+                },
+                "required": ["connection", "path", "mode"],
+            },
+            "annotations": { "destructiveHint": true },
+        }),
+        json!({
             "name": "disconnect",
             "description": "Closes a connection. Use it when finished.",
             "inputSchema": {
@@ -140,6 +249,31 @@ pub fn to_app(tool: &str, arguments: &Value) -> Option<Value> {
         }),
         "disconnect" => json!({ "kind": "disconnect", "connection": arguments["connection"] }),
         "request_access" => json!({ "kind": "ask_access", "scopes": arguments["scopes"] }),
+        "list_files" => files(arguments, json!({ "action": "list" })),
+        "stat_file" => files(arguments, json!({ "action": "stat" })),
+        "read_file" => files(
+            arguments,
+            json!({ "action": "read", "offset": arguments["offset"] }),
+        ),
+        "write_file" => files(
+            arguments,
+            json!({
+                "action": "write",
+                "offset": arguments["offset"],
+                "data": arguments["data"],
+                "last": arguments["last"],
+            }),
+        ),
+        "make_folder" => files(arguments, json!({ "action": "mkdir" })),
+        "rename_path" => files(
+            arguments,
+            json!({ "action": "rename", "from": arguments["from"], "to": arguments["to"] }),
+        ),
+        "delete_path" => files(arguments, json!({ "action": "delete" })),
+        "set_permissions" => files(
+            arguments,
+            json!({ "action": "chmod", "mode": arguments["mode"] }),
+        ),
         _ => return super::organize::to_app(tool, arguments),
     })
 }
@@ -157,6 +291,43 @@ pub fn to_text(tool: &str, data: &Value) -> String {
             servers.iter().map(line).collect::<Vec<_>>().join("\n")
         }
         "connect" => format!("Connected. Connection id: {}", text(&data["connection"])),
+        "list_files" => {
+            let entries = data["entries"].as_array().cloned().unwrap_or_default();
+            if entries.is_empty() {
+                return "Empty folder.".into();
+            }
+            let line = |item: &Value| {
+                format!(
+                    "{}  {}  {} bytes",
+                    text(&item["kind"]),
+                    text(&item["name"]),
+                    item["size"].as_u64().unwrap_or(0),
+                )
+            };
+            let mut out: Vec<String> = entries.iter().map(line).collect();
+            if data["truncated"].as_bool().unwrap_or(false) {
+                out.push("(the listing was cut: the folder has more)".into());
+            }
+            out.join("\n")
+        }
+        "read_file" => format!(
+            "base64 from byte {}{}:\n{}",
+            data["offset"].as_u64().unwrap_or(0),
+            if data["eof"].as_bool().unwrap_or(false) {
+                ", the end of the file"
+            } else {
+                ", there is more"
+            },
+            text(&data["data"]),
+        ),
+        "write_file" => {
+            let written = data["written"].as_u64().unwrap_or(0);
+            if data["done"].as_bool().unwrap_or(false) {
+                format!("Done: {written} bytes at {}.", text(&data["path"]))
+            } else {
+                format!("{written} bytes so far. Send the next piece from {written}.")
+            }
+        }
         "request_access" => {
             if data["already"].as_bool().unwrap_or(false) {
                 "You already hold those permissions.".into()
@@ -178,4 +349,30 @@ pub fn to_text(tool: &str, data: &Value) -> String {
         }
         _ => super::organize::to_text(tool, data),
     }
+}
+
+/// Builds a `files` request: the connection, the path and the verb's own
+/// fields.
+///
+/// `null` entries are dropped rather than sent. The application reads
+/// `offset` and `last` with `#[serde(default)]`, and a literal `null`
+/// there fails to deserialize where an absent key would have been fine.
+fn files(arguments: &Value, action: Value) -> Value {
+    let mut request = json!({
+        "kind": "files",
+        "connection": arguments["connection"],
+        "path": arguments["path"],
+    });
+    let (Some(target), Some(extra)) = (request.as_object_mut(), action.as_object()) else {
+        return request;
+    };
+    for (key, value) in extra {
+        if !value.is_null() {
+            target.insert(key.clone(), value.clone());
+        }
+    }
+    if target.get("path").is_some_and(Value::is_null) {
+        target.remove("path");
+    }
+    request
 }

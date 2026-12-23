@@ -49,6 +49,8 @@ pub(super) struct Connection {
     pub cut: CancelToken,
     /// One command at a time.
     pub busy: tokio::sync::Mutex<()>,
+    /// Writes in flight, by destination path.
+    pub uploads: super::uploads::Uploads,
 }
 
 impl Connection {

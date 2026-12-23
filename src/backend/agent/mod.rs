@@ -5,10 +5,12 @@
 //! only the released server shows up and every connection is confirmed in the
 //! window.
 
+mod access;
 mod activity;
 mod connections;
 #[cfg(test)]
 mod e2e;
+mod files;
 mod manage;
 mod manage_input;
 mod questions;
@@ -17,6 +19,7 @@ mod screens;
 mod server;
 #[cfg(test)]
 mod tests;
+mod uploads;
 mod visible;
 
 use std::path::Path;

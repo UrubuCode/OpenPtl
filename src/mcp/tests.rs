@@ -148,15 +148,21 @@ async fn the_greeting_the_tools_and_the_errors_follow_the_standard() {
         .iter()
         .filter_map(|tool| tool["name"].as_str())
         .collect();
-    let expected = [
-        "list_servers",
-        "connect",
-        "execute",
-        "request_access",
+    // The four a client sees first, in order. The rest is asserted by
+    // presence and not by position: a prefix check turns every new tool
+    // into a failing test that says nothing about what broke.
+    let first = ["list_servers", "connect", "execute", "request_access"];
+    assert_eq!(names[..4], first);
+    for tool in [
         "disconnect",
-    ];
-    assert_eq!(names[..5], expected);
-    assert_eq!(names.len(), 14);
+        "list_files",
+        "read_file",
+        "write_file",
+        "set_permissions",
+    ] {
+        assert!(names.contains(&tool), "falta {tool}: {names:?}");
+    }
+    assert_eq!(names.len(), 22);
     for name in &names {
         assert!(protocol::to_app(name, &json!({})).is_some(), "{name}");
     }
@@ -315,4 +321,38 @@ async fn the_bridge_accepts_a_greeting_with_no_challenge() {
 
     let asked = within(app.read()).await.expect("pedido");
     assert_eq!(asked["kind"], "list", "a ponte nao seguiu depois do hello");
+}
+
+/// Every SFTP tool reaches the application as one `files` request.
+///
+/// The shape matters: `path` and the verb's own fields are folded into
+/// the same object, and a `null` must never be sent where the key was
+/// simply absent -- the application reads `offset` and `last` with
+/// `serde(default)`, and a literal null fails to deserialize there while
+/// a missing key is fine.
+#[test]
+fn the_file_tools_become_one_request_with_no_nulls() {
+    let asked = json!({ "connection": "c1", "path": "/srv/app.conf" });
+    let request = protocol::to_app("read_file", &asked).expect("a rota existe");
+    assert_eq!(request["kind"], "files");
+    assert_eq!(request["action"], "read");
+    assert_eq!(request["path"], "/srv/app.conf");
+    assert!(
+        request.get("offset").is_none(),
+        "offset ausente virou null: {request}",
+    );
+
+    let asked = json!({ "connection": "c1", "path": "/srv/a", "data": "AA==", "last": true });
+    let request = protocol::to_app("write_file", &asked).expect("a rota existe");
+    assert_eq!(request["action"], "write");
+    assert_eq!(request["data"], "AA==");
+    assert_eq!(request["last"], true);
+    assert!(request.get("offset").is_none());
+
+    // A verb with no `path` of its own must not carry a null one.
+    let asked = json!({ "connection": "c1", "from": "/a", "to": "/b" });
+    let request = protocol::to_app("rename_path", &asked).expect("a rota existe");
+    assert_eq!(request["action"], "rename");
+    assert_eq!(request["from"], "/a");
+    assert!(request.get("path").is_none(), "{request}");
 }

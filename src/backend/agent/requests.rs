@@ -8,6 +8,8 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 use super::connections::{Connection, Stop, MAX_CONNECTIONS};
+use super::files;
+use super::files::FileAction;
 use super::manage::Change;
 use super::questions::{AgentAnswer, QuestionKind, ASK_LIMIT};
 use super::{visible_command, AgentLink};
@@ -16,6 +18,7 @@ use crate::libs::cancel::CancelToken;
 use crate::libs::models::{AgentAccess, AgentMode, ConnectionProfile, ConnectionProtocol};
 use crate::libs::ssh::exec::{Captured, Ended, ExecOutput};
 use crate::libs::ssh::{ConnectError, SshSession};
+use crate::permissions;
 
 const DEFAULT_SECONDS: u64 = 60;
 /// How long an escalation lasts when the grant had no window yet.
@@ -30,7 +33,8 @@ const MAX_COMMAND: usize = 8 * 1024;
 
 const LOCKED: &str = "The OpenPtl vault is locked. Ask the user to unlock it.";
 const OFF: &str = "AI access is turned off. The user turns it on in the AI page of OpenPtl.";
-const NO_CONNECTION: &str = "The connection does not exist or has ended. Use connect again.";
+pub(super) const NO_CONNECTION: &str =
+    "The connection does not exist or has ended. Use connect again.";
 const CANCELLED: &str = "The connection was cancelled.";
 const CHANGED_HOST: &str = "This server's identity changed, which may be an attack. \
                             The user needs to connect through OpenPtl and check.";
@@ -57,6 +61,13 @@ pub(super) enum Request {
     },
     ImportTermius,
     /// Permissions it does not hold and wants for this task.
+    /// SFTP on a connection already open. One variant, because the verbs
+    /// share every check: the release, the scope and the question.
+    Files {
+        connection: String,
+        #[serde(flatten)]
+        action: FileAction,
+    },
     AskAccess {
         scopes: Vec<String>,
     },
@@ -78,6 +89,7 @@ pub(super) struct Client {
 }
 
 /// The text goes to the AI: it says what happened and what it can do.
+#[derive(Debug)]
 pub(super) struct Refusal(pub String);
 
 impl Refusal {
@@ -129,6 +141,9 @@ impl AgentLink {
             Request::Organization => self.overview(),
             Request::Change { change } => self.change(client, change, call).await,
             Request::ImportTermius => self.import_termius(client, call).await,
+            Request::Files { connection, action } => {
+                self.files(client, &connection, action, call).await
+            }
             Request::AskAccess { scopes } => self.ask_access(client, scopes, call).await,
         }
     }
@@ -209,6 +224,7 @@ impl AgentLink {
             free: AtomicBool::new(false),
             cut: CancelToken::new(),
             busy: Default::default(),
+            uploads: Default::default(),
         };
         // From here on the connection lives as long as the bridge does, not
         // just for the duration of this request.
@@ -287,7 +303,11 @@ impl AgentLink {
     /// Is it still released and the same server? The user confirmed on
     /// connecting knowing whether commands would be asked about: loosening that
     /// later requires connecting again.
-    fn still_released(&self, before: &ConnectionProfile, mode: AgentMode) -> Result<(), Refusal> {
+    pub(super) fn still_released(
+        &self,
+        before: &ConnectionProfile,
+        mode: AgentMode,
+    ) -> Result<(), Refusal> {
         let (now, current, _) = self.released(&before.id)?;
         let same =
             now.host == before.host && now.port == before.port && now.username == before.username;
@@ -401,86 +421,6 @@ impl AgentLink {
                 () = stop.wait(), if !halt.is_cancelled() => halt.cancel(),
             }
         }
-    }
-
-    /// Permissions asked for at runtime, rather than configured ahead.
-    ///
-    /// The standing grant is what the person set in the window. This is
-    /// the other half: an application that needs one more thing for one
-    /// task can ask, and they answer once, in front of the request, with
-    /// the exact words of what it reaches.
-    ///
-    /// Only scopes this build knows, and never one already held: asking
-    /// for what it already has would put a question on screen that means
-    /// nothing, which is how people learn to click yes.
-    async fn ask_access(&self, client: &Client, scopes: Vec<String>, call: CancelToken) -> Answer {
-        let (_, signal) = self.gate()?;
-        let stop = Stop {
-            call,
-            access: self.cut_signal(),
-            vault: signal,
-        };
-
-        let asked = crate::permissions::clean(&crate::permissions::migrate(&scopes));
-        if asked.is_empty() {
-            return Err(Refusal::from(
-                "None of those permissions exist in this version of OpenPtl.",
-            ));
-        }
-        let held = self.app_of(&client.key);
-        let wanted: Vec<String> = asked
-            .into_iter()
-            .filter(|id| !held.as_ref().map(|app| app.allows(id)).unwrap_or(false))
-            .collect();
-        if wanted.is_empty() {
-            return Ok(json!({ "granted": true, "already": true }));
-        }
-
-        let kind = QuestionKind::Scopes {
-            ids: wanted.clone(),
-        };
-        self.questions
-            .ask(kind, "", &client.agent, &client.key, ASK_LIMIT, &stop)
-            .await?;
-
-        // The answer is written against the PROVED key, never against the
-        // name the application sent: that name is the one thing here a
-        // hostile program would copy.
-        self.grant(&client.key, &wanted)?;
-        Ok(json!({ "granted": true, "scopes": wanted }))
-    }
-
-    /// Writes granted scopes, and starts the window if there is none.
-    ///
-    /// An escalation that left `allowed_until` at zero would make a
-    /// permission asked for one task last forever, which is exactly what
-    /// the window exists to stop.
-    fn grant(&self, key: &str, scopes: &[String]) -> Result<(), Refusal> {
-        let mut vault = self.vault()?;
-        let mut app =
-            vault
-                .apps()?
-                .find(key)
-                .cloned()
-                .unwrap_or_else(|| crate::libs::models::App {
-                    key: key.to_string(),
-                    kind: crate::libs::models::KIND_MCP.to_string(),
-                    ..Default::default()
-                });
-        for id in scopes {
-            if !app.scopes.iter().any(|held| held == id) {
-                app.scopes.push(id.clone());
-            }
-        }
-        if app.allowed_until == 0 {
-            app.allowed_until = chrono::Utc::now().timestamp() + DEFAULT_WINDOW_SECONDS;
-        }
-        vault.app_save(app)?;
-        Ok(())
-    }
-
-    fn app_of(&self, key: &str) -> Option<crate::libs::models::App> {
-        self.vault().ok()?.apps().ok()?.find(key).cloned()
     }
 }
 
