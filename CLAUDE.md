@@ -474,6 +474,12 @@ Joining a vault that already exists on Drive works in the backend — `Backend::
 
 Storing a vault on GitHub works in the backend - `Backend::set_sync_target`, the device-flow login, `Backend::remote_vaults_at` and `Backend::vault_join_remote_at` - but has no screen, and the GitHub App is not registered yet: `GITHUB_APP_CLIENT_ID` and `GITHUB_APP_INSTALL_URL` in `constants.rs` are empty, and while they are the login refuses with the reason. The plan is in `docs/plans/2026-12-17-cofre-no-github.md`.
 
+**Two plans are agreed in shape and not started.** Read them before touching the areas they cover, because each one reverses or constrains something this file states:
+
+`docs/plans/2026-12-23-interface-e-cofres.md` — the action strip spread to every area (search, split "New X", grid/list, sort), Known Hosts without a visible file path, a drawer in place of the connection-editor **screen** (a deliberate reversal of the decision recorded above), Windows Hello keys in the keychain (TPM-bound, never exportable, so they cannot sync), hidden keychain entries, and a vault whose key is kept in another vault's keychain so both can be shown at once. The window-frame bugs (border drawn when maximised, close-button glow outside the frame) are written up there with the files to look at.
+
+`docs/plans/2026-12-22-api-de-aplicacoes.md` — the application API: the AI area becomes Applications, every slow call becomes an *operation* read by long-poll, SFTP becomes first-class, and the scope catalogue grows a tree (`connections.*` replacing `servers.*`) with per-connection narrowing where **effective = global scope ∩ per-connection scope**. Two things it settles that are easy to get wrong: the MCP channel has no identity at all today, so it must be paired by key before any of this means anything over stdio; and no route may ever accept raw stdin, because that is what keeps typed pointer and keypress scopes from being decoration.
+
 ### Open security findings
 
 Everything else from the vault and sync audits is fixed. What remains:
