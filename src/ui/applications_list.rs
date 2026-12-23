@@ -19,7 +19,9 @@ use crate::backend::Backend;
 use chrono::Utc;
 
 use crate::lang::{tr, tr_n};
-use crate::libs::models::{normalise_kind, App, AppServer, Pinned, KIND_BROWSER, KIND_MCP};
+use crate::libs::models::{
+    normalise_kind, App, AppServer, Pinned, BUILTIN_MCP_KEY, KIND_BROWSER, KIND_MCP,
+};
 use crate::permissions::{self, Grant, Per};
 
 /// The built-in bridge's row when it has never run.
@@ -257,18 +259,22 @@ fn list(backend: &Backend) -> Vec<ApplicationRow> {
 
 fn builtin_placeholder() -> ApplicationRow {
     ApplicationRow {
-        key: SharedString::new(),
+        // It has an identity before it has ever run: the operating system
+        // recognises it by its executable, so there is no key to wait for
+        // and nothing to pair. What it does not have yet is a client that
+        // calls it, which is what the Install tab is for.
+        key: BUILTIN_MCP_KEY.into(),
         label: tr(BUILTIN_MCP_LABEL).into(),
         kind: KIND_MCP.into(),
         kind_label: tr(BUILTIN_MCP_LABEL).into(),
         summary: tr("Nothing allowed yet").into(),
         last_seen: SharedString::new(),
-        builtin: true,
-        paired: false,
-        enabled: false,
         window_left: SharedString::new(),
         lapsed: false,
-        can_toggle: false,
+        builtin: true,
+        paired: true,
+        enabled: true,
+        can_toggle: true,
     }
 }
 
@@ -333,7 +339,7 @@ fn open_editor(window: &AppWindow, backend: &Backend, key: &str) {
             .apps
             .iter()
             .find(|app| {
-                if key.is_empty() {
+                if key.is_empty() || key == BUILTIN_MCP_KEY {
                     normalise_kind(&app.kind) == KIND_MCP
                 } else {
                     app.key == key
@@ -493,7 +499,7 @@ fn edit(backend: &Backend, key: &str, change: impl FnOnce(&mut App)) {
             .apps
             .iter()
             .find(|app| {
-                if key.is_empty() {
+                if key.is_empty() || key == BUILTIN_MCP_KEY {
                     normalise_kind(&app.kind) == KIND_MCP
                 } else {
                     app.key == key
@@ -502,7 +508,11 @@ fn edit(backend: &Backend, key: &str, change: impl FnOnce(&mut App)) {
             .cloned()
     });
     let mut app = found.unwrap_or(App {
-        key: key.to_string(),
+        key: if key.is_empty() {
+            BUILTIN_MCP_KEY.to_string()
+        } else {
+            key.to_string()
+        },
         kind: KIND_MCP.into(),
         ..App::default()
     });

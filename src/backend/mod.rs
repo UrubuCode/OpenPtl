@@ -22,6 +22,7 @@ mod ledger;
 mod local_channel;
 mod monitor;
 mod monitor_gauge;
+mod peer;
 mod session_keys;
 mod session_pointer;
 pub use session_pointer::{MouseGesture, SearchCommand};

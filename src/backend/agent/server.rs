@@ -29,10 +29,13 @@ const MAX_CALLS: usize = 16;
 pub(super) async fn serve(path: PathBuf, link: Arc<AgentLink>) -> io::Result<()> {
     listen(path, MAX_BRIDGES, |stream| {
         let link = Arc::clone(&link);
+        // Asked of the operating system BEFORE a byte is read, so nothing
+        // the bridge sends can influence the answer.
+        let builtin = crate::backend::peer::is_this_program(&stream);
         async move {
             // A bridge that vanishes or sends garbage only loses its own
             // connection.
-            let _ = converse(stream, link).await;
+            let _ = converse(stream, link, builtin).await;
         }
     })
     .await
@@ -58,7 +61,7 @@ enum Control {
     },
 }
 
-pub(super) async fn converse<S>(stream: S, link: Arc<AgentLink>) -> io::Result<()>
+pub(super) async fn converse<S>(stream: S, link: Arc<AgentLink>, builtin: bool) -> io::Result<()>
 where
     S: AsyncRead + AsyncWrite + Send + 'static,
 {
@@ -93,27 +96,36 @@ where
         return Ok(());
     }
 
-    // The key is claimed here and proved below. Until the signature checks
-    // out nothing about this bridge is believed -- not its key and not its
-    // name -- because on a pipe any program of this user can send both.
-    let challenge = app_identity::nonce();
-    let _ = send.send(json!({
-        "kind": "challenge",
-        "nonce": app_identity::hex(&challenge),
-    }));
-    let Some(answer) = read_line(&mut input).await? else {
-        return Ok(());
+    // The built-in bridge is recognised by the operating system, not by a
+    // key: it IS this executable, and asking our own program to carry a
+    // keypair so it could introduce itself to us bought a pairing step and
+    // no security. What that recognition does NOT buy is trust -- the
+    // bridge is a relay, and anything that can start a program can start
+    // ours and drive it -- which is why connecting is still confirmed in
+    // the window and the grant still has a window of its own.
+    let key = if builtin {
+        crate::libs::models::BUILTIN_MCP_KEY.to_string()
+    } else {
+        let challenge = app_identity::nonce();
+        let _ = send.send(json!({
+            "kind": "challenge",
+            "nonce": app_identity::hex(&challenge),
+        }));
+        let Some(answer) = read_line(&mut input).await? else {
+            return Ok(());
+        };
+        let Ok(Control::Proof { signature }) = serde_json::from_slice(&answer) else {
+            return Ok(());
+        };
+        if !app_identity::proves(&key, &challenge, &signature) {
+            // One answer for a key that is not a key, a signature that is
+            // not a signature, and a signature by somebody else: to
+            // whoever is probing they are the same thing.
+            let _ = send.send(json!({ "kind": "unproved_key" }));
+            return Ok(());
+        }
+        key
     };
-    let Ok(Control::Proof { signature }) = serde_json::from_slice(&answer) else {
-        return Ok(());
-    };
-    if !app_identity::proves(&key, &challenge, &signature) {
-        // One answer for a key that is not a key, a signature that is not
-        // a signature, and a signature by somebody else: to whoever is
-        // probing they are the same thing.
-        let _ = send.send(json!({ "kind": "unproved_key" }));
-        return Ok(());
-    }
     let _ = send.send(json!({ "kind": "hello" }));
 
     // Leaving here, for any reason, brings down what belongs to this bridge.

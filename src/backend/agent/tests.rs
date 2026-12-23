@@ -142,8 +142,14 @@ struct Bridge {
 
 impl Bridge {
     fn raw(link: &Arc<AgentLink>) -> Self {
+        Bridge::raw_as(link, false)
+    }
+
+    /// `builtin` is what the operating system answered about the peer, so
+    /// a test can stand in for either side of that check.
+    fn raw_as(link: &Arc<AgentLink>, builtin: bool) -> Self {
         let (ours, theirs) = tokio::io::duplex(1024 * 1024);
-        tokio::spawn(server::converse(theirs, Arc::clone(link)));
+        tokio::spawn(server::converse(theirs, Arc::clone(link), builtin));
         let (input, output) = tokio::io::split(ours);
         Self {
             input: BufReader::new(input),
@@ -539,4 +545,56 @@ async fn the_proved_key_is_the_one_the_channel_carries() {
     let first = Bridge::greeted(&world.link, &identity).await;
     let second = Bridge::greeted(&world.link, &identity).await;
     drop((first, second));
+}
+
+/// The bridge that ships with OpenPtl needs no key.
+///
+/// It is this executable, which the operating system says and the program
+/// cannot. Asking our own binary to carry a keypair so it could introduce
+/// itself to us was a pairing step that bought nothing.
+#[tokio::test]
+async fn the_built_in_bridge_is_recognised_without_a_key() {
+    let world = World::new(AgentMode::Free).await;
+    let mut bridge = Bridge::raw_as(&world.link, true);
+    bridge
+        .write(json!({
+            "kind": "hello",
+            "version": AGENT_PROTOCOL_VERSION,
+            "agent": "x",
+        }))
+        .await;
+    assert_eq!(
+        bridge.read().await["kind"],
+        "hello",
+        "no challenge for the built-in",
+    );
+}
+
+/// And a stranger cannot claim to be it.
+///
+/// The reserved identity is written by the application after the system
+/// answered, never read from what the bridge sent, so putting it in the
+/// hello achieves nothing.
+#[tokio::test]
+async fn claiming_the_built_in_identity_does_not_work() {
+    let world = World::new(AgentMode::Free).await;
+    let mut bridge = Bridge::raw(&world.link);
+    bridge
+        .write(json!({
+            "kind": "hello",
+            "version": AGENT_PROTOCOL_VERSION,
+            "agent": "x",
+            "key": crate::libs::models::BUILTIN_MCP_KEY,
+        }))
+        .await;
+    // It is asked to prove a key, like anybody else -- and that string is
+    // not a key, so nothing it signs can match.
+    let challenge = bridge.read().await;
+    assert_eq!(challenge["kind"], "challenge");
+    let nonce = unhex(challenge["nonce"].as_str().expect("a nonce")).expect("hex");
+    let impostor = Identity::fresh();
+    bridge
+        .write(json!({ "kind": "proof", "signature": impostor.prove(&nonce) }))
+        .await;
+    assert_eq!(bridge.read().await["kind"], "unproved_key");
 }

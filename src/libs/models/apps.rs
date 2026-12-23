@@ -8,6 +8,15 @@ use crate::permissions::{self, Grant, Per};
 /// has to survive a build that does not know it. An unknown kind still shows
 /// in the list, as itself.
 pub const KIND_BROWSER: &str = "browser";
+
+/// Identity of the bridge that ships with OpenPtl.
+///
+/// Not hex, on purpose: a proved public key is always hex, so this can
+/// never collide with one, and a program cannot claim it by sending it --
+/// it is written by the application, only after the operating system said
+/// the peer is this very executable.
+pub const BUILTIN_MCP_KEY: &str = "builtin:mcp";
+
 /// The built-in MCP bridge. Stored as `ai` before the area became
 /// Applications; `normalise_kind` maps the old value so a vault written by
 /// an earlier build still shows one entry and not two.
