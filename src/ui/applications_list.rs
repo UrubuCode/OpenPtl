@@ -20,6 +20,7 @@ use chrono::Utc;
 
 use crate::lang::{tr, tr_n};
 use crate::libs::models::{
+    AgentMode, AgentServer,
     normalise_kind, App, AppServer, Pinned, BUILTIN_MCP_KEY, KIND_BROWSER, KIND_MCP,
 };
 use crate::permissions::{self, Grant, Per};
@@ -523,7 +524,9 @@ fn edit(backend: &Backend, key: &str, change: impl FnOnce(&mut App)) {
         // moment it connects and is confirmed.
         return;
     }
-    let _ = backend.app_save(app);
+    if let Ok(saved) = backend.app_save(app) {
+        mirror_to_agent_access(backend, &saved);
+    }
 }
 
 /// The catalogue, in catalogue order, cut into its headings.
@@ -620,4 +623,42 @@ fn window_left(app: &App) -> String {
         return tr_n("lapses in {n} min", "lapses in {n} min", left / 60);
     }
     tr_n("lapses in {n} h", "lapses in {n} h", left / 3600)
+}
+
+/// Mirrors the built-in bridge's grant into `agent_access.bin`.
+///
+/// **This is a projection, not a second decision.** `apps.bin` is where
+/// the person's answer lives; the agent path still reads the older file,
+/// so a release made on this screen would otherwise do nothing at all —
+/// which is exactly what happened: the connection was released here, the
+/// AI never saw it, and there was no message anywhere saying why.
+///
+/// It goes away the moment the agent path reads the grant directly,
+/// which is part of moving it onto the route layer. Until then: every
+/// write to the built-in app's connections has to come through here, and
+/// nothing else may write `agent_access.bin`.
+fn mirror_to_agent_access(backend: &Backend, app: &App) {
+    if normalise_kind(&app.kind) != KIND_MCP {
+        return;
+    }
+    let Ok(mut access) = backend.agent_access() else {
+        return;
+    };
+    // The card's switch and the grant's window both have to reach the
+    // agent, or turning it off would leave it running.
+    access.enabled = app.enabled && app.active() && app.allows(permissions::SSH_EXEC);
+    access.servers = app
+        .servers
+        .iter()
+        .filter(|server| app.may(&server.connection_id, permissions::SSH_EXEC))
+        .map(|server| AgentServer {
+            connection_id: server.connection_id.clone(),
+            mode: if server.ask_every_command {
+                AgentMode::Ask
+            } else {
+                AgentMode::Free
+            },
+        })
+        .collect();
+    let _ = backend.agent_access_save(&access);
 }

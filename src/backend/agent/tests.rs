@@ -236,8 +236,14 @@ async fn off_or_locked_the_channel_says_only_that() {
     let mut bridge = world.bridge().await;
     let list = json!({ "kind": "list" });
     let found = bridge.ask(list.clone()).await;
-    let expected = json!({ "servers": [{ "id": world.id, "name": "Loja" }] });
-    assert_eq!(found["data"], expected);
+    assert_eq!(
+        found["data"]["servers"],
+        json!([{ "id": world.id, "name": "Loja" }]),
+    );
+    // Two SSH connections exist in this vault; only one is released. The
+    // count is what lets the AI tell "there are none" from "none is
+    // yours" instead of reporting a server that does not exist.
+    assert_eq!(found["data"]["connections_in_vault"], 2, "{found}");
 
     let off = AgentAccess::default();
     world.link.save_access(&off).expect("turn off");

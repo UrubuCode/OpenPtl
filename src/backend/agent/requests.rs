@@ -165,13 +165,24 @@ impl AgentLink {
     fn list(&self) -> Answer {
         let (access, _) = self.gate()?;
         let profiles = self.vault()?.connections_list()?;
-        let servers: Vec<Value> = profiles
+        let reachable = profiles
             .iter()
-            .filter(|profile| profile.supports(ConnectionProtocol::Ssh))
-            .filter(|profile| access.mode_of(&profile.id).is_some())
-            .map(|profile| json!({ "id": profile.id, "name": profile.name }))
-            .collect();
-        Ok(json!({ "servers": servers }))
+            .filter(|profile| profile.supports(ConnectionProtocol::Ssh));
+        let mut exist = 0usize;
+        let mut servers: Vec<Value> = Vec::new();
+        for profile in reachable {
+            exist += 1;
+            if access.mode_of(&profile.id).is_some() {
+                servers.push(json!({ "id": profile.id, "name": profile.name }));
+            }
+        }
+        // How many exist, never WHICH. Without this the answer to "there
+        // are none" and "there are six and none is yours" is the same
+        // empty list, so the AI tells the person their server does not
+        // exist when what it needs to say is that it was not released.
+        // The count is a far smaller thing to hand an application the
+        // person already approved than the names would be.
+        Ok(json!({ "servers": servers, "connections_in_vault": exist }))
     }
 
     /// The profile, if it is still released. No credential.

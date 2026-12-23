@@ -285,7 +285,16 @@ pub fn to_text(tool: &str, data: &Value) -> String {
         "list_servers" => {
             let servers = data["servers"].as_array().cloned().unwrap_or_default();
             if servers.is_empty() {
-                return "No server released. The user releases them on the OpenPtl AI page.".into();
+                let exist = data["connections_in_vault"].as_u64().unwrap_or(0);
+                return if exist == 0 {
+                    "No SSH connection in this vault.".into()
+                } else {
+                    format!(
+                        "None of the {exist} SSH connections in this vault is released to this \
+                         application. The user releases them in OpenPtl, on the Applications \
+                         page, in the connections tab of this application."
+                    )
+                };
             }
             let line = |item: &Value| format!("{}  {}", text(&item["id"]), text(&item["name"]));
             servers.iter().map(line).collect::<Vec<_>>().join("\n")
