@@ -102,3 +102,20 @@ export struct InstallRow {
     /// What the button copies, verbatim.
     command: string,
 }
+
+/// One entry of the extensions catalogue.
+///
+/// Built-in ones carry their own steps, because OpenPtl is what provides
+/// them. Everything else carries a link: whoever explains how to install
+/// a third-party client is that client, and a copy of their instructions
+/// here would be a copy that goes stale without anybody noticing.
+export struct ExtensionRow {
+    id: string,
+    label: string,
+    summary: string,
+    /// `mcp`, later `cli`, `browser`.
+    kind: string,
+    builtin: bool,
+    /// Empty on a built-in.
+    link: string,
+}

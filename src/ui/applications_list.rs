@@ -12,16 +12,16 @@ use std::sync::Arc;
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 use super::{
-    connections_flow, AppWindow, ApplicationGridRow, ApplicationRow, ApplicationsStore, ReleaseRow,
-    ReleaseScope, ScopeGroupRow, ScopeRow, SelectOption,
+    connections_flow, AppWindow, ApplicationGridRow, ApplicationRow, ApplicationsStore,
+    ExtensionRow, ReleaseRow, ReleaseScope, ScopeGroupRow, ScopeRow, SelectOption,
 };
 use crate::backend::Backend;
 use chrono::Utc;
 
 use crate::lang::{tr, tr_n};
 use crate::libs::models::{
-    normalise_kind, AgentMode, AgentServer, App, AppServer, Pinned, BUILTIN_MCP_KEY, KIND_BROWSER,
-    KIND_MCP,
+    normalise_kind, AgentMode, AgentServer, App, AppServer, ExtensionEntry, Pinned,
+    BUILTIN_MCP_KEY, KIND_BROWSER, KIND_MCP,
 };
 use crate::permissions::{self, Grant, Per};
 
@@ -212,6 +212,63 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
         });
         open_editor(&window, &facade, key.as_str());
         refresh(&window, &facade);
+    });
+
+    let handle = window.as_weak();
+    let facade = Arc::clone(&backend);
+    store.on_catalogue_requested(move || {
+        let Some(window) = handle.upgrade() else {
+            return;
+        };
+        let store = window.global::<ApplicationsStore>();
+        // The published list is a nicety, never a requirement: with no
+        // network the built-in entries are still here, and those are
+        // the only part OpenPtl can promise anyway.
+        let published = facade.extensions_published().unwrap_or_default();
+        store.set_extensions(ModelRc::new(VecModel::from(catalogue(&published))));
+        store.set_catalogue_open(true);
+    });
+
+    let handle = window.as_weak();
+    let facade = Arc::clone(&backend);
+    store.on_extension_chosen(move |id| {
+        let Some(window) = handle.upgrade() else {
+            return;
+        };
+        let store = window.global::<ApplicationsStore>();
+        let label = tr("MCP bridge");
+        let Ok(code) = facade.enrolment_open(&label, id.as_str()) else {
+            return;
+        };
+        let program = std::env::current_exe()
+            .unwrap_or_else(|_| "openptl".into())
+            .display()
+            .to_string();
+        store.set_enrolment_label(label.into());
+        store.set_enrolment_command(
+            format!("claude mcp add openptl -- \"{program}\" mcp --token {code}").into(),
+        );
+        // Held in the store only while the drawer is open. The vault
+        // keeps the digest and never the code, so closing this really
+        // is the last time anybody sees it.
+        store.set_enrolment_code(code.into());
+        store.set_catalogue_open(false);
+        refresh(&window, &facade);
+    });
+
+    let handle = window.as_weak();
+    store.on_enrolment_dismissed(move || {
+        let Some(window) = handle.upgrade() else {
+            return;
+        };
+        window
+            .global::<ApplicationsStore>()
+            .set_enrolment_code(SharedString::new());
+    });
+
+    store.on_enrolment_copied(|text| super::clipboard::copy(text.as_str()));
+    store.on_extension_link_opened(|link| {
+        super::terminal_view_flow::open_url(link.as_str());
     });
 
     refresh(window, &backend);
@@ -669,4 +726,38 @@ fn mirror_to_agent_access(backend: &Backend, app: &App) {
         })
         .collect();
     let _ = backend.agent_access_save(&access);
+}
+
+/// The catalogue: what OpenPtl provides, then what the list adds.
+///
+/// The built-in entries are written here because OpenPtl is what
+/// provides them. Everything else is a link, and deliberately only a
+/// link: a copy of somebody else's install steps goes stale without
+/// anybody noticing, and the person ends up following instructions for
+/// a version that no longer exists.
+fn catalogue(published: &[ExtensionEntry]) -> Vec<ExtensionRow> {
+    let mut rows = vec![ExtensionRow {
+        id: "mcp".into(),
+        label: tr("MCP bridge").into(),
+        summary: tr("Lets an AI client use the servers you release. Ships with OpenPtl.").into(),
+        kind: KIND_MCP.into(),
+        builtin: true,
+        link: SharedString::new(),
+    }];
+    rows.extend(published.iter().map(|entry| ExtensionRow {
+        id: entry.id.as_str().into(),
+        label: entry.label.as_str().into(),
+        summary: entry.summary.as_str().into(),
+        kind: entry.kind.as_str().into(),
+        builtin: false,
+        // The instructions page, falling back to the home page: a row
+        // that opens nothing is worse than one that opens the front
+        // door of whoever makes it.
+        link: if entry.instructions.is_empty() {
+            entry.homepage.as_str().into()
+        } else {
+            entry.instructions.as_str().into()
+        },
+    }));
+    rows
 }

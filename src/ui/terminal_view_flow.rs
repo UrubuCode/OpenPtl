@@ -313,7 +313,7 @@ fn open_link(backend: &Backend, session: &str, col: i32, row: i32) {
 /// leading dash is neutralised by the crate). The scheme was already restricted to http(s) and
 /// the characters to printable ASCII, so there is nothing for any of them to
 /// parse as an option or a second command.
-fn open_url(url: &str) -> bool {
+pub(super) fn open_url(url: &str) -> bool {
     let Some(url) = safe_url(url) else {
         return false;
     };

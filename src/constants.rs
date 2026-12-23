@@ -219,3 +219,14 @@ pub const GITHUB_DEVICE_MAX_NETWORK_FAILURES: u32 = 3;
 pub const GITHUB_TOKEN_REFRESH_MARGIN: std::time::Duration = std::time::Duration::from_secs(300);
 /// Maximum time of each login request.
 pub const GITHUB_AUTH_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15);
+
+/// The catalogue of known extensions, published in the repository.
+///
+/// Same shape and the same reason as `AUTH_SERVERS_URL`: a client that
+/// changes how it is registered reaches the devices without an update of
+/// OpenPtl. What is built in does not come from here -- only the third
+/// parties, and for those the catalogue carries links and never
+/// instructions, because whoever explains how to install Cursor is
+/// Cursor.
+pub const EXTENSIONS_URL: &str =
+    "https://raw.githubusercontent.com/UrubuCode/OpenPtl/refs/heads/main/extensions.json";

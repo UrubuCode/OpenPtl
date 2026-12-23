@@ -1,4 +1,4 @@
-import { ApplicationRow, ScopeRow, ScopeGroupRow, ReleaseRow, InstallRow } from "../models/application.slint";
+import { ApplicationRow, ScopeRow, ScopeGroupRow, ReleaseRow, InstallRow, ExtensionRow } from "../models/application.slint";
 import { SelectOption } from "../models/select-option.slint";
 
 export struct ApplicationGridRow {
@@ -87,6 +87,13 @@ export global ApplicationsStore {
     in property <bool> reaches-a-connection;
     /// How to register the bridge, one row per AI client.
     in property <[InstallRow]> installs;
+    /// The catalogue, built-in first.
+    in property <[ExtensionRow]> extensions;
+    in-out property <bool> catalogue-open: false;
+    /// A code just made, shown once. Empty when there is none on screen.
+    in property <string> enrolment-code;
+    in property <string> enrolment-command;
+    in property <string> enrolment-label;
     /// Hours the grant lasts; "0" is permanent. The picker and the row.
     in property <string> window-hours;
     in property <string> window-label;
@@ -112,4 +119,10 @@ export global ApplicationsStore {
     callback enabled-toggled(key: string, on: bool);
     /// How long this application may keep asking. Hours, "0" forever.
     callback window-chosen(key: string, hours: string);
+    callback catalogue-requested();
+    /// A built-in was chosen: make a code and show the steps.
+    callback extension-chosen(id: string);
+    callback extension-link-opened(link: string);
+    callback enrolment-copied(text: string);
+    callback enrolment-dismissed();
 }

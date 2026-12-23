@@ -123,3 +123,20 @@ impl Backend {
 fn hex_of(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
+
+impl Backend {
+    /// The published extensions list, or nothing.
+    ///
+    /// Nothing is a normal answer: it is fetched over the network and
+    /// the catalogue works without it. What cannot come from here is a
+    /// built-in — those are written in the interface, because OpenPtl
+    /// is what provides them.
+    pub fn extensions_published(&self) -> Result<Vec<crate::libs::models::ExtensionEntry>> {
+        self.runtime.block_on(crate::libs::sync::fetch_extensions())
+    }
+
+    /// Makes an enrolment code and the entry it will bind to.
+    pub fn enrolment_open(&self, label: &str, kind: &str) -> Result<String> {
+        self.vault()?.enrolment_open(label, kind)
+    }
+}

@@ -1,0 +1,204 @@
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+import { ExtensionRow } from "../models/application.slint";
+import { ApplicationsStore } from "../state/applications.slint";
+import { UiIcon, Icons } from "../components/icon.slint";
+import { ToolAction } from "../components/tool-action.slint";
+import { Drawer } from "../patterns/drawer.slint";
+
+/// One extension in the catalogue.
+component ExtensionLine inherits Rectangle {
+    in property <ExtensionRow> data;
+    callback chosen();
+
+    height: body.min-height;
+    border-radius: Theme.radius-md;
+    background: touch.has-hover ? Theme.surface-hover : Theme.surface-inset;
+    animate background { duration: Theme.motion-fast; }
+
+    touch := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { root.chosen(); }
+    }
+
+    body := HorizontalLayout {
+        padding: Theme.space-md;
+        spacing: Theme.space-md;
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 2px;
+
+            HorizontalLayout {
+                spacing: Theme.space-sm;
+                Text {
+                    horizontal-stretch: 1;
+                    text: root.data.label;
+                    font-size: Type.body;
+                    font-weight: Type.weight-semibold;
+                    color: Theme.text-primary;
+                    overflow: elide;
+                }
+                // Said here because it changes what the click does: a
+                // built-in opens the steps, the rest leaves for a page
+                // somebody else maintains.
+                Text {
+                    horizontal-stretch: 0;
+                    vertical-alignment: center;
+                    text: root.data.builtin ? @tr("built-in") : @tr("opens their page");
+                    font-size: Type.caption;
+                    color: Theme.text-muted;
+                }
+            }
+            Text {
+                text: root.data.summary;
+                font-size: Type.caption;
+                color: Theme.text-muted;
+                wrap: word-wrap;
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+            UiIcon {
+                width: 14px;
+                height: 14px;
+                source: root.data.builtin ? Icons.plus : Icons.globe;
+                tint: Theme.text-muted;
+            }
+        }
+    }
+}
+
+/// The catalogue of extensions.
+///
+/// Built in first, then whatever the published list adds. The list is
+/// fetched and never required: with no network the built-in ones are
+/// still here, which is the only part OpenPtl can promise anyway.
+export component ExtensionCatalogue inherits Drawer {
+    open: ApplicationsStore.catalogue-open;
+    title: @tr("Extensions");
+    description: @tr("A program that works with OpenPtl, registered once.");
+    panel-width: 520px;
+    dismissed => { ApplicationsStore.catalogue-open = false; }
+
+    for extension in ApplicationsStore.extensions: ExtensionLine {
+        data: extension;
+        chosen => {
+            if (extension.builtin) {
+                ApplicationsStore.extension-chosen(extension.id);
+            } else {
+                ApplicationsStore.extension-link-opened(extension.link);
+            }
+        }
+    }
+
+    if ApplicationsStore.extensions.length == 0: Text {
+        text: @tr("No extension to show.");
+        font-size: Type.caption;
+        color: Theme.text-muted;
+    }
+}
+
+/// The steps for a built-in, with the code that registers it.
+///
+/// The code is shown ONCE. Only its digest is kept, so there is nothing
+/// to show again — asking for it a second time is making a new one, and
+/// the screen says so rather than letting somebody hunt for it.
+export component EnrolmentSteps inherits Drawer {
+    open: ApplicationsStore.enrolment-code != "";
+    title: ApplicationsStore.enrolment-label;
+    description: @tr("Run this once. The code works for ten minutes and only once.");
+    panel-width: 560px;
+    dismissed => { ApplicationsStore.enrolment-dismissed(); }
+
+    Rectangle {
+        height: command.min-height;
+        border-radius: Theme.radius-md;
+        background: Theme.surface-inset;
+
+        command := VerticalLayout {
+            padding: Theme.space-md;
+            spacing: Theme.space-sm;
+
+            HorizontalLayout {
+                spacing: Theme.space-sm;
+                Text {
+                    horizontal-stretch: 1;
+                    text: @tr("1. Register it in your client");
+                    vertical-alignment: center;
+                    font-size: Type.body;
+                    font-weight: Type.weight-semibold;
+                    color: Theme.text-primary;
+                }
+                ToolAction {
+                    label: @tr("Copy");
+                    icon: Icons.paste;
+                    clicked => {
+                        ApplicationsStore.enrolment-copied(ApplicationsStore.enrolment-command);
+                    }
+                }
+            }
+            Text {
+                text: ApplicationsStore.enrolment-command;
+                font-size: Type.caption;
+                font-family: Type.mono-family;
+                color: Theme.text-secondary;
+                wrap: word-wrap;
+            }
+        }
+    }
+
+    VerticalLayout {
+        spacing: Theme.space-xs;
+        Text {
+            text: @tr("2. Start the client");
+            font-size: Type.body;
+            font-weight: Type.weight-semibold;
+            color: Theme.text-primary;
+        }
+        Text {
+            text: @tr("On its first call it presents the code, and OpenPtl binds its key. From then on the code is spent and the line in your client's configuration does nothing.");
+            font-size: Type.caption;
+            color: Theme.text-muted;
+            wrap: word-wrap;
+        }
+    }
+
+    VerticalLayout {
+        spacing: Theme.space-xs;
+        Text {
+            text: @tr("3. Allow what it may do");
+            font-size: Type.body;
+            font-weight: Type.weight-semibold;
+            color: Theme.text-primary;
+        }
+        Text {
+            text: @tr("It arrives with nothing allowed. Open it in the list to give it permissions and release the connections it may use.");
+            font-size: Type.caption;
+            color: Theme.text-muted;
+            wrap: word-wrap;
+        }
+    }
+
+    // The honest limit, where the person can act on it rather than in a
+    // document they will not read.
+    HorizontalLayout {
+        spacing: Theme.space-sm;
+        UiIcon {
+            y: 2px;
+            width: 14px;
+            height: 14px;
+            source: Icons.shield;
+            tint: Theme.warning;
+        }
+        Text {
+            horizontal-stretch: 1;
+            text: @tr("The code sits in your client's configuration file in plain text until it is used. If something else uses it first, this entry will show a key you do not recognise — check it after the first call.");
+            font-size: Type.caption;
+            color: Theme.text-muted;
+            wrap: word-wrap;
+        }
+    }
+}

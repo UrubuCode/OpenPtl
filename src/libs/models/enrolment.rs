@@ -205,3 +205,19 @@ mod code_tests {
         assert_eq!(normalise(&first).len(), ENROLMENT_BYTES);
     }
 }
+
+/// One entry of the published extensions catalogue.
+///
+/// Carries links and never instructions: whoever explains how to
+/// install a third-party client is that client, and a copy of their
+/// steps here goes stale without anybody noticing.
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct ExtensionEntry {
+    pub id: String,
+    pub label: String,
+    pub summary: String,
+    pub kind: String,
+    pub homepage: String,
+    pub instructions: String,
+}

@@ -2,7 +2,7 @@ import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
 import { ApplicationRow } from "../models/application.slint";
 import { ApplicationsStore } from "../state/applications.slint";
-import { ToolNew, ToolAction, ActionTone } from "../components/tool-action.slint";
+import { ToolAction, ActionTone } from "../components/tool-action.slint";
 import { UiCard } from "../components/card.slint";
 import { UiIcon, Icons } from "../components/icon.slint";
 import { UiToggle } from "../components/toggle.slint";
@@ -191,13 +191,14 @@ export component ApplicationsList inherits VerticalLayout {
         // can be created HERE. The extension is not among them on purpose:
         // it arrives by asking to be registered, and a line in this menu
         // would promise a button that cannot exist.
-        ToolNew {
-            label: @tr("New application");
-            options: [
-                { id: "mcp", label: @tr("MCP bridge") },
-            ];
-            clicked => { ApplicationsStore.create-requested("mcp"); }
-            chosen(id) => { ApplicationsStore.create-requested(id); }
+        // "Extensions" and not "New application": what the person is
+        // choosing is a program they already use, and the entry here is
+        // a consequence of that choice rather than the thing itself.
+        ToolAction {
+            label: @tr("Extensions");
+            icon: Icons.plus;
+            outlined: true;
+            clicked => { ApplicationsStore.catalogue-requested(); }
         }
 
         UiSearchField {

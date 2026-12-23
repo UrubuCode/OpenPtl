@@ -69,7 +69,7 @@ use auth::LoginSecrets;
 pub use github_auth::install_url as github_install_url;
 pub use operations::{clear_local_auth_at, logged_user_at};
 pub use reporter::Reporter;
-pub use servers::fetch_official_servers;
+pub use servers::{fetch_extensions, fetch_official_servers};
 
 pub(crate) use auth::*;
 pub(crate) use drive::*;
