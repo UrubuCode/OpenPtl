@@ -31,7 +31,8 @@ jobs:
             libfontconfig1-dev \
             libwayland-dev \
             libxcb1-dev \
-            libssl-dev
+            libssl-dev \
+            libudev-dev
 
       - name: Formatacao
         run: cargo fmt --all -- --check
@@ -85,7 +86,8 @@ jobs:
             libfontconfig1-dev \
             libwayland-dev \
             libxcb1-dev \
-            libssl-dev
+            libssl-dev \
+            libudev-dev
 
       - name: Compilar
         run: cargo build --release --target ${{ matrix.target }}
