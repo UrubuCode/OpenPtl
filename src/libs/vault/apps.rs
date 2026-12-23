@@ -25,8 +25,21 @@ impl VaultManager {
         let key = self.local_file_key()?;
         let bytes =
             fs::read(&path).with_context(|| format!("Failed to read file {}", path.display()))?;
-        decrypt_remote_blob(&bytes, &key, &self.aad_for(APPS_FILE_NAME, ""))
-            .context("Failed to decode apps.bin")
+        let mut payload: AppsPayload =
+            decrypt_remote_blob(&bytes, &key, &self.aad_for(APPS_FILE_NAME, ""))
+                .context("Failed to decode apps.bin")?;
+        // Renames are applied HERE, on the way in, and never left to
+        // `clean`: `clean` cannot tell an id this build renamed from one it
+        // never knew, so a rename reaching it empties the grant in silence
+        // -- no error, and an application the person authorized simply
+        // stops working.
+        for app in &mut payload.apps {
+            app.scopes = crate::permissions::migrate(&app.scopes);
+            for server in &mut app.servers {
+                server.scopes = crate::permissions::migrate(&server.scopes);
+            }
+        }
+        Ok(payload)
     }
 
     /// Saves one application, replacing it by key.
@@ -39,12 +52,21 @@ impl VaultManager {
         if app.key.trim().is_empty() {
             return Err(anyhow!("An application without a key has no identity"));
         }
-        app.scopes = crate::permissions::clean(&app.scopes);
-        // A server on the list without the scope to use it is noise that
-        // would read, in the window, as a permission the application does
-        // not have.
-        if !app.allows(crate::permissions::SERVERS_USE) {
+        app.scopes = crate::permissions::clean(&crate::permissions::migrate(&app.scopes));
+        // A server on the list without a single scope that works over a
+        // connection is noise that would read, in the window, as a
+        // permission the application does not have.
+        if !crate::permissions::touches_a_connection(&app.scopes) {
             app.servers.clear();
+        }
+        // The row can only ever narrow, so anything in it the grant does
+        // not reach is dropped rather than kept as a promise nobody honours.
+        let granted = crate::permissions::Grant {
+            scopes: app.scopes.clone(),
+        };
+        for server in &mut app.servers {
+            server.scopes = crate::permissions::clean(&crate::permissions::migrate(&server.scopes));
+            server.scopes.retain(|held| granted.reaches(held));
         }
 
         let mut payload = self.apps()?;
@@ -109,7 +131,7 @@ mod tests {
             key: key.into(),
             label: "Cliente".into(),
             kind: KIND_AI.into(),
-            scopes: vec![permissions::SITES_LIST.into()],
+            scopes: vec![permissions::WEBSITES_LIST.into()],
             ..App::default()
         }
     }
@@ -148,9 +170,9 @@ mod tests {
     fn an_unknown_scope_is_dropped_and_the_rest_stays() {
         let (_dir, mut vault) = open_vault();
         let mut asking = app("ab12");
-        asking.scopes = vec!["sites.everything".into(), permissions::SITES_LIST.into()];
+        asking.scopes = vec!["sites.everything".into(), permissions::WEBSITES_LIST.into()];
         let saved = vault.app_save(asking).expect("write");
-        assert_eq!(saved.scopes, vec![permissions::SITES_LIST.to_string()]);
+        assert_eq!(saved.scopes, vec![permissions::WEBSITES_LIST.to_string()]);
     }
 
     /// A released server without the scope would read, in the window, as a
@@ -162,9 +184,42 @@ mod tests {
         asking.servers = vec![AppServer {
             connection_id: "c1".into(),
             ask_every_command: true,
+            ..AppServer::default()
         }];
         let saved = vault.app_save(asking).expect("write");
         assert!(saved.servers.is_empty());
+    }
+
+    /// A row may take away and must never add. Writing one that asks for
+    /// more than the grant holds has to come back trimmed, not honoured.
+    #[test]
+    fn a_row_is_trimmed_to_what_the_grant_reaches() {
+        let (_dir, mut vault) = open_vault();
+        let mut asking = app("ab12");
+        asking.scopes = vec![permissions::SFTP_READ.into()];
+        asking.servers = vec![AppServer {
+            connection_id: "c1".into(),
+            scopes: vec![permissions::SSH_EXEC.into(), permissions::SFTP_READ.into()],
+            ..AppServer::default()
+        }];
+        let saved = vault.app_save(asking).expect("write");
+        assert_eq!(
+            saved.servers[0].scopes,
+            vec![permissions::SFTP_READ.to_string()],
+        );
+    }
+
+    /// The failure this whole migration exists to prevent: an id that was
+    /// renamed must not reach `clean`, which would empty the grant with no
+    /// error anywhere.
+    #[test]
+    fn a_grant_written_under_the_old_names_survives_a_save() {
+        let (_dir, mut vault) = open_vault();
+        let mut asking = app("ab12");
+        asking.scopes = vec!["servers.use".into(), "sites.list".into()];
+        let saved = vault.app_save(asking).expect("write");
+        assert!(saved.allows(permissions::SSH_EXEC), "{:?}", saved.scopes);
+        assert!(saved.allows(permissions::WEBSITES_LIST));
     }
 
     #[test]

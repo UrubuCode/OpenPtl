@@ -28,7 +28,7 @@ pub(super) fn handle(backend: &Backend, call: &Call) -> Reply {
 }
 
 fn list(backend: &Backend, call: &Call) -> Reply {
-    if let Some(refusal) = authorize(backend, call, permissions::SITES_LIST) {
+    if let Some(refusal) = authorize(backend, call, permissions::WEBSITES_LIST) {
         return refusal;
     }
     let Ok(vaults) = backend.vaults() else {

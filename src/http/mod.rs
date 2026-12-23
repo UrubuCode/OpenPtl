@@ -216,7 +216,7 @@ mod tests {
         assert_eq!(Reply::unknown_app().status, 401);
         assert_eq!(Reply::locked().status, 423);
         assert_eq!(Reply::needs_the_person().status, 428);
-        let missing = Reply::missing_scope(crate::permissions::SITES_FILL);
+        let missing = Reply::missing_scope(crate::permissions::WEBSITES_FILL);
         assert_eq!(missing.status, 403);
         assert!(missing.body.to_string().contains("sites.fill"));
     }

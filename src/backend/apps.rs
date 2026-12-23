@@ -68,9 +68,9 @@ impl Backend {
                 label: pairing.browser.clone(),
                 kind: crate::libs::models::KIND_BROWSER.into(),
                 scopes: vec![
-                    permissions::SITES_LIST.into(),
-                    permissions::SITES_FILL.into(),
-                    permissions::SITES_WRITE.into(),
+                    permissions::WEBSITES_LIST.into(),
+                    permissions::WEBSITES_FILL.into(),
+                    permissions::WEBSITES_WRITE.into(),
                     permissions::PASSKEYS_USE.into(),
                 ],
                 paired_at: pairing.created_at,

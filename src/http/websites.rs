@@ -22,7 +22,7 @@ pub(super) fn handle(backend: &Backend, call: &Call) -> Reply {
 /// TOTP seed — the seed is a permanent secret, and handing it over once is
 /// handing over every future code.
 fn list(backend: &Backend, call: &Call) -> Reply {
-    if let Some(refusal) = authorize(backend, call, permissions::SITES_LIST) {
+    if let Some(refusal) = authorize(backend, call, permissions::WEBSITES_LIST) {
         return refusal;
     }
     let Ok(logins) = backend.site_logins() else {
@@ -52,7 +52,7 @@ fn list(backend: &Backend, call: &Call) -> Reply {
 /// before any third party speaks here. Until then this stays behind the
 /// same confirmation the window already asks for.
 fn secret(backend: &Backend, call: &Call) -> Reply {
-    if let Some(refusal) = authorize(backend, call, permissions::SITES_FILL) {
+    if let Some(refusal) = authorize(backend, call, permissions::WEBSITES_FILL) {
         return refusal;
     }
     let id = &call.path[1];

@@ -29,7 +29,7 @@ pub(super) fn handle(backend: &Backend, call: &Call) -> Reply {
 /// same as one that does not exist — telling them apart would let an
 /// application map the vault by elimination.
 fn list(backend: &Backend, call: &Call) -> Reply {
-    if let Some(refusal) = authorize(backend, call, permissions::SERVERS_USE) {
+    if let Some(refusal) = authorize(backend, call, permissions::SSH_EXEC) {
         return refusal;
     }
     let Ok(apps) = backend.apps() else {
@@ -57,7 +57,7 @@ fn list(backend: &Backend, call: &Call) -> Reply {
 /// correct answer, not a placeholder: a client has to handle it anyway,
 /// because the person may take a minute or say no.
 fn connect(backend: &Backend, call: &Call) -> Reply {
-    if let Some(refusal) = authorize(backend, call, permissions::SERVERS_USE) {
+    if let Some(refusal) = authorize(backend, call, permissions::SSH_EXEC) {
         return refusal;
     }
     let id = &call.path[1];

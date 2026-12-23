@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
 
+use crate::permissions::{self, Grant, Per};
+
 /// What kind of client an application is.
 ///
 /// Text, not an enum variant, for the usual reason: a value written to disk
@@ -25,22 +27,61 @@ pub struct App {
     /// What the person calls it. Theirs to edit, never the application's.
     pub label: String,
     pub kind: String,
-    /// Scope ids from `crate::permissions`.
+    /// Scope ids from `crate::permissions`. The ceiling, for the vault.
     pub scopes: Vec<String>,
-    /// Connections it may open, when it holds `servers.use`. Empty means
-    /// none: holding the scope is not the same as being allowed a server.
+    /// Connections it may use, and how much of the ceiling each one gets.
+    /// Empty means none: holding a scope is not being allowed a server.
     pub servers: Vec<AppServer>,
     pub paired_at: i64,
     pub last_seen_at: i64,
 }
 
-/// A server released to an application, and how often to ask.
+/// A server released to an application, and how much of the grant it gets.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
 #[serde(default)]
 pub struct AppServer {
     pub connection_id: String,
     /// `true` asks before every command; `false` only when connecting.
     pub ask_every_command: bool,
+    /// The subset of the application's scopes allowed on THIS connection.
+    ///
+    /// Empty means "everything the grant allows", which is what every row
+    /// written before this field existed meant. Narrowing is the point:
+    /// commands on staging, read-only on production.
+    ///
+    /// It can only ever take away. See [`App::may`].
+    pub scopes: Vec<String>,
+    /// Where this connection pointed when it was released.
+    ///
+    /// A release follows an id, and the address behind an id can change --
+    /// by the person editing it, or by a batch arriving from another
+    /// device. Without this, a release quietly follows the connection to
+    /// wherever it now points, which is how a credential approved for one
+    /// host ends up used against another.
+    pub pinned: Pinned,
+}
+
+/// Host, port and user at the moment of release.
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
+#[serde(default)]
+pub struct Pinned {
+    pub address: String,
+    pub port: u16,
+    pub username: String,
+}
+
+impl Pinned {
+    /// Whether the connection still points where it did when released.
+    ///
+    /// An empty pin matches anything: rows written before the field existed
+    /// have nothing to compare, and refusing them would revoke every
+    /// release the person already made.
+    pub fn still_matches(&self, address: &str, port: u16, username: &str) -> bool {
+        if self.address.is_empty() {
+            return true;
+        }
+        self.address == address && self.port == port && self.username == username
+    }
 }
 
 /// Contents of `apps.bin`.
@@ -68,38 +109,75 @@ impl AppsPayload {
 }
 
 impl App {
+    /// The vault-wide ceiling, covering rule included.
     pub fn allows(&self, scope: &str) -> bool {
-        self.scopes.iter().any(|held| held == scope)
+        self.grant().reaches(scope)
+    }
+
+    fn grant(&self) -> Grant {
+        Grant {
+            scopes: self.scopes.clone(),
+        }
     }
 
     /// Whether a server is released, and whether every command is asked.
     ///
-    /// Holding `servers.use` is necessary and not sufficient: the server has
-    /// to be on the list too. That is what today's per-server release does,
-    /// and a flat scope would have thrown it away.
+    /// Holding a connection scope is necessary and not sufficient: the
+    /// server has to be on the list too. A flat scope would have thrown
+    /// that away.
     pub fn server(&self, connection_id: &str) -> Option<&AppServer> {
-        if !self.allows(crate::permissions::SERVERS_USE) {
-            return None;
-        }
         self.servers
             .iter()
             .find(|server| server.connection_id == connection_id)
+    }
+
+    /// Whether this application may do `scope` **on this connection**.
+    ///
+    /// The whole rule, in one place:
+    ///
+    /// > effective = the vault-wide grant ∩ the connection's row
+    ///
+    /// The row only ever narrows. It cannot grant what the grant does not
+    /// hold, because a row is written next to a release and a grant is
+    /// written on the consent screen — only one of those is the moment the
+    /// person decided what this program may reach.
+    pub fn may(&self, connection_id: &str, scope: &str) -> bool {
+        if !self.allows(scope) {
+            return false;
+        }
+        let Some(server) = self.server(connection_id) else {
+            return false;
+        };
+        // A scope that is not narrowed per connection is settled by the
+        // grant alone; the row has nothing to say about it.
+        if permissions::find(scope).map(|found| found.per) != Some(Per::Connection) {
+            return true;
+        }
+        if server.scopes.is_empty() {
+            return true;
+        }
+        server
+            .scopes
+            .iter()
+            .any(|held| permissions::reaches(held, scope))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::permissions::{SFTP_READ, SFTP_WRITE, SSH_EXEC};
 
     fn app() -> App {
         App {
             key: "ab12".into(),
             label: "Extension".into(),
             kind: KIND_BROWSER.into(),
-            scopes: vec![crate::permissions::SERVERS_USE.into()],
+            scopes: vec![SSH_EXEC.into()],
             servers: vec![AppServer {
                 connection_id: "c1".into(),
                 ask_every_command: true,
+                ..AppServer::default()
             }],
             ..App::default()
         }
@@ -116,7 +194,7 @@ mod tests {
     fn the_scope_without_the_list_releases_nothing() {
         let mut app = app();
         app.servers.clear();
-        assert!(app.server("c1").is_none());
+        assert!(!app.may("c1", SSH_EXEC));
     }
 
     /// And the list without the scope must not either.
@@ -124,6 +202,74 @@ mod tests {
     fn the_list_without_the_scope_releases_nothing() {
         let mut app = app();
         app.scopes.clear();
-        assert!(app.server("c1").is_none());
+        assert!(!app.may("c1", SSH_EXEC));
+    }
+
+    /// An empty row means "whatever the grant allows", which is what every
+    /// row written before the field existed meant.
+    #[test]
+    fn an_empty_row_does_not_narrow() {
+        assert!(app().may("c1", SSH_EXEC));
+        assert!(app().may("c1", SFTP_READ), "through the covering rule");
+    }
+
+    /// The case the whole design exists for: commands on one, read-only on
+    /// the other, from a single grant.
+    #[test]
+    fn a_row_narrows_the_grant_on_that_connection_only() {
+        let mut app = app();
+        app.servers.push(AppServer {
+            connection_id: "production".into(),
+            scopes: vec![SFTP_READ.into()],
+            ..AppServer::default()
+        });
+
+        assert!(app.may("c1", SSH_EXEC), "staging keeps commands");
+        assert!(!app.may("production", SSH_EXEC), "production must not");
+        assert!(app.may("production", SFTP_READ));
+        assert!(!app.may("production", SFTP_WRITE));
+    }
+
+    /// A row must never be a way to hand out what was never granted.
+    #[test]
+    fn a_row_cannot_widen_beyond_the_grant() {
+        let mut app = app();
+        app.scopes = vec![SFTP_READ.into()];
+        app.servers = vec![AppServer {
+            connection_id: "c1".into(),
+            scopes: vec![SSH_EXEC.into()],
+            ..AppServer::default()
+        }];
+        assert!(!app.may("c1", SSH_EXEC), "the grant never held it");
+        assert!(app.may("c1", SFTP_READ));
+    }
+
+    /// An empty pin matches, or every release made before the field
+    /// existed would be revoked by an update.
+    #[test]
+    fn a_pin_that_was_never_written_matches_anything() {
+        assert!(Pinned::default().still_matches("10.0.0.1", 22, "root"));
+    }
+
+    #[test]
+    fn a_pin_stops_following_a_connection_that_moved() {
+        let pinned = Pinned {
+            address: "10.0.0.1".into(),
+            port: 22,
+            username: "root".into(),
+        };
+        assert!(pinned.still_matches("10.0.0.1", 22, "root"));
+        assert!(
+            !pinned.still_matches("10.0.0.2", 22, "root"),
+            "another host"
+        );
+        assert!(
+            !pinned.still_matches("10.0.0.1", 2222, "root"),
+            "another port"
+        );
+        assert!(
+            !pinned.still_matches("10.0.0.1", 22, "deploy"),
+            "another user"
+        );
     }
 }
