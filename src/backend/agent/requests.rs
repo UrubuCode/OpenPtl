@@ -18,6 +18,11 @@ use crate::libs::ssh::exec::{Captured, Ended, ExecOutput};
 use crate::libs::ssh::{ConnectError, SshSession};
 
 const DEFAULT_SECONDS: u64 = 60;
+/// How long an escalation lasts when the grant had no window yet.
+///
+/// An hour, the same default the window offers: a permission asked for
+/// one task must not outlive the afternoon.
+const DEFAULT_WINDOW_SECONDS: i64 = 3600;
 const MAX_SECONDS: u64 = 600;
 const CONNECT_LIMIT: Duration = Duration::from_secs(30);
 /// The command shows in full in the window: nobody reads more than this.
@@ -51,6 +56,10 @@ pub(super) enum Request {
         change: Change,
     },
     ImportTermius,
+    /// Permissions it does not hold and wants for this task.
+    AskAccess {
+        scopes: Vec<String>,
+    },
 }
 
 /// A connected bridge.
@@ -120,6 +129,7 @@ impl AgentLink {
             Request::Organization => self.overview(),
             Request::Change { change } => self.change(client, change, call).await,
             Request::ImportTermius => self.import_termius(client, call).await,
+            Request::AskAccess { scopes } => self.ask_access(client, scopes, call).await,
         }
     }
 
@@ -232,7 +242,7 @@ impl AgentLink {
         let label = describe(profile);
         let ask = |kind| {
             self.questions
-                .ask(kind, &label, &client.agent, ASK_LIMIT, stop)
+                .ask(kind, &label, &client.agent, &client.key, ASK_LIMIT, stop)
         };
         let free = mode == AgentMode::Free;
         ask(QuestionKind::Connect { free }).await?;
@@ -362,7 +372,14 @@ impl AgentLink {
             let kind = QuestionKind::Command(command.to_string());
             let answer = self
                 .questions
-                .ask(kind, &describe(profile), &client.agent, ASK_LIMIT, stop)
+                .ask(
+                    kind,
+                    &describe(profile),
+                    &client.agent,
+                    &client.key,
+                    ASK_LIMIT,
+                    stop,
+                )
                 .await?;
             if answer == AgentAnswer::AllowAll {
                 connection.free.store(true, Ordering::Relaxed);
@@ -384,6 +401,86 @@ impl AgentLink {
                 () = stop.wait(), if !halt.is_cancelled() => halt.cancel(),
             }
         }
+    }
+
+    /// Permissions asked for at runtime, rather than configured ahead.
+    ///
+    /// The standing grant is what the person set in the window. This is
+    /// the other half: an application that needs one more thing for one
+    /// task can ask, and they answer once, in front of the request, with
+    /// the exact words of what it reaches.
+    ///
+    /// Only scopes this build knows, and never one already held: asking
+    /// for what it already has would put a question on screen that means
+    /// nothing, which is how people learn to click yes.
+    async fn ask_access(&self, client: &Client, scopes: Vec<String>, call: CancelToken) -> Answer {
+        let (_, signal) = self.gate()?;
+        let stop = Stop {
+            call,
+            access: self.cut_signal(),
+            vault: signal,
+        };
+
+        let asked = crate::permissions::clean(&crate::permissions::migrate(&scopes));
+        if asked.is_empty() {
+            return Err(Refusal::from(
+                "None of those permissions exist in this version of OpenPtl.",
+            ));
+        }
+        let held = self.app_of(&client.key);
+        let wanted: Vec<String> = asked
+            .into_iter()
+            .filter(|id| !held.as_ref().map(|app| app.allows(id)).unwrap_or(false))
+            .collect();
+        if wanted.is_empty() {
+            return Ok(json!({ "granted": true, "already": true }));
+        }
+
+        let kind = QuestionKind::Scopes {
+            ids: wanted.clone(),
+        };
+        self.questions
+            .ask(kind, "", &client.agent, &client.key, ASK_LIMIT, &stop)
+            .await?;
+
+        // The answer is written against the PROVED key, never against the
+        // name the application sent: that name is the one thing here a
+        // hostile program would copy.
+        self.grant(&client.key, &wanted)?;
+        Ok(json!({ "granted": true, "scopes": wanted }))
+    }
+
+    /// Writes granted scopes, and starts the window if there is none.
+    ///
+    /// An escalation that left `allowed_until` at zero would make a
+    /// permission asked for one task last forever, which is exactly what
+    /// the window exists to stop.
+    fn grant(&self, key: &str, scopes: &[String]) -> Result<(), Refusal> {
+        let mut vault = self.vault()?;
+        let mut app =
+            vault
+                .apps()?
+                .find(key)
+                .cloned()
+                .unwrap_or_else(|| crate::libs::models::App {
+                    key: key.to_string(),
+                    kind: crate::libs::models::KIND_MCP.to_string(),
+                    ..Default::default()
+                });
+        for id in scopes {
+            if !app.scopes.iter().any(|held| held == id) {
+                app.scopes.push(id.clone());
+            }
+        }
+        if app.allowed_until == 0 {
+            app.allowed_until = chrono::Utc::now().timestamp() + DEFAULT_WINDOW_SECONDS;
+        }
+        vault.app_save(app)?;
+        Ok(())
+    }
+
+    fn app_of(&self, key: &str) -> Option<crate::libs::models::App> {
+        self.vault().ok()?.apps().ok()?.find(key).cloned()
     }
 }
 

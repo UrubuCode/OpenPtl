@@ -148,9 +148,15 @@ async fn the_greeting_the_tools_and_the_errors_follow_the_standard() {
         .iter()
         .filter_map(|tool| tool["name"].as_str())
         .collect();
-    let expected = ["list_servers", "connect", "execute", "disconnect"];
-    assert_eq!(names[..4], expected);
-    assert_eq!(names.len(), 13);
+    let expected = [
+        "list_servers",
+        "connect",
+        "execute",
+        "request_access",
+        "disconnect",
+    ];
+    assert_eq!(names[..5], expected);
+    assert_eq!(names.len(), 14);
     for name in &names {
         assert!(protocol::to_app(name, &json!({})).is_some(), "{name}");
     }

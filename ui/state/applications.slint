@@ -23,16 +23,21 @@ export struct AppEventRow {
     output: string,
 }
 
-export enum AppAsk { none, connect, command, host, change, delete }
+export enum AppAsk { none, connect, command, host, change, delete, scopes }
 
 export struct AppQuestionRow {
     id: int,
     kind: AppAsk,
     server: string,
     agent: string,
-    /// The whole command, the server's fingerprint or what changes in the vault.
+    /// The whole command, the server fingerprint or what changes in the vault.
     detail: string,
     free: bool,
+    /// Permissions being asked for, when the question is about those.
+    scopes: [ScopeRow],
+    /// At least one of them carries a caution. The dialog turns red and
+    /// holds the button shut for a few seconds.
+    dangerous: bool,
 }
 
 /// AI usage: permissions, questions and what it did.

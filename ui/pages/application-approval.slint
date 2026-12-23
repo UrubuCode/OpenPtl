@@ -15,13 +15,29 @@ export component ApplicationApprovalDialog inherits Modal {
     property <int> asked: ApplicationsStore.question.id;
     /// The question appears under the pointer of someone who was clicking on something else.
     property <bool> ready;
+    /// Seconds still to wait on a dangerous question.
+    ///
+    /// Five, counted down in the open, and the button is shut until it
+    /// reaches zero. Not to slow anybody down: a permission whose label
+    /// alone would promise a limit the code does not keep is one that has
+    /// to be READ, and a button under the pointer is pressed before it is.
+    property <int> hold: 0;
 
-    changed asked => { root.ready = false; }
+    changed asked => {
+        root.ready = false;
+        root.hold = ApplicationsStore.question.dangerous ? 5 : 0;
+    }
 
     Timer {
         interval: 600ms;
         running: root.open && !root.ready;
         triggered => { root.ready = true; }
+    }
+
+    Timer {
+        interval: 1s;
+        running: root.open && root.hold > 0;
+        triggered => { root.hold -= 1; }
     }
 
     open: root.kind != AppAsk.none;
@@ -31,6 +47,7 @@ export component ApplicationApprovalDialog inherits Modal {
         : root.kind == AppAsk.command ? @tr("Let the AI run this?")
         : root.kind == AppAsk.change ? @tr("Let the AI change the vault?")
         : root.kind == AppAsk.delete ? @tr("Let the AI delete?")
+        : root.kind == AppAsk.scopes ? @tr("Give the application these permissions?")
         : @tr("Trust this server?");
     dismissed => { ApplicationsStore.refused(root.asked); }
 
@@ -95,6 +112,37 @@ export component ApplicationApprovalDialog inherits Modal {
         wrap: word-wrap;
     }
 
+    // What is being asked for, in the words the consent screen uses. The
+    // caution is drawn in red and never hidden: it exists because the
+    // label alone would promise a limit the code does not keep.
+    if root.kind == AppAsk.scopes: VerticalLayout {
+        spacing: Theme.space-sm;
+
+        for scope in ApplicationsStore.question.scopes: VerticalLayout {
+            spacing: 2px;
+            Text {
+                text: scope.label;
+                font-size: Type.body;
+                font-weight: Type.weight-semibold;
+                color: scope.caution != "" ? Theme.danger : Theme.text-primary;
+                wrap: word-wrap;
+            }
+            if scope.caution != "": Text {
+                text: scope.caution;
+                font-size: Type.caption;
+                color: Theme.danger;
+                wrap: word-wrap;
+            }
+        }
+
+        Text {
+            text: @tr("It keeps these for as long as its allowance lasts, and no longer.");
+            font-size: Type.caption;
+            color: Theme.text-muted;
+            wrap: word-wrap;
+        }
+    }
+
     HorizontalLayout {
         spacing: Theme.space-sm;
         alignment: end;
@@ -110,10 +158,11 @@ export component ApplicationApprovalDialog inherits Modal {
             clicked => { ApplicationsStore.all-allowed(root.asked); }
         }
         UiButton {
-            label: root.kind == AppAsk.host ? @tr("Trust and connect")
+            label: root.hold > 0 ? @tr("Allow in {}", root.hold)
+                : root.kind == AppAsk.host ? @tr("Trust and connect")
                 : root.kind == AppAsk.delete ? @tr("Delete") : @tr("Allow");
             tone: root.kind == AppAsk.delete ? ButtonTone.danger : ButtonTone.primary;
-            enabled: root.ready;
+            enabled: root.ready && root.hold == 0;
             clicked => { ApplicationsStore.allowed(root.asked); }
         }
     }

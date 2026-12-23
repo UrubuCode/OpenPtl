@@ -9,12 +9,14 @@ use slint::{ComponentHandle, ModelRc, SharedString, Timer, TimerMode, VecModel};
 
 use super::{
     agent_blocks, connections_flow, keychain_flow, known_hosts_flow, AppAsk, AppEventRow,
-    AppQuestionRow, AppServerRow, AppWindow, ApplicationsStore,
+    AppQuestionRow, AppServerRow, AppWindow, ApplicationsStore, ScopeRow,
 };
 use crate::backend::{
     visible_command, AgentAnswer, AgentEvent, AgentQuestion, Backend, QuestionKind,
 };
+use crate::lang;
 use crate::libs::models::{AgentAccess, AgentMode, AgentServer, ConnectionProtocol};
+use crate::permissions;
 
 /// Requests and output arrive on another thread; here we only check whether there
 /// is news. Short so the AI's terminal looks live.
@@ -217,6 +219,7 @@ fn read(backend: &Backend) -> Result<(bool, Vec<AppServerRow>)> {
 }
 
 fn to_question(question: AgentQuestion) -> AppQuestionRow {
+    let mut scopes: Vec<ScopeRow> = Vec::new();
     let (kind, detail, free) = match &question.kind {
         QuestionKind::Connect { free } => (AppAsk::Connect, String::new(), *free),
         QuestionKind::Command(command) => (AppAsk::Command, visible_command(command), false),
@@ -232,7 +235,31 @@ fn to_question(question: AgentQuestion) -> AppQuestionRow {
             (kind, detail.clone(), false)
         }
         QuestionKind::Host { fingerprint } => (AppAsk::Host, fingerprint.clone(), false),
+        QuestionKind::Scopes { ids } => {
+            scopes = ids
+                .iter()
+                .filter_map(|id| permissions::find(id))
+                .map(|scope| ScopeRow {
+                    id: scope.id.into(),
+                    label: lang::tr(scope.label).into(),
+                    caution: if scope.caution.is_empty() {
+                        SharedString::new()
+                    } else {
+                        lang::tr(scope.caution).into()
+                    },
+                    group: lang::tr(scope.group.heading()).into(),
+                    held: false,
+                    covered: false,
+                    per_connection: scope.per == permissions::Per::Connection,
+                })
+                .collect();
+            (AppAsk::Scopes, String::new(), false)
+        }
     };
+    // A scope that carries a caution is one whose label alone would
+    // promise a limit the code does not keep. That is exactly the case
+    // where the person needs a second to read before the button works.
+    let dangerous = scopes.iter().any(|scope| !scope.caution.is_empty());
     AppQuestionRow {
         id: i32::try_from(question.id).unwrap_or_default(),
         kind,
@@ -240,6 +267,8 @@ fn to_question(question: AgentQuestion) -> AppQuestionRow {
         agent: question.agent.into(),
         detail: detail.into(),
         free,
+        dangerous,
+        scopes: ModelRc::new(VecModel::from(scopes)),
     }
 }
 
@@ -271,6 +300,7 @@ mod tests {
                 id: 7,
                 kind,
                 server: "Loja".into(),
+                key: crate::libs::models::BUILTIN_MCP_KEY.into(),
                 agent: "Claude".into(),
             })
         };

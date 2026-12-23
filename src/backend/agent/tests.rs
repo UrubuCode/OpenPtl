@@ -157,6 +157,18 @@ impl Bridge {
         }
     }
 
+    /// Completes the built-in greeting, which has no challenge.
+    async fn await_hello(mut self) -> Self {
+        self.write(json!({
+            "kind": "hello",
+            "version": AGENT_PROTOCOL_VERSION,
+            "agent": "probe",
+        }))
+        .await;
+        assert_eq!(self.read().await["kind"], "hello");
+        self
+    }
+
     /// A bridge that completed the handshake: it names a key and proves it.
     async fn greeted(link: &Arc<AgentLink>, identity: &Identity) -> Self {
         let mut bridge = Bridge::raw(link);
@@ -300,7 +312,9 @@ async fn a_question_without_answer_runs_nothing() {
     let questions = questions::Questions::default();
     let limit = Duration::from_millis(50);
     let kind = QuestionKind::Command("ls".into());
-    let asked = questions.ask(kind, "s", "a", limit, &Stop::default()).await;
+    let asked = questions
+        .ask(kind, "s", "a", "k", limit, &Stop::default())
+        .await;
     assert!(asked.is_err_and(|text| text.contains("in time")));
     assert!(questions.current().is_none());
 }
@@ -597,4 +611,84 @@ async fn claiming_the_built_in_identity_does_not_work() {
         .write(json!({ "kind": "proof", "signature": impostor.prove(&nonce) }))
         .await;
     assert_eq!(bridge.read().await["kind"], "unproved_key");
+}
+
+/// The runtime escalation, end to end.
+///
+/// The standing grant is what the person set in the window; this is the
+/// other half, where an application needs one more thing for one task and
+/// asks instead of the person going to configure it.
+#[tokio::test]
+async fn asking_for_a_permission_grants_it_with_a_window() {
+    let world = World::new(AgentMode::Free).await;
+    let mut bridge = Bridge::raw_as(&world.link, true).await_hello().await;
+
+    let asked = tokio::spawn({
+        let link = Arc::clone(&world.link);
+        async move {
+            // The question has to be on screen before it can be answered.
+            for _ in 0..200 {
+                if let Some(question) = link.questions.current() {
+                    link.questions.answer(question.id, AgentAnswer::Allow);
+                    return true;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            false
+        }
+    });
+
+    bridge
+        .send(
+            1,
+            json!({ "kind": "ask_access", "scopes": [crate::permissions::SFTP_READ] }),
+        )
+        .await;
+    let answer = bridge.read().await;
+    assert!(asked.await.expect("the answering task"), "nobody was asked");
+    assert_eq!(answer["data"]["granted"], true, "{answer}");
+
+    let app = world
+        .link
+        .vault()
+        .expect("vault")
+        .apps()
+        .expect("apps")
+        .find(crate::libs::models::BUILTIN_MCP_KEY)
+        .cloned()
+        .expect("the bridge now has a record");
+    assert!(app.allows(crate::permissions::SFTP_READ));
+    // The window is what keeps "temporary" from becoming permanent by
+    // accumulation, so an escalation must never leave it at zero.
+    assert_ne!(app.allowed_until, 0, "it was granted forever");
+}
+
+/// Asking for what it already holds puts no question on screen.
+///
+/// A dialog that means nothing is how somebody learns to click yes.
+#[tokio::test]
+async fn asking_for_what_it_already_holds_asks_nobody() {
+    let world = World::new(AgentMode::Free).await;
+    {
+        let mut vault = world.link.vault().expect("vault");
+        vault
+            .app_save(crate::libs::models::App {
+                key: crate::libs::models::BUILTIN_MCP_KEY.into(),
+                kind: crate::libs::models::KIND_MCP.into(),
+                scopes: vec![crate::permissions::SFTP_READ.into()],
+                ..Default::default()
+            })
+            .expect("write");
+    }
+
+    let mut bridge = Bridge::raw_as(&world.link, true).await_hello().await;
+    bridge
+        .send(
+            1,
+            json!({ "kind": "ask_access", "scopes": [crate::permissions::SFTP_READ] }),
+        )
+        .await;
+    let answer = bridge.read().await;
+    assert_eq!(answer["data"]["already"], true, "{answer}");
+    assert!(world.link.questions.current().is_none());
 }

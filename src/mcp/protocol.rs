@@ -96,6 +96,26 @@ fn server_tools() -> Vec<Value> {
             "annotations": { "destructiveHint": true },
         }),
         json!({
+            "name": "request_access",
+            "description": "Asks the user for permissions this application does not hold. \
+                            They answer in the OpenPtl window, reading the exact wording of \
+                            what each one reaches; it may take up to 2 minutes, and the answer \
+                            may be no. What is granted lasts only as long as the application's \
+                            allowance. Ask for the least that does the task, and only when a \
+                            call has already been refused for want of it.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "scopes": {
+                        "type": "array",
+                        "items": { "type": "string" },
+                        "description": "Scope ids, as named in the refusal.",
+                    },
+                },
+                "required": ["scopes"],
+            },
+        }),
+        json!({
             "name": "disconnect",
             "description": "Closes a connection. Use it when finished.",
             "inputSchema": {
@@ -119,6 +139,7 @@ pub fn to_app(tool: &str, arguments: &Value) -> Option<Value> {
             "timeout": arguments["timeout_seconds"],
         }),
         "disconnect" => json!({ "kind": "disconnect", "connection": arguments["connection"] }),
+        "request_access" => json!({ "kind": "ask_access", "scopes": arguments["scopes"] }),
         _ => return super::organize::to_app(tool, arguments),
     })
 }
@@ -136,6 +157,15 @@ pub fn to_text(tool: &str, data: &Value) -> String {
             servers.iter().map(line).collect::<Vec<_>>().join("\n")
         }
         "connect" => format!("Connected. Connection id: {}", text(&data["connection"])),
+        "request_access" => {
+            if data["already"].as_bool().unwrap_or(false) {
+                "You already hold those permissions.".into()
+            } else {
+                "The user allowed it. The permissions last as long as this \
+                 application's allowance."
+                    .into()
+            }
+        }
         "execute" => {
             let mut out = format!("Result: {}", text(&data["result"]));
             for (name, stream) in [("output", &data["output"]), ("errors", &data["errors"])] {

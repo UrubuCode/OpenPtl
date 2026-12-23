@@ -196,7 +196,7 @@ impl AgentLink {
         };
         let outcome = async {
             self.questions
-                .ask(kind, title, &client.agent, ASK_LIMIT, &stop)
+                .ask(kind, title, &client.agent, &client.key, ASK_LIMIT, &stop)
                 .await?;
             // The permission may have gone away while the question was on screen.
             self.manage_gate()?;

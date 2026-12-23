@@ -30,6 +30,17 @@ pub enum QuestionKind {
     Host {
         fingerprint: String,
     },
+    /// Permissions the application does not hold and is asking for now.
+    ///
+    /// The point of asking at runtime: what the person set in the window
+    /// is the standing grant, and an application should be able to need
+    /// one more thing for one task without them going to configure it.
+    /// What is granted this way lasts as long as the grant own window and
+    /// no longer -- otherwise "temporary" becomes permanent by
+    /// accumulation, which is the opposite of what the window is for.
+    Scopes {
+        ids: Vec<String>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -40,6 +51,10 @@ pub struct AgentQuestion {
     pub server: String,
     /// The name the AI declared. Nothing guarantees it is true.
     pub agent: String,
+    /// The identity the channel PROVED, or the reserved one of the
+    /// built-in bridge. Unlike `agent`, this is not what it said about
+    /// itself -- what is granted here is written against this.
+    pub key: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -71,6 +86,7 @@ impl Questions {
         kind: QuestionKind,
         server: &str,
         agent: &str,
+        key: &str,
         limit: Duration,
         stop: &Stop,
     ) -> Result<AgentAnswer, &'static str> {
@@ -88,6 +104,7 @@ impl Questions {
                 kind,
                 server: server.to_string(),
                 agent: agent.to_string(),
+                key: key.to_string(),
             };
             slot.asked = Some((question, reply));
             slot.last_id
