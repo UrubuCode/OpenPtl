@@ -1,0 +1,34 @@
+[
+  {
+    "id": "claude-code",
+    "label": "Claude Code",
+    "summary": "Anthropic's terminal client. Registers the bridge with one command.",
+    "kind": "mcp",
+    "homepage": "https://claude.com/claude-code",
+    "instructions": "https://docs.claude.com/en/docs/claude-code/mcp"
+  },
+  {
+    "id": "codex",
+    "label": "Codex",
+    "summary": "OpenAI's terminal client. Writes the entry into ~/.codex/config.toml.",
+    "kind": "mcp",
+    "homepage": "https://developers.openai.com/codex",
+    "instructions": "https://developers.openai.com/codex/mcp"
+  },
+  {
+    "id": "cursor",
+    "label": "Cursor",
+    "summary": "Takes the entry in ~/.cursor/mcp.json, or per project.",
+    "kind": "mcp",
+    "homepage": "https://cursor.com",
+    "instructions": "https://cursor.com/docs/mcp"
+  },
+  {
+    "id": "gemini-cli",
+    "label": "Gemini CLI",
+    "summary": "Takes the same entry in ~/.gemini/settings.json.",
+    "kind": "mcp",
+    "homepage": "https://geminicli.com",
+    "instructions": "https://geminicli.com/docs/tools/mcp-server"
+  }
+]

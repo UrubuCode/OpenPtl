@@ -11,11 +11,30 @@ mod ui;
 
 fn main() -> anyhow::Result<()> {
     // A IA inicia o próprio executável como ponte; a release é um arquivo só.
-    if std::env::args_os()
-        .nth(1)
-        .is_some_and(|argument| argument == "mcp")
-    {
-        return mcp::run();
+    let mut arguments = std::env::args_os().skip(1);
+    if arguments.next().is_some_and(|argument| argument == "mcp") {
+        // `--token <codigo>`: a matrícula, apresentada uma vez. Um
+        // argumento desconhecido PARA a ponte em vez de ser ignorado --
+        // quem escreveu `--vault trabalho` achando que escolheu o cofre
+        // precisa descobrir agora, e não depois de usar o cofre errado
+        // sem nenhum sinal.
+        let mut token = None;
+        let mut rest = arguments;
+        while let Some(argument) = rest.next() {
+            match argument.to_str() {
+                Some("--token") => {
+                    token = rest.next().and_then(|value| value.into_string().ok());
+                    if token.is_none() {
+                        anyhow::bail!("--token needs the code that follows it");
+                    }
+                }
+                other => anyhow::bail!(
+                    "openptl mcp does not understand {}. It takes --token <code>.",
+                    other.unwrap_or("that argument"),
+                ),
+            }
+        }
+        return mcp::run(token);
     }
     ui::run()
 }

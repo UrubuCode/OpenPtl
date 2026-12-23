@@ -161,6 +161,11 @@ impl Pinned {
 pub struct AppsPayload {
     pub version: u32,
     pub apps: Vec<App>,
+    /// Codes made and not yet spent. They live here and not in a file
+    /// of their own because they are part of the same decision: an
+    /// entry exists from the moment its code is made, so the person can
+    /// set its permissions before the program has ever run.
+    pub pending: Vec<crate::libs::models::Enrolment>,
 }
 
 impl AppsPayload {

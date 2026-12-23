@@ -105,6 +105,24 @@ impl AgentLink {
         self.screens.remove(id);
     }
 
+    /// Spends an enrolment code for a key that has just proved itself.
+    ///
+    /// Quiet on failure, and that is deliberate: a code already used, or
+    /// expired, or simply wrong, must all look the same to whoever is
+    /// trying them. The bridge learns nothing from the greeting either
+    /// way -- what it finds out is that its routes answer
+    /// `unauthorized_app`, which is the same thing it would see if the
+    /// person had never made a code at all.
+    pub(super) fn enrol(&self, code: &str, key: &str) {
+        let Ok(mut vault) = self.vault() else {
+            return;
+        };
+        if let Ok(app) = vault.enrolment_spend(code, key) {
+            self.journal
+                .info(format!("Application enrolled: {}", app.label));
+        }
+    }
+
     fn cut_signal(&self) -> CancelToken {
         let cut = self.cut.lock().unwrap_or_else(|e| e.into_inner());
         cut.clone()

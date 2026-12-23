@@ -45,6 +45,13 @@ const HELLO_LIMIT: Duration = Duration::from_secs(5);
 pub(super) struct App<D> {
     dial: D,
     agent: Mutex<String>,
+    /// The enrolment code, when the client was registered with one.
+    ///
+    /// Presented on every greeting and spent on the first: afterwards
+    /// the application knows this key and ignores it. It stays in the
+    /// client config, inert, which is why it must be worth nothing once
+    /// used.
+    token: Option<String>,
     line: tokio::sync::Mutex<Option<Line>>,
     /// Closes the channel, and with it everything the application opened for this AI.
     over: CancelToken,
@@ -60,12 +67,13 @@ struct Line {
 type Waiting = Arc<Mutex<Option<HashMap<u64, oneshot::Sender<Value>>>>>;
 
 impl<D> App<D> {
-    pub(super) fn new(dial: D) -> Self {
+    pub(super) fn new(dial: D, token: Option<String>) -> Self {
         Self {
             dial,
             agent: Mutex::new("AI".into()),
             line: Default::default(),
             over: CancelToken::new(),
+            token,
         }
     }
 
@@ -146,7 +154,7 @@ impl<D> App<D> {
         }
         let stream = (self.dial)().await.map_err(|_| CLOSED)?;
         let agent = lock(&self.agent).clone();
-        let greeting = greet(stream, agent, self.over.clone());
+        let greeting = greet(stream, agent, self.token.clone(), self.over.clone());
         let line = tokio::time::timeout(HELLO_LIMIT, greeting)
             .await
             .map_err(|_| "OpenPtl did not respond.")??;
@@ -155,7 +163,12 @@ impl<D> App<D> {
     }
 }
 
-async fn greet<S>(stream: S, agent: String, over: CancelToken) -> Result<Line, &'static str>
+async fn greet<S>(
+    stream: S,
+    agent: String,
+    token: Option<String>,
+    over: CancelToken,
+) -> Result<Line, &'static str>
 where
     S: AsyncRead + AsyncWrite + Send + 'static,
 {
@@ -171,6 +184,10 @@ where
         "version": AGENT_PROTOCOL_VERSION,
         "agent": agent,
         "key": identity.public_hex(),
+        // Presented every time and spent only on the first. After that
+        // the application knows this key and the code is inert -- which
+        // it has to be, because it stays in the client config file.
+        "token": token,
     });
     let sent = output.write_all(format!("{hello}\n").as_bytes()).await;
     sent.map_err(|_| CLOSED)?;

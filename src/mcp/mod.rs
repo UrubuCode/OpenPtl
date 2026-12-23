@@ -25,15 +25,20 @@ use crate::libs::browser_link::agent_channel_path;
 use crate::libs::cancel::CancelToken;
 use app::App;
 
-pub fn run() -> anyhow::Result<()> {
+pub fn run(token: Option<String>) -> anyhow::Result<()> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;
     let input = BufReader::new(tokio::io::stdin());
-    let served = runtime.block_on(serve(input, tokio::io::stdout(), || async {
-        let root = storage_root().ok_or(io::ErrorKind::NotFound)?;
-        app::dial(&agent_channel_path(&root)).await
-    }));
+    let served = runtime.block_on(serve(
+        input,
+        tokio::io::stdout(),
+        || async {
+            let root = storage_root().ok_or(io::ErrorKind::NotFound)?;
+            app::dial(&agent_channel_path(&root)).await
+        },
+        token,
+    ));
     // A stdin read still pending must not hold up the exit.
     runtime.shutdown_background();
     Ok(served?)
@@ -59,6 +64,7 @@ async fn serve<S, F>(
     input: impl AsyncBufRead + Unpin,
     mut output: impl AsyncWrite + Unpin + Send + 'static,
     dial: impl Fn() -> F + Send + Sync + 'static,
+    token: Option<String>,
 ) -> io::Result<()>
 where
     S: AsyncRead + AsyncWrite + Send + 'static,
@@ -74,7 +80,7 @@ where
         }
     });
 
-    let app = Arc::new(App::new(dial));
+    let app = Arc::new(App::new(dial, token));
     let calls = Calls::default();
     let mut lines = input.lines();
     while let Some(line) = lines.next_line().await? {

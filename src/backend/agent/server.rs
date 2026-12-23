@@ -31,11 +31,11 @@ pub(super) async fn serve(path: PathBuf, link: Arc<AgentLink>) -> io::Result<()>
         let link = Arc::clone(&link);
         // Asked of the operating system BEFORE a byte is read, so nothing
         // the bridge sends can influence the answer.
-        let builtin = crate::backend::peer::is_this_program(&stream);
+
         async move {
             // A bridge that vanishes or sends garbage only loses its own
             // connection.
-            let _ = converse(stream, link, builtin).await;
+            let _ = converse(stream, link).await;
         }
     })
     .await
@@ -51,6 +51,9 @@ enum Control {
         /// the proof is the next message.
         #[serde(default)]
         key: String,
+        /// The enrolment code, on a bridge registered with one.
+        #[serde(default)]
+        token: Option<String>,
     },
     /// The bridge's signature over the nonce we sent.
     Proof {
@@ -61,7 +64,7 @@ enum Control {
     },
 }
 
-pub(super) async fn converse<S>(stream: S, link: Arc<AgentLink>, builtin: bool) -> io::Result<()>
+pub(super) async fn converse<S>(stream: S, link: Arc<AgentLink>) -> io::Result<()>
 where
     S: AsyncRead + AsyncWrite + Send + 'static,
 {
@@ -87,6 +90,7 @@ where
         version,
         agent,
         key,
+        token,
     }) = serde_json::from_slice(&hello)
     else {
         return Ok(());
@@ -96,36 +100,38 @@ where
         return Ok(());
     }
 
-    // The built-in bridge is recognised by the operating system, not by a
-    // key: it IS this executable, and asking our own program to carry a
-    // keypair so it could introduce itself to us bought a pairing step and
-    // no security. What that recognition does NOT buy is trust -- the
-    // bridge is a relay, and anything that can start a program can start
-    // ours and drive it -- which is why connecting is still confirmed in
-    // the window and the grant still has a window of its own.
-    let key = if builtin {
-        crate::libs::models::BUILTIN_MCP_KEY.to_string()
-    } else {
-        let challenge = app_identity::nonce();
-        let _ = send.send(json!({
-            "kind": "challenge",
-            "nonce": app_identity::hex(&challenge),
-        }));
-        let Some(answer) = read_line(&mut input).await? else {
-            return Ok(());
-        };
-        let Ok(Control::Proof { signature }) = serde_json::from_slice(&answer) else {
-            return Ok(());
-        };
-        if !app_identity::proves(&key, &challenge, &signature) {
-            // One answer for a key that is not a key, a signature that is
-            // not a signature, and a signature by somebody else: to
-            // whoever is probing they are the same thing.
-            let _ = send.send(json!({ "kind": "unproved_key" }));
-            return Ok(());
-        }
-        key
+    // The key is claimed here and proved below. There is no path that
+    // skips this: recognising a program by its executable worked only
+    // for the one that ships with OpenPtl, and a door only one caller
+    // fits is a door that has to be kept working forever. A code makes
+    // every application -- bridge, extension, a CLI later -- arrive the
+    // same way.
+    let challenge = app_identity::nonce();
+    let _ = send.send(json!({
+        "kind": "challenge",
+        "nonce": app_identity::hex(&challenge),
+    }));
+    let Some(answer) = read_line(&mut input).await? else {
+        return Ok(());
     };
+    let Ok(Control::Proof { signature }) = serde_json::from_slice(&answer) else {
+        return Ok(());
+    };
+    if !app_identity::proves(&key, &challenge, &signature) {
+        // One answer for a key that is not a key, a signature that is
+        // not a signature, and a signature by somebody else: to whoever
+        // is probing they are the same thing.
+        let _ = send.send(json!({ "kind": "unproved_key" }));
+        return Ok(());
+    }
+
+    // The key is proved. Whether it is KNOWN is another question, and a
+    // code is what answers it the first time. Spending one is idempotent
+    // from the bridge's side: on later runs the key is already bound and
+    // the code is simply not there to spend.
+    if let Some(code) = token.as_deref().filter(|code| !code.trim().is_empty()) {
+        link.enrol(code, &key);
+    }
     let _ = send.send(json!({ "kind": "hello" }));
 
     // Leaving here, for any reason, brings down what belongs to this bridge.

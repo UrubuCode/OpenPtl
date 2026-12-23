@@ -139,34 +139,15 @@ struct Bridge {
     input: BufReader<ReadHalf<DuplexStream>>,
     output: WriteHalf<DuplexStream>,
 }
-
 impl Bridge {
     fn raw(link: &Arc<AgentLink>) -> Self {
-        Bridge::raw_as(link, false)
-    }
-
-    /// `builtin` is what the operating system answered about the peer, so
-    /// a test can stand in for either side of that check.
-    fn raw_as(link: &Arc<AgentLink>, builtin: bool) -> Self {
         let (ours, theirs) = tokio::io::duplex(1024 * 1024);
-        tokio::spawn(server::converse(theirs, Arc::clone(link), builtin));
+        tokio::spawn(server::converse(theirs, Arc::clone(link)));
         let (input, output) = tokio::io::split(ours);
         Self {
             input: BufReader::new(input),
             output,
         }
-    }
-
-    /// Completes the built-in greeting, which has no challenge.
-    async fn await_hello(mut self) -> Self {
-        self.write(json!({
-            "kind": "hello",
-            "version": AGENT_PROTOCOL_VERSION,
-            "agent": "probe",
-        }))
-        .await;
-        assert_eq!(self.read().await["kind"], "hello");
-        self
     }
 
     /// A bridge that completed the handshake: it names a key and proves it.
@@ -570,58 +551,6 @@ async fn the_proved_key_is_the_one_the_channel_carries() {
     drop((first, second));
 }
 
-/// The bridge that ships with OpenPtl needs no key.
-///
-/// It is this executable, which the operating system says and the program
-/// cannot. Asking our own binary to carry a keypair so it could introduce
-/// itself to us was a pairing step that bought nothing.
-#[tokio::test]
-async fn the_built_in_bridge_is_recognised_without_a_key() {
-    let world = World::new(AgentMode::Free).await;
-    let mut bridge = Bridge::raw_as(&world.link, true);
-    bridge
-        .write(json!({
-            "kind": "hello",
-            "version": AGENT_PROTOCOL_VERSION,
-            "agent": "x",
-        }))
-        .await;
-    assert_eq!(
-        bridge.read().await["kind"],
-        "hello",
-        "no challenge for the built-in",
-    );
-}
-
-/// And a stranger cannot claim to be it.
-///
-/// The reserved identity is written by the application after the system
-/// answered, never read from what the bridge sent, so putting it in the
-/// hello achieves nothing.
-#[tokio::test]
-async fn claiming_the_built_in_identity_does_not_work() {
-    let world = World::new(AgentMode::Free).await;
-    let mut bridge = Bridge::raw(&world.link);
-    bridge
-        .write(json!({
-            "kind": "hello",
-            "version": AGENT_PROTOCOL_VERSION,
-            "agent": "x",
-            "key": crate::libs::models::BUILTIN_MCP_KEY,
-        }))
-        .await;
-    // It is asked to prove a key, like anybody else -- and that string is
-    // not a key, so nothing it signs can match.
-    let challenge = bridge.read().await;
-    assert_eq!(challenge["kind"], "challenge");
-    let nonce = unhex(challenge["nonce"].as_str().expect("a nonce")).expect("hex");
-    let impostor = Identity::fresh();
-    bridge
-        .write(json!({ "kind": "proof", "signature": impostor.prove(&nonce) }))
-        .await;
-    assert_eq!(bridge.read().await["kind"], "unproved_key");
-}
-
 /// The runtime escalation, end to end.
 ///
 /// The standing grant is what the person set in the window; this is the
@@ -630,7 +559,8 @@ async fn claiming_the_built_in_identity_does_not_work() {
 #[tokio::test]
 async fn asking_for_a_permission_grants_it_with_a_window() {
     let world = World::new(AgentMode::Free).await;
-    let mut bridge = Bridge::raw_as(&world.link, true).await_hello().await;
+    let identity = Identity::fresh();
+    let mut bridge = Bridge::greeted(&world.link, &identity).await;
 
     let asked = tokio::spawn({
         let link = Arc::clone(&world.link);
@@ -663,7 +593,7 @@ async fn asking_for_a_permission_grants_it_with_a_window() {
         .expect("vault")
         .apps()
         .expect("apps")
-        .find(crate::libs::models::BUILTIN_MCP_KEY)
+        .find(&identity.public_hex())
         .cloned()
         .expect("the bridge now has a record");
     assert!(app.allows(crate::permissions::SFTP_READ));
@@ -678,11 +608,12 @@ async fn asking_for_a_permission_grants_it_with_a_window() {
 #[tokio::test]
 async fn asking_for_what_it_already_holds_asks_nobody() {
     let world = World::new(AgentMode::Free).await;
+    let identity = Identity::fresh();
     {
         let mut vault = world.link.vault().expect("vault");
         vault
             .app_save(crate::libs::models::App {
-                key: crate::libs::models::BUILTIN_MCP_KEY.into(),
+                key: identity.public_hex(),
                 kind: crate::libs::models::KIND_MCP.into(),
                 scopes: vec![crate::permissions::SFTP_READ.into()],
                 ..Default::default()
@@ -690,7 +621,7 @@ async fn asking_for_what_it_already_holds_asks_nobody() {
             .expect("write");
     }
 
-    let mut bridge = Bridge::raw_as(&world.link, true).await_hello().await;
+    let mut bridge = Bridge::greeted(&world.link, &identity).await;
     bridge
         .send(
             1,

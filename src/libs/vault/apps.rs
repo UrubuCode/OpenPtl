@@ -10,6 +10,7 @@
 
 use super::*;
 use crate::constants::APPS_FILE_NAME;
+use crate::libs::models::{fresh_code, ENROLMENT_MINUTES};
 use crate::libs::models::{App, AppsPayload};
 
 impl VaultManager {
@@ -86,6 +87,119 @@ impl VaultManager {
         Ok(app)
     }
 
+    /// Makes a code and the application entry it will enrol.
+    ///
+    /// The entry exists at once, with no key: the person can name it and
+    /// give it permissions while the program has not run yet. The code
+    /// is returned ONCE, in clear, and only its digest is written —
+    /// asking for it again is making a new one.
+    pub fn enrolment_open(&mut self, label: &str, kind: &str) -> Result<String> {
+        self.assert_unlocked()?;
+        let code = fresh_code();
+        let now = Utc::now().timestamp();
+        let app_key = format!("pending:{}", &crate::libs::models::digest_of(&code)[..16]);
+
+        let mut payload = self.apps()?;
+        payload.pending.retain(|waiting| waiting.open_at(now));
+        payload.pending.push(crate::libs::models::Enrolment {
+            digest: crate::libs::models::digest_of(&code),
+            app_key: app_key.clone(),
+            label: label.to_string(),
+            kind: kind.to_string(),
+            created_at: now,
+            expires_at: now + ENROLMENT_MINUTES * 60,
+        });
+        payload.apps.push(App {
+            key: app_key,
+            label: label.to_string(),
+            kind: kind.to_string(),
+            paired_at: now,
+            ..App::default()
+        });
+        self.write_apps(&payload)?;
+        Ok(code)
+    }
+
+    /// Spends a code: binds `key` to the entry it was made for.
+    ///
+    /// Single use and single direction. The entry keeps every permission
+    /// the person already gave it, and only its identity changes --
+    /// which is the whole point of the entry existing before the key.
+    pub fn enrolment_spend(&mut self, code: &str, key: &str) -> Result<App> {
+        self.assert_unlocked()?;
+        if key.trim().is_empty() {
+            return Err(anyhow!("A key is needed to enrol"));
+        }
+        let now = Utc::now().timestamp();
+        let mut payload = self.apps()?;
+
+        let at = payload
+            .pending
+            .iter()
+            .position(|waiting| waiting.open_at(now) && waiting.matches(code))
+            .ok_or_else(|| anyhow!("That code is not valid, or it has already been used"))?;
+        let spent = payload.pending.remove(at);
+        // Expired ones go with it: a list that only grows is a list
+        // somebody eventually reads a dead code out of.
+        payload.pending.retain(|waiting| waiting.open_at(now));
+
+        let mut app = payload
+            .apps
+            .iter()
+            .find(|app| app.key == spent.app_key)
+            .cloned()
+            .unwrap_or(App {
+                label: spent.label.clone(),
+                kind: spent.kind.clone(),
+                ..App::default()
+            });
+        payload.apps.retain(|known| known.key != spent.app_key);
+
+        // What the AI page had already been given, carried over to the
+        // first bridge that enrols. The old entry has no key and can
+        // never authenticate, so leaving it there would be a row in the
+        // list that does nothing -- and losing it would make somebody
+        // set up every release again after an update.
+        if let Some(at) = payload
+            .apps
+            .iter()
+            .position(|known| known.key == crate::libs::models::BUILTIN_MCP_KEY)
+        {
+            let carried = payload.apps.remove(at);
+            for scope in carried.scopes {
+                if !app.scopes.contains(&scope) {
+                    app.scopes.push(scope);
+                }
+            }
+            for server in carried.servers {
+                if app.server(&server.connection_id).is_none() {
+                    app.servers.push(server);
+                }
+            }
+        }
+
+        app.key = key.to_string();
+        app.paired_at = now;
+        payload.apps.retain(|known| known.key != app.key);
+        payload.apps.push(app.clone());
+
+        self.write_apps(&payload)?;
+        Ok(app)
+    }
+
+    /// The codes still open, newest first. Never the codes themselves.
+    pub fn enrolments_open(&self) -> Result<Vec<crate::libs::models::Enrolment>> {
+        let now = Utc::now().timestamp();
+        let mut open: Vec<_> = self
+            .apps()?
+            .pending
+            .into_iter()
+            .filter(|waiting| waiting.open_at(now))
+            .collect();
+        open.sort_by_key(|waiting| std::cmp::Reverse(waiting.created_at));
+        Ok(open)
+    }
+
     /// Forgets an application. Its key stops being recognized at once.
     pub fn app_forget(&mut self, key: &str) -> Result<()> {
         self.assert_unlocked()?;
@@ -119,7 +233,7 @@ mod tests {
 
     const PASSWORD: &str = "senha-mestra-longa";
 
-    fn open_vault() -> (TempDir, VaultManager) {
+    pub(super) fn open_vault() -> (TempDir, VaultManager) {
         let dir = tempdir().expect("temp dir");
         let mut vault = test_vault_manager(&dir.path().join("cofre"));
         vault.init(PASSWORD.into()).expect("init");
@@ -245,5 +359,85 @@ mod tests {
         assert!(vault.apps().expect("read").apps.is_empty());
         // Forgetting what does not exist is not an error.
         vault.app_forget("ab12").expect("again");
+    }
+}
+
+#[cfg(test)]
+mod enrolment_tests {
+    use super::tests::open_vault;
+    use crate::libs::models::{App, AppServer, BUILTIN_MCP_KEY};
+    use crate::permissions;
+
+    /// The ordinary path: a code is made, a key spends it, and the
+    /// entry the person had already set up becomes that key's.
+    #[test]
+    fn a_code_binds_the_key_to_the_entry_it_was_made_for() {
+        let (_dir, mut vault) = open_vault();
+        let code = vault.enrolment_open("Claude", "mcp").expect("code");
+
+        // Permissions set before the program ever ran: the point of the
+        // entry existing from the moment the code is made.
+        let pending = vault.apps().expect("apps").apps[0].key.clone();
+        let mut ready = vault.apps().expect("apps").apps[0].clone();
+        ready.scopes = vec![permissions::SSH_EXEC.into()];
+        vault.app_save(ready).expect("permissions first");
+
+        let app = vault.enrolment_spend(&code, "deadbeef").expect("spend");
+        assert_eq!(app.key, "deadbeef");
+        assert!(app.allows(permissions::SSH_EXEC), "perdeu a permissao");
+
+        let after = vault.apps().expect("apps");
+        assert!(after.find("deadbeef").is_some());
+        assert!(after.find(&pending).is_none(), "a entrada sem chave ficou");
+        assert!(after.pending.is_empty(), "o codigo nao foi queimado");
+    }
+
+    /// Single use. The second attempt is the one an attacker makes with
+    /// a code read out of a configuration file.
+    #[test]
+    fn a_code_works_once_and_never_again() {
+        let (_dir, mut vault) = open_vault();
+        let code = vault.enrolment_open("Claude", "mcp").expect("code");
+        vault.enrolment_spend(&code, "aaaa").expect("first");
+        assert!(
+            vault.enrolment_spend(&code, "bbbb").is_err(),
+            "o codigo foi aceito duas vezes",
+        );
+    }
+
+    #[test]
+    fn a_wrong_code_is_refused() {
+        let (_dir, mut vault) = open_vault();
+        vault.enrolment_open("Claude", "mcp").expect("code");
+        assert!(vault.enrolment_spend("NOPE-NOPE", "aaaa").is_err());
+    }
+
+    /// What the AI page had is carried to the first bridge that
+    /// enrols, or an update would silently undo every release.
+    #[test]
+    fn the_old_grant_is_carried_to_the_first_enrolment() {
+        let (_dir, mut vault) = open_vault();
+        vault
+            .app_save(App {
+                key: BUILTIN_MCP_KEY.into(),
+                kind: "mcp".into(),
+                scopes: vec![permissions::SSH_EXEC.into()],
+                servers: vec![AppServer {
+                    connection_id: "c1".into(),
+                    ..AppServer::default()
+                }],
+                ..App::default()
+            })
+            .expect("o que a pagina antiga deixou");
+
+        let code = vault.enrolment_open("Claude", "mcp").expect("code");
+        let app = vault.enrolment_spend(&code, "deadbeef").expect("spend");
+
+        assert!(app.allows(permissions::SSH_EXEC));
+        assert!(app.may("c1", permissions::SSH_EXEC), "perdeu a liberacao");
+        assert!(
+            vault.apps().expect("apps").find(BUILTIN_MCP_KEY).is_none(),
+            "a entrada morta ficou na lista",
+        );
     }
 }

@@ -19,17 +19,22 @@ impl World {
         let (to_bridge, input) = tokio::io::duplex(1 << 20);
         let (output, from_bridge) = tokio::io::duplex(1 << 20);
         let (hand, dialed) = mpsc::unbounded_channel();
-        let bridge = tokio::spawn(serve(BufReader::new(input), output, move || {
-            let hand = hand.clone();
-            async move {
-                if !app_open {
-                    return Err(io::ErrorKind::NotFound.into());
+        let bridge = tokio::spawn(serve(
+            BufReader::new(input),
+            output,
+            move || {
+                let hand = hand.clone();
+                async move {
+                    if !app_open {
+                        return Err(io::ErrorKind::NotFound.into());
+                    }
+                    let (ours, theirs) = tokio::io::duplex(1 << 20);
+                    let _ = hand.send(theirs);
+                    Ok(ours)
                 }
-                let (ours, theirs) = tokio::io::duplex(1 << 20);
-                let _ = hand.send(theirs);
-                Ok(ours)
-            }
-        }));
+            },
+            None,
+        ));
         Self {
             to_bridge,
             from_bridge: BufReader::new(from_bridge).lines(),
