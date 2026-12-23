@@ -296,7 +296,25 @@ pub fn to_text(tool: &str, data: &Value) -> String {
                     )
                 };
             }
-            let line = |item: &Value| format!("{}  {}", text(&item["id"]), text(&item["name"]));
+            let line = |item: &Value| {
+                let protocols: Vec<String> = item["protocols"]
+                    .as_array()
+                    .map(|list| list.iter().map(text).collect())
+                    .unwrap_or_default();
+                // No brackets when nothing is known: an empty `[]` beside
+                // every name is noise that reads as a missing value.
+                if protocols.is_empty() {
+                    format!("{}  {}", text(&item["id"]), text(&item["name"]))
+                } else {
+                    format!(
+                        "{}  {}  [{}]",
+                        text(&item["id"]),
+                        text(&item["name"]),
+                        protocols.join(", "),
+                    )
+                }
+            };
+            |item: &Value| format!("{}  {}", text(&item["id"]), text(&item["name"]));
             servers.iter().map(line).collect::<Vec<_>>().join("\n")
         }
         "connect" => format!("Connected. Connection id: {}", text(&data["connection"])),

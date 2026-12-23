@@ -53,12 +53,12 @@ impl VaultManager {
             return Err(anyhow!("An application without a key has no identity"));
         }
         app.scopes = crate::permissions::clean(&crate::permissions::migrate(&app.scopes));
-        // A server on the list without a single scope that works over a
-        // connection is noise that would read, in the window, as a
-        // permission the application does not have.
-        if !crate::permissions::touches_a_connection(&app.scopes) {
-            app.servers.clear();
-        }
+        // A release is KEPT even when the grant reaches nothing over a
+        // connection. It then does nothing, and the window says so.
+        // Clearing it here is what a person experiences as the switch
+        // they just flicked going back on its own, with no message --
+        // throwing away what somebody typed is worse than storing
+        // something inert.
         // The row can only ever narrow, so anything in it the grant does
         // not reach is dropped rather than kept as a promise nobody honours.
         let granted = crate::permissions::Grant {
@@ -174,20 +174,29 @@ mod tests {
         let saved = vault.app_save(asking).expect("write");
         assert_eq!(saved.scopes, vec![permissions::WEBSITES_LIST.to_string()]);
     }
-
-    /// A released server without the scope would read, in the window, as a
-    /// permission the application does not actually hold.
+    /// A release survives a save even when the grant reaches nothing yet.
+    ///
+    /// It does nothing until a scope arrives, and the window says so. The
+    /// previous behaviour discarded it, which a person experiences as the
+    /// switch they just flicked going back on its own with no message --
+    /// and it is how a connection released on the screen never reached
+    /// the AI.
     #[test]
-    fn a_server_without_the_scope_is_not_kept() {
+    fn a_release_is_kept_even_with_no_scope_to_use_it() {
         let (_dir, mut vault) = open_vault();
         let mut asking = app("ab12");
+        asking.scopes.clear();
         asking.servers = vec![AppServer {
             connection_id: "c1".into(),
             ask_every_command: true,
             ..AppServer::default()
         }];
         let saved = vault.app_save(asking).expect("write");
-        assert!(saved.servers.is_empty());
+        assert_eq!(saved.servers.len(), 1, "a liberacao foi descartada");
+        assert!(
+            !saved.may("c1", permissions::SSH_EXEC),
+            "e ainda assim inerte"
+        );
     }
 
     /// A row may take away and must never add. Writing one that asks for

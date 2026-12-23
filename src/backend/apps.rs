@@ -6,7 +6,7 @@
 use anyhow::Result;
 
 use super::Backend;
-use crate::libs::models::{App, AppServer, AppsPayload};
+use crate::libs::models::{AgentMode, App, AppServer, AppsPayload, BUILTIN_MCP_KEY};
 use crate::permissions;
 
 impl Backend {
@@ -79,6 +79,40 @@ impl Backend {
             adopted += 1;
         }
 
+        // The AI's releases, from `agent_access.bin`. Without this the
+        // built-in bridge arrives with no grant at all, and everything the
+        // person had already released stops being visible to it -- while
+        // the Applications screen shows a bridge that may do nothing and
+        // says nothing about why.
+        if known.find(BUILTIN_MCP_KEY).is_none() {
+            let access = self.agent_access().unwrap_or_default();
+            if !access.servers.is_empty() || access.enabled {
+                self.app_save(App {
+                    key: BUILTIN_MCP_KEY.into(),
+                    kind: crate::libs::models::KIND_MCP.into(),
+                    // What the old page could do: see the released
+                    // servers and run commands on them. Not the files --
+                    // those verbs did not exist then, so nobody agreed to
+                    // them, and an update must not widen a grant.
+                    scopes: vec![
+                        permissions::CONNECTIONS_LIST.into(),
+                        permissions::SSH_EXEC.into(),
+                    ],
+                    servers: access
+                        .servers
+                        .iter()
+                        .map(|server| AppServer {
+                            connection_id: server.connection_id.clone(),
+                            ask_every_command: server.mode == AgentMode::Ask,
+                            ..AppServer::default()
+                        })
+                        .collect(),
+                    enabled: access.enabled,
+                    ..App::default()
+                })?;
+                adopted += 1;
+            }
+        }
         Ok(adopted)
     }
 }

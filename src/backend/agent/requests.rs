@@ -165,15 +165,33 @@ impl AgentLink {
     fn list(&self) -> Answer {
         let (access, _) = self.gate()?;
         let profiles = self.vault()?.connections_list()?;
-        let reachable = profiles
-            .iter()
-            .filter(|profile| profile.supports(ConnectionProtocol::Ssh));
         let mut exist = 0usize;
         let mut servers: Vec<Value> = Vec::new();
-        for profile in reachable {
+        for profile in &profiles {
+            let ssh = profile.supports(ConnectionProtocol::Ssh);
+            let sftp = profile.supports(ConnectionProtocol::Sftp);
+            // SFTP-only used to be invisible here, from when running a
+            // command was the only thing an application could do. With
+            // typed file verbs it is a server like any other, and leaving
+            // it out means a connection the person released simply never
+            // appears -- which reads to them as the release not working.
+            if !ssh && !sftp {
+                continue;
+            }
             exist += 1;
             if access.mode_of(&profile.id).is_some() {
-                servers.push(json!({ "id": profile.id, "name": profile.name }));
+                let mut protocols: Vec<&str> = Vec::new();
+                if ssh {
+                    protocols.push("ssh");
+                }
+                if sftp {
+                    protocols.push("sftp");
+                }
+                servers.push(json!({
+                    "id": profile.id,
+                    "name": profile.name,
+                    "protocols": protocols,
+                }));
             }
         }
         // How many exist, never WHICH. Without this the answer to "there

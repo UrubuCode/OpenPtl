@@ -238,7 +238,7 @@ async fn off_or_locked_the_channel_says_only_that() {
     let found = bridge.ask(list.clone()).await;
     assert_eq!(
         found["data"]["servers"],
-        json!([{ "id": world.id, "name": "Loja" }]),
+        json!([{ "id": world.id, "name": "Loja", "protocols": ["ssh", "sftp"] }]),
     );
     // Two SSH connections exist in this vault; only one is released. The
     // count is what lets the AI tell "there are none" from "none is

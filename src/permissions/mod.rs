@@ -248,10 +248,10 @@ impl Grant {
 
 /// Whether any of these scopes does anything over a connection.
 ///
-/// Used to decide that a release list is meaningless and should be
-/// cleared: a server listed for an application that cannot run a command,
-/// move a file or even list one reads, in the window, as a permission it
-/// does not have.
+/// The window uses it to say that a release does nothing yet: a server
+/// released to an application that cannot run a command, move a file or
+/// even list one is a switch with nothing behind it, and the person has
+/// to be told rather than have the switch quietly undone.
 pub fn touches_a_connection(scopes: &[String]) -> bool {
     scopes.iter().any(|held| {
         find(held)

@@ -20,8 +20,8 @@ use chrono::Utc;
 
 use crate::lang::{tr, tr_n};
 use crate::libs::models::{
-    AgentMode, AgentServer,
-    normalise_kind, App, AppServer, Pinned, BUILTIN_MCP_KEY, KIND_BROWSER, KIND_MCP,
+    normalise_kind, AgentMode, AgentServer, App, AppServer, Pinned, BUILTIN_MCP_KEY, KIND_BROWSER,
+    KIND_MCP,
 };
 use crate::permissions::{self, Grant, Per};
 
@@ -219,6 +219,13 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
 
 /// Rebuilds the list.
 pub fn refresh(window: &AppWindow, backend: &Backend) {
+    // Brings what the two older files already say into `apps.bin`, once.
+    // Without it the built-in bridge arrives with no grant, and every
+    // server the person had released stops reaching it -- with the
+    // screen showing a bridge that may do nothing and saying nothing
+    // about why. It is idempotent: an application already known is left
+    // alone, so a release removed on purpose does not come back.
+    let _ = backend.apps_adopt_existing();
     let store = window.global::<ApplicationsStore>();
     let rows = list(backend);
     let grid = connections_flow::grid_rows(rows.clone(), |cells| ApplicationGridRow { cells });
