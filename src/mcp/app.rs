@@ -18,8 +18,20 @@ use crate::libs::cancel::CancelToken;
 
 const CLOSED: &str = "OpenPtl is closed. Ask the user to open the application.";
 const DROPPED: &str = "OpenPtl closed before answering. The command may have been executed.";
-const OUTDATED: &str = "This bridge is from another version of OpenPtl. Ask the user to redo the \
-                        registration with the command on the application's AI page.";
+const OUTDATED: &str = "This bridge does not understand what OpenPtl answered. Ask the user to \
+                        update OpenPtl and this bridge to the same version.";
+/// Told apart from `OUTDATED` on purpose.
+///
+/// One message for every refusal is what made a plain handshake bug look
+/// like a version mismatch: the user redid the registration several times
+/// for something registering could never fix. Each refusal now says which
+/// one it is.
+const WRONG_VERSION: &str = "OpenPtl speaks a different version of the bridge protocol. Both come \
+                             from the same executable, so an update that reached one and not the \
+                             other is the usual cause: ask the user to restart the AI client so \
+                             it starts the current bridge.";
+const UNPROVED: &str = "OpenPtl did not accept this bridge's key. Ask the user to authorize it on \
+                        the Applications page.";
 /// The application closes the channel on whoever sends a 64 KiB line, and every
 /// connection of this AI would go with it.
 const MAX_REQUEST: usize = 60 * 1024;
@@ -165,21 +177,37 @@ where
 
     let answer = input.next_line().await.ok().flatten().ok_or(CLOSED)?;
     let answer: Value = serde_json::from_str(&answer).map_err(|_| OUTDATED)?;
-    if answer["kind"] != "challenge" {
-        return Err(OUTDATED);
-    }
-    let nonce = answer["nonce"]
-        .as_str()
-        .and_then(|text| crate::libs::app_identity::unhex(text).ok())
-        .ok_or(OUTDATED)?;
-    let proof = json!({ "kind": "proof", "signature": identity.prove(&nonce) });
-    let sent = output.write_all(format!("{proof}\n").as_bytes()).await;
-    sent.map_err(|_| CLOSED)?;
+    match answer["kind"].as_str() {
+        // The built-in path. OpenPtl asked the operating system who
+        // connected, recognised this executable as its own, and wants no
+        // proof -- so the greeting is already over.
+        //
+        // The bridge has to accept BOTH shapes, and that is not a
+        // courtesy: the same binary is the bridge and the application, so
+        // whether a challenge arrives depends on how the bridge was
+        // started, not on which version it is. Demanding one broke every
+        // call with a message about versions, which is the one thing it
+        // was not.
+        Some("hello") => {}
+        Some("challenge") => {
+            let nonce = answer["nonce"]
+                .as_str()
+                .and_then(|text| crate::libs::app_identity::unhex(text).ok())
+                .ok_or(OUTDATED)?;
+            let proof = json!({ "kind": "proof", "signature": identity.prove(&nonce) });
+            let sent = output.write_all(format!("{proof}\n").as_bytes()).await;
+            sent.map_err(|_| CLOSED)?;
 
-    let answer = input.next_line().await.ok().flatten().ok_or(CLOSED)?;
-    let answer: Value = serde_json::from_str(&answer).map_err(|_| OUTDATED)?;
-    if answer["kind"] != "hello" {
-        return Err(OUTDATED);
+            let answer = input.next_line().await.ok().flatten().ok_or(CLOSED)?;
+            let answer: Value = serde_json::from_str(&answer).map_err(|_| OUTDATED)?;
+            match answer["kind"].as_str() {
+                Some("hello") => {}
+                Some("unproved_key") => return Err(UNPROVED),
+                _ => return Err(OUTDATED),
+            }
+        }
+        Some("incompatible_version") => return Err(WRONG_VERSION),
+        _ => return Err(OUTDATED),
     }
 
     let (send, mut outbox) = mpsc::unbounded_channel::<Value>();

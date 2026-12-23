@@ -284,3 +284,35 @@ async fn the_bridge_survives_the_app_and_leaves_with_the_ai() {
         .expect("task")
         .expect("clean exit");
 }
+
+/// The built-in greeting: `hello` straight away, with no challenge.
+///
+/// This is what every real run does in a development build, where the
+/// bridge and the application are the same executable and OpenPtl
+/// recognises it by asking the operating system. The bridge demanded a
+/// challenge regardless, so every call failed -- with a message about
+/// versions, which sent the user to redo a registration that could not
+/// have fixed it. The tests missed it because they only ever played the
+/// side that sends a challenge.
+#[tokio::test]
+async fn the_bridge_accepts_a_greeting_with_no_challenge() {
+    let mut world = World::new(true);
+    world
+        .request(1, "initialize", json!({ "protocolVersion": "2024-11-05" }))
+        .await;
+    // The channel is dialed by the first call, not by the greeting.
+    world.call(2, "list_servers", json!({})).await;
+
+    let stream = within(world.dialed.recv()).await.expect("canal");
+    let mut app = FakeApp {
+        stream: BufReader::new(stream),
+        hello: Value::Null,
+    };
+    app.hello = within(app.read()).await.expect("cumprimento");
+    assert_eq!(app.hello["kind"], "hello");
+    // No challenge: straight to the end of the greeting.
+    app.write(json!({ "kind": "hello" })).await;
+
+    let asked = within(app.read()).await.expect("pedido");
+    assert_eq!(asked["kind"], "list", "a ponte nao seguiu depois do hello");
+}
