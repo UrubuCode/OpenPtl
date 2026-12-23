@@ -1,4 +1,4 @@
-export struct AgentServerRow {
+export struct AppServerRow {
     id: string,
     name: string,
     address: string,
@@ -7,7 +7,7 @@ export struct AgentServerRow {
     free: bool,
 }
 
-export struct AgentEventRow {
+export struct AppEventRow {
     time: string,
     agent: string,
     server: string,
@@ -16,11 +16,11 @@ export struct AgentEventRow {
     output: string,
 }
 
-export enum AgentAsk { none, connect, command, host, change, delete }
+export enum AppAsk { none, connect, command, host, change, delete }
 
-export struct AgentQuestionRow {
+export struct AppQuestionRow {
     id: int,
-    kind: AgentAsk,
+    kind: AppAsk,
     server: string,
     agent: string,
     /// The whole command, the server's fingerprint or what changes in the vault.
@@ -30,16 +30,16 @@ export struct AgentQuestionRow {
 
 /// AI usage: permissions, questions and what it did.
 ///
-/// Written by `src/ui/agent_flow.rs`.
-export global AgentStore {
+/// Written by `src/ui/applications_flow.rs`.
+export global ApplicationsStore {
     in property <bool> enabled;
     /// May organize the vault's connections.
     in property <bool> manage;
-    in property <[AgentServerRow]> servers;
-    in property <[AgentEventRow]> events;
+    in property <[AppServerRow]> servers;
+    in property <[AppEventRow]> events;
     /// Servers with a connection open right now; empty with none.
     in property <string> connected;
-    in property <AgentQuestionRow> question;
+    in property <AppQuestionRow> question;
     /// Command that registers OpenPtl with the AI.
     in property <string> register-command;
     in property <string> error;

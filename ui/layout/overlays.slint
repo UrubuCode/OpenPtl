@@ -6,7 +6,7 @@ import { BrowserPairingDialog } from "../pages/browser-pairing.slint";
 import { VaultLookDialog } from "../pages/vault-look.slint";
 import { BrowserApprovalDialog } from "../pages/browser-approval.slint";
 import { BrowserPresenceDialog } from "../pages/browser-presence.slint";
-import { AgentApprovalDialog } from "../pages/agent-approval.slint";
+import { ApplicationApprovalDialog } from "../pages/application-approval.slint";
 import { ImportDialog } from "../pages/termius-import.slint";
 import { ClearConnectionsDialog, ClearLoginsDialog } from "../patterns/clear-section.slint";
 import { GroupForm, GroupDeleteDialog } from "../pages/group-form.slint";
@@ -75,7 +75,7 @@ export component Overlays inherits Rectangle {
 
     BrowserPresenceDialog { }
 
-    AgentApprovalDialog { }
+    ApplicationApprovalDialog { }
 
     KeychainForm {
         open: KeychainStore.form-open;

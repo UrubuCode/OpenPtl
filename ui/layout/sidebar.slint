@@ -175,10 +175,10 @@ export component Sidebar inherits Rectangle {
         }
         SidebarItem {
             icon: Icons.bot;
-            label: @tr("AI");
+            label: @tr("Applications");
             collapsed: ShellStore.sidebar-collapsed;
-            active: ShellStore.section == Section.agent;
-            clicked => { ShellStore.section = Section.agent; }
+            active: ShellStore.section == Section.applications;
+            clicked => { ShellStore.section = Section.applications; }
         }
 
         Rectangle { height: Theme.space-md; }

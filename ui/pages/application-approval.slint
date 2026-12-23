@@ -1,4 +1,4 @@
-import { AgentStore, AgentAsk } from "../state/agent.slint";
+import { ApplicationsStore, AppAsk } from "../state/applications.slint";
 import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
 import { UiButton, ButtonTone } from "../components/button.slint";
@@ -10,9 +10,9 @@ import { UiAlert, AlertTone } from "../patterns/section-card.slint";
 ///
 /// The buttons come after the whole command: in a long text, you have to scroll
 /// past it to reach them.
-export component AgentApprovalDialog inherits Modal {
-    property <AgentAsk> kind: AgentStore.question.kind;
-    property <int> asked: AgentStore.question.id;
+export component ApplicationApprovalDialog inherits Modal {
+    property <AppAsk> kind: ApplicationsStore.question.kind;
+    property <int> asked: ApplicationsStore.question.id;
     /// The question appears under the pointer of someone who was clicking on something else.
     property <bool> ready;
 
@@ -24,18 +24,18 @@ export component AgentApprovalDialog inherits Modal {
         triggered => { root.ready = true; }
     }
 
-    open: root.kind != AgentAsk.none;
+    open: root.kind != AppAsk.none;
     content-id: root.asked;
     panel-width: 600px;
-    title: root.kind == AgentAsk.connect ? @tr("Let the AI connect?")
-        : root.kind == AgentAsk.command ? @tr("Let the AI run this?")
-        : root.kind == AgentAsk.change ? @tr("Let the AI change the vault?")
-        : root.kind == AgentAsk.delete ? @tr("Let the AI delete?")
+    title: root.kind == AppAsk.connect ? @tr("Let the AI connect?")
+        : root.kind == AppAsk.command ? @tr("Let the AI run this?")
+        : root.kind == AppAsk.change ? @tr("Let the AI change the vault?")
+        : root.kind == AppAsk.delete ? @tr("Let the AI delete?")
         : @tr("Trust this server?");
-    dismissed => { AgentStore.refused(root.asked); }
+    dismissed => { ApplicationsStore.refused(root.asked); }
 
     Text {
-        text: AgentStore.question.server;
+        text: ApplicationsStore.question.server;
         font-size: Type.title;
         font-weight: Type.weight-semibold;
         color: Theme.text-primary;
@@ -43,20 +43,20 @@ export component AgentApprovalDialog inherits Modal {
     }
 
     Text {
-        text: @tr("The requester says it is “{}”. If you did not ask an AI for anything just now, refuse.", AgentStore.question.agent);
+        text: @tr("The requester says it is “{}”. If you did not ask an AI for anything just now, refuse.", ApplicationsStore.question.agent);
         font-size: Type.label;
         color: Theme.text-secondary;
         wrap: word-wrap;
     }
 
-    if root.kind == AgentAsk.host: Text {
+    if root.kind == AppAsk.host: Text {
         text: @tr("This is the first connection to this server. Check that the fingerprint is its own:");
         font-size: Type.body;
         color: Theme.text-secondary;
         wrap: word-wrap;
     }
 
-    if root.kind != AgentAsk.connect: Rectangle {
+    if root.kind != AppAsk.connect: Rectangle {
         background: Theme.surface-inset;
         border-radius: Theme.radius-md;
         border-width: 1px;
@@ -65,7 +65,7 @@ export component AgentApprovalDialog inherits Modal {
         VerticalLayout {
             padding: Theme.space-md;
             Text {
-                text: AgentStore.question.detail;
+                text: ApplicationsStore.question.detail;
                 font-family: Type.mono-family;
                 font-size: Type.mono-size;
                 color: Theme.text-primary;
@@ -74,21 +74,21 @@ export component AgentApprovalDialog inherits Modal {
         }
     }
 
-    if root.kind == AgentAsk.connect && AgentStore.question.free: UiAlert {
+    if root.kind == AppAsk.connect && ApplicationsStore.question.free: UiAlert {
         tone: AlertTone.danger;
         icon: Icons.warning;
         title: @tr("Commands will not be asked");
         message: @tr("This server is released to the AI. Once connected, it runs whatever it wants until it disconnects. You follow along live in the workspace; closing the block cuts it off.");
     }
 
-    if root.kind == AgentAsk.connect && !AgentStore.question.free: Text {
+    if root.kind == AppAsk.connect && !ApplicationsStore.question.free: Text {
         text: @tr("Every command will still be asked. Their output goes to the AI provider.");
         font-size: Type.caption;
         color: Theme.text-muted;
         wrap: word-wrap;
     }
 
-    if root.kind == AgentAsk.delete: Text {
+    if root.kind == AppAsk.delete: Text {
         text: @tr("This cannot be undone, and it also applies on the devices that sync this vault.");
         font-size: Type.label;
         color: Theme.danger;
@@ -101,20 +101,20 @@ export component AgentApprovalDialog inherits Modal {
         UiButton {
             label: @tr("Refuse");
             tone: ButtonTone.ghost;
-            clicked => { AgentStore.refused(root.asked); }
+            clicked => { ApplicationsStore.refused(root.asked); }
         }
-        if root.kind == AgentAsk.command: UiButton {
+        if root.kind == AppAsk.command: UiButton {
             label: @tr("Allow everything on this connection");
             tone: ButtonTone.neutral;
             enabled: root.ready;
-            clicked => { AgentStore.all-allowed(root.asked); }
+            clicked => { ApplicationsStore.all-allowed(root.asked); }
         }
         UiButton {
-            label: root.kind == AgentAsk.host ? @tr("Trust and connect")
-                : root.kind == AgentAsk.delete ? @tr("Delete") : @tr("Allow");
-            tone: root.kind == AgentAsk.delete ? ButtonTone.danger : ButtonTone.primary;
+            label: root.kind == AppAsk.host ? @tr("Trust and connect")
+                : root.kind == AppAsk.delete ? @tr("Delete") : @tr("Allow");
+            tone: root.kind == AppAsk.delete ? ButtonTone.danger : ButtonTone.primary;
             enabled: root.ready;
-            clicked => { AgentStore.allowed(root.asked); }
+            clicked => { ApplicationsStore.allowed(root.asked); }
         }
     }
 }

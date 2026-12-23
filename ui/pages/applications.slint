@@ -1,5 +1,5 @@
 import { ScrollView } from "std-widgets.slint";
-import { AgentStore, AgentServerRow, AgentEventRow } from "../state/agent.slint";
+import { ApplicationsStore, AppServerRow, AppEventRow } from "../state/applications.slint";
 import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
 import { ToolAction, ActionTone } from "../components/tool-action.slint";
@@ -26,7 +26,7 @@ component Mono inherits Text {
 }
 
 component ServerLine inherits HorizontalLayout {
-    in property <AgentServerRow> data;
+    in property <AppServerRow> data;
 
     padding-top: Theme.space-sm;
     padding-bottom: Theme.space-sm;
@@ -46,19 +46,19 @@ component ServerLine inherits HorizontalLayout {
         width: 130px;
         label: @tr("Released");
         checked: root.data.allowed;
-        toggled => { AgentStore.server-changed(root.data.id, !root.data.allowed, root.data.free); }
+        toggled => { ApplicationsStore.server-changed(root.data.id, !root.data.allowed, root.data.free); }
     }
     UiToggle {
         width: 230px;
         label: @tr("Ask for every command");
         enabled: root.data.allowed;
         checked: !root.data.free;
-        toggled => { AgentStore.server-changed(root.data.id, root.data.allowed, !root.data.free); }
+        toggled => { ApplicationsStore.server-changed(root.data.id, root.data.allowed, !root.data.free); }
     }
 }
 
 component EventCard inherits UiCard {
-    in property <AgentEventRow> data;
+    in property <AppEventRow> data;
     property <bool> expanded;
 
     height: body.min-height;
@@ -89,11 +89,11 @@ component EventCard inherits UiCard {
 }
 
 /// Use of the servers by an AI, through MCP.
-export component AgentPage inherits VerticalLayout {
+export component ApplicationsPage inherits VerticalLayout {
     property <int> tab: 0;
-    property <bool> connected: AgentStore.connected != "";
+    property <bool> connected: ApplicationsStore.connected != "";
 
-    init => { AgentStore.refresh-requested(); }
+    init => { ApplicationsStore.refresh-requested(); }
 
     // The state and the way to cut it are in the strip, not in the page: the
     // strip does not scroll and is the same on both tabs. As the first row
@@ -110,11 +110,11 @@ export component AgentPage inherits VerticalLayout {
         }
         ToolbarSpacer { }
         ToolbarStatus {
-            text: root.connected ? @tr("Connected now to: {}", AgentStore.connected)
-                : AgentStore.enabled ? @tr("On. No AI connected.")
+            text: root.connected ? @tr("Connected now to: {}", ApplicationsStore.connected)
+                : ApplicationsStore.enabled ? @tr("On. No AI connected.")
                 : @tr("Off. No AI uses your servers.");
             colour: root.connected ? Theme.warning
-                : AgentStore.enabled ? Theme.positive
+                : ApplicationsStore.enabled ? Theme.positive
                 : Theme.text-muted;
         }
         // Outlined, unlike every other action in a strip: it only exists
@@ -124,13 +124,13 @@ export component AgentPage inherits VerticalLayout {
             icon: Icons.close;
             tone: ActionTone.danger;
             outlined: true;
-            clicked => { AgentStore.cut-requested(); }
+            clicked => { ApplicationsStore.cut-requested(); }
         }
     }
 
     PageBody {
-        if AgentStore.error != "": Text {
-            text: AgentStore.error;
+        if ApplicationsStore.error != "": Text {
+            text: ApplicationsStore.error;
             font-size: Type.label;
             color: Theme.danger;
             wrap: word-wrap;
@@ -151,9 +151,9 @@ export component AgentPage inherits VerticalLayout {
                         icon: Icons.terminal;
                         title: @tr("Allow an AI to use the servers released below");
                         hint: @tr("It never receives a password or a key: OpenPtl connects and returns only the result. It applies on this computer and while the vault is open.");
-                        checked: AgentStore.enabled;
+                        checked: ApplicationsStore.enabled;
                         last: true;
-                        toggled(on) => { AgentStore.enabled-changed(on); }
+                        toggled(on) => { ApplicationsStore.enabled-changed(on); }
                     }
                     VerticalLayout {
                         padding-bottom: Theme.space-md;
@@ -173,22 +173,22 @@ export component AgentPage inherits VerticalLayout {
                         icon: Icons.group;
                         title: @tr("Allow the AI to organize this vault's connections");
                         hint: @tr("Create, edit, move, delete, group and import from Termius. It sees the name, address and user of every connection, but never a password or key. Every change asks for your confirmation.");
-                        enabled: AgentStore.enabled;
-                        checked: AgentStore.manage;
+                        enabled: ApplicationsStore.enabled;
+                        checked: ApplicationsStore.manage;
                         last: true;
-                        toggled(on) => { AgentStore.manage-changed(on); }
+                        toggled(on) => { ApplicationsStore.manage-changed(on); }
                     }
                 }
 
                 SettingsGroup {
                     label: @tr("Servers");
 
-                    if AgentStore.servers.length == 0: VerticalLayout {
+                    if ApplicationsStore.servers.length == 0: VerticalLayout {
                         padding-top: Theme.space-md;
                         padding-bottom: Theme.space-md;
                         Hint { text: @tr("No SSH connection in the vault."); }
                     }
-                    for row in AgentStore.servers: ServerLine { data: row; }
+                    for row in ApplicationsStore.servers: ServerLine { data: row; }
                 }
 
                 SettingsGroup {
@@ -203,12 +203,12 @@ export component AgentPage inherits VerticalLayout {
                         Mono {
                             horizontal-stretch: 1;
                             vertical-alignment: center;
-                            text: AgentStore.register-command;
+                            text: ApplicationsStore.register-command;
                         }
                         ToolAction {
                             label: @tr("Copy");
                             icon: Icons.paste;
-                            clicked => { AgentStore.register-copied(); }
+                            clicked => { ApplicationsStore.register-copied(); }
                         }
                     }
                     VerticalLayout {
@@ -222,10 +222,10 @@ export component AgentPage inherits VerticalLayout {
 
         if root.tab == 1: ListPanel {
             vertical-stretch: 1;
-            empty: AgentStore.events.length == 0;
+            empty: ApplicationsStore.events.length == 0;
             empty-message: @tr("Nothing yet. What the AI does shows up here until the vault locks.");
 
-            for row in AgentStore.events: EventCard { data: row; }
+            for row in ApplicationsStore.events: EventCard { data: row; }
         }
     }
 }

@@ -12,7 +12,7 @@ use zeroize::Zeroizing;
 
 use super::mappers::draft_from_link;
 use super::{
-    agent_flow, browser_flow, connections_flow, dev_unlock, groups_flow, inactivity_flow,
+    applications_flow, browser_flow, connections_flow, dev_unlock, groups_flow, inactivity_flow,
     keychain_flow, known_hosts_flow, ledger_flow, logs_flow, notes_flow, settings_flow,
     site_logins_flow, sync_flow, update_flow, window_flow, workspace_flow,
 };
@@ -60,7 +60,7 @@ pub fn run() -> Result<()> {
     super::browser_import_flow::bind(&window, Arc::clone(&backend));
     super::login_groups::bind(&window, Arc::clone(&backend));
     let _browser_check = browser_flow::bind(&window, Arc::clone(&backend));
-    let _agent_check = agent_flow::bind(&window, Arc::clone(&backend));
+    let _agent_check = applications_flow::bind(&window, Arc::clone(&backend));
     ledger_flow::bind(&window, Arc::clone(&backend));
     let _sync_refresh = sync_flow::bind(&window, Arc::clone(&backend));
     update_flow::bind(&window, Arc::clone(&backend));
@@ -244,7 +244,7 @@ pub fn after_unlock(window: &AppWindow, backend: &Backend, status: VaultStatus) 
     notes_flow::refresh(window, backend);
     site_logins_flow::refresh(window, backend);
     browser_flow::refresh(window, backend);
-    agent_flow::refresh(window, backend);
+    applications_flow::refresh(window, backend);
     sync_flow::refresh_auto_sync(window, backend);
     apply_startup_link(window);
 }

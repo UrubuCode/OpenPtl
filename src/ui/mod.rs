@@ -1,5 +1,5 @@
 mod agent_blocks;
-mod agent_flow;
+mod applications_flow;
 mod bridge;
 mod browser_flow;
 mod browser_import_flow;

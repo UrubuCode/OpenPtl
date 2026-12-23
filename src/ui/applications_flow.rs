@@ -8,8 +8,8 @@ use slint::winit_030::{winit::window::UserAttentionType, WinitWindowAccessor};
 use slint::{ComponentHandle, ModelRc, SharedString, Timer, TimerMode, VecModel};
 
 use super::{
-    agent_blocks, connections_flow, keychain_flow, known_hosts_flow, AgentAsk, AgentEventRow,
-    AgentQuestionRow, AgentServerRow, AgentStore, AppWindow,
+    agent_blocks, connections_flow, keychain_flow, known_hosts_flow, AppAsk, AppEventRow,
+    AppQuestionRow, AppServerRow, AppWindow, ApplicationsStore,
 };
 use crate::backend::{
     visible_command, AgentAnswer, AgentEvent, AgentQuestion, Backend, QuestionKind,
@@ -21,7 +21,7 @@ use crate::libs::models::{AgentAccess, AgentMode, AgentServer, ConnectionProtoco
 const CHECK_INTERVAL: Duration = Duration::from_millis(120);
 
 pub fn bind(window: &AppWindow, backend: Arc<Backend>) -> Timer {
-    let store = window.global::<AgentStore>();
+    let store = window.global::<ApplicationsStore>();
     store.set_register_command(register_command().into());
     store.on_register_copied(|| super::clipboard::copy(&register_command()));
 
@@ -109,17 +109,17 @@ struct Seen {
 }
 
 fn check(window: &AppWindow, backend: &Backend, seen: &mut Seen) {
-    let store = window.global::<AgentStore>();
+    let store = window.global::<ApplicationsStore>();
     let question = backend.agent_question().map(to_question);
     let mut question = question.unwrap_or_default();
     let shown = store.get_question().id;
     if shown != 0 && shown != question.id {
         // A question never turns into another under the pointer: the box closes, and
         // the next one opens from the start, with the whole safety deadline.
-        question = AgentQuestionRow::default();
+        question = AppQuestionRow::default();
     }
     if store.get_question().id != question.id {
-        if question.kind != AgentAsk::None {
+        if question.kind != AppAsk::None {
             // The user is looking at the AI, not at this window.
             window.window().with_winit_window(|window| {
                 window.request_user_attention(Some(UserAttentionType::Critical));
@@ -167,7 +167,7 @@ fn change(window: &AppWindow, backend: &Backend, edit: impl FnOnce(&mut AgentAcc
 }
 
 pub fn refresh(window: &AppWindow, backend: &Backend) {
-    let store = window.global::<AgentStore>();
+    let store = window.global::<ApplicationsStore>();
     store.set_manage(backend.agent_manage().unwrap_or_default());
     match read(backend) {
         Ok((enabled, rows)) => {
@@ -180,11 +180,11 @@ pub fn refresh(window: &AppWindow, backend: &Backend) {
 }
 
 fn show_error(window: &AppWindow, error: &anyhow::Error) {
-    let store = window.global::<AgentStore>();
+    let store = window.global::<ApplicationsStore>();
     store.set_error(error.to_string().into());
 }
 
-fn read(backend: &Backend) -> Result<(bool, Vec<AgentServerRow>)> {
+fn read(backend: &Backend) -> Result<(bool, Vec<AppServerRow>)> {
     let access = backend.agent_access()?;
     let rows = backend
         .connections()?
@@ -195,7 +195,7 @@ fn read(backend: &Backend) -> Result<(bool, Vec<AgentServerRow>)> {
                 .servers
                 .iter()
                 .find(|s| s.connection_id == profile.id);
-            AgentServerRow {
+            AppServerRow {
                 id: profile.id.as_str().into(),
                 name: profile.name.as_str().into(),
                 address: format!("{}@{}:{}", profile.username, profile.host, profile.port).into(),
@@ -207,24 +207,24 @@ fn read(backend: &Backend) -> Result<(bool, Vec<AgentServerRow>)> {
     Ok((access.enabled, rows))
 }
 
-fn to_question(question: AgentQuestion) -> AgentQuestionRow {
+fn to_question(question: AgentQuestion) -> AppQuestionRow {
     let (kind, detail, free) = match &question.kind {
-        QuestionKind::Connect { free } => (AgentAsk::Connect, String::new(), *free),
-        QuestionKind::Command(command) => (AgentAsk::Command, visible_command(command), false),
+        QuestionKind::Connect { free } => (AppAsk::Connect, String::new(), *free),
+        QuestionKind::Command(command) => (AppAsk::Command, visible_command(command), false),
         QuestionKind::Change {
             detail,
             destructive,
         } => {
             let kind = if *destructive {
-                AgentAsk::Delete
+                AppAsk::Delete
             } else {
-                AgentAsk::Change
+                AppAsk::Change
             };
             (kind, detail.clone(), false)
         }
-        QuestionKind::Host { fingerprint } => (AgentAsk::Host, fingerprint.clone(), false),
+        QuestionKind::Host { fingerprint } => (AppAsk::Host, fingerprint.clone(), false),
     };
-    AgentQuestionRow {
+    AppQuestionRow {
         id: i32::try_from(question.id).unwrap_or_default(),
         kind,
         server: question.server.into(),
@@ -234,8 +234,8 @@ fn to_question(question: AgentQuestion) -> AgentQuestionRow {
     }
 }
 
-fn to_event(event: &AgentEvent) -> AgentEventRow {
-    AgentEventRow {
+fn to_event(event: &AgentEvent) -> AppEventRow {
+    AppEventRow {
         time: event.time.as_str().into(),
         agent: event.agent.as_str().into(),
         server: event.server.as_str().into(),
@@ -266,17 +266,17 @@ mod tests {
             })
         };
         let connect = row(QuestionKind::Connect { free: true });
-        assert!(connect.kind == AgentAsk::Connect && connect.free && connect.id == 7);
+        assert!(connect.kind == AppAsk::Connect && connect.free && connect.id == 7);
         let command = row(QuestionKind::Command("a\nb".into()));
         assert_eq!(
             (command.kind, command.detail.as_str()),
-            (AgentAsk::Command, "a⏎\nb")
+            (AppAsk::Command, "a⏎\nb")
         );
         let clear = row(QuestionKind::Change {
             detail: "tudo".into(),
             destructive: true,
         });
-        assert!(clear.kind == AgentAsk::Delete && clear.detail == "tudo");
-        assert_eq!(AgentQuestionRow::default().kind, AgentAsk::None);
+        assert!(clear.kind == AppAsk::Delete && clear.detail == "tudo");
+        assert_eq!(AppQuestionRow::default().kind, AppAsk::None);
     }
 }
