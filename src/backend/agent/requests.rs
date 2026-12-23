@@ -32,7 +32,19 @@ const CONNECT_LIMIT: Duration = Duration::from_secs(30);
 const MAX_COMMAND: usize = 8 * 1024;
 
 const LOCKED: &str = "The OpenPtl vault is locked. Ask the user to unlock it.";
-const OFF: &str = "AI access is turned off. The user turns it on in the AI page of OpenPtl.";
+/// Says WHERE and WHAT, because three different states end here.
+///
+/// It used to say "turned on in the AI page", and that page no longer
+/// exists -- it became Applications. A refusal that names a screen the
+/// person cannot find is worse than one that says nothing: they go
+/// looking for a switch that is not there, which is exactly what
+/// happened. And the three causes need three different fixes, so a
+/// single "turned off" sends them to the wrong one two times out of
+/// three.
+const OFF: &str = "OpenPtl is not serving this application. In OpenPtl, open the Applications \
+                   page and this application, then check three things: its switch is on; it \
+                   holds a permission that works over a connection, such as running commands; \
+                   and the connection is released to it in the Connections tab.";
 pub(super) const NO_CONNECTION: &str =
     "The connection does not exist or has ended. Use connect again.";
 const CANCELLED: &str = "The connection was cancelled.";

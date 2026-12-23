@@ -364,6 +364,7 @@ fn open_editor(window: &AppWindow, backend: &Backend, key: &str) {
     store.set_draft_label(label_of(&app).into());
     store.set_scope_groups(ModelRc::new(VecModel::from(scope_groups(&app))));
     store.set_releases(ModelRc::new(VecModel::from(release_rows(backend, &app))));
+    store.set_reaches_a_connection(permissions::touches_a_connection(&app.scopes));
     // Only the bridge gets install rows: the extension arrives by asking
     // to be registered, so there is no command for the person to run.
     let installs = if normalise_kind(&app.kind) == KIND_MCP {

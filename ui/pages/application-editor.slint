@@ -256,6 +256,28 @@ export component ApplicationEditor inherits Drawer {
     if tabs.current == 1: VerticalLayout {
         spacing: Theme.space-xs;
 
+        // Said here and not only when a call fails: releasing a
+        // connection to an application that holds nothing usable over
+        // one is a switch with nothing behind it, and the person has no
+        // way to know that from this tab.
+        if !ApplicationsStore.reaches-a-connection: HorizontalLayout {
+            spacing: Theme.space-sm;
+            UiIcon {
+                y: 2px;
+                width: 14px;
+                height: 14px;
+                source: Icons.shield;
+                tint: Theme.warning;
+            }
+            Text {
+                horizontal-stretch: 1;
+                text: @tr("Releasing a connection here does nothing yet: this application holds no permission that works over one. Give it one in the Permissions tab, such as running commands or reading files.");
+                font-size: Type.caption;
+                color: Theme.warning;
+                wrap: word-wrap;
+            }
+        }
+
         if ApplicationsStore.releases.length == 0: Text {
             text: @tr("No connections in the vault.");
             font-size: Type.caption;

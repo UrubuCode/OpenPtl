@@ -82,6 +82,9 @@ export global ApplicationsStore {
     in property <[ScopeGroupRow]> scope-groups;
     /// Every connection in the vault, with what is released to it.
     in property <[ReleaseRow]> releases;
+    /// The grant reaches at least one thing over a connection. When it
+    /// does not, a release is a switch with nothing behind it.
+    in property <bool> reaches-a-connection;
     /// How to register the bridge, one row per AI client.
     in property <[InstallRow]> installs;
     /// Hours the grant lasts; "0" is permanent. The picker and the row.

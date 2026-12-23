@@ -488,6 +488,7 @@
   "Refuse": "Recusar",
   "Register with the AI": "Cadastrar na IA",
   "Released": "Liberado",
+  "Releasing a connection here does nothing yet: this application holds no permission that works over one. Give it one in the Permissions tab, such as running commands or reading files.": "Liberar uma conexão aqui ainda não faz nada: este aplicativo não tem nenhuma permissão que funcione sobre uma. Dê uma a ele na aba Permissões, como rodar comandos ou ler arquivos.",
   "Reload": "Recarregar",
   "Remote": "Remoto",
   "Remove": "Remover",

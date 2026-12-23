@@ -247,7 +247,10 @@ async fn off_or_locked_the_channel_says_only_that() {
 
     let off = AgentAccess::default();
     world.link.save_access(&off).expect("turn off");
-    refused(&bridge.ask(list.clone()).await, "turned off");
+    refused(
+        &bridge.ask(list.clone()).await,
+        "not serving this application",
+    );
     world.link.vault().expect("vault").lock();
     refused(&bridge.ask(list).await, "locked");
 }
