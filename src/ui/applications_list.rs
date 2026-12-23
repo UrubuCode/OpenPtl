@@ -20,8 +20,8 @@ use chrono::Utc;
 
 use crate::lang::{tr, tr_n};
 use crate::libs::models::{
-    normalise_kind, AgentMode, AgentServer, App, AppServer, ExtensionEntry, Pinned,
-    BUILTIN_MCP_KEY, KIND_BROWSER, KIND_MCP,
+    normalise_kind, AgentMode, AgentServer, App, AppServer, ExtensionEntry, Pinned, KIND_BROWSER,
+    KIND_MCP, PENDING_PREFIX,
 };
 use crate::permissions::{self, Grant, Per};
 
@@ -236,7 +236,7 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
             return;
         };
         let store = window.global::<ApplicationsStore>();
-        let label = tr("MCP bridge");
+        let label = unique_label(&facade, &tr("MCP bridge"));
         let Ok(code) = facade.enrolment_open(&label, id.as_str()) else {
             return;
         };
@@ -302,49 +302,50 @@ fn builtin_exists(backend: &Backend) -> bool {
         .unwrap_or(false)
 }
 
-/// The built-in first, then the rest by name.
+/// Everything the person registered, by name.
+///
+/// No entry exists on its own any more. An application is here because
+/// a code was made for it, so an empty list is the honest answer to
+/// "nothing registered yet", and Extensions is how that changes.
 fn list(backend: &Backend) -> Vec<ApplicationRow> {
     let Ok(payload) = backend.apps() else {
-        return vec![builtin_placeholder()];
+        return Vec::new();
     };
-
-    let mut known: Vec<ApplicationRow> = payload.apps.iter().map(to_row).collect();
-    known.sort_by(|left, right| left.label.to_lowercase().cmp(&right.label.to_lowercase()));
-
-    let mut rows: Vec<ApplicationRow> = Vec::with_capacity(known.len() + 1);
-    let builtin = known.iter().position(|row| row.builtin);
-    match builtin {
-        Some(at) => rows.push(known.remove(at)),
-        // It ships with OpenPtl, so it is listed before it has ever run.
-        None => rows.push(builtin_placeholder()),
-    }
-    rows.extend(known);
+    let mut rows: Vec<ApplicationRow> = payload.apps.iter().map(to_row).collect();
+    rows.sort_by(|left, right| left.label.to_lowercase().cmp(&right.label.to_lowercase()));
     rows
 }
 
-fn builtin_placeholder() -> ApplicationRow {
-    ApplicationRow {
-        // It has an identity before it has ever run: the operating system
-        // recognises it by its executable, so there is no key to wait for
-        // and nothing to pair. What it does not have yet is a client that
-        // calls it, which is what the Install tab is for.
-        key: BUILTIN_MCP_KEY.into(),
-        label: tr(BUILTIN_MCP_LABEL).into(),
-        kind: KIND_MCP.into(),
-        kind_label: tr(BUILTIN_MCP_LABEL).into(),
-        summary: tr("Nothing allowed yet").into(),
-        last_seen: SharedString::new(),
-        window_left: SharedString::new(),
-        lapsed: false,
-        builtin: true,
-        paired: true,
-        enabled: true,
-        can_toggle: true,
+/// A name nothing else is using yet.
+///
+/// With several bridges the default collides at once, and two rows both
+/// reading "MCP bridge" is a list nobody can act on: the person has to
+/// open each one to tell them apart. Numbering from the second keeps
+/// the common case clean.
+fn unique_label(backend: &Backend, wanted: &str) -> String {
+    let Ok(payload) = backend.apps() else {
+        return wanted.to_string();
+    };
+    let taken = |name: &str| {
+        payload
+            .apps
+            .iter()
+            .any(|app| app.label.eq_ignore_ascii_case(name))
+    };
+    if !taken(wanted) {
+        return wanted.to_string();
     }
+    (2..)
+        .map(|at| format!("{wanted} {at}"))
+        .find(|name| !taken(name))
+        .unwrap_or_else(|| wanted.to_string())
 }
 
 fn to_row(app: &App) -> ApplicationRow {
     let kind = normalise_kind(&app.kind);
+    // Waiting for its code to be spent. Not a different sort of
+    // application: the same one, before it has a key.
+    let waiting = app.key.starts_with(PENDING_PREFIX) || app.key.is_empty();
     ApplicationRow {
         key: app.key.as_str().into(),
         label: label_of(app).into(),
@@ -352,14 +353,16 @@ fn to_row(app: &App) -> ApplicationRow {
         kind_label: kind_label(kind).into(),
         summary: summary_of(app).into(),
         last_seen: SharedString::new(),
-        builtin: kind == KIND_MCP,
-        paired: !app.key.is_empty(),
+        // Nothing is built in any more. The bridge registers like
+        // anything else, so it is renamed and removed like anything
+        // else -- keeping this flag was what hid both from it.
+        builtin: false,
+        paired: !waiting,
         enabled: app.enabled && app.active(),
         window_left: window_left(app).into(),
-        lapsed: !app.key.is_empty() && app.enabled && !app.active(),
-        // Nothing to switch before there is a key: the record it would be
-        // written to does not exist yet.
-        can_toggle: !app.key.is_empty(),
+        lapsed: !waiting && app.enabled && !app.active(),
+        // Nothing to switch before there is a key.
+        can_toggle: !waiting,
     }
 }
 
@@ -399,19 +402,10 @@ fn summary_of(app: &App) -> String {
 /// Fills the editor for one application.
 fn open_editor(window: &AppWindow, backend: &Backend, key: &str) {
     let store = window.global::<ApplicationsStore>();
-    let found = backend.apps().ok().and_then(|payload| {
-        payload
-            .apps
-            .iter()
-            .find(|app| {
-                if key.is_empty() || key == BUILTIN_MCP_KEY {
-                    normalise_kind(&app.kind) == KIND_MCP
-                } else {
-                    app.key == key
-                }
-            })
-            .cloned()
-    });
+    let found = backend
+        .apps()
+        .ok()
+        .and_then(|payload| payload.apps.iter().find(|app| app.key == key).cloned());
     let app = found.unwrap_or(App {
         kind: KIND_MCP.into(),
         ..App::default()
@@ -560,28 +554,16 @@ fn pin_of(backend: &Backend, connection_id: &str) -> Pinned {
 /// Writing goes through `app_save`, which is where migration, `clean` and
 /// the row trimming live: nothing here may reach `apps.bin` around it.
 fn edit(backend: &Backend, key: &str, change: impl FnOnce(&mut App)) {
-    let found = backend.apps().ok().and_then(|payload| {
-        payload
-            .apps
-            .iter()
-            .find(|app| {
-                if key.is_empty() || key == BUILTIN_MCP_KEY {
-                    normalise_kind(&app.kind) == KIND_MCP
-                } else {
-                    app.key == key
-                }
-            })
-            .cloned()
-    });
-    let mut app = found.unwrap_or(App {
-        key: if key.is_empty() {
-            BUILTIN_MCP_KEY.to_string()
-        } else {
-            key.to_string()
-        },
-        kind: KIND_MCP.into(),
-        ..App::default()
-    });
+    // Nothing is invented here any more: an entry exists from the
+    // moment its code was made, so a key with nothing behind it means
+    // the row was removed while the drawer was still open.
+    let Some(mut app) = backend
+        .apps()
+        .ok()
+        .and_then(|payload| payload.apps.iter().find(|app| app.key == key).cloned())
+    else {
+        return;
+    };
     change(&mut app);
     if app.key.trim().is_empty() {
         // Nothing to write against: the application has not proved a key

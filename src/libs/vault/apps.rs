@@ -97,7 +97,11 @@ impl VaultManager {
         self.assert_unlocked()?;
         let code = fresh_code();
         let now = Utc::now().timestamp();
-        let app_key = format!("pending:{}", &crate::libs::models::digest_of(&code)[..16]);
+        let app_key = format!(
+            "{}{}",
+            crate::libs::models::PENDING_PREFIX,
+            &crate::libs::models::digest_of(&code)[..16],
+        );
 
         let mut payload = self.apps()?;
         payload.pending.retain(|waiting| waiting.open_at(now));

@@ -221,3 +221,10 @@ pub struct ExtensionEntry {
     pub homepage: String,
     pub instructions: String,
 }
+
+/// What the key of an entry waiting for its code looks like.
+///
+/// A prefix and not a flag: the key is what every other part of the
+/// system matches on, so "has no key yet" has to be visible in the key
+/// itself or each of them needs a second thing to check.
+pub const PENDING_PREFIX: &str = "pending:";
