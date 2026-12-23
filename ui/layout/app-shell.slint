@@ -11,7 +11,8 @@ import { NotesPage } from "../pages/notes.slint";
 import { SettingsPage } from "../pages/settings.slint";
 import { LogsPage } from "../pages/logs.slint";
 import { AboutPage } from "../pages/about.slint";
-import { ApplicationsPage } from "../pages/applications.slint";
+import { ApplicationsStore } from "../state/applications.slint";
+import { ApplicationsList } from "../pages/applications-list.slint";
 import { ConnectionEditorPage } from "../pages/connection-editor.slint";
 
 /// Content area: it picks the page by the active section.
@@ -51,7 +52,9 @@ export component AppShell inherits Rectangle {
             if ShellStore.section == Section.settings: SettingsPage { }
             if ShellStore.section == Section.logs: LogsPage { }
             if ShellStore.section == Section.about: AboutPage { }
-            if ShellStore.section == Section.applications: ApplicationsPage { }
+            if ShellStore.section == Section.applications: ApplicationsList {
+                cut-requested => { ApplicationsStore.cut-requested(); }
+            }
             if ShellStore.section == Section.connection-editor: ConnectionEditorPage { }
         }
     }

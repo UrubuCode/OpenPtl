@@ -8,7 +8,20 @@ use crate::permissions::{self, Grant, Per};
 /// has to survive a build that does not know it. An unknown kind still shows
 /// in the list, as itself.
 pub const KIND_BROWSER: &str = "browser";
+/// The built-in MCP bridge. Stored as `ai` before the area became
+/// Applications; `normalise_kind` maps the old value so a vault written by
+/// an earlier build still shows one entry and not two.
+pub const KIND_MCP: &str = "mcp";
 pub const KIND_AI: &str = "ai";
+
+/// The kind as this build names it.
+pub fn normalise_kind(kind: &str) -> &str {
+    if kind == KIND_AI {
+        KIND_MCP
+    } else {
+        kind
+    }
+}
 
 /// An application the person authorized on this device.
 ///

@@ -1,0 +1,448 @@
+//! The list of applications, and the editor the kinds share.
+//!
+//! One table for every kind, because they are the same thing: a program
+//! holding a grant on this vault. The MCP bridge and the browser extension
+//! differ in how they arrive — the bridge ships with OpenPtl and connects
+//! straight away, the extension asks to be registered — and not in what
+//! they may do, nor in how it is configured. So there is one list, one
+//! editor, and one place where a permission is decided.
+
+use std::sync::Arc;
+
+use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+
+use super::{
+    connections_flow, AppWindow, ApplicationGridRow, ApplicationRow, ApplicationsStore, ReleaseRow,
+    ReleaseScope, ScopeRow,
+};
+use crate::backend::Backend;
+use crate::lang::{tr, tr_n};
+use crate::libs::models::{normalise_kind, App, AppServer, Pinned, KIND_BROWSER, KIND_MCP};
+use crate::permissions::{self, Grant, Per};
+
+/// The built-in bridge's row when it has never run.
+///
+/// It heads the list whether or not it has a key, because it ships with
+/// OpenPtl: a person looking for "where do I allow the MCP bridge" must
+/// find it before the bridge has ever been started, not after.
+const BUILTIN_MCP_LABEL: &str = "MCP bridge";
+
+pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
+    let store = window.global::<ApplicationsStore>();
+
+    let handle = window.as_weak();
+    let facade = Arc::clone(&backend);
+    store.on_edit_requested(move |key| {
+        let Some(window) = handle.upgrade() else {
+            return;
+        };
+        open_editor(&window, &facade, key.as_str());
+    });
+
+    let handle = window.as_weak();
+    let facade = Arc::clone(&backend);
+    store.on_create_requested(move |kind| {
+        let Some(window) = handle.upgrade() else {
+            return;
+        };
+        // Creating only ever makes the ENTRY. No key is invented here: the
+        // application proves one when it first connects, and until then
+        // the row says it has not.
+        let kind = if kind.is_empty() {
+            KIND_MCP.to_string()
+        } else {
+            kind.to_string()
+        };
+        if kind == KIND_MCP && builtin_exists(&facade) {
+            // One bridge is the built-in one. A second row for it would be
+            // two places to allow the same program.
+            open_editor(&window, &facade, "");
+            return;
+        }
+        refresh(&window, &facade);
+    });
+
+    let handle = window.as_weak();
+    let facade = Arc::clone(&backend);
+    store.on_forget_requested(move |key| {
+        let Some(window) = handle.upgrade() else {
+            return;
+        };
+        let _ = facade.app_forget(key.as_str());
+        window.global::<ApplicationsStore>().set_editor_open(false);
+        refresh(&window, &facade);
+    });
+
+    let handle = window.as_weak();
+    let facade = Arc::clone(&backend);
+    store.on_label_saved(move |key, label| {
+        let Some(window) = handle.upgrade() else {
+            return;
+        };
+        edit(&facade, key.as_str(), |app| {
+            app.label = label.to_string();
+        });
+        refresh(&window, &facade);
+    });
+
+    let handle = window.as_weak();
+    let facade = Arc::clone(&backend);
+    store.on_scope_changed(move |key, scope, held| {
+        let Some(window) = handle.upgrade() else {
+            return;
+        };
+        edit(&facade, key.as_str(), |app| {
+            app.scopes.retain(|id| id != scope.as_str());
+            if held {
+                app.scopes.push(scope.to_string());
+            }
+        });
+        open_editor(&window, &facade, key.as_str());
+        refresh(&window, &facade);
+    });
+
+    let handle = window.as_weak();
+    let facade = Arc::clone(&backend);
+    store.on_release_changed(move |key, connection, released, ask| {
+        let Some(window) = handle.upgrade() else {
+            return;
+        };
+        let pinned = pin_of(&facade, connection.as_str());
+        edit(&facade, key.as_str(), |app| {
+            app.servers
+                .retain(|server| server.connection_id != connection.as_str());
+            if released {
+                app.servers.push(AppServer {
+                    connection_id: connection.to_string(),
+                    ask_every_command: ask,
+                    // Empty means everything the grant allows: releasing is
+                    // not the moment to narrow, it is the moment to let in.
+                    scopes: Vec::new(),
+                    pinned: pinned.clone(),
+                });
+            }
+        });
+        open_editor(&window, &facade, key.as_str());
+        refresh(&window, &facade);
+    });
+
+    let handle = window.as_weak();
+    let facade = Arc::clone(&backend);
+    store.on_release_scope_changed(move |key, connection, scope, allowed| {
+        let Some(window) = handle.upgrade() else {
+            return;
+        };
+        let narrowable = narrowable_of(&facade, key.as_str());
+        edit(&facade, key.as_str(), |app| {
+            let Some(server) = app
+                .servers
+                .iter_mut()
+                .find(|server| server.connection_id == connection.as_str())
+            else {
+                return;
+            };
+            // An empty row means "everything the grant allows". The first
+            // time one is turned off it has to become explicit, or the
+            // absence would keep meaning everything.
+            if server.scopes.is_empty() {
+                server.scopes = narrowable.clone();
+            }
+            server.scopes.retain(|id| id != scope.as_str());
+            if allowed {
+                server.scopes.push(scope.to_string());
+            }
+        });
+        open_editor(&window, &facade, key.as_str());
+        refresh(&window, &facade);
+    });
+
+    refresh(window, &backend);
+}
+
+/// Rebuilds the list.
+pub fn refresh(window: &AppWindow, backend: &Backend) {
+    let store = window.global::<ApplicationsStore>();
+    let rows = list(backend);
+    let grid = connections_flow::grid_rows(rows.clone(), |cells| ApplicationGridRow { cells });
+    store.set_rows(ModelRc::new(VecModel::from(rows)));
+    store.set_grid(ModelRc::new(VecModel::from(grid)));
+}
+
+fn builtin_exists(backend: &Backend) -> bool {
+    backend
+        .apps()
+        .map(|payload| {
+            payload
+                .apps
+                .iter()
+                .any(|app| normalise_kind(&app.kind) == KIND_MCP)
+        })
+        .unwrap_or(false)
+}
+
+/// The built-in first, then the rest by name.
+fn list(backend: &Backend) -> Vec<ApplicationRow> {
+    let Ok(payload) = backend.apps() else {
+        return vec![builtin_placeholder()];
+    };
+
+    let mut known: Vec<ApplicationRow> = payload.apps.iter().map(to_row).collect();
+    known.sort_by(|left, right| left.label.to_lowercase().cmp(&right.label.to_lowercase()));
+
+    let mut rows: Vec<ApplicationRow> = Vec::with_capacity(known.len() + 1);
+    let builtin = known.iter().position(|row| row.builtin);
+    match builtin {
+        Some(at) => rows.push(known.remove(at)),
+        // It ships with OpenPtl, so it is listed before it has ever run.
+        None => rows.push(builtin_placeholder()),
+    }
+    rows.extend(known);
+    rows
+}
+
+fn builtin_placeholder() -> ApplicationRow {
+    ApplicationRow {
+        key: SharedString::new(),
+        label: tr(BUILTIN_MCP_LABEL).into(),
+        kind: KIND_MCP.into(),
+        kind_label: tr(BUILTIN_MCP_LABEL).into(),
+        summary: tr("Nothing allowed yet").into(),
+        last_seen: SharedString::new(),
+        builtin: true,
+        paired: false,
+    }
+}
+
+fn to_row(app: &App) -> ApplicationRow {
+    let kind = normalise_kind(&app.kind);
+    ApplicationRow {
+        key: app.key.as_str().into(),
+        label: label_of(app).into(),
+        kind: kind.into(),
+        kind_label: kind_label(kind).into(),
+        summary: summary_of(app).into(),
+        last_seen: SharedString::new(),
+        builtin: kind == KIND_MCP,
+        paired: !app.key.is_empty(),
+    }
+}
+
+fn label_of(app: &App) -> String {
+    if !app.label.trim().is_empty() {
+        return app.label.clone();
+    }
+    kind_label(normalise_kind(&app.kind))
+}
+
+fn kind_label(kind: &str) -> String {
+    match kind {
+        KIND_MCP => tr(BUILTIN_MCP_LABEL),
+        KIND_BROWSER => tr("Browser extension"),
+        other => other.to_string(),
+    }
+}
+
+/// "3 permissions · 2 connections", assembled once here.
+///
+/// A card must not do this arithmetic: a grid draws many of them, and the
+/// same sum written in a layout language is the same sum written twice.
+fn summary_of(app: &App) -> String {
+    let scopes = permissions::clean(&app.scopes).len();
+    let released = app.servers.len();
+    if scopes == 0 {
+        return tr("Nothing allowed yet");
+    }
+    let permissions = tr_n("{n} permission", "{n} permissions", scopes as i64);
+    if released == 0 {
+        return permissions;
+    }
+    let connections = tr_n("{n} connection", "{n} connections", released as i64);
+    format!("{permissions}  ·  {connections}")
+}
+
+/// Fills the editor for one application.
+fn open_editor(window: &AppWindow, backend: &Backend, key: &str) {
+    let store = window.global::<ApplicationsStore>();
+    let found = backend.apps().ok().and_then(|payload| {
+        payload
+            .apps
+            .iter()
+            .find(|app| {
+                if key.is_empty() {
+                    normalise_kind(&app.kind) == KIND_MCP
+                } else {
+                    app.key == key
+                }
+            })
+            .cloned()
+    });
+    let app = found.unwrap_or(App {
+        kind: KIND_MCP.into(),
+        ..App::default()
+    });
+
+    store.set_editing(to_row(&app));
+    store.set_draft_label(label_of(&app).into());
+    store.set_scopes(ModelRc::new(VecModel::from(scope_rows(&app))));
+    store.set_releases(ModelRc::new(VecModel::from(release_rows(backend, &app))));
+    store.set_editor_open(true);
+}
+
+/// Every scope in the catalogue, in catalogue order, with its heading
+/// written only on the first of each group.
+fn scope_rows(app: &App) -> Vec<ScopeRow> {
+    let grant = Grant {
+        scopes: app.scopes.clone(),
+    };
+    let mut last = "";
+    let mut rows = Vec::with_capacity(permissions::CATALOGUE.len());
+    for scope in permissions::CATALOGUE {
+        let heading = scope.group.heading();
+        let group = if heading == last { "" } else { heading };
+        last = heading;
+        let held = grant.holds(scope.id);
+        rows.push(ScopeRow {
+            id: scope.id.into(),
+            label: tr(scope.label).into(),
+            caution: if scope.caution.is_empty() {
+                SharedString::new()
+            } else {
+                tr(scope.caution).into()
+            },
+            group: if group.is_empty() {
+                SharedString::new()
+            } else {
+                tr(group).into()
+            },
+            held,
+            // Reached through another scope and not ticked. Shown apart,
+            // because a tick the person did not make is one they cannot
+            // trust when they come back to check.
+            covered: !held && grant.reaches(scope.id),
+            per_connection: scope.per == Per::Connection,
+        });
+    }
+    rows
+}
+
+/// Scope ids this grant holds that can be narrowed per connection.
+fn narrowable_of(backend: &Backend, key: &str) -> Vec<String> {
+    let Some(app) = backend
+        .apps()
+        .ok()
+        .and_then(|payload| payload.apps.iter().find(|app| app.key == key).cloned())
+    else {
+        return Vec::new();
+    };
+    narrowable(&app)
+}
+
+fn narrowable(app: &App) -> Vec<String> {
+    let grant = Grant {
+        scopes: app.scopes.clone(),
+    };
+    permissions::CATALOGUE
+        .iter()
+        .filter(|scope| scope.per == Per::Connection && grant.reaches(scope.id))
+        .map(|scope| scope.id.to_string())
+        .collect()
+}
+
+fn release_rows(backend: &Backend, app: &App) -> Vec<ReleaseRow> {
+    let Ok(profiles) = backend.connections() else {
+        return Vec::new();
+    };
+    let narrowable = narrowable(app);
+
+    profiles
+        .iter()
+        .map(|profile| {
+            let released = app.server(&profile.id);
+            let scopes: Vec<ReleaseScope> = narrowable
+                .iter()
+                .map(|id| ReleaseScope {
+                    id: id.as_str().into(),
+                    label: permissions::find(id)
+                        .map(|scope| tr(scope.label))
+                        .unwrap_or_default()
+                        .into(),
+                    // An empty row means everything the grant allows, which
+                    // is what every row written before narrowing meant.
+                    allowed: released
+                        .map(|server| {
+                            server.scopes.is_empty() || server.scopes.iter().any(|held| held == id)
+                        })
+                        .unwrap_or(false),
+                })
+                .collect();
+
+            ReleaseRow {
+                connection_id: profile.id.as_str().into(),
+                name: profile.name.as_str().into(),
+                address: format!("{}:{}", profile.host, profile.port).into(),
+                released: released.is_some(),
+                ask_every_command: released
+                    .map(|server| server.ask_every_command)
+                    .unwrap_or(true),
+                scopes: ModelRc::new(VecModel::from(scopes)),
+                moved: released
+                    .map(|server| {
+                        !server
+                            .pinned
+                            .still_matches(&profile.host, profile.port, &profile.username)
+                    })
+                    .unwrap_or(false),
+            }
+        })
+        .collect()
+}
+
+fn pin_of(backend: &Backend, connection_id: &str) -> Pinned {
+    backend
+        .connections()
+        .ok()
+        .and_then(|profiles| {
+            profiles
+                .iter()
+                .find(|profile| profile.id == connection_id)
+                .map(|profile| Pinned {
+                    address: profile.host.clone(),
+                    port: profile.port,
+                    username: profile.username.clone(),
+                })
+        })
+        .unwrap_or_default()
+}
+
+/// Reads, changes and writes one application.
+///
+/// Writing goes through `app_save`, which is where migration, `clean` and
+/// the row trimming live: nothing here may reach `apps.bin` around it.
+fn edit(backend: &Backend, key: &str, change: impl FnOnce(&mut App)) {
+    let found = backend.apps().ok().and_then(|payload| {
+        payload
+            .apps
+            .iter()
+            .find(|app| {
+                if key.is_empty() {
+                    normalise_kind(&app.kind) == KIND_MCP
+                } else {
+                    app.key == key
+                }
+            })
+            .cloned()
+    });
+    let mut app = found.unwrap_or(App {
+        key: key.to_string(),
+        kind: KIND_MCP.into(),
+        ..App::default()
+    });
+    change(&mut app);
+    if app.key.trim().is_empty() {
+        // Nothing to write against: the application has not proved a key
+        // yet. What the person chose is kept on screen and saved the
+        // moment it connects and is confirmed.
+        return;
+    }
+    let _ = backend.app_save(app);
+}

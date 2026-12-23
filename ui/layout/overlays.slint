@@ -13,6 +13,7 @@ import { GroupForm, GroupDeleteDialog } from "../pages/group-form.slint";
 import { KnownHostRevokeDialog } from "../pages/known-hosts.slint";
 import { KeychainDeleteDialog } from "../pages/keychain.slint";
 import { GroupStore } from "../state/groups.slint";
+import { ApplicationEditor } from "../pages/application-editor.slint";
 import { KeychainForm } from "../pages/keychain-form.slint";
 import { NoteForm } from "../pages/note-form.slint";
 import { SiteLoginForm } from "../pages/site-login-form.slint";
@@ -76,6 +77,8 @@ export component Overlays inherits Rectangle {
     BrowserPresenceDialog { }
 
     ApplicationApprovalDialog { }
+
+    ApplicationEditor { }
 
     KeychainForm {
         open: KeychainStore.form-open;

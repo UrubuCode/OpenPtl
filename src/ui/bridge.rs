@@ -12,9 +12,9 @@ use zeroize::Zeroizing;
 
 use super::mappers::draft_from_link;
 use super::{
-    applications_flow, browser_flow, connections_flow, dev_unlock, groups_flow, inactivity_flow,
-    keychain_flow, known_hosts_flow, ledger_flow, logs_flow, notes_flow, settings_flow,
-    site_logins_flow, sync_flow, update_flow, window_flow, workspace_flow,
+    applications_flow, applications_list, browser_flow, connections_flow, dev_unlock, groups_flow,
+    inactivity_flow, keychain_flow, known_hosts_flow, ledger_flow, logs_flow, notes_flow,
+    settings_flow, site_logins_flow, sync_flow, update_flow, window_flow, workspace_flow,
 };
 use super::{AppWindow, ShellStore, VaultRow, VaultState, VaultStore};
 use crate::backend::Backend;
@@ -61,6 +61,7 @@ pub fn run() -> Result<()> {
     super::login_groups::bind(&window, Arc::clone(&backend));
     let _browser_check = browser_flow::bind(&window, Arc::clone(&backend));
     let _agent_check = applications_flow::bind(&window, Arc::clone(&backend));
+    applications_list::bind(&window, Arc::clone(&backend));
     ledger_flow::bind(&window, Arc::clone(&backend));
     let _sync_refresh = sync_flow::bind(&window, Arc::clone(&backend));
     update_flow::bind(&window, Arc::clone(&backend));

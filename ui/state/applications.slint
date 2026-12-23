@@ -1,3 +1,9 @@
+import { ApplicationRow, ScopeRow, ReleaseRow } from "../models/application.slint";
+
+export struct ApplicationGridRow {
+    cells: [ApplicationRow],
+}
+
 export struct AppServerRow {
     id: string,
     name: string,
@@ -54,4 +60,30 @@ export global ApplicationsStore {
     callback all-allowed(int);
     callback cut-requested();
     callback register-copied();
+
+    // --- The list of applications, and the editor the two kinds share. ---
+
+    /// Built-in first, then what the person approved, by name.
+    in property <[ApplicationRow]> rows;
+    in property <[ApplicationGridRow]> grid;
+    in property <string> search;
+
+    /// The application being edited; empty key means the drawer is shut.
+    in property <ApplicationRow> editing;
+    in-out property <bool> editor-open: false;
+    in-out property <string> draft-label;
+    /// Every scope in the catalogue, with what this application holds.
+    in property <[ScopeRow]> scopes;
+    /// Every connection in the vault, with what is released to it.
+    in property <[ReleaseRow]> releases;
+
+    callback create-requested(kind: string);
+    callback edit-requested(key: string);
+    callback forget-requested(key: string);
+    callback label-saved(key: string, label: string);
+    callback scope-changed(key: string, scope: string, held: bool);
+    callback release-changed(key: string, connection: string, released: bool, ask: bool);
+    /// Narrowing one scope on one connection. Off means the row keeps the
+    /// others and drops this one; the row can only ever take away.
+    callback release-scope-changed(key: string, connection: string, scope: string, allowed: bool);
 }

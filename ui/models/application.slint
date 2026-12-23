@@ -1,0 +1,69 @@
+/// One application in the list.
+///
+/// The key is the identity and the id: a name and an icon are things a
+/// program sends about itself, and on a local channel nothing it sends can
+/// be proved. The list shows the label the PERSON gave it.
+export struct ApplicationRow {
+    /// Public key, in hex. Empty only for a built-in that has never run.
+    key: string,
+    /// What the person calls it. Theirs to edit, never the application's.
+    label: string,
+    /// `mcp`, `browser`, later `cli`. The wire value, for Rust to match on.
+    kind: string,
+    /// The kind written out, already translated, for the card to show.
+    kind-label: string,
+    /// "4 permissions · 2 connections", already assembled and translated:
+    /// a card must not do arithmetic it would have to repeat in a grid.
+    summary: string,
+    /// When it last spoke, already formatted. Empty when never.
+    last-seen: string,
+    /// Ships with OpenPtl and cannot be removed, only turned off. The MCP
+    /// bridge is one, and it heads the list whether it has run or not.
+    builtin: bool,
+    /// It has a key the person approved. A built-in that never ran has not.
+    paired: bool,
+}
+
+/// A permission on the consent and edit screens.
+export struct ScopeRow {
+    id: string,
+    /// Already translated where it is drawn.
+    label: string,
+    caution: string,
+    /// Heading it sits under. Equal headings are drawn once.
+    group: string,
+    held: bool,
+    /// Reached through another scope rather than ticked. The box shows it
+    /// as covered and not as chosen, because the person never chose it.
+    covered: bool,
+    /// It can be narrowed per connection, so the connections list offers it.
+    per-connection: bool,
+}
+
+/// One narrowable permission, as it stands on one connection.
+///
+/// Resolved in Rust rather than worked out in the view: the rule is
+/// "effective = grant ∩ row", and a layout language is the wrong place to
+/// re-implement an intersection that the vault already decided.
+export struct ReleaseScope {
+    id: string,
+    label: string,
+    allowed: bool,
+}
+
+/// A connection released to an application, on the edit screen.
+export struct ReleaseRow {
+    connection-id: string,
+    name: string,
+    /// What it points at now. Shown so a release that drifted is visible.
+    address: string,
+    released: bool,
+    ask-every-command: bool,
+    /// The narrowable permissions this grant holds, already intersected
+    /// with the row. Empty when the grant has none to narrow.
+    scopes: [ReleaseScope],
+    /// The connection moved since it was released: host, port or user
+    /// differs from what was pinned. A release must never quietly follow a
+    /// connection to another server.
+    moved: bool,
+}

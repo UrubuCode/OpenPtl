@@ -1,0 +1,307 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+import { ScopeRow, ReleaseRow, ReleaseScope } from "../models/application.slint";
+import { ApplicationsStore } from "../state/applications.slint";
+import { UiField } from "../components/field.slint";
+import { UiToggle } from "../components/toggle.slint";
+import { UiIcon, Icons } from "../components/icon.slint";
+import { Drawer } from "../patterns/drawer.slint";
+import { TabBar, TabContent } from "../patterns/tab-bar.slint";
+
+/// One permission, with the sentence the person reads under it.
+///
+/// The caution is drawn, never hidden behind a hover: it exists because
+/// the label alone would promise a limit the code does not keep, and a
+/// warning nobody sees buys agreement under false pretences.
+component ScopeLine inherits Rectangle {
+    in property <ScopeRow> data;
+    in property <bool> settled: true;
+    callback toggled(bool);
+
+    height: body.preferred-height + 2 * Theme.space-sm;
+    border-radius: Theme.radius-sm;
+    background: touch.has-hover ? Theme.surface-hover : transparent;
+    animate background { duration: Theme.motion-fast; }
+
+    touch := TouchArea {
+        mouse-cursor: root.data.covered || !root.settled ? MouseCursor.default : MouseCursor.pointer;
+        enabled: !root.data.covered && root.settled;
+        clicked => { root.toggled(!root.data.held); }
+    }
+
+    body := HorizontalLayout {
+        x: 0;
+        y: Theme.space-sm;
+        width: parent.width;
+        padding-left: Theme.space-sm;
+        padding-right: Theme.space-sm;
+        spacing: Theme.space-md;
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 2px;
+
+            Text {
+                text: root.data.label;
+                font-size: Type.body;
+                color: Theme.text-primary;
+                wrap: word-wrap;
+            }
+            if root.data.caution != "": Text {
+                text: root.data.caution;
+                font-size: Type.caption;
+                color: Theme.text-muted;
+                wrap: word-wrap;
+            }
+            // A scope reached through another one is shown as reached and
+            // NOT as ticked: the person never chose it, and a tick they did
+            // not make is a tick they cannot trust.
+            if root.data.covered: Text {
+                text: @tr("Already reached by running commands.");
+                font-size: Type.caption;
+                color: Theme.warning;
+                wrap: word-wrap;
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+            UiToggle {
+                checked: root.data.held || root.data.covered;
+                enabled: !root.data.covered && root.settled;
+                toggled => { root.toggled(!root.data.held); }
+            }
+        }
+    }
+}
+
+/// One connection, with what this application may do on it.
+component ReleaseLine inherits Rectangle {
+    in property <ReleaseRow> data;
+    callback released-changed(bool);
+    callback ask-changed(bool);
+    callback scope-changed(string, bool);
+
+    height: body.preferred-height + 2 * Theme.space-sm;
+    border-radius: Theme.radius-sm;
+    background: root.data.released ? Theme.surface-inset : transparent;
+
+    body := VerticalLayout {
+        x: 0;
+        y: Theme.space-sm;
+        width: parent.width;
+        padding-left: Theme.space-sm;
+        padding-right: Theme.space-sm;
+        spacing: Theme.space-xs;
+
+        HorizontalLayout {
+            spacing: Theme.space-md;
+
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 1px;
+
+                Text {
+                    text: root.data.name;
+                    font-size: Type.body;
+                    color: Theme.text-primary;
+                    overflow: elide;
+                }
+                Text {
+                    text: root.data.address;
+                    font-size: Type.caption;
+                    color: Theme.text-muted;
+                    overflow: elide;
+                }
+                // A release follows an id, and the address behind an id
+                // can change -- by an edit here or by a batch from another
+                // device. Saying so is the whole point of pinning it.
+                if root.data.moved: Text {
+                    text: @tr("This connection now points somewhere else than when you released it.");
+                    font-size: Type.caption;
+                    color: Theme.danger;
+                    wrap: word-wrap;
+                }
+            }
+
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 0;
+                UiToggle {
+                    checked: root.data.released;
+                    toggled => { root.released-changed(!root.data.released); }
+                }
+            }
+        }
+
+        if root.data.released: HorizontalLayout {
+            padding-left: Theme.space-md;
+            spacing: Theme.space-sm;
+
+            Text {
+                horizontal-stretch: 1;
+                text: @tr("Ask before every command");
+                vertical-alignment: center;
+                font-size: Type.caption;
+                color: Theme.text-secondary;
+            }
+            UiToggle {
+                checked: root.data.ask-every-command;
+                toggled => { root.ask-changed(!root.data.ask-every-command); }
+            }
+        }
+
+        // Narrowing, one connection at a time. Only what the grant already
+        // holds appears here, because this row can take away and never add:
+        // the grant is where the person decided what the program may reach.
+        if root.data.released && root.data.scopes.length > 0: VerticalLayout {
+            padding-left: Theme.space-md;
+            spacing: 2px;
+
+            Text {
+                text: @tr("On this connection");
+                font-size: Type.caption;
+                color: Theme.text-muted;
+            }
+            for scope in root.data.scopes: HorizontalLayout {
+                spacing: Theme.space-sm;
+                Text {
+                    horizontal-stretch: 1;
+                    text: scope.label;
+                    vertical-alignment: center;
+                    font-size: Type.caption;
+                    color: Theme.text-secondary;
+                    overflow: elide;
+                }
+                UiToggle {
+                    checked: scope.allowed;
+                    toggled => { root.scope-changed(scope.id, !scope.allowed); }
+                }
+            }
+        }
+    }
+}
+
+/// The editor, the same for every kind of application.
+///
+/// A drawer and not a screen: it is one object being changed, the list
+/// behind it stays visible, and the keychain already taught the gesture.
+export component ApplicationEditor inherits Drawer {
+    open: ApplicationsStore.editor-open;
+    title: ApplicationsStore.editing.label;
+    description: ApplicationsStore.editing.kind-label;
+    panel-width: 520px;
+    dismissed => { ApplicationsStore.editor-open = false; }
+
+    property <string> key: ApplicationsStore.editing.key;
+    /// Nothing can be allowed before a key is proved: there would be
+    /// nowhere to write it, and a screen that accepted the change and
+    /// lost it is worse than one that says why it cannot.
+    property <bool> settled: ApplicationsStore.editing.paired;
+
+    VerticalLayout {
+        spacing: Theme.space-md;
+
+        UiField {
+            label: @tr("Name");
+            // The person names it. A program could send a name of its own
+            // and would send the real one's.
+            placeholder: ApplicationsStore.editing.kind-label;
+            value <=> ApplicationsStore.draft-label;
+            accepted => {
+                ApplicationsStore.label-saved(root.key, ApplicationsStore.draft-label);
+            }
+        }
+
+        if !ApplicationsStore.editing.paired: HorizontalLayout {
+            spacing: Theme.space-sm;
+            UiIcon {
+                y: 2px;
+                width: 14px;
+                height: 14px;
+                source: Icons.shield;
+                tint: Theme.warning;
+            }
+            Text {
+                horizontal-stretch: 1;
+                text: @tr("It has not connected yet, so there is no key to attach a permission to. Start it once: OpenPtl will ask you to confirm the key it presents, and then this screen can allow things.");
+                font-size: Type.caption;
+                color: Theme.text-muted;
+                wrap: word-wrap;
+            }
+        }
+
+        tabs := TabBar {
+            tabs: [@tr("Permissions"), @tr("Connections")];
+        }
+
+        if tabs.current == 0: TabContent {
+            vertical-stretch: 1;
+            current: tabs.current;
+
+            ScrollView {
+                VerticalLayout {
+                    alignment: start;
+                    spacing: Theme.space-xs;
+
+                    for scope in ApplicationsStore.scopes: VerticalLayout {
+                        // The heading is drawn by the first scope under it.
+                        // A column of sixteen sentences with no headings is
+                        // read by nobody, which is the same as not asking.
+                        if scope.group != "": Text {
+                            text: scope.group;
+                            font-size: Type.caption;
+                            font-weight: Type.weight-semibold;
+                            color: Theme.text-muted;
+                        }
+                        ScopeLine {
+                            data: scope;
+                            settled: root.settled;
+                            toggled(on) => {
+                                ApplicationsStore.scope-changed(root.key, scope.id, on);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if tabs.current == 1: TabContent {
+            vertical-stretch: 1;
+            current: tabs.current;
+
+            ScrollView {
+                VerticalLayout {
+                    alignment: start;
+                    spacing: Theme.space-xs;
+
+                    if ApplicationsStore.releases.length == 0: Text {
+                        text: @tr("No connections in the vault.");
+                        font-size: Type.caption;
+                        color: Theme.text-muted;
+                    }
+                    for release in ApplicationsStore.releases: ReleaseLine {
+                        data: release;
+                        released-changed(on) => {
+                            ApplicationsStore.release-changed(
+                                root.key, release.connection-id, on, release.ask-every-command,
+                            );
+                        }
+                        ask-changed(on) => {
+                            ApplicationsStore.release-changed(
+                                root.key, release.connection-id, release.released, on,
+                            );
+                        }
+                        scope-changed(id, on) => {
+                            ApplicationsStore.release-scope-changed(
+                                root.key, release.connection-id, id, on,
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
