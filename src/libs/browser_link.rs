@@ -23,8 +23,13 @@ pub fn channel_path(storage_root: &Path) -> PathBuf {
 }
 
 /// Version of what is spoken on the AI channel, in `backend/agent/server.rs`.
+///
+/// 2 since the handshake proves a key. A bridge from before that sends no
+/// key and would never answer the challenge, so it would sit there until
+/// the line dropped; the bump turns that silence into `incompatible_version`,
+/// which the bridge already knows how to explain.
 #[allow(dead_code)] // The browser bridge compiles this file and does not use it.
-pub const AGENT_PROTOCOL_VERSION: u32 = 1;
+pub const AGENT_PROTOCOL_VERSION: u32 = 2;
 
 /// Channel separate from the extension's, with the same care over the address.
 #[allow(dead_code)]

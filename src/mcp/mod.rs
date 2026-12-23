@@ -5,6 +5,7 @@
 //! stdout.
 
 mod app;
+mod identity;
 mod organize;
 mod protocol;
 #[cfg(test)]

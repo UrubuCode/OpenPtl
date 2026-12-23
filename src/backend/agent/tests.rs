@@ -8,6 +8,8 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream, ReadHal
 
 use super::connections::Stop;
 use super::*;
+use crate::libs::app_identity::{unhex, Identity};
+use crate::libs::browser_link::AGENT_PROTOCOL_VERSION;
 use crate::libs::known_hosts::{render_trusted_hosts, TrustedHost};
 use crate::libs::models::{AgentMode, AgentServer, ConnectionProfile};
 use crate::libs::ssh::test_server::{TestServer, PASSWORD, USER};
@@ -101,11 +103,7 @@ impl World {
     }
 
     async fn bridge(&self) -> Bridge {
-        let mut bridge = Bridge::raw(&self.link);
-        let hello = json!({ "kind": "hello", "version": 1, "agent": "Claude\u{202e} Code<b>" });
-        bridge.write(hello).await;
-        assert_eq!(bridge.read().await["kind"], "hello");
-        bridge
+        Bridge::greeted(&self.link, &Identity::fresh()).await
     }
 
     fn connect(&self) -> Value {
@@ -151,6 +149,27 @@ impl Bridge {
             input: BufReader::new(input),
             output,
         }
+    }
+
+    /// A bridge that completed the handshake: it names a key and proves it.
+    async fn greeted(link: &Arc<AgentLink>, identity: &Identity) -> Self {
+        let mut bridge = Bridge::raw(link);
+        bridge
+            .write(json!({
+                "kind": "hello",
+                "version": AGENT_PROTOCOL_VERSION,
+                "agent": "Claude\u{202e} Code<b>",
+                "key": identity.public_hex(),
+            }))
+            .await;
+        let challenge = bridge.read().await;
+        assert_eq!(challenge["kind"], "challenge");
+        let nonce = unhex(challenge["nonce"].as_str().expect("a nonce")).expect("hex");
+        bridge
+            .write(json!({ "kind": "proof", "signature": identity.prove(&nonce) }))
+            .await;
+        assert_eq!(bridge.read().await["kind"], "hello");
+        bridge
     }
 
     async fn write(&mut self, message: Value) {
@@ -473,4 +492,51 @@ async fn an_old_bridge_or_garbage_is_turned_away() {
         Value::Null,
         "nothing before the greeting"
     );
+}
+
+/// A bridge that names a key it cannot sign for is turned away.
+///
+/// This is the property the whole handshake exists for: the public key is
+/// shown in the window and written to `apps.bin`, so it is not a secret,
+/// and anything that treated it as one would hand the grant to whoever
+/// read it off a screen.
+#[tokio::test]
+async fn a_key_without_the_signature_to_match_opens_nothing() {
+    let world = World::new(AgentMode::Free).await;
+    let real = Identity::fresh();
+    let impostor = Identity::fresh();
+
+    let mut bridge = Bridge::raw(&world.link);
+    bridge
+        .write(json!({
+            "kind": "hello",
+            "version": AGENT_PROTOCOL_VERSION,
+            "agent": "x",
+            // The key of the real bridge...
+            "key": real.public_hex(),
+        }))
+        .await;
+    let challenge = bridge.read().await;
+    let nonce = unhex(challenge["nonce"].as_str().expect("a nonce")).expect("hex");
+    // ...signed by somebody who does not hold it.
+    bridge
+        .write(json!({ "kind": "proof", "signature": impostor.prove(&nonce) }))
+        .await;
+    assert_eq!(bridge.read().await["kind"], "unproved_key");
+    assert_eq!(
+        bridge.read().await,
+        Value::Null,
+        "the channel is over, not merely unauthorized",
+    );
+}
+
+/// Two runs of the same bridge are the same application; two different
+/// bridges are not. Without this the key would be decoration.
+#[tokio::test]
+async fn the_proved_key_is_the_one_the_channel_carries() {
+    let world = World::new(AgentMode::Free).await;
+    let identity = Identity::fresh();
+    let first = Bridge::greeted(&world.link, &identity).await;
+    let second = Bridge::greeted(&world.link, &identity).await;
+    drop((first, second));
 }

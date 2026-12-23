@@ -58,6 +58,14 @@ pub(super) struct Client {
     pub id: u64,
     pub agent: String,
     pub gone: CancelToken,
+    /// The public key this bridge PROVED, in hex. Never what it claimed:
+    /// the handshake only reaches here after a signature over a nonce we
+    /// chose, so a key copied out of a log opens nothing.
+    ///
+    /// Empty is impossible by construction — a bridge that does not prove
+    /// a key never gets a `Client` — and the route layer relies on that,
+    /// because an empty `app_key` is how it recognizes a stranger.
+    pub key: String,
 }
 
 /// The text goes to the AI: it says what happened and what it can do.

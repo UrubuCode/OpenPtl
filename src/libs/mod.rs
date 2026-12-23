@@ -1,6 +1,7 @@
 //! Domain layer.
 
 // The bridge uses half of this and the application the other half.
+pub mod app_identity;
 pub mod browser_channel;
 #[allow(dead_code)]
 pub mod browser_link;

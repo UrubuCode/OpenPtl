@@ -16,6 +16,7 @@ use tokio::sync::{mpsc, Semaphore};
 use super::requests::{Client, Refusal, Request};
 use super::AgentLink;
 use crate::backend::local_channel::listen;
+use crate::libs::app_identity;
 use crate::libs::browser_link::AGENT_PROTOCOL_VERSION;
 use crate::libs::cancel::{CancelOnDrop, CancelToken};
 
@@ -40,8 +41,21 @@ pub(super) async fn serve(path: PathBuf, link: Arc<AgentLink>) -> io::Result<()>
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum Control {
-    Hello { version: u32, agent: String },
-    Cancel { target: u64 },
+    Hello {
+        version: u32,
+        agent: String,
+        /// The public key the bridge claims, in hex. Claimed, not proved:
+        /// the proof is the next message.
+        #[serde(default)]
+        key: String,
+    },
+    /// The bridge's signature over the nonce we sent.
+    Proof {
+        signature: String,
+    },
+    Cancel {
+        target: u64,
+    },
 }
 
 pub(super) async fn converse<S>(stream: S, link: Arc<AgentLink>) -> io::Result<()>
@@ -66,11 +80,38 @@ where
     let Some(hello) = read_line(&mut input).await? else {
         return Ok(());
     };
-    let Ok(Control::Hello { version, agent }) = serde_json::from_slice(&hello) else {
+    let Ok(Control::Hello {
+        version,
+        agent,
+        key,
+    }) = serde_json::from_slice(&hello)
+    else {
         return Ok(());
     };
     if version != AGENT_PROTOCOL_VERSION {
         let _ = send.send(json!({ "kind": "incompatible_version" }));
+        return Ok(());
+    }
+
+    // The key is claimed here and proved below. Until the signature checks
+    // out nothing about this bridge is believed -- not its key and not its
+    // name -- because on a pipe any program of this user can send both.
+    let challenge = app_identity::nonce();
+    let _ = send.send(json!({
+        "kind": "challenge",
+        "nonce": app_identity::hex(&challenge),
+    }));
+    let Some(answer) = read_line(&mut input).await? else {
+        return Ok(());
+    };
+    let Ok(Control::Proof { signature }) = serde_json::from_slice(&answer) else {
+        return Ok(());
+    };
+    if !app_identity::proves(&key, &challenge, &signature) {
+        // One answer for a key that is not a key, a signature that is not
+        // a signature, and a signature by somebody else: to whoever is
+        // probing they are the same thing.
+        let _ = send.send(json!({ "kind": "unproved_key" }));
         return Ok(());
     }
     let _ = send.send(json!({ "kind": "hello" }));
@@ -81,6 +122,7 @@ where
         id: CLIENTS.fetch_add(1, Ordering::Relaxed),
         agent: harmless(&agent),
         gone: gone.token(),
+        key,
     });
     let calls = Calls::default();
     let _leaving = CancelAll(calls.clone());

@@ -25,6 +25,8 @@ const OUTDATED: &str = "This bridge is from another version of OpenPtl. Ask the 
 const MAX_REQUEST: usize = 60 * 1024;
 const TOO_BIG: &str = "The request is too large and was not sent. The command has to fit on the \
                        screen for the user to check: split it into parts.";
+const NO_KEY: &str = "This bridge could not make or read its own key, so OpenPtl cannot tell \\
+                        which application it is.";
 const HELLO_LIMIT: Duration = Duration::from_secs(5);
 
 /// Opens the channel the first time it is needed, and again if it drops.
@@ -147,9 +149,33 @@ where
 {
     let (input, mut output) = tokio::io::split(stream);
     let mut input = BufReader::new(input).lines();
-    let hello = json!({ "kind": "hello", "version": AGENT_PROTOCOL_VERSION, "agent": agent });
+
+    // This bridge's own key. The public half is the identity the person
+    // approves in the window; the private half never leaves the keychain
+    // and never crosses the channel -- it only signs.
+    let identity = super::identity::load_or_make().map_err(|_| NO_KEY)?;
+    let hello = json!({
+        "kind": "hello",
+        "version": AGENT_PROTOCOL_VERSION,
+        "agent": agent,
+        "key": identity.public_hex(),
+    });
     let sent = output.write_all(format!("{hello}\n").as_bytes()).await;
     sent.map_err(|_| CLOSED)?;
+
+    let answer = input.next_line().await.ok().flatten().ok_or(CLOSED)?;
+    let answer: Value = serde_json::from_str(&answer).map_err(|_| OUTDATED)?;
+    if answer["kind"] != "challenge" {
+        return Err(OUTDATED);
+    }
+    let nonce = answer["nonce"]
+        .as_str()
+        .and_then(|text| crate::libs::app_identity::unhex(text).ok())
+        .ok_or(OUTDATED)?;
+    let proof = json!({ "kind": "proof", "signature": identity.prove(&nonce) });
+    let sent = output.write_all(format!("{proof}\n").as_bytes()).await;
+    sent.map_err(|_| CLOSED)?;
+
     let answer = input.next_line().await.ok().flatten().ok_or(CLOSED)?;
     let answer: Value = serde_json::from_str(&answer).map_err(|_| OUTDATED)?;
     if answer["kind"] != "hello" {

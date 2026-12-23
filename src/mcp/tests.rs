@@ -67,6 +67,22 @@ impl World {
             hello: Value::Null,
         };
         app.hello = within(app.read()).await.expect("cumprimento");
+        // The bridge now names a key and has to prove it. The nonce here
+        // is fixed rather than random: this stands in for the application,
+        // and what is being tested is that the bridge answers at all.
+        let nonce = "00".repeat(crate::libs::app_identity::NONCE_BYTES);
+        app.write(json!({ "kind": "challenge", "nonce": nonce }))
+            .await;
+        let proof = within(app.read()).await.expect("prova");
+        assert_eq!(proof["kind"], "proof");
+        assert!(
+            crate::libs::app_identity::proves(
+                app.hello["key"].as_str().expect("a chave anunciada"),
+                &crate::libs::app_identity::unhex(&nonce).expect("hex"),
+                proof["signature"].as_str().expect("a assinatura"),
+            ),
+            "a ponte anunciou uma chave que nao assina",
+        );
         app.write(json!({ "kind": "hello" })).await;
         app
     }
