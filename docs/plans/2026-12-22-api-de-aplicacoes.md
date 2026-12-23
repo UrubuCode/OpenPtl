@@ -1,0 +1,354 @@
+# A API de aplicações — proposta para aprovar
+
+**Nada disto está implementado.** É o desenho para você aprovar, recusar ou
+corrigir antes de uma linha ser escrita. O que não for aprovado não entra.
+
+## O que muda, em uma frase
+
+A seção **IA** vira **Aplicações**, e deixa de ser a tela de um cliente
+específico para ser onde a pessoa vê e governa todos eles. O que hoje são dois
+sistemas paralelos — a extensão com o seu pareamento, a IA com o seu
+interruptor global — passam a ser dois aplicativos da mesma API, com o mesmo
+catálogo de permissões e a mesma porta de entrada.
+
+---
+
+## 1. O que já existe, e o que está desligado
+
+Vale saber antes de discutir desenho, porque muda o tamanho do trabalho:
+
+| Peça | Estado |
+| --- | --- |
+| `src/permissions.rs` — escopos e as três classes | pronto, com testes |
+| `src/libs/models/apps.rs` — `App`, `AppServer`, `apps.bin` | pronto, com testes |
+| `src/http/` — dispatcher e quatro áreas | pronto, com testes |
+| `src/backend/api.rs` — a porta única | pronto |
+| **quem chama a porta** | **ninguém** |
+
+`Backend::api` existe e `http::dispatch` funciona, mas nenhum transporte passa
+por eles: o caminho do navegador e o da IA ainda respondem pelos próprios
+`enum` de requisição. O trabalho não é inventar a API — é **ligar os
+transportes nela** e aumentar a superfície para SSH e SFTP.
+
+## 2. O furo que a unificação abre, e que vem antes de tudo
+
+**O canal da IA não tem identidade nenhuma hoje.** A extensão tem: chaves
+P-256 permanentes trocadas no pareamento, mais um par efêmero por conexão,
+quatro cruzamentos no estilo do padrão KK do Noise. O MCP não tem nada disso —
+`src/mcp/app.rs` abre o named pipe e manda JSON em texto, sem chave, sem
+assinatura, sem pareamento. É por isso que o CLAUDE.md diz que *a pessoa é a
+única barreira* ali.
+
+Isso se sustenta enquanto a IA tem um caminho só dela. **Não se sustenta na
+API nova**, porque `authorize()` identifica pela chave pública do chamador, e
+um transporte que não prova chave nenhuma não tem o que escrever em `app_key`.
+Com ele vazio, toda rota responde `unauthorized_app` e o MCP não faz nada.
+
+**Recomendação: o MCP ganha o mesmo pareamento por chave que a extensão tem.**
+Gera um par na primeira execução, guarda a privada no keychain do sistema, e a
+pessoa aprova a pública na janela uma vez. Vale dizer o limite com todas as
+letras: outro processo do mesmo usuário consegue ler essa chave de onde ela
+estiver. O que o pareamento prova é continuidade, não identidade — igual à
+extensão, e é o máximo que o sistema operacional permite aqui.
+
+Isto precisa ser decidido **antes** da reescrita do MCP, não durante.
+
+## 3. Sobre o `secret_token` e o `access_token` que você propôs
+
+O objetivo está certo — limitar no tempo o estrago de um segredo vazado, e ter
+como reautorizar. Discordo do mecanismo.
+
+Um *bearer token* é um segredo em repouso: quem copiar o arquivo onde ele está
+vira o aplicativo até expirar. A chave privada do pareamento **nunca atravessa
+o canal** — ela só assina. Trocar assinatura por token é trocar um segredo que
+não viaja por um que viaja, ganhando só o prazo de validade.
+
+E o prazo já existe num lugar mais forte: **o cofre trancado derruba tudo**,
+inclusive as sessões SSH abertas por aplicativos. Um token de 1 dia
+sobreviveria ao cadeado; a sessão ligada ao cofre, não. Revogar já é tirar o
+aplicativo de `apps.bin`, com efeito imediato.
+
+**Proposta no lugar:** a sessão vive enquanto o cofre estiver aberto e a chave
+estiver em `apps.bin`. A rotação de 3 meses vira **repareamento**, na janela.
+
+A única propriedade que se perde é a concessão *caducar*. `App` já tem
+`last_seen_at`: uma concessão sem uso por 90 dias pode voltar a perguntar.
+
+## 4. Sobre `openptl/swagger`
+
+A **interface** do Swagger, não — já está decidido e escrito: servir o Swagger
+UI põe HTML e JavaScript na mesma origem da API, e um XSS ali conversa com o
+cofre. Somando que não há porta TCP, não há onde servir.
+
+O que dá e cobre seu objetivo: **um arquivo OpenAPI estático**, versionado no
+repositório, gerado da tabela de rotas e conferido por um teste. Quem quiser
+abre no editor do Swagger, no site deles. Nada é servido pelo aplicativo.
+
+## 5. `app-register` e `app-update`
+
+Continuam existindo **para serem recusados com 403**. Um programa que amplia
+os próprios escopos transforma todo o resto em decoração.
+
+O que **dá** para servir é o outro lado: o aplicativo descobrir que lhe falta
+um escopo (o 403 já nomeia qual) e **pedir que a janela abra**. Uma rota que
+abre a janela e devolve `428`, nunca uma que concede.
+
+---
+
+# As rotas
+
+Tudo sob `/v1`. **Asks**: `sempre` = classe 2, pergunta na janela toda vez
+qualquer que seja o escopo; `liberação` = segue o `ask_every_command` daquele
+servidor; `-` = não pergunta.
+
+## 6. A decisão central: a *operação*
+
+Um `POST` que pode esperar pela pessoa ou por um servidor responde **202 na
+hora**, com uma operação. O cliente acompanha com um `GET` de espera longa e
+desiste com `DELETE`.
+
+```
+operation = {
+  id, kind, session?,
+  state:  "pending" | "waiting_for_person" | "running" | "done" | "failed",
+  asking: "connect" | "host_key" | "command" | "transfer" | "change",
+  error, remote?, result?, received?, size?, cursor
+}
+```
+
+Aprovação, saída de comando, upload e download são **quatro usos de uma
+máquina de estados**, não quatro mecanismos.
+
+Três regras que caem disto:
+
+**Só o `GET` espera.** `POST` e `DELETE` respondem na hora; `GET` e `PUT` são
+seguros de repetir. Essa é a história inteira de retry, sem chave de
+idempotência.
+
+**Desistir da espera não mata o trabalho.** Hoje é a mesma coisa, e é por isso
+que a ponte tem a mensagem "o comando pode ter sido executado". Cancelar a
+chamada e cancelar a operação passam a ser separados.
+
+**Nada de push do servidor.** A saída é puxada por cursor. Push exigiria uma
+fila ilimitada dentro do processo que segura a chave mestra — e o MCP não tem
+como entregar um push ao modelo de qualquer forma.
+
+A saída é uma **janela limitada de 1 MiB** por operação, e a perda é dita:
+quem ficou para trás recebe `skipped: <bytes>`. A alternativa é parar de ler o
+canal SSH até o cliente alcançar, o que deixa um cliente que parou de perguntar
+congelar um processo remoto segurando um lock. Hoje já é perdido (64 KiB,
+cabeça e cauda), então nada é tirado.
+
+**O que foi aprovado é a operação, congelada no `POST`.** Nada nela muda
+depois, então o que a pessoa leu é o que roda. O comando é executado byte a
+byte: **não existe campo `cwd`** para o OpenPtl emendar numa linha de shell,
+porque citação feita em nome da pessoa é texto que ela não leu.
+
+## 7. Cofre, aplicativo, sites
+
+| Método | Rota | Escopo | Asks | Resposta |
+| --- | --- | --- | --- | --- |
+| GET | `/vaults` | `sites.list` | - | `{ vaults: [{ id, label }] }` |
+| POST | `/vaults/lock` | nenhum, **chave conhecida** | - | `{ locked: true }` |
+| GET | `/apps/me` | nenhum, chave conhecida | - | + `vault`, `limits` |
+| qualquer | `/app-register`, `/app-update` | - | - | 403 |
+| GET | `/websites` | `sites.list` | - | sem senha, sem semente |
+| GET | `/websites/{id}/secret` | `sites.fill` | rajada | `{ username, password }` |
+| GET | `/websites/{id}/code` | `sites.fill` | rajada | o código, **nunca a semente** |
+| POST | `/websites` · `/websites/{id}` | `sites.write` | - | `{ id }` |
+| DELETE | `/websites/{id}` | `sites.write` | - | vai para a lixeira |
+
+Duas mudanças: `lock` passa a exigir chave conhecida, porque agora trancar
+derruba as transferências dos outros aplicativos; e `/apps/me` ganha `vault` e
+`limits`, para um aplicativo só-de-servidores saber qual cofre está aberto sem
+pedir um escopo sobre logins só para descobrir.
+
+## 8. Conexões e sessões
+
+| Método | Rota | Escopo | Asks | Resposta |
+| --- | --- | --- | --- | --- |
+| GET | `/connections` | `servers.read` | - | só os liberados, **sem endereço** |
+| POST | `/connections/{id}/connect` | `servers.read` | **sempre** | 202 → `{ session }` |
+| GET | `/connections/tree` | `servers.organize` | - | pastas e conexões |
+| POST | `/connections/changes` | `servers.organize` | **sempre**, a lista exata | 202 |
+| GET | `/sessions` · `/sessions/{sid}` | `servers.read` | - | só as deste canal |
+| DELETE | `/sessions/{sid}` | `servers.read` | - | encerra as operações junto |
+| POST | `/sessions/{sid}/exec` | `servers.use` | liberação | 202 → `{ exit_code }` |
+
+```
+session = { id, connection, commands: bool, files: "none"|"read"|"write",
+            ask_every_command, opened_at }
+```
+
+`connect` passa de "428 sempre" para "202 sempre", e aceita
+`{ use?: ["commands","files"] }`. **A sessão nunca ganha capacidade depois do
+sim** — o diálogo diz o que ela vai poder fazer, e isso congela ali.
+
+**SSH continua discreto:** um comando, uma operação, um texto que a pessoa lê.
+Sem shell interativo, sem PTY, sem stdin, um comando por vez por sessão.
+
+## 9. SFTP, enfim de primeira classe
+
+O caminho remoto viaja na query ou no corpo, **nunca na rota** — `Call.path` é
+quebrado em `/`, então um caminho jamais pode ser um segmento.
+
+| Método | Rota | Escopo | Asks |
+| --- | --- | --- | --- |
+| GET | `/sessions/{sid}/files` | `servers.read` | - |
+| GET | `/sessions/{sid}/files/stat` | `servers.read` | - |
+| POST | `/sessions/{sid}/files/download` | `servers.read` | liberação |
+| POST | `/sessions/{sid}/files/upload` | `servers.use` | liberação |
+| POST | `/sessions/{sid}/files/mkdir` · `rename` · `delete` | `servers.use` | liberação |
+| PUT | `/operations/{op}/data` | `servers.use` | - |
+| GET | `/operations/{op}/data` | `servers.read` | - |
+| POST | `/operations/{op}/commit` | `servers.use` | - |
+
+**Os bytes atravessam o canal; o OpenPtl nunca abre um caminho local que um
+aplicativo nomeia.** Isso entra na lista do que nenhum escopo alcança. Quem
+faz a leitura local é a ponte.
+
+Pedaços de 32 KiB, base64, estritamente sequenciais por offset, cabendo no
+quadro de 64 KiB que os dois transportes já impõem. Um upload vai para um nome
+temporário no servidor e é **renomeado no commit**; `size` é declarado e
+cobrado, `sha256` é opcional e conferido. Pedaço duplicado é no-op; buraco é
+`409 wrong_offset` carregando `received`.
+
+**Não há delete recursivo.** Seria uma caminhada que o OpenPtl faz na palavra
+do aplicativo, seguindo o que o servidor listar. Quem tem comandos escreve
+`rm -r`, e a pessoa lê.
+
+Nada retoma depois de uma reconexão na v1: sessões e operações morrem com o
+canal, como hoje. O custo é um upload grande recomeçar; o formato por offset
+já permite acrescentar retomada depois sem mudar o protocolo.
+
+## 10. Escopos: seis viram sete
+
+| Escopo | Rótulo | Ressalva |
+| --- | --- | --- |
+| `servers.read` **(novo)** | Ver e baixar arquivos nos servidores liberados | Alcança todo arquivo que a conta do servidor lê, inclusive chaves e configurações guardadas lá. Não roda comandos e não altera nada. |
+| `servers.use` (reescrito) | Conectar, rodar comandos e alterar arquivos nos servidores liberados | Só nos servidores que você libera, um a um. |
+
+O raciocínio é por **teto**, não por verbo:
+
+- comandos: tudo o que a conta pode fazer;
+- **escrever** arquivo: tudo o que a conta pode fazer — `authorized_keys`, um
+  perfil de shell, um cron: arquivo escrito é comando que roda depois;
+- **ler** arquivo: tudo o que a conta lê, e nada muda.
+
+São dois tetos, então são dois escopos. Ler é separável porque os verbos do
+SFTP são tipados e nós escolhemos quais mandamos — é justamente a diferença
+para comandos, onde o projeto já concluiu que não existe modo só-leitura.
+**`servers.read` é esse modo só-leitura**, que os comandos não podem ter.
+
+Escrever **não** ganha escopo próprio: nomearia o mesmo teto de `servers.use`
+com uma palavra mais branda, e a pessoa concede "enviar arquivos" com mais
+facilidade do que "rodar comandos" entregando a mesma coisa. Onde isso dói:
+numa conta chroot só-SFTP, escrever é mesmo só escrever, e ali o rótulo avisa
+mais do que é verdade. Prefiro avisar demais a prometer um limite que o
+servidor não guarda.
+
+Quem já tem `servers.use` ganha as rotas de arquivo sem ser perguntado de
+novo: o teto não se move (já dava para `cat` nos dois sentidos). O rótulo
+precisa ser reescrito na mesma entrega.
+
+## 11. Por que upload e download **não** passam a perguntar sempre
+
+Seguem a liberação do servidor, igual a um comando. Perguntar sempre empurraria
+o aplicativo para `cat` com redirecionamento — onde a pessoa vê **menos** do
+que veria numa transferência nomeada. A rigidez fica em dois outros lugares: no
+que a sessão pode fazer, congelado no sim, e no que o OpenPtl nunca abre.
+
+Listar e dar `stat` nunca perguntam, nem com `ask_every_command`: o diálogo de
+conectar já disse que esta sessão lê arquivos, e uma pergunta por diretório é
+como se ensina alguém a clicar sim sem ler. **Este é um julgamento, e é um dos
+pontos que quero que você confirme.**
+
+## 12. As recusas do servidor nunca pegam nossos códigos emprestados
+
+"Permission denied" vindo do servidor é `502 remote_error`, nunca `403`. Senão
+o cliente não distingue "o OpenPtl disse não" de "o servidor disse não" — e só
+um dos dois se resolve pedindo escopo à pessoa.
+
+Ordem das checagens, fixa: forma da rota → cofre trancado → chave → escopo →
+alvo ausente/não-seu → corpo malformado → estado. A busca vem **antes** da
+validação: a outra ordem deixa descobrir se um servidor existe mandando um
+corpo quebrado para os dois.
+
+---
+
+## 13. Três consertos na camada que já existe
+
+1. **`Call.app_key` é desserializado da mensagem do cliente.** Com
+   `#[serde(default)]`, um transporte que decodifica `Call` direto dos bytes do
+   cliente deixa **o cliente escolher a própria identidade**. O transporte tem
+   de carimbar esse campo e descartar o que veio.
+2. **`error` nem sempre é um código.** Hoje há frases ali
+   (`"could not read the connections"`); o contrato diz que código de erro é
+   identificador. Frase vai em `detail`.
+3. **`dispatch` é síncrono** e precisa passar a aguardar, porque a espera longa
+   estaciona uma chamada por até 30 s. `Call` ganha `query`, `Method` ganha
+   `Put`, e entram as áreas `sessions` e `operations`.
+
+## 14. "Criar uma conexão SFTP e mandar um arquivo nela"
+
+Se "criar" é criar o **perfil**: dá, por `servers.organize` — mas o aplicativo
+**não vai conseguir conectar no que acabou de criar**, e eu manteria assim. Uma
+conexão nova não nasce liberada para quem a criou; liberar um servidor é
+ampliar uma concessão, e deixar o aplicativo pedir isso é `app-update` com
+outro nome. A resposta da mudança diz `released: false`, e a pessoa libera na
+janela.
+
+Se "criar" é **abrir uma sessão** num servidor já liberado e mandar o arquivo:
+isso a proposta cobre inteiro — `connect` → `upload` → `PUT data` → `commit`.
+
+## 15. A ordem do trabalho
+
+Cada etapa deixa a árvore compilando e testável:
+
+1. **Renomear a área.** `Section::agent` vira `applications`; a tela passa a
+   listar aplicativos. Sem mudar comportamento — é só a casa.
+2. **Identidade para o MCP** (§2). Sem isto nada do resto funciona.
+3. **Ligar o MCP na porta única.** O `enum` dele morre; passa a montar `Call` e
+   chamar `Backend::api`. **É aqui que o MCP fica desligado entre um commit e
+   outro**, como você pediu.
+4. **Aumentar a superfície**: sessões, exec e a área de arquivos.
+5. **Ligar a extensão na mesma porta**, aposentando o segundo `enum`.
+6. **Gerar o OpenAPI** e atualizar `docs/api-de-aplicativos.md`.
+
+A extensão por último de propósito: ela já está sabidamente quebrada pela
+reescrita em curso, e o MCP é o cliente onde dá para medir se a API presta.
+
+## 16. O que esta proposta não resolve
+
+Continuam abertos, cada um com trabalho próprio: a extensão alcançar a senha de
+qualquer login (o limite de ritmo de `browser/burst.rs` **precisa ser
+compartilhado com `src/http/`** antes de qualquer terceiro ser servido ali);
+`known_hosts` gravável por outro processo enquanto destrancado; e a falta de
+trava de instância única.
+
+A área de **chaves de acesso** não foi desenhada. Assinar com verificação de
+usuário é um `POST` que espera a senha mestra na janela, então pela regra do
+§6 é uma operação — mas as rotas não existem ainda.
+
+---
+
+## 17. O que eu preciso que você decida
+
+1. **Pareamento por chave para o MCP** (§2) — ou prefere um segundo modo de
+   autenticação mais fraco?
+2. **Sessão ligada ao cofre no lugar dos tokens** (§3).
+3. **`servers.read` como sétimo escopo**, e escrever arquivo ficando sob
+   `servers.use` (§10).
+4. **Upload e download seguirem a liberação em vez de perguntarem sempre**
+   (§11) — é o ponto onde mais vale sua opinião, porque é segurança contra
+   usabilidade e a resposta depende de como você usa.
+5. **Listar e dar `stat` nunca perguntarem** (§11).
+6. **Uma conexão criada por aplicativo não nascer liberada para ele** (§14).
+7. **O nome `servers.read`** — a alternativa é `files.read`, que soa a arquivo
+   local. Barato agora, impossível depois de publicado.
+
+Quatro pontos onde eu assumi e posso estar errado: largar saída em vez de
+segurar o comando remoto; 32 KiB por pedaço (raciocinado, não medido); nomes
+de arquivo que não são UTF-8 (não escolhi entre mandar também uma forma base64
+ou listar sem poder tocar); e se os ids são únicos entre cofres, caso os dois
+cofres do seu item anterior passem a ser mostrados juntos.
