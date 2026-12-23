@@ -340,6 +340,152 @@ continua sendo um gesto por conexão. Se a repetição incomodar na prática, a
 tela pode oferecer "aplicar a estas N conexões" como atalho de preenchimento —
 que grava N linhas e não uma regra que pega o futuro.
 
+### 10.5 O catálogo do produto inteiro: 34 escopos
+
+Detalhe completo em `docs/plans/2026-12-23-escopos-anexo.md` (inglês, com o
+raciocínio recurso a recurso). Aqui ficam a lista, as contas e o que decidir.
+
+| Recurso | Escopos |
+| --- | --- |
+| cofres | `vaults.list`, `vaults.extend` |
+| conexões | `connections.{list, read, write, import, automate}` |
+| ssh | `connections.ssh.{exec, keypress, pointer, forward}` |
+| sftp | `connections.sftp.{list, read, write, chmod}` |
+| chaveiro | `keychain.{list, generate, write}` |
+| hosts conhecidos | `known-hosts.{read, revoke}` |
+| notas | `notes.{read, write}` |
+| logins | `websites.{list, fill, reveal, write, restore}` |
+| chaves de acesso | `passkeys.{list, use}` |
+| ajustes, registro, sync | `settings.read`, `logs.read`, `sync.read` |
+| área de trabalho | `workspace.{read, write}` |
+| aplicativos, atualização | **nenhum escopo** |
+
+**16 valem para a v1**; os outros 18 são nomes reservados que só entram no
+catálogo junto com a primeira rota que os use. **7 não autorizam nada** — só
+licenciam *fazer a pergunta* na janela. **11 estreitam por linha** (9 de
+conexão, 2 de nota). **6 estão marcados como magros**: cortá-los deixa 28.
+
+**Só folha é concedida.** O pai é um título na tela de consentimento, nunca um
+id. Senão, acrescentar uma folha nova entrega ela de graça a todo mundo que já
+tinha concordado com o pai.
+
+**Uma única implicação:** `connections.ssh.exec` cobre os quatro `sftp.*` —
+quem tem comando já faz `cat` nos dois sentidos, e não cobrir empurraria o
+aplicativo justamente para o caminho onde a pessoa vê menos. `sftp.write`
+**não** cobre `sftp.read`: são tetos distintos.
+
+**A conta contra o "seis, de propósito".** Aquela frase continua verdadeira,
+porque nenhum escopo novo move uma operação de classe — e fora de conexões a
+densidade segue em dois por recurso. A tela nunca mostra 34: agrupa por raiz e
+por *o que o visto faz* (sem perguntar / no que você liberar / pergunta toda
+vez), com "pede N de 34" no topo.
+
+### 10.6 A linha da concessão ganha um campo
+
+```rust
+pub struct AppConnection {
+    pub connection_id: String,
+    pub scopes: Vec<String>,
+    pub ask_every_command: bool,
+    /// host, porta e usuário no momento da liberação.
+    pub pinned: Pinned,
+}
+```
+
+`pinned` é novo e resolve um furo real: hoje a liberação segue um **id**, e o
+endereço daquele id pode mudar — pela edição da pessoa ou por um lote vindo da
+sincronização. Sem fixar, a liberação segue apontando para outro servidor.
+
+### 10.7 O terminal interativo
+
+O fable concordou com a condição que eu havia posto (**eventos tipados, nunca
+bytes crus**; "entrada crua de uma sessão" entra na lista do que nenhum escopo
+alcança) e **derrubou parte da minha análise**, com razão:
+
+**`keypress` não é um teto menor que `exec`.** Um terminal é um shell: seta
+pra cima e enter repetem o histórico, e completar por menu monta comandos.
+Logo **ter terminal exige `exec`**, e `keypress` e `pointer` são *interruptores
+sobre* `exec` — o valor deles está na concessão **sem** eles: discreto na
+produção, interativo no staging.
+
+A tabela de teclas **não tem caracteres imprimíveis**. Texto imprimível viaja
+como `text` sob `exec`, para a pessoa ler uma string e não quarenta nomes de
+tecla.
+
+`pointer.move` e `pointer.clicks` viram **uma folha só**, como eu suspeitava.
+
+**`print` não vira escopo**: é um formato da rota que lê a tela da sessão.
+"O que está num terminal seu, como texto ou imagem" entra na lista do que
+nunca é servido — o fable retirou um `terminals.read` que ele mesmo havia
+rascunhado, pelo mesmo motivo.
+
+`connections.sftp.chmod` foi aceito pelo seu raciocínio, com uma regra que o
+faz valer: **o `mode` da rota de upload também passa a ser barrado por ele**,
+senão enviar um arquivo já executável contornaria o escopo.
+
+### 10.8 Migração, aplicada na leitura antes do `clean()`
+
+```
+sites.list       -> websites.list
+sites.fill       -> websites.fill + websites.reveal
+sites.write      -> websites.write
+passkeys.use     -> passkeys.list + passkeys.use
+servers.use      -> connections.list + connections.ssh.exec
+servers.organize -> connections.read + connections.write + connections.import
+```
+
+`sites` → `websites` é proposta do fable, para casar com o nome da rota; dá
+para manter `sites` sem custo em nenhum outro lugar.
+
+**Por que "antes do `clean()`" é a parte que importa:** `clean()` roda em
+`app_save` e descarta id desconhecido. Um rename sem mapa não dá erro — ele
+**esvazia a concessão em silêncio**.
+
+`permissions.rs` fica com um campo `per`, uma tabela `COVERS` de quatro pares
+e uma função `reaches()`, dividido em `mod.rs`, `catalogue.rs` e `migrate.rs`.
+Nenhuma árvore em código.
+
+### 10.9 O que esta passagem encontrou no código de hoje
+
+Seis achados. **Conferi o primeiro e ele não procede**, os outros ficam para
+verificar quando o trabalho começar:
+
+1. ~~A ressalva de `passkeys.use` é falsa.~~ **Não procede.** O relato era de
+   que assinar só pede a senha mestra quando o cliente manda. Fui ver os dois
+   lados: `verify` de fato vem do cliente, mas é o **mesmo** booleano que
+   liga o bit `USER_VERIFIED` em `libs/passkey.rs:152`, e o caminho com ele
+   ligado só passa depois de `Progress::Verified`, que é a senha digitada. Um
+   cliente que mandar `verify: false` para fugir da pergunta recebe UV
+   **falso** no dado assinado, e o site que exigia verificação recusa. **A
+   invariante do CLAUDE.md se mantém.** O que está impreciso é só o texto da
+   ressalva, que promete a pergunta sempre quando ela é condicional.
+2. **"Opções" contêm comandos.** `command_on_connect`, `environment`, `proxy`
+   e os encaminhamentos moram no mesmo arquivo que o keepalive. Uma rota que
+   escreva "os ajustes de uma conexão" sob um escopo de organizar é **execução
+   remota em toda conexão** — daí `connections.automate` existir separado.
+3. **Uma importação pode carregar chaves de host passando por cima do
+   `NewHostKey`**, e a fonte dela é gravável por qualquer programa do usuário.
+4. **`Compare` é um oráculo de senha** se algum dia for servido sob qualquer
+   coisa que não seja `fill`.
+5. **O enum antigo do navegador ainda tem `Unlock { password }` e
+   `UnlockLedger`.** Contradizem "não há rota de destrancar" e não podem ser
+   carregados para a reescrita por hábito.
+6. **A liberação segue um id cujo endereço muda por baixo** — é o que
+   `pinned` resolve.
+
+### 10.10 Recusados, embora pedidos
+
+`ssh.read` / `ssh.write` / `ssh.create` (já discutido), `vaults.switch`,
+`settings.write`, qualquer escopo para aplicativos ou atualização, `sync.run`,
+`notes.list` e `keychain.read`. O anexo traz o motivo de cada um; o de
+`settings.write` vem com a tabela campo a campo que mostra por que não dá.
+
+**Concedido:** `connections.sftp.list` é mesmo um terceiro teto — eu tinha
+errado ao fundi-lo em `read`.
+
+**Seis entradas novas na classe "pergunta sempre"**: `RevealLogin`,
+`LoginAddress`, `DeleteForGood`, `RevokeHostKey`, `Automate`, `Tunnel`.
+
 ## 11. Por que upload e download **não** passam a perguntar sempre
 
 Seguem a liberação do servidor, igual a um comando. Perguntar sempre empurraria
@@ -441,3 +587,14 @@ segurar o comando remoto; 32 KiB por pedaço (raciocinado, não medido); nomes
 de arquivo que não são UTF-8 (não escolhi entre mandar também uma forma base64
 ou listar sem poder tocar); e se os ids são únicos entre cofres, caso os dois
 cofres do seu item anterior passem a ser mostrados juntos.
+
+8. **34 escopos, ou 28?** Seis estão marcados como magros (`connections.list`,
+   `connections.ssh.pointer`, `websites.restore`, `settings.read`,
+   `sync.read`, `workspace.read`). Cortá-los deixa 28 e não tira teto nenhum.
+9. **`sites` vira `websites`?** Casa com o nome da rota, e custa só a linha de
+   migração. Manter `sites` também não custa nada.
+10. **`pinned` na linha da concessão** — fixar host, porta e usuário no
+    momento de liberar, para a liberação não seguir um endereço que mudou.
+
+Anexos com o raciocínio completo, em inglês:
+`docs/plans/2026-12-22-rotas-anexo.md` e `docs/plans/2026-12-23-escopos-anexo.md`.
