@@ -1,4 +1,4 @@
-import { ApplicationRow, ScopeRow, ReleaseRow } from "../models/application.slint";
+import { ApplicationRow, ScopeRow, ScopeGroupRow, ReleaseRow } from "../models/application.slint";
 
 export struct ApplicationGridRow {
     cells: [ApplicationRow],
@@ -73,7 +73,7 @@ export global ApplicationsStore {
     in-out property <bool> editor-open: false;
     in-out property <string> draft-label;
     /// Every scope in the catalogue, with what this application holds.
-    in property <[ScopeRow]> scopes;
+    in property <[ScopeGroupRow]> scope-groups;
     /// Every connection in the vault, with what is released to it.
     in property <[ReleaseRow]> releases;
 

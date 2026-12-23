@@ -13,7 +13,7 @@ use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 use super::{
     connections_flow, AppWindow, ApplicationGridRow, ApplicationRow, ApplicationsStore, ReleaseRow,
-    ReleaseScope, ScopeRow,
+    ReleaseScope, ScopeGroupRow, ScopeRow,
 };
 use crate::backend::Backend;
 use crate::lang::{tr, tr_n};
@@ -283,23 +283,20 @@ fn open_editor(window: &AppWindow, backend: &Backend, key: &str) {
 
     store.set_editing(to_row(&app));
     store.set_draft_label(label_of(&app).into());
-    store.set_scopes(ModelRc::new(VecModel::from(scope_rows(&app))));
+    store.set_scope_groups(ModelRc::new(VecModel::from(scope_groups(&app))));
     store.set_releases(ModelRc::new(VecModel::from(release_rows(backend, &app))));
     store.set_editor_open(true);
 }
 
-/// Every scope in the catalogue, in catalogue order, with its heading
-/// written only on the first of each group.
+/// Every scope in the catalogue, in catalogue order, each carrying the
+/// heading it belongs under.
 fn scope_rows(app: &App) -> Vec<ScopeRow> {
     let grant = Grant {
         scopes: app.scopes.clone(),
     };
-    let mut last = "";
     let mut rows = Vec::with_capacity(permissions::CATALOGUE.len());
     for scope in permissions::CATALOGUE {
         let heading = scope.group.heading();
-        let group = if heading == last { "" } else { heading };
-        last = heading;
         let held = grant.holds(scope.id);
         rows.push(ScopeRow {
             id: scope.id.into(),
@@ -309,11 +306,7 @@ fn scope_rows(app: &App) -> Vec<ScopeRow> {
             } else {
                 tr(scope.caution).into()
             },
-            group: if group.is_empty() {
-                SharedString::new()
-            } else {
-                tr(group).into()
-            },
+            group: tr(heading).into(),
             held,
             // Reached through another scope and not ticked. Shown apart,
             // because a tick the person did not make is one they cannot
@@ -445,4 +438,27 @@ fn edit(backend: &Backend, key: &str, change: impl FnOnce(&mut App)) {
         return;
     }
     let _ = backend.app_save(app);
+}
+
+/// The catalogue, in catalogue order, cut into its headings.
+///
+/// Grouped here and not in the view: a `for` that has to look at the
+/// previous item to decide whether to draw a heading is a fold pretending
+/// to be a loop, and it reads worse every time someone adds a scope.
+fn scope_groups(app: &App) -> Vec<ScopeGroupRow> {
+    let mut groups: Vec<(SharedString, Vec<ScopeRow>)> = Vec::new();
+    for scope in scope_rows(app) {
+        let heading = scope.group.clone();
+        match groups.last_mut() {
+            Some((label, scopes)) if *label == heading => scopes.push(scope),
+            _ => groups.push((heading, vec![scope])),
+        }
+    }
+    groups
+        .into_iter()
+        .map(|(label, scopes)| ScopeGroupRow {
+            label,
+            scopes: ModelRc::new(VecModel::from(scopes)),
+        })
+        .collect()
 }

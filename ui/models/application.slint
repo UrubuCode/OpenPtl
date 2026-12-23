@@ -67,3 +67,13 @@ export struct ReleaseRow {
     /// connection to another server.
     moved: bool,
 }
+
+/// Permissions under one heading.
+///
+/// Grouped in Rust and not in the view: the view would need a `for` that
+/// looks at the previous item to know whether to draw a heading, which is
+/// a loop pretending to be a fold.
+export struct ScopeGroupRow {
+    label: string,
+    scopes: [ScopeRow],
+}

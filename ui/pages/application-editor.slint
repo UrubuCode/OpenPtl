@@ -1,99 +1,35 @@
-import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
-import { ScopeRow, ReleaseRow, ReleaseScope } from "../models/application.slint";
+import { ReleaseRow } from "../models/application.slint";
 import { ApplicationsStore } from "../state/applications.slint";
 import { UiField } from "../components/field.slint";
 import { UiToggle } from "../components/toggle.slint";
 import { UiIcon, Icons } from "../components/icon.slint";
 import { Drawer } from "../patterns/drawer.slint";
-import { TabBar, TabContent } from "../patterns/tab-bar.slint";
-
-/// One permission, with the sentence the person reads under it.
-///
-/// The caution is drawn, never hidden behind a hover: it exists because
-/// the label alone would promise a limit the code does not keep, and a
-/// warning nobody sees buys agreement under false pretences.
-component ScopeLine inherits Rectangle {
-    in property <ScopeRow> data;
-    in property <bool> settled: true;
-    callback toggled(bool);
-
-    height: body.preferred-height + 2 * Theme.space-sm;
-    border-radius: Theme.radius-sm;
-    background: touch.has-hover ? Theme.surface-hover : transparent;
-    animate background { duration: Theme.motion-fast; }
-
-    touch := TouchArea {
-        mouse-cursor: root.data.covered || !root.settled ? MouseCursor.default : MouseCursor.pointer;
-        enabled: !root.data.covered && root.settled;
-        clicked => { root.toggled(!root.data.held); }
-    }
-
-    body := HorizontalLayout {
-        x: 0;
-        y: Theme.space-sm;
-        width: parent.width;
-        padding-left: Theme.space-sm;
-        padding-right: Theme.space-sm;
-        spacing: Theme.space-md;
-
-        VerticalLayout {
-            horizontal-stretch: 1;
-            spacing: 2px;
-
-            Text {
-                text: root.data.label;
-                font-size: Type.body;
-                color: Theme.text-primary;
-                wrap: word-wrap;
-            }
-            if root.data.caution != "": Text {
-                text: root.data.caution;
-                font-size: Type.caption;
-                color: Theme.text-muted;
-                wrap: word-wrap;
-            }
-            // A scope reached through another one is shown as reached and
-            // NOT as ticked: the person never chose it, and a tick they did
-            // not make is a tick they cannot trust.
-            if root.data.covered: Text {
-                text: @tr("Already reached by running commands.");
-                font-size: Type.caption;
-                color: Theme.warning;
-                wrap: word-wrap;
-            }
-        }
-
-        VerticalLayout {
-            alignment: center;
-            horizontal-stretch: 0;
-            UiToggle {
-                checked: root.data.held || root.data.covered;
-                enabled: !root.data.covered && root.settled;
-                toggled => { root.toggled(!root.data.held); }
-            }
-        }
-    }
-}
+import { TabBar } from "../patterns/tab-bar.slint";
+import { SettingsGroup } from "../patterns/setting-row.slint";
+import { SettingToggle } from "../patterns/setting-link.slint";
 
 /// One connection, with what this application may do on it.
+///
+/// Height from `body.min-height`, and a layout with no `x` of its own:
+/// that is how every other row in this project sizes itself, and the first
+/// version -- which positioned the layout by hand -- had its switch cut off
+/// at the panel's edge.
 component ReleaseLine inherits Rectangle {
     in property <ReleaseRow> data;
+    in property <bool> settled: true;
     callback released-changed(bool);
     callback ask-changed(bool);
     callback scope-changed(string, bool);
 
-    height: body.preferred-height + 2 * Theme.space-sm;
+    height: body.min-height;
     border-radius: Theme.radius-sm;
     background: root.data.released ? Theme.surface-inset : transparent;
+    animate background { duration: Theme.motion-fast; }
 
     body := VerticalLayout {
-        x: 0;
-        y: Theme.space-sm;
-        width: parent.width;
-        padding-left: Theme.space-sm;
-        padding-right: Theme.space-sm;
+        padding: Theme.space-sm;
         spacing: Theme.space-xs;
 
         HorizontalLayout {
@@ -101,6 +37,7 @@ component ReleaseLine inherits Rectangle {
 
             VerticalLayout {
                 horizontal-stretch: 1;
+                alignment: center;
                 spacing: 1px;
 
                 Text {
@@ -115,8 +52,8 @@ component ReleaseLine inherits Rectangle {
                     color: Theme.text-muted;
                     overflow: elide;
                 }
-                // A release follows an id, and the address behind an id
-                // can change -- by an edit here or by a batch from another
+                // A release follows an id, and the address behind an id can
+                // change -- by an edit here or by a batch from another
                 // device. Saying so is the whole point of pinning it.
                 if root.data.moved: Text {
                     text: @tr("This connection now points somewhere else than when you released it.");
@@ -131,6 +68,7 @@ component ReleaseLine inherits Rectangle {
                 horizontal-stretch: 0;
                 UiToggle {
                     checked: root.data.released;
+                    enabled: root.settled;
                     toggled => { root.released-changed(!root.data.released); }
                 }
             }
@@ -149,6 +87,7 @@ component ReleaseLine inherits Rectangle {
             }
             UiToggle {
                 checked: root.data.ask-every-command;
+                enabled: root.settled;
                 toggled => { root.ask-changed(!root.data.ask-every-command); }
             }
         }
@@ -177,6 +116,7 @@ component ReleaseLine inherits Rectangle {
                 }
                 UiToggle {
                     checked: scope.allowed;
+                    enabled: root.settled;
                     toggled => { root.scope-changed(scope.id, !scope.allowed); }
                 }
             }
@@ -188,6 +128,11 @@ component ReleaseLine inherits Rectangle {
 ///
 /// A drawer and not a screen: it is one object being changed, the list
 /// behind it stays visible, and the keychain already taught the gesture.
+///
+/// Nothing here opens a `ScrollView` of its own. The drawer already is one,
+/// and a scroller nested inside its start-aligned layout gets no height --
+/// which is why the first version showed one permission and swallowed the
+/// other fifteen.
 export component ApplicationEditor inherits Drawer {
     open: ApplicationsStore.editor-open;
     title: ApplicationsStore.editing.label;
@@ -197,110 +142,92 @@ export component ApplicationEditor inherits Drawer {
 
     property <string> key: ApplicationsStore.editing.key;
     /// Nothing can be allowed before a key is proved: there would be
-    /// nowhere to write it, and a screen that accepted the change and
-    /// lost it is worse than one that says why it cannot.
+    /// nowhere to write it, and a screen that accepted the change and lost
+    /// it is worse than one that says why it cannot.
     property <bool> settled: ApplicationsStore.editing.paired;
 
-    VerticalLayout {
-        spacing: Theme.space-md;
-
-        UiField {
-            label: @tr("Name");
-            // The person names it. A program could send a name of its own
-            // and would send the real one's.
-            placeholder: ApplicationsStore.editing.kind-label;
-            value <=> ApplicationsStore.draft-label;
-            accepted => {
-                ApplicationsStore.label-saved(root.key, ApplicationsStore.draft-label);
-            }
+    UiField {
+        label: @tr("Name");
+        // The person names it. A program could send a name of its own, and
+        // it would send the real one's.
+        placeholder: ApplicationsStore.editing.kind-label;
+        value <=> ApplicationsStore.draft-label;
+        accepted => {
+            ApplicationsStore.label-saved(root.key, ApplicationsStore.draft-label);
         }
+    }
 
-        if !ApplicationsStore.editing.paired: HorizontalLayout {
-            spacing: Theme.space-sm;
-            UiIcon {
-                y: 2px;
-                width: 14px;
-                height: 14px;
-                source: Icons.shield;
-                tint: Theme.warning;
-            }
-            Text {
-                horizontal-stretch: 1;
-                text: @tr("It has not connected yet, so there is no key to attach a permission to. Start it once: OpenPtl will ask you to confirm the key it presents, and then this screen can allow things.");
-                font-size: Type.caption;
-                color: Theme.text-muted;
-                wrap: word-wrap;
-            }
+    if !root.settled: HorizontalLayout {
+        spacing: Theme.space-sm;
+        UiIcon {
+            y: 2px;
+            width: 14px;
+            height: 14px;
+            source: Icons.shield;
+            tint: Theme.warning;
         }
-
-        tabs := TabBar {
-            tabs: [@tr("Permissions"), @tr("Connections")];
+        Text {
+            horizontal-stretch: 1;
+            text: @tr("It has not connected yet, so there is no key to attach a permission to. Start it once: OpenPtl will ask you to confirm the key it presents, and then this screen can allow things.");
+            font-size: Type.caption;
+            color: Theme.text-muted;
+            wrap: word-wrap;
         }
+    }
 
-        if tabs.current == 0: TabContent {
-            vertical-stretch: 1;
-            current: tabs.current;
+    tabs := TabBar {
+        tabs: [@tr("Permissions"), @tr("Connections")];
+    }
 
-            ScrollView {
-                VerticalLayout {
-                    alignment: start;
-                    spacing: Theme.space-xs;
+    if tabs.current == 0: VerticalLayout {
+        spacing: Theme.space-lg;
 
-                    for scope in ApplicationsStore.scopes: VerticalLayout {
-                        // The heading is drawn by the first scope under it.
-                        // A column of sixteen sentences with no headings is
-                        // read by nobody, which is the same as not asking.
-                        if scope.group != "": Text {
-                            text: scope.group;
-                            font-size: Type.caption;
-                            font-weight: Type.weight-semibold;
-                            color: Theme.text-muted;
-                        }
-                        ScopeLine {
-                            data: scope;
-                            settled: root.settled;
-                            toggled(on) => {
-                                ApplicationsStore.scope-changed(root.key, scope.id, on);
-                            }
-                        }
-                    }
+        for group in ApplicationsStore.scope-groups: SettingsGroup {
+            label: group.label;
+            framed: false;
+
+            for scope in group.scopes: SettingToggle {
+                title: scope.label;
+                // A scope reached through another one says so instead of
+                // showing a tick: a tick the person did not make is one
+                // they cannot trust when they come back to check.
+                hint: scope.covered
+                    ? @tr("Already reached by running commands.")
+                    : scope.caution;
+                checked: scope.held || scope.covered;
+                enabled: root.settled && !scope.covered;
+                toggled(on) => {
+                    ApplicationsStore.scope-changed(root.key, scope.id, on);
                 }
             }
         }
+    }
 
-        if tabs.current == 1: TabContent {
-            vertical-stretch: 1;
-            current: tabs.current;
+    if tabs.current == 1: VerticalLayout {
+        spacing: Theme.space-xs;
 
-            ScrollView {
-                VerticalLayout {
-                    alignment: start;
-                    spacing: Theme.space-xs;
-
-                    if ApplicationsStore.releases.length == 0: Text {
-                        text: @tr("No connections in the vault.");
-                        font-size: Type.caption;
-                        color: Theme.text-muted;
-                    }
-                    for release in ApplicationsStore.releases: ReleaseLine {
-                        data: release;
-                        released-changed(on) => {
-                            ApplicationsStore.release-changed(
-                                root.key, release.connection-id, on, release.ask-every-command,
-                            );
-                        }
-                        ask-changed(on) => {
-                            ApplicationsStore.release-changed(
-                                root.key, release.connection-id, release.released, on,
-                            );
-                        }
-                        scope-changed(id, on) => {
-                            ApplicationsStore.release-scope-changed(
-                                root.key, release.connection-id, id, on,
-                            );
-                        }
-                    }
-                }
+        if ApplicationsStore.releases.length == 0: Text {
+            text: @tr("No connections in the vault.");
+            font-size: Type.caption;
+            color: Theme.text-muted;
+        }
+        for release in ApplicationsStore.releases: ReleaseLine {
+            data: release;
+            settled: root.settled;
+            released-changed(on) => {
+                ApplicationsStore.release-changed(
+                    root.key, release.connection-id, on, release.ask-every-command,
+                );
+            }
+            ask-changed(on) => {
+                ApplicationsStore.release-changed(
+                    root.key, release.connection-id, release.released, on,
+                );
+            }
+            scope-changed(id, on) => {
+                ApplicationsStore.release-scope-changed(
+                    root.key, release.connection-id, id, on,
+                );
             }
         }
     }

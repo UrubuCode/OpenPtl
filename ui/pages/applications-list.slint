@@ -78,6 +78,11 @@ component ApplicationCard inherits UiCard {
                 spacing: Theme.space-sm;
 
                 Text {
+                    // The name takes the slack and the badges keep their
+                    // natural width. Without this the three shared it and
+                    // the name -- the one thing a person reads -- elided
+                    // to a single letter.
+                    horizontal-stretch: 1;
                     text: root.data.label;
                     font-size: Type.body;
                     font-weight: Type.weight-semibold;
@@ -88,6 +93,7 @@ component ApplicationCard inherits UiCard {
                 // cannot be removed, and finding that out at the click of
                 // a delete button is finding out too late.
                 if root.data.builtin: Text {
+                    horizontal-stretch: 0;
                     vertical-alignment: center;
                     text: @tr("built-in");
                     font-size: Type.caption;
@@ -97,6 +103,7 @@ component ApplicationCard inherits UiCard {
                 // nothing behind it. The list says so rather than showing
                 // it as though it were ready.
                 if !root.data.paired: Text {
+                    horizontal-stretch: 0;
                     vertical-alignment: center;
                     text: @tr("not connected yet");
                     font-size: Type.caption;
