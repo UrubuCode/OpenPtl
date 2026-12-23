@@ -221,35 +221,124 @@ Nada retoma depois de uma reconexão na v1: sessões e operações morrem com o
 canal, como hoje. O custo é um upload grande recomeçar; o formato por offset
 já permite acrescentar retomada depois sem mudar o protocolo.
 
-## 10. Escopos: seis viram sete
+## 10. Escopos: a árvore por protocolo, e a concessão por conexão
+
+Esta seção foi reescrita depois da sua observação. Você está certo na dimensão
+que importa, e eu podei duas folhas que prometiam o que o código não cumpre.
+
+### 10.1 `servers` vira `connections`
+
+Concordo sem ressalva. A área da rota **já se chama** `/v1/connections`
+enquanto o escopo se chama `servers.use` — duas palavras para a mesma coisa, e
+o resto do produto diz conexão. Era inconsistência nossa.
+
+Isso **não** é um `clean()`: `clean` descarta id desconhecido, então renomear
+sem mais faria toda concessão existente perder os escopos em silêncio. Precisa
+de uma tabela de migração explícita, aplicada uma vez ao ler `apps.bin`:
+
+```
+servers.use      -> connections.ssh.exec + connections.sftp.write
+servers.organize -> connections.organize
+```
+
+`servers.use` vira os dois porque era isso que ele já alcançava; o teto não se
+move, só ganha nome.
+
+### 10.2 A árvore, com as folhas que dão para cumprir
 
 | Escopo | Rótulo | Ressalva |
 | --- | --- | --- |
-| `servers.read` **(novo)** | Ver e baixar arquivos nos servidores liberados | Alcança todo arquivo que a conta do servidor lê, inclusive chaves e configurações guardadas lá. Não roda comandos e não altera nada. |
-| `servers.use` (reescrito) | Conectar, rodar comandos e alterar arquivos nos servidores liberados | Só nos servidores que você libera, um a um. |
+| `connections.list` | Ver quais conexões você liberou | Só nome e protocolos. Nunca o endereço. |
+| `connections.ssh.exec` | Rodar comandos nos servidores liberados | Alcança tudo o que a conta do servidor pode fazer. |
+| `connections.sftp.read` | Listar e baixar arquivos | Alcança todo arquivo que a conta lê, inclusive chaves e configurações guardadas lá. Não altera nada. |
+| `connections.sftp.write` | Enviar, renomear, excluir e mudar permissões de arquivos | Num servidor onde também há comandos, isto alcança o mesmo que rodar comandos. |
+| `connections.organize` | Criar, mover, renomear e excluir conexões | Vê endereço e usuário de toda conexão. Nunca senha nem chave. |
 
-O raciocínio é por **teto**, não por verbo:
+**`connections.ssh` não se divide em read/write/create.** Esta é a folha que
+eu não posso entregar: não existe comando só-de-leitura que o OpenPtl saiba
+reconhecer. `cat` lê, mas `cat > arquivo` escreve; `find -exec` roda qualquer
+coisa; um comando é uma string que o servidor interpreta, não um verbo tipado.
+O projeto já concluiu isso e está escrito no CLAUDE.md — *"não existe modo
+só-leitura, porque filtrar comandos não consegue garantir um"*. Um escopo
+`connections.ssh.read` seria um limite anunciado à pessoa e não aplicado em
+lugar nenhum, que é pior do que não ter o escopo.
 
-- comandos: tudo o que a conta pode fazer;
-- **escrever** arquivo: tudo o que a conta pode fazer — `authorized_keys`, um
-  perfil de shell, um cron: arquivo escrito é comando que roda depois;
-- **ler** arquivo: tudo o que a conta lê, e nada muda.
+**`connections.sftp` se divide**, e aqui você está certo: os verbos do SFTP são
+tipados e **nós** escolhemos quais mandamos. `read` e `write` são dois tetos
+mesmo, e a separação é cumprível. É o modo só-leitura que os comandos não
+podem ter.
 
-São dois tetos, então são dois escopos. Ler é separável porque os verbos do
-SFTP são tipados e nós escolhemos quais mandamos — é justamente a diferença
-para comandos, onde o projeto já concluiu que não existe modo só-leitura.
-**`servers.read` é esse modo só-leitura**, que os comandos não podem ter.
+Juntei `set-permission` em `write` em vez de dar folha própria, com uma dúvida
+que te passo: `chmod +x` num arquivo enviado transforma dado em programa. Num
+servidor que também dá comandos isso não acrescenta nada; num servidor só-SFTP,
+é o caminho. Se quiser `connections.sftp.chmod` separado, é defensável — só
+quero que a escolha seja por esse motivo, e não por parecer mais fino.
 
-Escrever **não** ganha escopo próprio: nomearia o mesmo teto de `servers.use`
-com uma palavra mais branda, e a pessoa concede "enviar arquivos" com mais
-facilidade do que "rodar comandos" entregando a mesma coisa. Onde isso dói:
-numa conta chroot só-SFTP, escrever é mesmo só escrever, e ali o rótulo avisa
-mais do que é verdade. Prefiro avisar demais a prometer um limite que o
-servidor não guarda.
+**`upload-file`, `read-file` e `list-files` separados eu não recomendo.** Os
+três caem em dois tetos só, e três palavras para dois limites é a lista que
+parece granular e não é: a pessoa concede "enviar arquivo" mais facilmente do
+que "escrever no servidor", entregando a mesma coisa.
 
-Quem já tem `servers.use` ganha as rotas de arquivo sem ser perguntado de
-novo: o teto não se move (já dava para `cat` nos dois sentidos). O rótulo
-precisa ser reescrito na mesma entrega.
+### 10.3 A concessão por conexão — onde a granularidade vale de verdade
+
+Aqui sua ideia acrescenta o que faltava, e eu tinha deixado passar. Mas **não
+dentro da string do escopo.**
+
+`connections.ssh.exec on <id>` como id de escopo quebra em três lugares: a
+concessão vira um produto cartesiano que explode em `apps.bin`; apagar ou
+renomear uma conexão deixa strings órfãs que `clean()` vai descartar em
+silêncio; e a tela de consentimento não tem como enumerar o que está
+concedendo.
+
+O lugar certo já existe. Hoje `AppServer` guarda a liberação por conexão:
+
+```rust
+pub struct AppServer {
+    pub connection_id: String,
+    pub ask_every_command: bool,
+}
+```
+
+Vira:
+
+```rust
+pub struct AppConnection {
+    pub connection_id: String,
+    /// Subconjunto dos escopos globais do aplicativo. Nunca um superconjunto.
+    pub scopes: Vec<String>,
+    pub ask_every_command: bool,
+}
+```
+
+E a regra, em uma linha:
+
+> **Efetivo = escopo global ∩ escopo da conexão.**
+
+A linha da conexão só **estreita**, nunca amplia. É o mesmo princípio de
+"escopo é teto, nunca licença", aplicado duas vezes: a pessoa aprova o teto
+uma vez, na janela, e depois escolhe conexão a conexão quanto daquele teto
+cada uma recebe. Comandos no staging e só-leitura na produção passa a ser
+exprimível, que é exatamente o caso que justifica granularidade.
+
+É compatível com o que está gravado: `apps.bin` é JSON com `#[serde(default)]`,
+então uma linha antiga sem `scopes` lê como lista vazia. A migração é a mesma
+tabela do §10.1, aplicada por linha.
+
+### 10.4 Sobre o `/global`
+
+Entendi o que você quer: poder dizer "esta permissão vale para todas", em vez
+de repetir conexão a conexão. **Recomendo que não exista como liberação.**
+
+O motivo é concreto: uma liberação global alcança as conexões que ainda não
+existem. O aplicativo cria uma conexão por `connections.organize` — ou a pessoa
+cria uma amanhã — e ela já nasce liberada, sem ninguém ter decidido isso. É o
+§14 pela porta dos fundos.
+
+O que o global **já é**, e que resolve o mesmo incômodo: o escopo em si. O
+escopo é a parte global, a linha da conexão é a parte específica, e liberar
+continua sendo um gesto por conexão. Se a repetição incomodar na prática, a
+tela pode oferecer "aplicar a estas N conexões" como atalho de preenchimento —
+que grava N linhas e não uma regra que pega o futuro.
 
 ## 11. Por que upload e download **não** passam a perguntar sempre
 
