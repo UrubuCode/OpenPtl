@@ -1,5 +1,6 @@
 mod agent_blocks;
 mod applications_flow;
+mod applications_install;
 mod applications_list;
 mod bridge;
 mod browser_flow;

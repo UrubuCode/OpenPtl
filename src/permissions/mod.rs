@@ -93,6 +93,19 @@ impl Group {
             Group::Passkeys => "Passkeys",
         }
     }
+
+    /// Stable text for a callback to carry. The heading is translated, so
+    /// it must never be what crosses a boundary.
+    pub fn id(self) -> &'static str {
+        match self {
+            Group::Vaults => "vaults",
+            Group::Connections => "connections",
+            Group::Ssh => "ssh",
+            Group::Sftp => "sftp",
+            Group::Websites => "websites",
+            Group::Passkeys => "passkeys",
+        }
+    }
 }
 
 /// What a scope can be narrowed by, one instance at a time.
@@ -245,4 +258,48 @@ pub fn touches_a_connection(scopes: &[String]) -> bool {
             .map(|scope| scope.per == Per::Connection)
             .unwrap_or(false)
     })
+}
+
+/// Every scope under one heading, by the heading's stable id.
+///
+/// Used by the "full access" switch, which ticks the leaves that exist
+/// TODAY. It is not a way to hold the parent: a leaf added by a later
+/// version arrives off, which is the whole reason only leaves are ids.
+pub fn in_group(id: &str) -> Vec<&'static str> {
+    CATALOGUE
+        .iter()
+        .filter(|scope| scope.group.id() == id)
+        .map(|scope| scope.id)
+        .collect()
+}
+
+#[cfg(test)]
+mod group_tests {
+    use super::*;
+
+    #[test]
+    fn every_group_id_is_unique_and_reaches_its_scopes() {
+        let mut seen = std::collections::BTreeSet::new();
+        for scope in CATALOGUE {
+            let id = scope.group.id();
+            seen.insert(id);
+            assert!(
+                in_group(id).contains(&scope.id),
+                "{} is not listed under {id}",
+                scope.id,
+            );
+        }
+        for id in seen {
+            assert!(!in_group(id).is_empty(), "{id} has no scopes");
+        }
+    }
+
+    /// The switch must not become a way to hold the parent. Granting a
+    /// whole group is granting the leaves, so a leaf added later is off.
+    #[test]
+    fn a_group_is_its_leaves_and_not_an_id_of_its_own() {
+        for id in ["vaults", "connections", "ssh", "sftp"] {
+            assert!(find(id).is_none(), "{id} must not be a grantable scope");
+        }
+    }
 }

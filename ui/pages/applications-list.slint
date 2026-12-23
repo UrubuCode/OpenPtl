@@ -5,6 +5,7 @@ import { ApplicationsStore } from "../state/applications.slint";
 import { ToolNew, ToolAction, ActionTone } from "../components/tool-action.slint";
 import { UiCard } from "../components/card.slint";
 import { UiIcon, Icons } from "../components/icon.slint";
+import { UiToggle } from "../components/toggle.slint";
 import { UiSearchField } from "../components/search-field.slint";
 import { PageToolbar, ToolbarSpacer, PageBody } from "../patterns/page-toolbar.slint";
 import { CardGrid, CardRow } from "../patterns/card-grid.slint";
@@ -36,6 +37,7 @@ global KindMark {
 component ApplicationCard inherits UiCard {
     in property <ApplicationRow> data;
     callback edit-requested(string);
+    callback enabled-toggled(string, bool);
     callback forget-requested(ApplicationRow);
 
     interactive: true;
@@ -116,6 +118,20 @@ component ApplicationCard inherits UiCard {
                 font-size: Type.caption;
                 color: Theme.text-muted;
                 overflow: elide;
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+
+            // On and off without forgetting it, from the card: turning the
+            // bridge off for an hour is a thing people do often, and making
+            // them open the editor for it is how a switch goes unused.
+            UiToggle {
+                checked: root.data.enabled;
+                enabled: root.data.can-toggle;
+                toggled => { root.enabled-toggled(root.data.key, !root.data.enabled); }
             }
         }
 
@@ -206,6 +222,7 @@ export component ApplicationsList inherits VerticalLayout {
                     width: grid.column;
                     data: cell;
                     edit-requested(key) => { ApplicationsStore.edit-requested(key); }
+                    enabled-toggled(key, on) => { ApplicationsStore.enabled-toggled(key, on); }
                     forget-requested(app) => { ApplicationsStore.forget-requested(app.key); }
                 }
             }

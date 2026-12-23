@@ -5,9 +5,9 @@ import { ApplicationsStore } from "../state/applications.slint";
 import { UiField } from "../components/field.slint";
 import { UiToggle } from "../components/toggle.slint";
 import { UiIcon, Icons } from "../components/icon.slint";
+import { ToolAction } from "../components/tool-action.slint";
 import { Drawer } from "../patterns/drawer.slint";
 import { TabBar } from "../patterns/tab-bar.slint";
-import { SettingsGroup } from "../patterns/setting-row.slint";
 import { SettingToggle } from "../patterns/setting-link.slint";
 
 /// One connection, with what this application may do on it.
@@ -146,10 +146,11 @@ export component ApplicationEditor inherits Drawer {
     /// it is worse than one that says why it cannot.
     property <bool> settled: ApplicationsStore.editing.paired;
 
-    UiField {
+    // The name is the person's to choose -- except for the built-in, which
+    // has one name because there is one of it. A field that accepts a name
+    // and has nowhere to keep it is worse than no field.
+    if !ApplicationsStore.editing.builtin: UiField {
         label: @tr("Name");
-        // The person names it. A program could send a name of its own, and
-        // it would send the real one's.
         placeholder: ApplicationsStore.editing.kind-label;
         value <=> ApplicationsStore.draft-label;
         accepted => {
@@ -157,6 +158,8 @@ export component ApplicationEditor inherits Drawer {
         }
     }
 
+    // Not a warning: the built-in is not broken, it just has not been
+    // registered with a client yet, and the tab beside this one is how.
     if !root.settled: HorizontalLayout {
         spacing: Theme.space-sm;
         UiIcon {
@@ -164,11 +167,13 @@ export component ApplicationEditor inherits Drawer {
             width: 14px;
             height: 14px;
             source: Icons.shield;
-            tint: Theme.warning;
+            tint: Theme.text-muted;
         }
         Text {
             horizontal-stretch: 1;
-            text: @tr("It has not connected yet, so there is no key to attach a permission to. Start it once: OpenPtl will ask you to confirm the key it presents, and then this screen can allow things.");
+            text: ApplicationsStore.editing.builtin
+                ? @tr("Install the MCP bridge in a client to configure it. Until it has run once there is no key, and a permission has nothing to attach to.")
+                : @tr("It has not connected yet, so there is no key to attach a permission to. Once it does, OpenPtl asks you to confirm the key it presents.");
             font-size: Type.caption;
             color: Theme.text-muted;
             wrap: word-wrap;
@@ -176,15 +181,48 @@ export component ApplicationEditor inherits Drawer {
     }
 
     tabs := TabBar {
-        tabs: [@tr("Permissions"), @tr("Connections")];
+        tabs: ApplicationsStore.installs.length > 0
+            ? [@tr("Permissions"), @tr("Connections"), @tr("Install")]
+            : [@tr("Permissions"), @tr("Connections")];
     }
 
     if tabs.current == 0: VerticalLayout {
         spacing: Theme.space-lg;
 
-        for group in ApplicationsStore.scope-groups: SettingsGroup {
-            label: group.label;
-            framed: false;
+        for group in ApplicationsStore.scope-groups: VerticalLayout {
+            spacing: Theme.space-xs;
+
+            // The heading carries its own switch. It ticks the leaves that
+            // exist TODAY and does not make the heading itself grantable:
+            // a permission added by a later version arrives off, which is
+            // the whole reason only leaves are ids.
+            HorizontalLayout {
+                spacing: Theme.space-sm;
+
+                Text {
+                    horizontal-stretch: 1;
+                    text: group.label;
+                    vertical-alignment: center;
+                    font-size: Type.caption;
+                    font-weight: Type.weight-semibold;
+                    color: Theme.text-muted;
+                }
+                Text {
+                    horizontal-stretch: 0;
+                    text: @tr("Full access");
+                    vertical-alignment: center;
+                    font-size: Type.caption;
+                    color: Theme.text-muted;
+                }
+                UiToggle {
+                    horizontal-stretch: 0;
+                    checked: group.all-held;
+                    enabled: root.settled;
+                    toggled => {
+                        ApplicationsStore.group-changed(root.key, group.id, !group.all-held);
+                    }
+                }
+            }
 
             for scope in group.scopes: SettingToggle {
                 title: scope.label;
@@ -202,7 +240,6 @@ export component ApplicationEditor inherits Drawer {
             }
         }
     }
-
     if tabs.current == 1: VerticalLayout {
         spacing: Theme.space-xs;
 
@@ -228,6 +265,61 @@ export component ApplicationEditor inherits Drawer {
                 ApplicationsStore.release-scope-changed(
                     root.key, release.connection-id, id, on,
                 );
+            }
+        }
+    }
+
+    // Registering the bridge with an AI client. Only the MCP kind gets this
+    // tab: the extension arrives by asking to be registered, so there is no
+    // command for the person to run.
+    if tabs.current == 2: VerticalLayout {
+        spacing: Theme.space-md;
+
+        Text {
+            text: @tr("Run this once so the client knows where OpenPtl is. After updating OpenPtl you may need to repeat it.");
+            font-size: Type.caption;
+            color: Theme.text-muted;
+            wrap: word-wrap;
+        }
+
+        for row in ApplicationsStore.installs: Rectangle {
+            height: entry.min-height;
+            border-radius: Theme.radius-md;
+            background: Theme.surface-inset;
+
+            entry := VerticalLayout {
+                padding: Theme.space-md;
+                spacing: Theme.space-xs;
+
+                HorizontalLayout {
+                    spacing: Theme.space-sm;
+                    Text {
+                        horizontal-stretch: 1;
+                        text: row.client;
+                        vertical-alignment: center;
+                        font-size: Type.body;
+                        font-weight: Type.weight-semibold;
+                        color: Theme.text-primary;
+                    }
+                    ToolAction {
+                        label: @tr("Copy");
+                        icon: Icons.paste;
+                        clicked => { ApplicationsStore.install-copied(row.command); }
+                    }
+                }
+                Text {
+                    text: row.hint;
+                    font-size: Type.caption;
+                    color: Theme.text-muted;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: row.command;
+                    font-size: Type.caption;
+                    font-family: Type.mono-family;
+                    color: Theme.text-secondary;
+                    wrap: word-wrap;
+                }
             }
         }
     }

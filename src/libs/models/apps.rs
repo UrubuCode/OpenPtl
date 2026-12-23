@@ -32,7 +32,7 @@ pub fn normalise_kind(kind: &str) -> &str {
 /// party you paired with — and on a local channel that is the most any
 /// operating system allows, because the process that opens the channel is
 /// always our own bridge.
-#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct App {
     /// The public key, in hex. The identity.
@@ -47,6 +47,36 @@ pub struct App {
     pub servers: Vec<AppServer>,
     pub paired_at: i64,
     pub last_seen_at: i64,
+    /// Turned off without being forgotten.
+    ///
+    /// `default = "yes"` and not the plain `bool` default: `#[serde(default)]`
+    /// on the struct would read every record written before this field as
+    /// DISABLED, and an update would silently switch off every application
+    /// the person had approved.
+    #[serde(default = "yes")]
+    pub enabled: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+/// Hand-written, and not derived: a derived one would make `enabled`
+/// false, so every `App::default()` in the code would build an
+/// application that is off before anyone decided that.
+impl Default for App {
+    fn default() -> Self {
+        App {
+            key: String::new(),
+            label: String::new(),
+            kind: String::new(),
+            scopes: Vec::new(),
+            servers: Vec::new(),
+            paired_at: 0,
+            last_seen_at: 0,
+            enabled: true,
+        }
+    }
 }
 
 /// A server released to an application, and how much of the grant it gets.
@@ -124,7 +154,10 @@ impl AppsPayload {
 impl App {
     /// The vault-wide ceiling, covering rule included.
     pub fn allows(&self, scope: &str) -> bool {
-        self.grant().reaches(scope)
+        // A switched-off application reaches nothing. Checked here, in the
+        // one place every route and every release goes through, so turning
+        // it off cannot be forgotten by a caller.
+        self.enabled && self.grant().reaches(scope)
     }
 
     fn grant(&self) -> Grant {

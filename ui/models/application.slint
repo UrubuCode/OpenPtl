@@ -22,6 +22,10 @@ export struct ApplicationRow {
     builtin: bool,
     /// It has a key the person approved. A built-in that never ran has not.
     paired: bool,
+    /// Switched on. A built-in that has not been installed is off and
+    /// cannot be switched: there is nothing on the other end yet.
+    enabled: bool,
+    can-toggle: bool,
 }
 
 /// A permission on the consent and edit screens.
@@ -74,6 +78,21 @@ export struct ReleaseRow {
 /// looks at the previous item to know whether to draw a heading, which is
 /// a loop pretending to be a fold.
 export struct ScopeGroupRow {
+    /// Stable id of the heading, for Rust to match on. The label is
+    /// translated and must never be what a callback carries.
+    id: string,
     label: string,
     scopes: [ScopeRow],
+    /// Every scope under this heading is held. Drives the group switch.
+    all-held: bool,
+}
+
+/// How to register the bridge with one AI client.
+export struct InstallRow {
+    /// Claude Code, Codex, Cursor, Gemini CLI, or the plain entry.
+    client: string,
+    /// Where it goes, or how to run it. One sentence.
+    hint: string,
+    /// What the button copies, verbatim.
+    command: string,
 }

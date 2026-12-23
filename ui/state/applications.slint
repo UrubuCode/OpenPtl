@@ -1,4 +1,4 @@
-import { ApplicationRow, ScopeRow, ScopeGroupRow, ReleaseRow } from "../models/application.slint";
+import { ApplicationRow, ScopeRow, ScopeGroupRow, ReleaseRow, InstallRow } from "../models/application.slint";
 
 export struct ApplicationGridRow {
     cells: [ApplicationRow],
@@ -76,6 +76,8 @@ export global ApplicationsStore {
     in property <[ScopeGroupRow]> scope-groups;
     /// Every connection in the vault, with what is released to it.
     in property <[ReleaseRow]> releases;
+    /// How to register the bridge, one row per AI client.
+    in property <[InstallRow]> installs;
 
     callback create-requested(kind: string);
     callback edit-requested(key: string);
@@ -86,4 +88,13 @@ export global ApplicationsStore {
     /// Narrowing one scope on one connection. Off means the row keeps the
     /// others and drops this one; the row can only ever take away.
     callback release-scope-changed(key: string, connection: string, scope: string, allowed: bool);
+    /// Every permission under one heading at once.
+    ///
+    /// It ticks the leaves that exist TODAY. It does not make the heading
+    /// grantable: a leaf added by a later version arrives off, which is
+    /// the whole reason only leaves are ids.
+    callback group-changed(key: string, group: string, held: bool);
+    callback install-copied(command: string);
+    /// On or off from the card, without forgetting the application.
+    callback enabled-toggled(key: string, on: bool);
 }

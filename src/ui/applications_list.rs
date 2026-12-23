@@ -128,6 +128,38 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
 
     let handle = window.as_weak();
     let facade = Arc::clone(&backend);
+    store.on_group_changed(move |key, group, held| {
+        let Some(window) = handle.upgrade() else {
+            return;
+        };
+        // The leaves that exist TODAY. Not the heading: a permission added
+        // by a later version has to arrive off, or an update would widen a
+        // grant nobody was asked about.
+        let leaves = permissions::in_group(group.as_str());
+        edit(&facade, key.as_str(), |app| {
+            app.scopes.retain(|id| !leaves.contains(&id.as_str()));
+            if held {
+                app.scopes.extend(leaves.iter().map(|id| id.to_string()));
+            }
+        });
+        open_editor(&window, &facade, key.as_str());
+        refresh(&window, &facade);
+    });
+
+    store.on_install_copied(|command| super::clipboard::copy(command.as_str()));
+
+    let handle = window.as_weak();
+    let facade = Arc::clone(&backend);
+    store.on_enabled_toggled(move |key, on| {
+        let Some(window) = handle.upgrade() else {
+            return;
+        };
+        edit(&facade, key.as_str(), |app| app.enabled = on);
+        refresh(&window, &facade);
+    });
+
+    let handle = window.as_weak();
+    let facade = Arc::clone(&backend);
     store.on_release_scope_changed(move |key, connection, scope, allowed| {
         let Some(window) = handle.upgrade() else {
             return;
@@ -210,6 +242,8 @@ fn builtin_placeholder() -> ApplicationRow {
         last_seen: SharedString::new(),
         builtin: true,
         paired: false,
+        enabled: false,
+        can_toggle: false,
     }
 }
 
@@ -224,6 +258,10 @@ fn to_row(app: &App) -> ApplicationRow {
         last_seen: SharedString::new(),
         builtin: kind == KIND_MCP,
         paired: !app.key.is_empty(),
+        enabled: app.enabled,
+        // Nothing to switch before there is a key: the record it would be
+        // written to does not exist yet.
+        can_toggle: !app.key.is_empty(),
     }
 }
 
@@ -285,6 +323,14 @@ fn open_editor(window: &AppWindow, backend: &Backend, key: &str) {
     store.set_draft_label(label_of(&app).into());
     store.set_scope_groups(ModelRc::new(VecModel::from(scope_groups(&app))));
     store.set_releases(ModelRc::new(VecModel::from(release_rows(backend, &app))));
+    // Only the bridge gets install rows: the extension arrives by asking
+    // to be registered, so there is no command for the person to run.
+    let installs = if normalise_kind(&app.kind) == KIND_MCP {
+        super::applications_install::rows()
+    } else {
+        Vec::new()
+    };
+    store.set_installs(ModelRc::new(VecModel::from(installs)));
     store.set_editor_open(true);
 }
 
@@ -446,17 +492,23 @@ fn edit(backend: &Backend, key: &str, change: impl FnOnce(&mut App)) {
 /// previous item to decide whether to draw a heading is a fold pretending
 /// to be a loop, and it reads worse every time someone adds a scope.
 fn scope_groups(app: &App) -> Vec<ScopeGroupRow> {
-    let mut groups: Vec<(SharedString, Vec<ScopeRow>)> = Vec::new();
-    for scope in scope_rows(app) {
+    let mut groups: Vec<(SharedString, SharedString, Vec<ScopeRow>)> = Vec::new();
+    for (catalogued, scope) in permissions::CATALOGUE.iter().zip(scope_rows(app)) {
+        let id: SharedString = catalogued.group.id().into();
         let heading = scope.group.clone();
         match groups.last_mut() {
-            Some((label, scopes)) if *label == heading => scopes.push(scope),
-            _ => groups.push((heading, vec![scope])),
+            Some((known, _, scopes)) if *known == id => scopes.push(scope),
+            _ => groups.push((id, heading, vec![scope])),
         }
     }
     groups
         .into_iter()
-        .map(|(label, scopes)| ScopeGroupRow {
+        .map(|(id, label, scopes)| ScopeGroupRow {
+            // Covered counts as held here: a switch that stayed off while
+            // every line under it read as allowed would be the screen
+            // contradicting itself.
+            all_held: scopes.iter().all(|scope| scope.held || scope.covered),
+            id,
             label,
             scopes: ModelRc::new(VecModel::from(scopes)),
         })
