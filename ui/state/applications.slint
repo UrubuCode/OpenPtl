@@ -1,4 +1,5 @@
 import { ApplicationRow, ScopeRow, ScopeGroupRow, ReleaseRow, InstallRow } from "../models/application.slint";
+import { SelectOption } from "../models/select-option.slint";
 
 export struct ApplicationGridRow {
     cells: [ApplicationRow],
@@ -78,6 +79,10 @@ export global ApplicationsStore {
     in property <[ReleaseRow]> releases;
     /// How to register the bridge, one row per AI client.
     in property <[InstallRow]> installs;
+    /// Hours the grant lasts; "0" is permanent. The picker and the row.
+    in property <string> window-hours;
+    in property <string> window-label;
+    in property <[SelectOption]> window-options;
 
     callback create-requested(kind: string);
     callback edit-requested(key: string);
@@ -97,4 +102,6 @@ export global ApplicationsStore {
     callback install-copied(command: string);
     /// On or off from the card, without forgetting the application.
     callback enabled-toggled(key: string, on: bool);
+    /// How long this application may keep asking. Hours, "0" forever.
+    callback window-chosen(key: string, hours: string);
 }

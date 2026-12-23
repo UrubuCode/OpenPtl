@@ -26,6 +26,12 @@ export struct ApplicationRow {
     /// cannot be switched: there is nothing on the other end yet.
     enabled: bool,
     can-toggle: bool,
+    /// "lapses in 47 min", or empty when it never does. Assembled in
+    /// Rust: a card must not do arithmetic a grid would repeat.
+    window-left: string,
+    /// The grant has run out. Shown apart from off, because the person
+    /// turned one off and the clock did the other.
+    lapsed: bool,
 }
 
 /// A permission on the consent and edit screens.

@@ -47,6 +47,14 @@ pub struct App {
     pub servers: Vec<AppServer>,
     pub paired_at: i64,
     pub last_seen_at: i64,
+    /// When the grant stops working, in epoch seconds. `0` is forever.
+    ///
+    /// The default is a WINDOW and not forever, because an application
+    /// that may ask at any hour of any day is one nobody is watching. It
+    /// bounds both sides of the same thing: what it may reach, and for how
+    /// long it may keep asking.
+    #[serde(default)]
+    pub allowed_until: i64,
     /// Turned off without being forgotten.
     ///
     /// `default = "yes"` and not the plain `bool` default: `#[serde(default)]`
@@ -74,6 +82,7 @@ impl Default for App {
             servers: Vec::new(),
             paired_at: 0,
             last_seen_at: 0,
+            allowed_until: 0,
             enabled: true,
         }
     }
@@ -152,12 +161,30 @@ impl AppsPayload {
 }
 
 impl App {
-    /// The vault-wide ceiling, covering rule included.
+    /// The vault-wide ceiling, covering rule included, at this moment.
     pub fn allows(&self, scope: &str) -> bool {
-        // A switched-off application reaches nothing. Checked here, in the
-        // one place every route and every release goes through, so turning
-        // it off cannot be forgotten by a caller.
-        self.enabled && self.grant().reaches(scope)
+        self.allows_at(chrono::Utc::now().timestamp(), scope)
+    }
+
+    /// The same question against a given moment.
+    ///
+    /// Separated so a test can state what happens at the edge of the
+    /// window without sleeping, and so the clock is read in exactly one
+    /// place.
+    pub fn allows_at(&self, now: i64, scope: &str) -> bool {
+        // A switched-off or lapsed application reaches nothing. Checked
+        // here, in the one place every route and every release goes
+        // through, so neither can be forgotten by a caller.
+        self.active_at(now) && self.grant().reaches(scope)
+    }
+
+    /// Switched on, and still inside its window.
+    pub fn active_at(&self, now: i64) -> bool {
+        self.enabled && (self.allowed_until == 0 || now < self.allowed_until)
+    }
+
+    pub fn active(&self) -> bool {
+        self.active_at(chrono::Utc::now().timestamp())
     }
 
     fn grant(&self) -> Grant {
@@ -317,5 +344,62 @@ mod tests {
             !pinned.still_matches("10.0.0.1", 22, "deploy"),
             "another user"
         );
+    }
+}
+
+#[cfg(test)]
+mod window_tests {
+    use super::*;
+    use crate::permissions::SSH_EXEC;
+
+    fn granted(allowed_until: i64) -> App {
+        App {
+            key: "ab12".into(),
+            scopes: vec![SSH_EXEC.into()],
+            allowed_until,
+            ..App::default()
+        }
+    }
+
+    /// Zero is forever, and it has to be: every record written before the
+    /// field existed has zero in it, and reading those as "expired in 1970"
+    /// would revoke every grant on the machine at once.
+    #[test]
+    fn a_grant_with_no_window_never_lapses() {
+        let app = granted(0);
+        assert!(app.allows_at(0, SSH_EXEC));
+        assert!(app.allows_at(i64::MAX, SSH_EXEC));
+    }
+
+    #[test]
+    fn a_grant_stops_at_the_end_of_its_window() {
+        let app = granted(1_000);
+        assert!(app.allows_at(999, SSH_EXEC));
+        assert!(!app.allows_at(1_000, SSH_EXEC), "the edge is already out");
+        assert!(!app.allows_at(1_001, SSH_EXEC));
+    }
+
+    /// The window bounds the release too, not only the scope: otherwise a
+    /// lapsed application would still be able to open a connection.
+    #[test]
+    fn a_lapsed_grant_releases_no_connection() {
+        // A real timestamp, because `may` reads the real clock: there is
+        // no `may_at`, and a window in the past would make the first half
+        // of this test pass for the wrong reason.
+        let mut app = granted(i64::MAX);
+        app.servers = vec![AppServer {
+            connection_id: "c1".into(),
+            ..AppServer::default()
+        }];
+        assert!(app.may("c1", SSH_EXEC), "inside the window");
+        app.allowed_until = 1;
+        assert!(!app.may("c1", SSH_EXEC), "outside it");
+    }
+
+    #[test]
+    fn switched_off_beats_a_window_that_is_still_open() {
+        let mut app = granted(i64::MAX);
+        app.enabled = false;
+        assert!(!app.allows_at(0, SSH_EXEC));
     }
 }

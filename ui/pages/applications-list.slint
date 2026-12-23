@@ -104,6 +104,16 @@ component ApplicationCard inherits UiCard {
                 // An application that has never proved a key is a name with
                 // nothing behind it. The list says so rather than showing
                 // it as though it were ready.
+                // The clock, not the switch: the person turned one off and
+                // time ran out on the other, and telling them apart is how
+                // someone knows whether to re-allow or just switch it on.
+                if root.data.lapsed: Text {
+                    horizontal-stretch: 0;
+                    vertical-alignment: center;
+                    text: @tr("lapsed");
+                    font-size: Type.caption;
+                    color: Theme.warning;
+                }
                 if !root.data.paired: Text {
                     horizontal-stretch: 0;
                     vertical-alignment: center;
@@ -114,7 +124,7 @@ component ApplicationCard inherits UiCard {
             }
             Text {
                 text: root.data.summary
-                    + (root.data.last-seen != "" ? "  ·  " + root.data.last-seen : "");
+                    + (root.data.window-left != "" ? "  ·  " + root.data.window-left : "");
                 font-size: Type.caption;
                 color: Theme.text-muted;
                 overflow: elide;

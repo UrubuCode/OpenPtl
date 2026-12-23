@@ -13,9 +13,11 @@ use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 use super::{
     connections_flow, AppWindow, ApplicationGridRow, ApplicationRow, ApplicationsStore, ReleaseRow,
-    ReleaseScope, ScopeGroupRow, ScopeRow,
+    ReleaseScope, ScopeGroupRow, ScopeRow, SelectOption,
 };
 use crate::backend::Backend;
+use chrono::Utc;
+
 use crate::lang::{tr, tr_n};
 use crate::libs::models::{normalise_kind, App, AppServer, Pinned, KIND_BROWSER, KIND_MCP};
 use crate::permissions::{self, Grant, Per};
@@ -160,6 +162,27 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
 
     let handle = window.as_weak();
     let facade = Arc::clone(&backend);
+    store.on_window_chosen(move |key, hours| {
+        let Some(window) = handle.upgrade() else {
+            return;
+        };
+        let hours: i64 = hours.parse().unwrap_or(1);
+        edit(&facade, key.as_str(), |app| {
+            // Counted from NOW and not from when it was first allowed:
+            // choosing "3 hours" means three hours from the moment the
+            // person chose it, which is the only reading that matches
+            // what the words say.
+            app.allowed_until = if hours == 0 {
+                0
+            } else {
+                Utc::now().timestamp() + hours * 3600
+            };
+        });
+        open_editor(&window, &facade, key.as_str());
+        refresh(&window, &facade);
+    });
+    let handle = window.as_weak();
+    let facade = Arc::clone(&backend);
     store.on_release_scope_changed(move |key, connection, scope, allowed| {
         let Some(window) = handle.upgrade() else {
             return;
@@ -243,6 +266,8 @@ fn builtin_placeholder() -> ApplicationRow {
         builtin: true,
         paired: false,
         enabled: false,
+        window_left: SharedString::new(),
+        lapsed: false,
         can_toggle: false,
     }
 }
@@ -258,7 +283,9 @@ fn to_row(app: &App) -> ApplicationRow {
         last_seen: SharedString::new(),
         builtin: kind == KIND_MCP,
         paired: !app.key.is_empty(),
-        enabled: app.enabled,
+        enabled: app.enabled && app.active(),
+        window_left: window_left(app).into(),
+        lapsed: !app.key.is_empty() && app.enabled && !app.active(),
         // Nothing to switch before there is a key: the record it would be
         // written to does not exist yet.
         can_toggle: !app.key.is_empty(),
@@ -331,6 +358,9 @@ fn open_editor(window: &AppWindow, backend: &Backend, key: &str) {
         Vec::new()
     };
     store.set_installs(ModelRc::new(VecModel::from(installs)));
+    store.set_window_options(ModelRc::new(VecModel::from(window_options())));
+    store.set_window_hours(window_hours(&app).into());
+    store.set_window_label(window_label(&app).into());
     store.set_editor_open(true);
 }
 
@@ -513,4 +543,71 @@ fn scope_groups(app: &App) -> Vec<ScopeGroupRow> {
             scopes: ModelRc::new(VecModel::from(scopes)),
         })
         .collect()
+}
+
+/// How long a grant may last, in hours. `0` is forever.
+///
+/// An hour is the default and forever is last and marked, because the
+/// shape of the list is itself the recommendation: whoever opens it sees
+/// the short windows first and has to go past all of them to reach the
+/// one that never ends.
+const WINDOWS: &[(&str, &str)] = &[
+    ("1", "1 hour"),
+    ("3", "3 hours"),
+    ("6", "6 hours"),
+    ("9", "9 hours"),
+    ("12", "12 hours"),
+    ("24", "24 hours"),
+    ("0", "Permanent (not recommended)"),
+];
+
+fn window_options() -> Vec<SelectOption> {
+    WINDOWS
+        .iter()
+        .map(|(hours, label)| SelectOption {
+            id: (*hours).into(),
+            label: tr(label).into(),
+        })
+        .collect()
+}
+
+/// The hours an app's window is set to, as the picker's current value.
+fn window_hours(app: &App) -> String {
+    if app.allowed_until == 0 {
+        return "0".to_string();
+    }
+    let left = app.allowed_until - Utc::now().timestamp();
+    // Rounded UP: a window set to an hour reads as an hour for the whole
+    // hour, instead of dropping to the next option a second later.
+    let hours = (left.max(0) as f64 / 3600.0).ceil() as i64;
+    WINDOWS
+        .iter()
+        .map(|(hours, _)| *hours)
+        .find(|option| option.parse::<i64>().unwrap_or(0) >= hours && *option != "0")
+        .unwrap_or("24")
+        .to_string()
+}
+
+fn window_label(app: &App) -> String {
+    let current = window_hours(app);
+    WINDOWS
+        .iter()
+        .find(|(hours, _)| *hours == current)
+        .map(|(_, label)| tr(label))
+        .unwrap_or_default()
+}
+
+/// "lapses in 47 min", or empty when it never does.
+fn window_left(app: &App) -> String {
+    if app.allowed_until == 0 || app.key.is_empty() {
+        return String::new();
+    }
+    let left = app.allowed_until - Utc::now().timestamp();
+    if left <= 0 {
+        return tr("lapsed");
+    }
+    if left < 3600 {
+        return tr_n("lapses in {n} min", "lapses in {n} min", left / 60);
+    }
+    tr_n("lapses in {n} h", "lapses in {n} h", left / 3600)
 }

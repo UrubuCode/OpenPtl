@@ -120,8 +120,17 @@ fn check(window: &AppWindow, backend: &Backend, seen: &mut Seen) {
     }
     if store.get_question().id != question.id {
         if question.kind != AppAsk::None {
-            // The user is looking at the AI, not at this window.
+            // Bring the window out and put it in front. Flashing the
+            // taskbar alone was not enough: the person is looking at the
+            // AI client, the question is HERE, and a request that waits
+            // behind another window reads to them as the bridge hanging.
+            window.show().ok();
             window.window().with_winit_window(|window| {
+                window.set_minimized(false);
+                window.focus_window();
+                // Kept as well: if the system refuses the focus -- and
+                // Windows does refuse it to a process without the
+                // foreground -- the taskbar is what is left to notice.
                 window.request_user_attention(Some(UserAttentionType::Critical));
             });
         }

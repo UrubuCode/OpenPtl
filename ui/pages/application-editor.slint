@@ -3,6 +3,7 @@ import { Type } from "../theme/typography.slint";
 import { ReleaseRow } from "../models/application.slint";
 import { ApplicationsStore } from "../state/applications.slint";
 import { UiField } from "../components/field.slint";
+import { UiSelect } from "../components/select.slint";
 import { UiToggle } from "../components/toggle.slint";
 import { UiIcon, Icons } from "../components/icon.slint";
 import { ToolAction } from "../components/tool-action.slint";
@@ -178,6 +179,18 @@ export component ApplicationEditor inherits Drawer {
             color: Theme.text-muted;
             wrap: word-wrap;
         }
+    }
+
+    // How long it may keep asking. An hour by default and not forever:
+    // an application that may ask at any hour of any day is one nobody is
+    // watching, and the window bounds both sides of the same thing --
+    // what it reaches, and for how long.
+    UiSelect {
+        label: @tr("Allow for");
+        options: ApplicationsStore.window-options;
+        current: ApplicationsStore.window-hours;
+        current-label: ApplicationsStore.window-label;
+        selected(hours) => { ApplicationsStore.window-chosen(root.key, hours); }
     }
 
     tabs := TabBar {
