@@ -142,10 +142,17 @@ export component ApplicationEditor inherits Drawer {
     dismissed => { ApplicationsStore.editor-open = false; }
 
     property <string> key: ApplicationsStore.editing.key;
-    /// Nothing can be allowed before a key is proved: there would be
-    /// nowhere to write it, and a screen that accepted the change and lost
-    /// it is worse than one that says why it cannot.
-    property <bool> settled: ApplicationsStore.editing.paired;
+    /// Whether there is a row to write to at all.
+    ///
+    /// This used to be `paired`, from when a grant had nowhere to go
+    /// before a key was proved. Enrolment changed that: opening a code
+    /// already writes a row, and spending the code carries that row's
+    /// scopes and releases onto the proved key. So deciding beforehand
+    /// is now both possible and the sensible order -- tick what it may
+    /// do, then hand over the command. Keeping the lock meant the person
+    /// could prepare nothing, and after connecting had to come back and
+    /// do all of it anyway.
+    property <bool> settled: ApplicationsStore.editing.key != "";
 
     // The name is the person's to choose -- except for the built-in, which
     // has one name because there is one of it. A field that accepts a name

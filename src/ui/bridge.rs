@@ -246,6 +246,12 @@ pub fn after_unlock(window: &AppWindow, backend: &Backend, status: VaultStatus) 
     site_logins_flow::refresh(window, backend);
     browser_flow::refresh(window, backend);
     applications_flow::refresh(window, backend);
+    // The list itself, which lives in `apps.bin` and so can only be read
+    // once there is a key. Without this line it stayed as `bind` left it
+    // at startup -- empty, because the vault was locked then -- so a
+    // bridge that had enrolled still showed as never connected, and the
+    // row the editor opened was the stale one.
+    applications_list::refresh(window, backend);
     sync_flow::refresh_auto_sync(window, backend);
     apply_startup_link(window);
 }
