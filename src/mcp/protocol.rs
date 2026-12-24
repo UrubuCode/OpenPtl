@@ -26,7 +26,7 @@ pub fn error(id: &Value, code: i64, message: &str) -> Value {
     json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message } })
 }
 
-/// A refusal is also a tool result: the AI needs to read the reason.
+/// A refusal is also a result: the AI needs to read the reason.
 pub fn tool_result(outcome: Result<String, String>) -> Value {
     let failed = outcome.is_err();
     let (Ok(text) | Err(text)) = outcome;
@@ -139,10 +139,30 @@ fn server_tools() -> Vec<Value> {
             "annotations": { "readOnlyHint": true },
         }),
         json!({
+            "name": "copy_file",
+            "description": "Copies a file straight from one connection to another. The bytes go \
+                            through OpenPtl and never through you, so size costs you nothing and \
+                            nothing can be mistyped: the answer carries the byte count and the \
+                            SHA-256 of what landed. Prefer this over read_file plus write_file \
+                            whenever both ends are connections. Needs connections.sftp.read on \
+                            `from` and connections.sftp.write on `to`.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "from": { "type": "string", "description": "Connection id to read from." },
+                    "from_path": { "type": "string", "description": "Absolute path on `from`." },
+                    "to": { "type": "string", "description": "Connection id to write to." },
+                    "to_path": { "type": "string", "description": "Absolute path on `to`." },
+                },
+                "required": ["from", "from_path", "to", "to_path"],
+            },
+        }),
+        json!({
             "name": "read_file",
             "description": "Reads up to 32 KiB from `offset`, base64 in `data`. For a bigger \
-                            file, call again with the next offset until `eof` is true. Needs \
-                            connections.sftp.read.",
+                            file, call again with the next offset until `eof` is true. To move a \
+                            file to another connection use copy_file instead: this way every \
+                            byte crosses your context twice. Needs connections.sftp.read.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -249,6 +269,13 @@ pub fn to_app(tool: &str, arguments: &Value) -> Option<Value> {
         }),
         "disconnect" => json!({ "kind": "disconnect", "connection": arguments["connection"] }),
         "request_access" => json!({ "kind": "ask_access", "scopes": arguments["scopes"] }),
+        "copy_file" => json!({
+            "kind": "copy",
+            "from": arguments["from"],
+            "from_path": arguments["from_path"],
+            "to": arguments["to"],
+            "to_path": arguments["to_path"],
+        }),
         "list_files" => files(arguments, json!({ "action": "list" })),
         "stat_file" => files(arguments, json!({ "action": "stat" })),
         "read_file" => files(
@@ -350,6 +377,12 @@ pub fn to_text(tool: &str, data: &Value) -> String {
             data["mode"].as_u64().unwrap_or(0),
             data["modified"].as_i64().unwrap_or(0),
         ),
+        "copy_file" => format!(
+            "Copied {} bytes to {}.\nsha256 {}",
+            data["bytes"].as_u64().unwrap_or(0),
+            text(&data["to"]),
+            text(&data["sha256"]),
+        ),
         "read_file" => format!(
             "base64 from byte {}{}:\n{}",
             data["offset"].as_u64().unwrap_or(0),
@@ -418,55 +451,5 @@ fn files(arguments: &Value, action: Value) -> Value {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Every tool that returns something has to render it.
-    ///
-    /// `stat_file` had no arm, so it fell through to "Done." and threw
-    /// away the four things it promises. The verbs left out here report
-    /// nothing by design -- they did a thing or they refused -- and for
-    /// those "Done." is the honest answer.
-    #[test]
-    fn a_tool_that_answers_with_data_never_renders_as_done() {
-        let answers = [
-            (
-                "stat_file",
-                json!({ "path": "/a", "kind": "file", "size": 10550 }),
-            ),
-            (
-                "list_files",
-                json!({ "entries": [{ "kind": "file", "name": "a", "size": 1 }] }),
-            ),
-            ("read_file", json!({ "offset": 0, "data": "QQ==" })),
-            (
-                "write_file",
-                json!({ "written": 7, "done": true, "path": "/a" }),
-            ),
-            ("connect", json!({ "connection": "c1" })),
-            ("execute", json!({ "result": "ok" })),
-        ];
-        for (tool, data) in answers {
-            let text = to_text(tool, &data);
-            assert_ne!(text, "Done.", "{tool} threw its answer away");
-            assert!(!text.is_empty(), "{tool} rendered nothing");
-        }
-    }
-
-    /// The details, not just "not Done.".
-    #[test]
-    fn stat_file_reports_the_size_the_kind_and_the_mode() {
-        let data = json!({
-            "path": "/var/www/theme.php",
-            "kind": "file",
-            "size": 10550,
-            "mode": 0o644,
-            "modified": 1_766_000_000,
-        });
-        let text = to_text("stat_file", &data);
-        assert!(text.contains("10550"), "no size: {text}");
-        assert!(text.contains("file"), "no kind: {text}");
-        assert!(text.contains("644"), "no mode: {text}");
-        assert!(text.contains("/var/www/theme.php"), "no path: {text}");
-    }
-}
+#[path = "protocol_tests.rs"]
+mod tests;

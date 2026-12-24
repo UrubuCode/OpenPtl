@@ -164,10 +164,11 @@ async fn the_greeting_the_tools_and_the_errors_follow_the_standard() {
         "read_file",
         "write_file",
         "set_permissions",
+        "copy_file",
     ] {
         assert!(names.contains(&tool), "falta {tool}: {names:?}");
     }
-    assert_eq!(names.len(), 22);
+    assert_eq!(names.len(), 23);
     for name in &names {
         assert!(protocol::to_app(name, &json!({})).is_some(), "{name}");
     }

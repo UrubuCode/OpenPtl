@@ -93,6 +93,13 @@ pub(super) enum Request {
         #[serde(flatten)]
         action: FileAction,
     },
+    /// Server to server, with the bytes never reaching the caller.
+    Copy {
+        from: String,
+        from_path: String,
+        to: String,
+        to_path: String,
+    },
     AskAccess {
         scopes: Vec<String>,
     },
@@ -168,6 +175,15 @@ impl AgentLink {
             Request::ImportTermius => self.import_termius(client, call).await,
             Request::Files { connection, action } => {
                 self.files(client, &connection, action, call).await
+            }
+            Request::Copy {
+                from,
+                from_path,
+                to,
+                to_path,
+            } => {
+                self.copy_between(client, &from, &from_path, &to, &to_path, call)
+                    .await
             }
             Request::AskAccess { scopes } => self.ask_access(client, scopes, call).await,
         }

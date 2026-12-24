@@ -245,6 +245,47 @@ fn run(connection: &str, command: &str) -> Value {
     json!({ "kind": "execute", "connection": connection, "command": command })
 }
 
+/// Copying with one connection on both ends is refused before anything
+/// is opened.
+///
+/// Not a nicety: `copy_between` holds `busy` on both ends for the whole
+/// transfer, so one connection twice would wait on a lock it is already
+/// holding. And the person has better tools for it -- `rename_path`, or
+/// `cp` -- so the refusal says which.
+#[tokio::test]
+async fn copying_within_one_connection_is_refused_and_says_what_to_use() {
+    let world = World::new(AgentMode::Free).await;
+    let (mut bridge, id) = world.connected().await;
+    let answer = bridge
+        .ask(json!({
+            "kind": "copy",
+            "from": id,
+            "from_path": "/tmp/a",
+            "to": id,
+            "to_path": "/tmp/b",
+        }))
+        .await;
+    refused(&answer, "rename_path");
+    assert!(world.server.commands().is_empty(), "it reached the server");
+}
+
+/// A copy needs BOTH ends open, and says so before touching either.
+#[tokio::test]
+async fn copying_to_a_connection_that_is_not_open_is_refused() {
+    let world = World::new(AgentMode::Free).await;
+    let (mut bridge, id) = world.connected().await;
+    let answer = bridge
+        .ask(json!({
+            "kind": "copy",
+            "from": id,
+            "from_path": "/tmp/a",
+            "to": "nao-existe",
+            "to_path": "/tmp/b",
+        }))
+        .await;
+    refused(&answer, "does not exist");
+}
+
 #[track_caller]
 fn refused(answer: &Value, reason: &str) {
     let text = answer["error"].as_str().unwrap_or_default();

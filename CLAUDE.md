@@ -324,6 +324,22 @@ It holds no vault: every request goes through `openptl-native-host` (`src/bin/`)
 
 **A connection always has a screen.** Each one gets a read-only terminal block (`BlockKind::Agent`) that opens by itself and shows commands and output live. `ui/agent_blocks.rs` cuts any connection whose block, tab or window was closed, so an AI is never connected out of sight. Escape sequences are stripped from that output: they could rewrite what the user is checking. These blocks are drawn by the same `Surface` as a normal session, from a `Screen` that `backend/agent/screens.rs` reads off its own `Emulator` (no cursor), and read `SessionStore.terminal-frames` by session id. Nothing is wired for keys or gestures there, in the workspace or in a detached window.
 
+**Moving a file between two servers never passes through the application.**
+`backend/agent/transfer.rs` streams one connection's SFTP into another's and
+answers with the byte count and a SHA-256 of what landed. `read_file` plus
+`write_file` also work, but they carry base64 in 32 KiB pieces, so every byte
+enters the caller's context on the way out and leaves it again on the way in —
+an 88 KB dump costs around 270 thousand tokens and has to be retyped without a
+slip, which only the hash at the end catches. The alternative people reach for
+is worse: a temporary key in the source server's `authorized_keys` and `scp`,
+which changes access configuration on a live server to make up for a missing
+verb. Both ends are checked separately, read on the source and write on the
+destination, each against that connection's own row; there is **no new scope**,
+because the two existing ones already say exactly this. One question names both
+servers, and the bytes land through a part file with the account's umask, never
+executable. The byte path has no automated test: the test SSH server has no
+SFTP subsystem, so nothing in the suite exercises any SFTP verb end to end.
+
 **Organizing the vault is a separate permission**, in `agent_manage.bin`, off by default. With it the AI sees name, address and user of every connection and may create, edit, move, delete, clear and import from Termius (`backend/agent/manage.rs`), never a secret. Every change is confirmed with the exact list; the proposal is computed again after the yes and must be identical. Changing address, port or user drops that server's release, otherwise the AI could point a saved password at another host.
 
 Commands and output never go to the journal; they stay in memory for the AI page until the vault locks. `visible_command` in `ui/agent_flow.rs` spells out newlines, bidi and invisible characters so nobody approves a line they cannot see.

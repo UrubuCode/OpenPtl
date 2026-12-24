@@ -19,6 +19,7 @@ mod screens;
 mod server;
 #[cfg(test)]
 mod tests;
+mod transfer;
 mod uploads;
 mod visible;
 
