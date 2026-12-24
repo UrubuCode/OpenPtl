@@ -299,6 +299,33 @@ mod tests {
     /// switch they just flicked going back on its own with no message --
     /// and it is how a connection released on the screen never reached
     /// the AI.
+    /// Saving anything else must not unregister every application.
+    ///
+    /// `persist` ends by deleting the item files whose record is gone,
+    /// and it used to decide that from a hand-kept list of names that
+    /// `apps.bin` was not on. So saving a connection -- or a keychain
+    /// entry, or a setting -- emptied the application list, and every
+    /// bridge stopped being recognised: a failure with no error
+    /// anywhere and no visible cause from the window.
+    #[test]
+    fn saving_a_connection_does_not_unregister_the_applications() {
+        let (_dir, mut vault) = open_vault();
+        vault.app_save(app("chave-da-ponte")).expect("register");
+
+        let profile = crate::libs::models::ConnectionProfile {
+            id: uuid::Uuid::new_v4().to_string(),
+            name: "Servidor".into(),
+            host: "10.0.0.9".into(),
+            ..Default::default()
+        };
+        vault.connection_save(profile).expect("save a connection");
+
+        assert!(
+            vault.apps().expect("apps").find("chave-da-ponte").is_some(),
+            "saving a connection unregistered the application"
+        );
+    }
+
     #[test]
     fn a_release_is_kept_even_with_no_scope_to_use_it() {
         let (_dir, mut vault) = open_vault();

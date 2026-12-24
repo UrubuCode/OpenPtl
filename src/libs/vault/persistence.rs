@@ -160,6 +160,25 @@ impl VaultManager {
         self.capture_mutations()
     }
 
+    /// Remove the item files whose record is gone.
+    ///
+    /// **Only files named after a UUID.** `expected` holds exactly
+    /// `<id>.bin` for each connection and keychain entry, so those are
+    /// the only files this is entitled to judge; every other `.bin` in
+    /// the directory is a named domain file belonging to somebody else,
+    /// which `persist` knows nothing about.
+    ///
+    /// This used to be the other way round -- delete everything absent
+    /// from a hand-kept list of names -- and the inversion is the whole
+    /// point. Such a list can only be correct for the files that
+    /// existed when it was last edited. `ledger.bin` was lost that way
+    /// and the list grew a line; `apps.bin` and
+    /// `connection_options.bin` were still missing from it, so every
+    /// save unregistered every application, and worse, the next
+    /// `capture_mutations` read the vanished settings as "none" and
+    /// told every other device to delete them. A rule that has to be
+    /// remembered is a rule that gets forgotten. This one cannot be:
+    /// a new domain file simply is not a UUID.
     pub(super) fn cleanup_stale_item_files(&self, expected: &HashSet<String>) -> Result<()> {
         let entries = fs::read_dir(&self.storage_root)
             .with_context(|| format!("Failed to list {}", self.storage_root.display()))?;
@@ -177,34 +196,14 @@ impl VaultManager {
                 continue;
             };
 
-            if !is_bin_file_name(&name) {
+            if !is_bin_file_name(&name) || expected.contains(&name) {
                 continue;
             }
-            if name == OPENPTL_FILE_NAME
-                || name == PROFILE_FILE_NAME
-                || name == MANIFEST_FILE_NAME
-                || name == KNOWN_HOSTS_FILE_NAME
-                || name == NOTES_FILE_NAME
-                || name == MUTATIONS_FILE_NAME
-                || name == crate::constants::SYNC_TARGET_FILE_NAME
-                // Without this line the cleanup deleted `ledger.bin` on the first
-                // `persist` after enabling, and the Ledger vanished silently.
-                || name == crate::constants::LEDGER_FILE_NAME
-                || name == crate::constants::AUTO_SYNC_FILE_NAME
-                || name == crate::constants::SITE_LOGINS_FILE_NAME
-                || name == crate::constants::SITE_ARCHIVE_FILE_NAME
-                || name == crate::constants::PASSKEYS_FILE_NAME
-                || name == crate::constants::GROUPS_FILE_NAME
-                || name == crate::constants::BROWSER_PAIRINGS_FILE_NAME
-                || name == crate::constants::AGENT_ACCESS_FILE_NAME
-                || name == crate::constants::AGENT_MANAGE_FILE_NAME
-                // Saved layouts have no log to rebuild from: the cleanup deleting
-                // this file would lose them for good.
-                || name == crate::constants::WORKSPACE_SAVES_FILE_NAME
-            {
-                continue;
-            }
-            if expected.contains(&name) {
+            // The gate that replaced the list of names. A domain file is
+            // called what it holds; only an item file is called by its
+            // record's id, and only an item file may be deleted here.
+            let stem = name.trim_end_matches(".bin").trim_end_matches(".BIN");
+            if uuid::Uuid::parse_str(stem).is_err() {
                 continue;
             }
 
