@@ -51,8 +51,7 @@ async fn managing_has_its_own_permission_and_never_shows_a_secret() {
     assert!(!answer.to_string().contains(PASSWORD));
 
     // Turning off AI use turns this off with it.
-    let off = AgentAccess::default();
-    world.link.save_access(&off).expect("turn off");
+    world.switch_off();
     bridge.send(10, json!({ "kind": "organization" })).await;
     assert!(bridge.read().await["error"].is_string());
 }
@@ -120,8 +119,8 @@ async fn a_new_address_warns_and_takes_the_release_away() {
     bridge.read().await;
     let released = || {
         let vault = world.link.vault().expect("vault");
-        let access = vault.agent_access().expect("read");
-        access.mode_of(&world.id).is_some()
+        let apps = vault.apps().expect("read");
+        apps.apps.iter().any(|app| app.server(&world.id).is_some())
     };
     assert!(released(), "only the name changed");
 

@@ -7,7 +7,6 @@
 use std::collections::HashMap;
 use std::sync::Mutex;
 
-use super::files::part_of;
 use super::requests::Refusal;
 
 /// Writes in flight on one connection, by destination path.
@@ -43,6 +42,7 @@ impl Uploads {
 
 #[cfg(test)]
 mod tests {
+    use super::super::files::part_of;
     use super::*;
 
     #[test]

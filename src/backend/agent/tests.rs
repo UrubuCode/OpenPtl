@@ -11,7 +11,7 @@ use super::*;
 use crate::libs::app_identity::{unhex, Identity};
 use crate::libs::browser_link::AGENT_PROTOCOL_VERSION;
 use crate::libs::known_hosts::{render_trusted_hosts, TrustedHost};
-use crate::libs::models::{AgentMode, AgentServer, ConnectionProfile};
+use crate::libs::models::{AgentMode, App, AppServer, ConnectionProfile};
 use crate::libs::ssh::test_server::{TestServer, PASSWORD, USER};
 
 const MASTER: &str = "senha-mestra-longa";
@@ -22,6 +22,9 @@ struct World {
     server: TestServer,
     /// "Loja", released. "Escondido" exists and is not.
     id: String,
+    /// The bridge this world talks through. Fixed, so the grant can be
+    /// written before the bridge greets.
+    identity: Identity,
 }
 
 impl World {
@@ -48,22 +51,59 @@ impl World {
             link: Arc::new(link),
             server,
             id,
+            identity: Identity::fresh(),
         };
         world.allow(Some(mode));
         world
     }
 
+    /// Release this world's server to this world's bridge.
+    ///
+    /// Writes `apps.bin`, which is where the grant lives. It used to
+    /// write `agent_access.bin` and the screen wrote `apps.bin`, so the
+    /// harness proved a path the application never took.
     fn allow(&self, mode: Option<AgentMode>) {
-        let servers = mode.map(|mode| AgentServer {
-            connection_id: self.id.clone(),
-            mode,
+        self.write_app(|app| {
+            app.enabled = true;
+            app.servers = mode
+                .map(|mode| AppServer {
+                    connection_id: self.id.clone(),
+                    ask_every_command: mode == AgentMode::Ask,
+                    ..AppServer::default()
+                })
+                .into_iter()
+                .collect();
         });
-        let access = AgentAccess {
-            version: 1,
-            enabled: true,
-            servers: servers.into_iter().collect(),
-        };
-        self.link.save_access(&access).expect("allow");
+    }
+
+    /// The switch on the card, off.
+    fn switch_off(&self) {
+        self.write_app(|app| app.enabled = false);
+    }
+
+    fn write_app(&self, change: impl FnOnce(&mut App)) {
+        let key = self.identity.public_hex();
+        let mut vault = self.link.vault().expect("vault");
+        let mut app = vault
+            .apps()
+            .expect("apps")
+            .find(&key)
+            .cloned()
+            .unwrap_or(App {
+                key,
+                kind: crate::libs::models::KIND_MCP.into(),
+                scopes: crate::permissions::CATALOGUE
+                    .iter()
+                    .map(|scope| scope.id.to_string())
+                    .collect(),
+                ..App::default()
+            });
+        change(&mut app);
+        vault.app_save(app).expect("save the grant");
+        drop(vault);
+        // What the window does after writing: losing access has to close
+        // the connection now, not at the application's next attempt.
+        self.link.apps_changed().expect("cut what is uncovered");
     }
 
     fn edit(&self, change: impl FnOnce(&mut ConnectionProfile)) {
@@ -103,7 +143,7 @@ impl World {
     }
 
     async fn bridge(&self) -> Bridge {
-        Bridge::greeted(&self.link, &Identity::fresh()).await
+        Bridge::greeted(&self.link, &self.identity).await
     }
 
     fn connect(&self) -> Value {
@@ -226,12 +266,8 @@ async fn off_or_locked_the_channel_says_only_that() {
     // yours" instead of reporting a server that does not exist.
     assert_eq!(found["data"]["connections_in_vault"], 2, "{found}");
 
-    let off = AgentAccess::default();
-    world.link.save_access(&off).expect("turn off");
-    refused(
-        &bridge.ask(list.clone()).await,
-        "not serving this application",
-    );
+    world.switch_off();
+    refused(&bridge.ask(list.clone()).await, "switched off");
     world.link.vault().expect("vault").lock();
     refused(&bridge.ask(list).await, "locked");
 }
@@ -358,8 +394,7 @@ async fn losing_access_closes_the_connection_at_once() {
         }),
         ("remove the release", |world| world.allow(None)),
         ("turn off", |world| {
-            let off = AgentAccess::default();
-            world.link.save_access(&off).expect("turn off");
+            world.switch_off();
         }),
     ];
     for (name, cut) in cuts {
@@ -560,6 +595,19 @@ async fn the_proved_key_is_the_one_the_channel_carries() {
 async fn asking_for_a_permission_grants_it_with_a_window() {
     let world = World::new(AgentMode::Free).await;
     let identity = Identity::fresh();
+    // Enrolled and holding nothing. Escalation is for an application
+    // that is already recognised: one that never enrolled is told to
+    // enrol, not offered a dialog, or the code would buy nothing.
+    {
+        let mut vault = world.link.vault().expect("vault");
+        vault
+            .app_save(crate::libs::models::App {
+                key: identity.public_hex(),
+                kind: crate::libs::models::KIND_MCP.into(),
+                ..Default::default()
+            })
+            .expect("register");
+    }
     let mut bridge = Bridge::greeted(&world.link, &identity).await;
 
     let asked = tokio::spawn({

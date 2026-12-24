@@ -85,6 +85,25 @@ impl AgentLink {
         Ok(())
     }
 
+    /// Cut whatever the grants no longer cover.
+    ///
+    /// Called after the window writes `apps.bin`. Every request also
+    /// re-checks the release, so nothing a cut session could still do
+    /// would get through -- but "cannot do anything" is not the promise.
+    /// The promise is that losing access closes the connection, because
+    /// an application left connected is an application the person
+    /// believes they revoked.
+    pub(super) fn apps_changed(&self) -> Result<()> {
+        let apps = self.vault()?.apps()?;
+        self.connections.cut_where(|connection| {
+            let Some(app) = apps.find(&connection.key) else {
+                return true;
+            };
+            !app.active() || app.server(&connection.profile.id).is_none()
+        });
+        Ok(())
+    }
+
     fn save_manage(&self, allowed: bool) -> Result<()> {
         self.vault()?.agent_manage_save(allowed)
     }
@@ -148,6 +167,12 @@ impl Backend {
 
     pub fn agent_access_save(&self, access: &AgentAccess) -> Result<()> {
         self.agent.save_access(access)
+    }
+
+    /// Tell the agent the grants changed, so it can cut what is no
+    /// longer covered. Called by the Applications screen after a save.
+    pub fn agent_apps_changed(&self) -> Result<()> {
+        self.agent.apps_changed()
     }
 
     /// May the AI organize the connections?

@@ -12,7 +12,6 @@ use super::questions::{QuestionKind, ASK_LIMIT};
 use super::requests::{Answer, Client, Refusal};
 use super::AgentLink;
 use crate::libs::cancel::CancelToken;
-use crate::permissions;
 
 /// How long an escalation lasts when the grant had no window yet.
 ///
@@ -37,7 +36,7 @@ impl AgentLink {
         scopes: Vec<String>,
         call: CancelToken,
     ) -> Answer {
-        let (_, signal) = self.gate()?;
+        let (_, signal) = self.grant_of(client)?;
         let stop = Stop {
             call,
             access: self.cut_signal(),

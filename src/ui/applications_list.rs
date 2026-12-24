@@ -20,8 +20,7 @@ use chrono::Utc;
 
 use crate::lang::{tr, tr_n};
 use crate::libs::models::{
-    normalise_kind, AgentMode, AgentServer, App, AppServer, ExtensionEntry, Pinned, KIND_BROWSER,
-    KIND_MCP, PENDING_PREFIX,
+    normalise_kind, App, AppServer, ExtensionEntry, Pinned, KIND_BROWSER, KIND_MCP, PENDING_PREFIX,
 };
 use crate::permissions::{self, Grant, Per};
 
@@ -323,7 +322,7 @@ fn list(backend: &Backend) -> Vec<ApplicationRow> {
             row
         })
         .collect();
-    rows.sort_by(|left, right| left.label.to_lowercase().cmp(&right.label.to_lowercase()));
+    rows.sort_by_key(|row| row.label.to_lowercase());
     rows
 }
 
@@ -629,8 +628,10 @@ fn edit(backend: &Backend, key: &str, change: impl FnOnce(&mut App)) {
         // moment it connects and is confirmed.
         return;
     }
-    if let Ok(saved) = backend.app_save(app) {
-        mirror_to_agent_access(backend, &saved);
+    if backend.app_save(app).is_ok() {
+        // The grants ARE apps.bin now: the agent reads it directly.
+        // This only tells it to cut what the save took away.
+        let _ = backend.agent_apps_changed();
     }
 }
 
@@ -728,44 +729,6 @@ fn window_left(app: &App) -> String {
         return tr_n("lapses in {n} min", "lapses in {n} min", left / 60);
     }
     tr_n("lapses in {n} h", "lapses in {n} h", left / 3600)
-}
-
-/// Mirrors the built-in bridge's grant into `agent_access.bin`.
-///
-/// **This is a projection, not a second decision.** `apps.bin` is where
-/// the person's answer lives; the agent path still reads the older file,
-/// so a release made on this screen would otherwise do nothing at all —
-/// which is exactly what happened: the connection was released here, the
-/// AI never saw it, and there was no message anywhere saying why.
-///
-/// It goes away the moment the agent path reads the grant directly,
-/// which is part of moving it onto the route layer. Until then: every
-/// write to the built-in app's connections has to come through here, and
-/// nothing else may write `agent_access.bin`.
-fn mirror_to_agent_access(backend: &Backend, app: &App) {
-    if normalise_kind(&app.kind) != KIND_MCP {
-        return;
-    }
-    let Ok(mut access) = backend.agent_access() else {
-        return;
-    };
-    // The card's switch and the grant's window both have to reach the
-    // agent, or turning it off would leave it running.
-    access.enabled = app.enabled && app.active() && app.allows(permissions::SSH_EXEC);
-    access.servers = app
-        .servers
-        .iter()
-        .filter(|server| app.may(&server.connection_id, permissions::SSH_EXEC))
-        .map(|server| AgentServer {
-            connection_id: server.connection_id.clone(),
-            mode: if server.ask_every_command {
-                AgentMode::Ask
-            } else {
-                AgentMode::Free
-            },
-        })
-        .collect();
-    let _ = backend.agent_access_save(&access);
 }
 
 /// The catalogue: what OpenPtl provides, then what the list adds.

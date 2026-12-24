@@ -314,7 +314,6 @@ pub fn to_text(tool: &str, data: &Value) -> String {
                     )
                 }
             };
-            |item: &Value| format!("{}  {}", text(&item["id"]), text(&item["name"]));
             servers.iter().map(line).collect::<Vec<_>>().join("\n")
         }
         "connect" => format!("Connected. Connection id: {}", text(&data["connection"])),

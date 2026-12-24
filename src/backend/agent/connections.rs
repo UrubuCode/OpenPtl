@@ -42,6 +42,14 @@ pub(super) struct Connection {
     pub session: SshSession,
     /// The bridge that opened it; another one does not use it.
     pub client: u64,
+    /// The application it belongs to, by its proved key.
+    ///
+    /// `client` is the bridge PROCESS, which changes every restart;
+    /// the grant is written against the key. Without this field a
+    /// release taken away in the window could not cut the session it
+    /// was taken away from, and the connection stayed open until the
+    /// application happened to try something.
+    pub key: String,
     /// The mode the user saw when confirming.
     pub mode: AgentMode,
     /// The user answered "allow all".

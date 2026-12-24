@@ -8,14 +8,14 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 use super::connections::{Connection, Stop, MAX_CONNECTIONS};
-use super::files;
 use super::files::FileAction;
 use super::manage::Change;
 use super::questions::{AgentAnswer, QuestionKind, ASK_LIMIT};
 use super::{visible_command, AgentLink};
 use crate::backend::sessions::credential_of;
 use crate::libs::cancel::CancelToken;
-use crate::libs::models::{AgentAccess, AgentMode, ConnectionProfile, ConnectionProtocol};
+use crate::libs::models::App;
+use crate::libs::models::{AgentMode, ConnectionProfile, ConnectionProtocol};
 use crate::libs::ssh::exec::{Captured, Ended, ExecOutput};
 use crate::libs::ssh::{ConnectError, SshSession};
 use crate::permissions;
@@ -41,10 +41,23 @@ const LOCKED: &str = "The OpenPtl vault is locked. Ask the user to unlock it.";
 /// happened. And the three causes need three different fixes, so a
 /// single "turned off" sends them to the wrong one two times out of
 /// three.
-const OFF: &str = "OpenPtl is not serving this application. In OpenPtl, open the Applications \
-                   page and this application, then check three things: its switch is on; it \
-                   holds a permission that works over a connection, such as running commands; \
-                   and the connection is released to it in the Connections tab.";
+const OFF: &str = "This application is switched off in OpenPtl. In OpenPtl, open the \
+                   Applications page and turn its switch back on.";
+/// Registered, switched on, and its window has run out.
+const LAPSED: &str = "This application's permission window has run out. In OpenPtl, open the \
+                      Applications page and this application, then choose a new window.";
+/// A key nobody enrolled is not a switched-off application: it is not an
+/// application at all. Sending somebody to check switches on a screen
+/// that has no row to open is how an afternoon disappears.
+const UNKNOWN: &str = "This application is not registered with OpenPtl. In OpenPtl, open the \
+                       Applications page, choose Extensions and pick the MCP bridge: it gives a \
+                       command carrying a one-time code. Register the client again with that \
+                       command, which adds `--token`, and start it once.";
+/// Released, and the grant does not reach what was asked.
+const NO_SCOPE: &str = "This application does not hold the permission needed for that. In \
+                        OpenPtl, open the Applications page and this application, then tick it \
+                        in the Permissions tab. The application can also ask for it by itself \
+                        with request_access.";
 pub(super) const NO_CONNECTION: &str =
     "The connection does not exist or has ended. Use connect again.";
 const CANCELLED: &str = "The connection was cancelled.";
@@ -133,7 +146,7 @@ impl AgentLink {
         call: CancelToken,
     ) -> Answer {
         match request {
-            Request::List => self.list(),
+            Request::List => self.list(client),
             Request::Connect { server } => self.connect(client, &server, call).await,
             Request::Execute {
                 connection,
@@ -150,7 +163,7 @@ impl AgentLink {
                 found.ok_or(NO_CONNECTION)?.cut.cancel();
                 Ok(json!({}))
             }
-            Request::Organization => self.overview(),
+            Request::Organization => self.overview(client),
             Request::Change { change } => self.change(client, change, call).await,
             Request::ImportTermius => self.import_termius(client, call).await,
             Request::Files { connection, action } => {
@@ -160,22 +173,41 @@ impl AgentLink {
         }
     }
 
-    /// The permissions as of now and the signal that the vault locked.
-    pub(super) fn gate(&self) -> Result<(AgentAccess, CancelToken), Refusal> {
+    /// This application's grant as of now, and the vault's lock signal.
+    ///
+    /// **Read from `apps.bin`, by the key the channel proved.** It used
+    /// to come from `agent_access.bin`, which the Applications screen
+    /// kept in step by projecting onto it -- two files holding the same
+    /// truth, and the projection only ran when somebody saved the
+    /// editor. Worse, it set `enabled` only for an application holding
+    /// `connections.ssh.exec`, so a grant covering files alone was
+    /// written out as switched off and every request was refused with a
+    /// message about switches that were all in the right position.
+    ///
+    /// Each state gets its own refusal. One message covering four
+    /// causes sends the person to the wrong fix three times out of
+    /// four, and that is not a smaller failure than no message.
+    pub(super) fn grant_of(&self, client: &Client) -> Result<(App, CancelToken), Refusal> {
         let vault = self.vault()?;
         let Ok(signal) = vault.lock_signal() else {
             return Err(LOCKED.into());
         };
-        let access = vault.agent_access()?;
-        if !access.enabled {
+        let found = vault.apps()?.find(&client.key).cloned();
+        drop(vault);
+
+        let app = found.ok_or_else(|| Refusal::from(UNKNOWN))?;
+        if !app.enabled {
             return Err(OFF.into());
         }
-        Ok((access, signal))
+        if !app.active() {
+            return Err(LAPSED.into());
+        }
+        Ok((app, signal))
     }
 
     /// Name and id only: the address is not needed to use it.
-    fn list(&self) -> Answer {
-        let (access, _) = self.gate()?;
+    fn list(&self, client: &Client) -> Answer {
+        let (app, _) = self.grant_of(client)?;
         let profiles = self.vault()?.connections_list()?;
         let mut exist = 0usize;
         let mut servers: Vec<Value> = Vec::new();
@@ -191,7 +223,7 @@ impl AgentLink {
                 continue;
             }
             exist += 1;
-            if access.mode_of(&profile.id).is_some() {
+            if app.server(&profile.id).is_some() {
                 let mut protocols: Vec<&str> = Vec::new();
                 if ssh {
                     protocols.push("ssh");
@@ -215,23 +247,45 @@ impl AgentLink {
         Ok(json!({ "servers": servers, "connections_in_vault": exist }))
     }
 
-    /// The profile, if it is still released. No credential.
-    fn released(&self, id: &str) -> Result<(ConnectionProfile, AgentMode, CancelToken), Refusal> {
-        let (access, signal) = self.gate()?;
+    /// The profile, if it is still released **and** the grant reaches
+    /// `scope` on it. No credential.
+    ///
+    /// The scope is checked here and not only in the typed file verbs.
+    /// `handle` used to dispatch without ever looking the key up, so
+    /// listing, connecting and running a command needed no permission
+    /// at all: whatever was ticked in the window decided nothing, and
+    /// the Permissions tab was decoration for everything but files.
+    fn released(
+        &self,
+        client: &Client,
+        id: &str,
+        scope: &str,
+    ) -> Result<(ConnectionProfile, AgentMode, CancelToken), Refusal> {
+        let (app, signal) = self.grant_of(client)?;
         let profiles = self.vault()?.connections_list()?;
         let found = profiles
             .into_iter()
             .find(|profile| profile.id == id && profile.supports(ConnectionProtocol::Ssh));
-        // The same answer for "does not exist" and "not released".
-        match (found, access.mode_of(id)) {
-            (Some(profile), Some(mode)) => Ok((profile, mode, signal)),
-            _ => Err("Server not released to the AI. Use list_servers.".into()),
+        // The same answer for "does not exist" and "not released": which
+        // of the two it is would tell an application about a connection
+        // nobody released to it.
+        let (Some(profile), Some(server)) = (found, app.server(id)) else {
+            return Err("Server not released to this application. Use list_servers.".into());
+        };
+        if !app.may(id, scope) {
+            return Err(NO_SCOPE.into());
         }
+        let mode = if server.ask_every_command {
+            AgentMode::Ask
+        } else {
+            AgentMode::Free
+        };
+        Ok((profile, mode, signal))
     }
 
     async fn connect(&self, client: &Client, id: &str, call: CancelToken) -> Answer {
         let cut = self.cut_signal();
-        let (profile, mode, vault) = self.released(id)?;
+        let (profile, mode, vault) = self.released(client, id, permissions::SSH_EXEC)?;
         let Some(_reserved) = self.connections.reserve() else {
             let text = format!(
                 "There are already {MAX_CONNECTIONS} connections. Close one with disconnect."
@@ -261,6 +315,7 @@ impl AgentLink {
             profile,
             session,
             client: client.id,
+            key: client.key.clone(),
             mode,
             free: AtomicBool::new(false),
             cut: CancelToken::new(),
@@ -306,7 +361,7 @@ impl AgentLink {
         loop {
             // Again: the permissions may have changed while the question was
             // on screen.
-            self.still_released(profile, mode)?;
+            self.still_released(client, profile, mode, permissions::SSH_EXEC)?;
             let (credential, hosts) = {
                 let vault = self.vault()?;
                 let full = vault.profile_by_id(&profile.id)?;
@@ -322,7 +377,7 @@ impl AgentLink {
             match opened {
                 Err(_) => return Err("The server did not answer in 30 seconds.".into()),
                 Ok(Ok(session)) => {
-                    let allowed = self.still_released(profile, mode);
+                    let allowed = self.still_released(client, profile, mode, permissions::SSH_EXEC);
                     if stop.is_set() || allowed.is_err() {
                         session.disconnect().await;
                         allowed?;
@@ -346,10 +401,12 @@ impl AgentLink {
     /// later requires connecting again.
     pub(super) fn still_released(
         &self,
+        client: &Client,
         before: &ConnectionProfile,
         mode: AgentMode,
+        scope: &str,
     ) -> Result<(), Refusal> {
-        let (now, current, _) = self.released(&before.id)?;
+        let (now, current, _) = self.released(client, &before.id, scope)?;
         let same =
             now.host == before.host && now.port == before.port && now.username == before.username;
         if !same || (current == AgentMode::Free && mode == AgentMode::Ask) {
@@ -373,7 +430,7 @@ impl AgentLink {
             return Err("Command too large for the user to check. Split it into parts.".into());
         }
         // Locked or off explains more than "connection does not exist".
-        let (_, vault) = self.gate()?;
+        let (_, vault) = self.grant_of(client)?;
         let connection = self.connections.get(id, client.id).ok_or(NO_CONNECTION)?;
         let Ok(_busy) = connection.busy.try_lock() else {
             return Err("This connection is already running a command.".into());
@@ -424,7 +481,7 @@ impl AgentLink {
         event: u64,
     ) -> Result<ExecOutput, Refusal> {
         let profile = &connection.profile;
-        let (_, mode, _) = self.released(&profile.id)?;
+        let (_, mode, _) = self.released(client, &profile.id, permissions::SSH_EXEC)?;
         // The more careful of the two: tightening applies at once, loosening
         // only for whoever connects again, seeing the warning.
         let asks = mode == AgentMode::Ask || connection.mode == AgentMode::Ask;
@@ -446,7 +503,9 @@ impl AgentLink {
                 connection.free.store(true, Ordering::Relaxed);
             }
         }
-        if let Err(refusal) = self.still_released(profile, AgentMode::Free) {
+        if let Err(refusal) =
+            self.still_released(client, profile, AgentMode::Free, permissions::SSH_EXEC)
+        {
             connection.cut.cancel();
             return Err(refusal);
         }

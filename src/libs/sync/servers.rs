@@ -58,6 +58,36 @@ fn normalize(mut server: AuthServer) -> Option<AuthServer> {
     Some(server)
 }
 
+/// Fetches the published extensions catalogue.
+///
+/// Failing is ordinary and never fatal: the built-in entries are written
+/// in the interface, so the catalogue is useful offline and this only
+/// adds to it.
+pub async fn fetch_extensions() -> Result<Vec<crate::libs::models::ExtensionEntry>> {
+    let client = Client::builder()
+        .timeout(AUTH_SERVERS_TIMEOUT)
+        .build()
+        .context("Failed to prepare the HTTP client")?;
+
+    let response = client
+        .get(crate::constants::EXTENSIONS_URL)
+        .header("User-Agent", RELEASE_USER_AGENT)
+        .send()
+        .await
+        .context("Failed to query the extensions list")?;
+
+    if !response.status().is_success() {
+        return Err(anyhow!(
+            "The extensions list answered {}",
+            response.status()
+        ));
+    }
+    response
+        .json()
+        .await
+        .context("The extensions list is in an invalid format")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -90,34 +120,4 @@ mod tests {
         assert!(normalize(server("default", "http://auth.exemplo")).is_none());
         assert!(normalize(server("", "https://auth")).is_none());
     }
-}
-
-/// Fetches the published extensions catalogue.
-///
-/// Failing is ordinary and never fatal: the built-in entries are written
-/// in the interface, so the catalogue is useful offline and this only
-/// adds to it.
-pub async fn fetch_extensions() -> Result<Vec<crate::libs::models::ExtensionEntry>> {
-    let client = Client::builder()
-        .timeout(AUTH_SERVERS_TIMEOUT)
-        .build()
-        .context("Failed to prepare the HTTP client")?;
-
-    let response = client
-        .get(crate::constants::EXTENSIONS_URL)
-        .header("User-Agent", RELEASE_USER_AGENT)
-        .send()
-        .await
-        .context("Failed to query the extensions list")?;
-
-    if !response.status().is_success() {
-        return Err(anyhow!(
-            "The extensions list answered {}",
-            response.status()
-        ));
-    }
-    response
-        .json()
-        .await
-        .context("The extensions list is in an invalid format")
 }

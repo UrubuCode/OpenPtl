@@ -344,7 +344,7 @@ impl AgentLink {
             .connections
             .get(connection, client.id)
             .ok_or(NO_CONNECTION)?;
-        self.still_released(&found.profile, found.mode)?;
+        self.still_released(client, &found.profile, found.mode, action.scope())?;
 
         let scope = action.scope();
         let app = self.app_of(&client.key);
@@ -365,7 +365,7 @@ impl AgentLink {
         // question on every one of them would push the application to
         // `cat` and a redirect instead, where the person sees less.
         if !found.is_free() {
-            let (_, signal) = self.gate()?;
+            let (_, signal) = self.grant_of(client)?;
             let stop = Stop {
                 call,
                 access: self.cut_signal(),

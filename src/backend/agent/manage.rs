@@ -79,8 +79,8 @@ struct Proposal {
 }
 
 impl AgentLink {
-    fn manage_gate(&self) -> Result<CancelToken, Refusal> {
-        let (_, signal) = self.gate()?;
+    fn manage_gate(&self, client: &Client) -> Result<CancelToken, Refusal> {
+        let (_, signal) = self.grant_of(client)?;
         if !self.vault()?.agent_manage()? {
             return Err(OFF.into());
         }
@@ -89,10 +89,14 @@ impl AgentLink {
 
     /// All the connections, released or not, and the folders. No secret: only
     /// whether there is one.
-    pub(super) fn overview(&self) -> Answer {
-        self.manage_gate()?;
+    pub(super) fn overview(&self, client: &Client) -> Answer {
+        self.manage_gate(client)?;
         let vault = self.vault()?;
-        let (tree, access) = (vault.group_tree()?, vault.agent_access()?);
+        // Read through the guard we already hold. `app_of` takes the
+        // vault lock itself, and a std Mutex is not reentrant: calling
+        // it here deadlocked the thread against its own guard.
+        let app = vault.apps()?.find(&client.key).cloned();
+        let tree = vault.group_tree()?;
         let mut connections = Vec::new();
         for listed in vault.connections_list()? {
             let item = vault.profile_by_id(&listed.id)?;
@@ -104,7 +108,7 @@ impl AgentLink {
                 "username": item.username,
                 "group": tree.label(tree.group_of(&item.id)),
                 "credential": has_credential(&item),
-                "released": access.mode_of(&item.id).is_some(),
+                "released": app.as_ref().is_some_and(|held| held.server(&item.id).is_some()),
             }));
         }
         let folders: Vec<String> = tree.all().iter().map(|g| tree.label(&g.id)).collect();
@@ -117,7 +121,7 @@ impl AgentLink {
         change: Change,
         call: CancelToken,
     ) -> Answer {
-        let signal = self.manage_gate()?;
+        let signal = self.manage_gate(client)?;
         let asked = propose(&*self.vault()?, &change)?;
         let work = async {
             let mut vault = self.vault()?;
@@ -131,7 +135,7 @@ impl AgentLink {
     }
 
     pub(super) async fn import_termius(&self, client: &Client, call: CancelToken) -> Answer {
-        let signal = self.manage_gate()?;
+        let signal = self.manage_gate(client)?;
         let vault = Arc::clone(&self.vault);
         let reading = tokio::task::spawn_blocking(move || termius::preview(&vault));
         let summary = reading.await.map_err(anyhow::Error::from)??;
@@ -199,7 +203,7 @@ impl AgentLink {
                 .ask(kind, title, &client.agent, &client.key, ASK_LIMIT, &stop)
                 .await?;
             // The permission may have gone away while the question was on screen.
-            self.manage_gate()?;
+            self.manage_gate(client)?;
             work.await
         }
         .await;
@@ -349,9 +353,23 @@ fn apply(vault: &mut VaultManager, change: &Change) -> Answer {
                 if moves_away(&vault.profile_by_id(id)?, &after) {
                     // Before saving: there is never an instant with the new
                     // destination still released.
-                    let mut access = vault.agent_access()?;
-                    access.servers.retain(|server| server.connection_id != *id);
-                    vault.agent_access_save(&access)?;
+                    //
+                    // Every application loses it, not only the one that
+                    // asked. A release is written against a server the
+                    // person recognised; pointing that name at another
+                    // host and keeping the release is how a saved
+                    // password reaches a machine nobody approved.
+                    let affected: Vec<_> = vault
+                        .apps()?
+                        .apps
+                        .iter()
+                        .filter(|app| app.server(id).is_some())
+                        .cloned()
+                        .collect();
+                    for mut app in affected {
+                        app.servers.retain(|server| server.connection_id != *id);
+                        vault.app_save(app)?;
+                    }
                 }
             }
             let saved = vault.connection_save(after)?;
