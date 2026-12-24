@@ -7,6 +7,7 @@ use anyhow::Result;
 
 use super::Backend;
 use crate::libs::models::{AgentMode, App, AppServer, AppsPayload, BUILTIN_MCP_KEY};
+use crate::libs::vault::VaultManager;
 use crate::permissions;
 
 impl Backend {
@@ -43,78 +44,89 @@ impl Backend {
             .cloned()
     }
 
-    /// Builds the application list out of what the two older files already
-    /// say, once, so nobody has to pair again after updating.
+    /// Brings the two older files into the application list, once.
     ///
-    /// Reads and does not write the old files: they stay where they are
-    /// while the two paths still use them. Running twice changes nothing,
-    /// because saving replaces by key.
+    /// The vault is locked HERE, for the whole pass, and `adopt_existing`
+    /// only ever sees the open vault. It used to lock again to save each
+    /// application while the loop still held the first guard, and the
+    /// window froze for good on every unlock with a paired extension.
     pub fn apps_adopt_existing(&self) -> Result<usize> {
-        let known = self.apps()?;
-        let mut adopted = 0;
+        let mut vault = self.vault()?;
+        adopt_existing(&mut vault)
+    }
+}
 
-        for pairing in self.vault()?.browser_pairings().unwrap_or_default() {
-            // The key is bytes in the old file and hex here: the window and
-            // the log show it, and raw bytes have no readable form.
-            let key = hex_of(&pairing.key);
-            if known.find(&key).is_some() {
-                continue;
-            }
-            // The extension could do everything once paired, so that is
-            // what it keeps: taking permissions away in an update would
-            // break it without the person having asked for anything.
-            self.app_save(App {
-                key,
-                label: pairing.browser.clone(),
-                kind: crate::libs::models::KIND_BROWSER.into(),
+/// Builds the application list out of what the two older files already
+/// say, once, so nobody has to pair again after updating.
+///
+/// Reads and does not write the old files: they stay where they are
+/// while the two paths still use them. Running twice changes nothing,
+/// because saving replaces by key.
+fn adopt_existing(vault: &mut VaultManager) -> Result<usize> {
+    let known = vault.apps()?;
+    let mut adopted = 0;
+
+    for pairing in vault.browser_pairings().unwrap_or_default() {
+        // The key is bytes in the old file and hex here: the window and
+        // the log show it, and raw bytes have no readable form.
+        let key = hex_of(&pairing.key);
+        if known.find(&key).is_some() {
+            continue;
+        }
+        // The extension could do everything once paired, so that is
+        // what it keeps: taking permissions away in an update would
+        // break it without the person having asked for anything.
+        vault.app_save(App {
+            key,
+            label: pairing.browser.clone(),
+            kind: crate::libs::models::KIND_BROWSER.into(),
+            scopes: vec![
+                permissions::WEBSITES_LIST.into(),
+                permissions::WEBSITES_FILL.into(),
+                permissions::WEBSITES_WRITE.into(),
+                permissions::PASSKEYS_USE.into(),
+            ],
+            paired_at: pairing.created_at,
+            ..App::default()
+        })?;
+        adopted += 1;
+    }
+
+    // The AI's releases, from `agent_access.bin`. Without this the
+    // built-in bridge arrives with no grant at all, and everything the
+    // person had already released stops being visible to it -- while
+    // the Applications screen shows a bridge that may do nothing and
+    // says nothing about why.
+    if known.find(BUILTIN_MCP_KEY).is_none() {
+        let access = vault.agent_access().unwrap_or_default();
+        if !access.servers.is_empty() || access.enabled {
+            vault.app_save(App {
+                key: BUILTIN_MCP_KEY.into(),
+                kind: crate::libs::models::KIND_MCP.into(),
+                // What the old page could do: see the released
+                // servers and run commands on them. Not the files --
+                // those verbs did not exist then, so nobody agreed to
+                // them, and an update must not widen a grant.
                 scopes: vec![
-                    permissions::WEBSITES_LIST.into(),
-                    permissions::WEBSITES_FILL.into(),
-                    permissions::WEBSITES_WRITE.into(),
-                    permissions::PASSKEYS_USE.into(),
+                    permissions::CONNECTIONS_LIST.into(),
+                    permissions::SSH_EXEC.into(),
                 ],
-                paired_at: pairing.created_at,
+                servers: access
+                    .servers
+                    .iter()
+                    .map(|server| AppServer {
+                        connection_id: server.connection_id.clone(),
+                        ask_every_command: server.mode == AgentMode::Ask,
+                        ..AppServer::default()
+                    })
+                    .collect(),
+                enabled: access.enabled,
                 ..App::default()
             })?;
             adopted += 1;
         }
-
-        // The AI's releases, from `agent_access.bin`. Without this the
-        // built-in bridge arrives with no grant at all, and everything the
-        // person had already released stops being visible to it -- while
-        // the Applications screen shows a bridge that may do nothing and
-        // says nothing about why.
-        if known.find(BUILTIN_MCP_KEY).is_none() {
-            let access = self.agent_access().unwrap_or_default();
-            if !access.servers.is_empty() || access.enabled {
-                self.app_save(App {
-                    key: BUILTIN_MCP_KEY.into(),
-                    kind: crate::libs::models::KIND_MCP.into(),
-                    // What the old page could do: see the released
-                    // servers and run commands on them. Not the files --
-                    // those verbs did not exist then, so nobody agreed to
-                    // them, and an update must not widen a grant.
-                    scopes: vec![
-                        permissions::CONNECTIONS_LIST.into(),
-                        permissions::SSH_EXEC.into(),
-                    ],
-                    servers: access
-                        .servers
-                        .iter()
-                        .map(|server| AppServer {
-                            connection_id: server.connection_id.clone(),
-                            ask_every_command: server.mode == AgentMode::Ask,
-                            ..AppServer::default()
-                        })
-                        .collect(),
-                    enabled: access.enabled,
-                    ..App::default()
-                })?;
-                adopted += 1;
-            }
-        }
-        Ok(adopted)
     }
+    Ok(adopted)
 }
 
 /// A public key as text, for the window and the log to have something to
@@ -138,5 +150,30 @@ impl Backend {
     /// Makes an enrolment code and the entry it will bind to.
     pub fn enrolment_open(&self, label: &str, kind: &str) -> Result<String> {
         self.vault()?.enrolment_open(label, kind)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::libs::models::KIND_BROWSER;
+
+    #[test]
+    fn a_paired_extension_is_adopted_once() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let mut vault = VaultManager::open_at(dir.path().join("cofre")).expect("open");
+        vault.init("senha-mestra-longa".into()).expect("init");
+        vault.browser_pair(&[4; 65], "Firefox").expect("pair");
+        vault.browser_pair(&[5; 65], "Chrome").expect("pair");
+
+        assert_eq!(adopt_existing(&mut vault).expect("adopt"), 2);
+        let apps = vault.apps().expect("apps");
+        let firefox = apps.find(&hex_of(&[4; 65])).expect("adopted");
+        assert_eq!(firefox.label, "Firefox");
+        assert_eq!(firefox.kind, KIND_BROWSER);
+        assert!(firefox.allows(permissions::WEBSITES_FILL));
+
+        assert_eq!(adopt_existing(&mut vault).expect("again"), 0);
+        assert_eq!(vault.apps().expect("apps").apps.len(), 2);
     }
 }
