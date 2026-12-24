@@ -336,6 +336,20 @@ pub fn to_text(tool: &str, data: &Value) -> String {
             }
             out.join("\n")
         }
+        // Without this arm `stat_file` fell through to the catch-all and
+        // answered "Done.", throwing away the four things it promises.
+        // The failure mode is the bad kind: an application checking
+        // whether a file exists before acting cannot tell "it is there,
+        // and here it is" from "I found nothing", so in a migration it
+        // overwrites or skips the wrong file.
+        "stat_file" => format!(
+            "{} {}\n{} bytes, mode {:o}, modified {}",
+            text(&data["kind"]),
+            text(&data["path"]),
+            data["size"].as_u64().unwrap_or(0),
+            data["mode"].as_u64().unwrap_or(0),
+            data["modified"].as_i64().unwrap_or(0),
+        ),
         "read_file" => format!(
             "base64 from byte {}{}:\n{}",
             data["offset"].as_u64().unwrap_or(0),
@@ -401,4 +415,58 @@ fn files(arguments: &Value, action: Value) -> Value {
         target.remove("path");
     }
     request
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every tool that returns something has to render it.
+    ///
+    /// `stat_file` had no arm, so it fell through to "Done." and threw
+    /// away the four things it promises. The verbs left out here report
+    /// nothing by design -- they did a thing or they refused -- and for
+    /// those "Done." is the honest answer.
+    #[test]
+    fn a_tool_that_answers_with_data_never_renders_as_done() {
+        let answers = [
+            (
+                "stat_file",
+                json!({ "path": "/a", "kind": "file", "size": 10550 }),
+            ),
+            (
+                "list_files",
+                json!({ "entries": [{ "kind": "file", "name": "a", "size": 1 }] }),
+            ),
+            ("read_file", json!({ "offset": 0, "data": "QQ==" })),
+            (
+                "write_file",
+                json!({ "written": 7, "done": true, "path": "/a" }),
+            ),
+            ("connect", json!({ "connection": "c1" })),
+            ("execute", json!({ "result": "ok" })),
+        ];
+        for (tool, data) in answers {
+            let text = to_text(tool, &data);
+            assert_ne!(text, "Done.", "{tool} threw its answer away");
+            assert!(!text.is_empty(), "{tool} rendered nothing");
+        }
+    }
+
+    /// The details, not just "not Done.".
+    #[test]
+    fn stat_file_reports_the_size_the_kind_and_the_mode() {
+        let data = json!({
+            "path": "/var/www/theme.php",
+            "kind": "file",
+            "size": 10550,
+            "mode": 0o644,
+            "modified": 1_766_000_000,
+        });
+        let text = to_text("stat_file", &data);
+        assert!(text.contains("10550"), "no size: {text}");
+        assert!(text.contains("file"), "no kind: {text}");
+        assert!(text.contains("644"), "no mode: {text}");
+        assert!(text.contains("/var/www/theme.php"), "no path: {text}");
+    }
 }
