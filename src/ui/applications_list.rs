@@ -311,9 +311,66 @@ fn list(backend: &Backend) -> Vec<ApplicationRow> {
     let Ok(payload) = backend.apps() else {
         return Vec::new();
     };
-    let mut rows: Vec<ApplicationRow> = payload.apps.iter().map(to_row).collect();
+    // Names, resolved once for the whole list. Resolving per card would
+    // read the connections as many times as there are applications.
+    let names = connection_names(backend);
+    let mut rows: Vec<ApplicationRow> = payload
+        .apps
+        .iter()
+        .map(|app| {
+            let mut row = to_row(app);
+            row.connections = released_names(app, &names).into();
+            row
+        })
+        .collect();
     rows.sort_by(|left, right| left.label.to_lowercase().cmp(&right.label.to_lowercase()));
     rows
+}
+
+/// Connection id to the name the person gave it.
+fn connection_names(backend: &Backend) -> std::collections::HashMap<String, String> {
+    backend
+        .connections()
+        .map(|profiles| {
+            profiles
+                .iter()
+                .map(|profile| (profile.id.clone(), profile.name.clone()))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// The released connections by name, cut short when there are many.
+///
+/// Names and not a count: "2 connections" reads the same whether it
+/// reaches a test box or production, and which one it is is what
+/// somebody scanning this list needs to know.
+fn released_names(app: &App, names: &std::collections::HashMap<String, String>) -> String {
+    const SHOWN: usize = 3;
+    if app.servers.is_empty() {
+        return String::new();
+    }
+    let mut listed: Vec<&str> = app
+        .servers
+        .iter()
+        .take(SHOWN)
+        .map(|server| {
+            names
+                .get(&server.connection_id)
+                .map(String::as_str)
+                // A release whose connection is gone still counts: it
+                // is the state `pinned` exists to make visible, and
+                // hiding it would make the card disagree with the
+                // editor.
+                .unwrap_or("?")
+        })
+        .collect();
+    let rest = app.servers.len().saturating_sub(SHOWN);
+    let more = format!("+{rest}");
+    if rest > 0 {
+        listed.push(&more);
+    }
+    listed.join(", ")
 }
 
 /// A name nothing else is using yet.
@@ -352,6 +409,7 @@ fn to_row(app: &App) -> ApplicationRow {
         kind: kind.into(),
         kind_label: kind_label(kind).into(),
         summary: summary_of(app).into(),
+        connections: SharedString::new(),
         last_seen: SharedString::new(),
         // Nothing is built in any more. The bridge registers like
         // anything else, so it is renamed and removed like anything

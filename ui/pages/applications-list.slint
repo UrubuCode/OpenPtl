@@ -129,6 +129,27 @@ component ApplicationCard inherits UiCard {
                 color: Theme.text-muted;
                 overflow: elide;
             }
+            // The connections by NAME, not a count. "2 connections"
+            // reads the same whether it reaches a test box or
+            // production, and which one it is is the thing somebody
+            // scanning this list actually needs.
+            if root.data.connections != "": HorizontalLayout {
+                spacing: Theme.space-xs;
+                UiIcon {
+                    y: 2px;
+                    width: 12px;
+                    height: 12px;
+                    source: Icons.connections;
+                    tint: Theme.text-muted;
+                }
+                Text {
+                    horizontal-stretch: 1;
+                    text: root.data.connections;
+                    font-size: Type.caption;
+                    color: Theme.text-secondary;
+                    overflow: elide;
+                }
+            }
         }
 
         VerticalLayout {
@@ -158,7 +179,11 @@ component ApplicationCard inherits UiCard {
                 height: 28px;
                 border-radius: Theme.radius-sm;
                 background: trash.has-hover ? Theme.danger : transparent;
-                opacity: root.has-hover ? 1.0 : 0.0;
+                // Dimmed at rest, never invisible. Hiding it until the
+                // pointer happened to be over the card meant somebody
+                // looking for "how do I remove this" found nothing and
+                // concluded it could not be done.
+                opacity: root.has-hover ? 1.0 : 0.55;
                 animate opacity, background { duration: Theme.motion-fast; }
 
                 UiIcon {
@@ -224,6 +249,12 @@ export component ApplicationsList inherits VerticalLayout {
     PageBody {
         grid := CardGrid {
             vertical-stretch: 1;
+            // Taller than the other lists: a row here carries the
+            // name, what is allowed, how long it lasts and which
+            // connections -- four things, and squeezing them into the
+            // 60px of a keychain entry elided the only one that is
+            // specific to this screen.
+            row-height: 92px;
             empty: ApplicationsStore.rows.length == 0;
             empty-message: @tr("No applications.");
             empty-hint: @tr("A program that holds a grant on this vault: the MCP bridge, the browser extension. Each one is approved here, on this computer.");
@@ -234,7 +265,10 @@ export component ApplicationsList inherits VerticalLayout {
                     data: cell;
                     edit-requested(key) => { ApplicationsStore.edit-requested(key); }
                     enabled-toggled(key, on) => { ApplicationsStore.enabled-toggled(key, on); }
-                    forget-requested(app) => { ApplicationsStore.forget-requested(app.key); }
+                    forget-requested(app) => {
+                        ApplicationsStore.forgetting-name = app.label;
+                        ApplicationsStore.forgetting = app.key;
+                    }
                 }
             }
         }

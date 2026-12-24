@@ -5,6 +5,8 @@ import { ApplicationsStore } from "../state/applications.slint";
 import { UiIcon, Icons } from "../components/icon.slint";
 import { ToolAction } from "../components/tool-action.slint";
 import { Drawer } from "../patterns/drawer.slint";
+import { Modal } from "../patterns/modal.slint";
+import { UiButton, ButtonTone } from "../components/button.slint";
 
 /// One extension in the catalogue.
 component ExtensionLine inherits Rectangle {
@@ -199,6 +201,49 @@ export component EnrolmentSteps inherits Drawer {
             font-size: Type.caption;
             color: Theme.text-muted;
             wrap: word-wrap;
+        }
+    }
+}
+
+/// Confirm forgetting an application.
+///
+/// Forgetting revokes it at once: its key stops being recognised, its
+/// open connections are cut, and nothing brings the grant back — the
+/// program has to enrol again with a new code. A single click one pixel
+/// from "open" should not do that.
+export component ApplicationForgetDialog inherits Modal {
+    open: ApplicationsStore.forgetting != "";
+    title: @tr("Remove this application?");
+    dismissed => { ApplicationsStore.forgetting = ""; }
+
+    Text {
+        text: ApplicationsStore.forgetting-name;
+        font-size: Type.title;
+        font-weight: Type.weight-semibold;
+        color: Theme.text-primary;
+        wrap: word-wrap;
+    }
+    Text {
+        text: @tr("Its key stops being recognised at once and any connection it has open is cut. What you allowed it is not kept: to use it again it has to be registered with a new code.");
+        font-size: Type.body;
+        color: Theme.text-secondary;
+        wrap: word-wrap;
+    }
+    HorizontalLayout {
+        spacing: Theme.space-sm;
+        alignment: end;
+        UiButton {
+            label: @tr("Cancel");
+            tone: ButtonTone.ghost;
+            clicked => { ApplicationsStore.forgetting = ""; }
+        }
+        UiButton {
+            label: @tr("Remove");
+            tone: ButtonTone.danger;
+            clicked => {
+                ApplicationsStore.forget-requested(ApplicationsStore.forgetting);
+                ApplicationsStore.forgetting = "";
+            }
         }
     }
 }

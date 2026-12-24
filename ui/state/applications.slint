@@ -90,6 +90,9 @@ export global ApplicationsStore {
     /// The catalogue, built-in first.
     in property <[ExtensionRow]> extensions;
     in-out property <bool> catalogue-open: false;
+    /// Key of the application waiting for a yes to be removed.
+    in-out property <string> forgetting;
+    in-out property <string> forgetting-name;
     /// A code just made, shown once. Empty when there is none on screen.
     in property <string> enrolment-code;
     in property <string> enrolment-command;
