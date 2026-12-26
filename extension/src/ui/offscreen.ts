@@ -1,9 +1,13 @@
 /**
  * Chrome only: an invisible page that opens to touch the clipboard at the
- * background's request, and closes right after.
+ * service worker's request, and closes right after.
+ *
+ * A service worker has no document, and no document means no clipboard. The
+ * page exists for the length of one copy, which is also what keeps it from
+ * showing up as a permanent entry in the browser's task manager.
  */
 import { api } from "../browser.ts";
-import { matches } from "../background/clipboard.ts";
+import { isOurs } from "../background/clipboard.ts";
 
 const box = document.querySelector("textarea");
 
@@ -46,11 +50,11 @@ async function handle(message: Message): Promise<void> {
   }
   // A space and not an empty string: an empty copy is ignored by the
   // platform, and the password would simply stay on the clipboard.
-  if (message.pending && (await matches(read(), message.pending))) write(" ");
+  if (message.pending && (await isOurs(read(), message.pending))) write(" ");
 }
 
 api.runtime.onMessage.addListener((message: Message, _sender, reply) => {
   if (!["copy", "wipe"].includes(message?.kind ?? "")) return false;
-  handle(message).finally(() => reply(true));
+  void handle(message).finally(() => reply(true));
   return true;
 });

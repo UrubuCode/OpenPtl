@@ -1,235 +1,106 @@
 <!doctype html>
+<!--
+  The popup's markup.
+
+  Every sentence appears twice: as the text a person reads before any script
+  runs, and as `data-i18n`, which is the catalogue key. That way the window
+  is never blank while the language loads, and a sentence nobody translated
+  falls back to English one sentence at a time rather than all at once.
+
+  No inline script and no inline style. The manifest's content security
+  policy forbids both, which is also what lets this extension ship with no
+  `unsafe-inline` and no remote code — the first thing a store reviewer
+  looks for.
+-->
 <html lang="en">
   <head>
     <meta charset="utf-8" />
     <title>OpenPtl</title>
     <link rel="stylesheet" href="popup.css" />
-    <script type="module" src="popup.js"></script>
   </head>
   <body>
-    <svg hidden>
-      <symbol id="i-lock" viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" /></symbol>
-      <symbol id="i-app" viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="3" rx="2" /><path d="M8 21h8m-4-4v4" /></symbol>
-      <symbol id="i-key" viewBox="0 0 24 24"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z" /><path d="M16.5 7.5h.01" /></symbol>
-      <symbol id="i-user" viewBox="0 0 24 24"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></symbol>
-      <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" /></symbol>
-      <symbol id="i-warning" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3M12 9v4m0 4h.01" /></symbol>
-      <symbol id="i-dice" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4" /><path d="M8.5 8.5h.01M15.5 8.5h.01M12 12h.01M8.5 15.5h.01M15.5 15.5h.01" /></symbol>
-      <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h9m5 0h2M4 17h2m5 0h9" /><circle cx="15.5" cy="7" r="2.5" /><circle cx="8.5" cy="17" r="2.5" /></symbol>
-      <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></symbol>
-      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></symbol>
-      <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3 2.700 5.800 6.300.8-4.600 4.400 1.200 6.300L12 17.200l-5.600 3.100 1.200-6.300L3 9.600l6.300-.8z" /></symbol>
-      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></symbol>
-      <symbol id="i-back" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6" /></symbol>
-      <symbol id="i-next" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" /></symbol>
-      <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></symbol>
-      <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M9.9 5.2A10 10 0 0 1 12 5c6.500 0 10 7 10 7a17 17 0 0 1-2.200 3.200M6.600 6.600A17 17 0 0 0 2 12s3.500 7 10 7a10 10 0 0 0 5.400-1.600M3 3l18 18" /></symbol>
-      <symbol id="i-reload" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-.6 4M20 5v6h-6" /></symbol>
-    </svg>
-
     <header>
-      <div class="brand"><img src="icon.svg" alt="" width="22" height="22" />OpenPtl<span id="state" hidden></span><button id="lock" class="icon" data-i18n-title="Lock the vault" title="Lock the vault" data-i18n-aria-label="Lock the vault" aria-label="Lock the vault"><svg><use href="#i-lock" /></svg></button></div>
-      <div class="title">
-        <button id="back" class="icon" data-i18n-title="Back" title="Back" data-i18n-aria-label="Back" aria-label="Back" hidden><svg><use href="#i-back" /></svg></button>
-        <h1 data-i18n="Vault">Vault</h1>
-        <span id="count" hidden></span>
-        <button id="add" class="icon" data-i18n-title="New login" title="New login" data-i18n-aria-label="New login" aria-label="New login"><svg><use href="#i-plus" /></svg></button>
-      </div>
+      <h1>OpenPtl</h1>
+      <button id="lock" type="button" data-i18n-title="Close the vault">
+        <span aria-hidden="true">&#128274;</span>
+        <span class="visually-hidden" data-i18n="Close the vault">Close the vault</span>
+      </button>
     </header>
 
-    <main id="vault" data-tab="vault" data-title="Vault">
-      <section id="browse" hidden>
-        <section id="access" class="card" hidden>
-          <h2 data-i18n="Missing access to sites">Missing access to sites</h2>
-          <p data-i18n="Without it the icon does not appear in the fields, and OpenPtl does not offer to save passwords.">Without it the icon does not appear in the fields, and OpenPtl does not offer to save passwords.</p>
-          <button class="primary" data-i18n="Allow on sites">Allow on sites</button>
-        </section>
-        <label class="search"><svg id="search-icon"><use href="#i-search" /></svg><input id="search" type="search" data-i18n-placeholder="Search the vault" placeholder="Search the vault" data-i18n-aria-label="Search the vault" aria-label="Search the vault" autocomplete="off" spellcheck="false" /></label>
-        <section id="suggestions">
-          <div class="heading"><h2 data-i18n="Suggestions for this site">Suggestions for this site</h2></div>
-          <p id="site"></p>
-          <div id="logins" class="card"></div>
-          <button id="first" class="quiet wide" data-i18n="Add login">Add login</button>
-        </section>
-        <section id="favorites">
-          <div class="heading"><h2 data-i18n="Favorites">Favorites</h2><small id="favorites-count"></small></div>
-          <div id="favorites-list" class="card"></div>
-        </section>
-        <section id="everything">
-          <div class="heading"><h2 id="everything-title" data-i18n="All logins">All logins</h2><small id="everything-count"></small></div>
-          <div id="everything-list" class="card"></div>
-        </section>
-        <p id="nothing" class="empty"></p>
-      </section>
-      <section id="notice" role="status" hidden>
-        <span class="badge"><svg><use /></svg></span>
-        <h2></h2>
-        <p></p>
-        <button id="connect" class="primary" hidden data-i18n="Connect to OpenPtl">Connect to OpenPtl</button>
-        <output id="code" hidden></output>
-        <form id="unlock" hidden>
-          <input id="master" type="password" data-i18n-placeholder="Master password" placeholder="Master password" data-i18n-aria-label="Master password" aria-label="Master password" autocomplete="off" />
-          <button class="primary" data-i18n="Unlock">Unlock</button>
-          <button id="unlock-ledger" type="button" class="quiet" hidden data-i18n="Unlock with Ledger">Unlock with Ledger</button>
-          <small id="unlock-error" role="alert"></small>
-        </form>
-      </section>
-    </main>
-
-    <main id="detail" data-tab="vault" hidden>
-      <div class="heading"><h2 data-i18n="Credentials">Credentials</h2><button id="detail-star" class="icon"><svg><use /></svg></button></div>
-      <div class="card fields">
-        <div>
-          <div class="field"><small data-i18n="Username">Username</small><span id="detail-user"></span></div>
-          <button id="detail-copy-user" class="icon" data-i18n-title="Copy username" title="Copy username" data-i18n-aria-label="Copy username" aria-label="Copy username"><svg><use href="#i-copy" /></svg></button>
-        </div>
-        <div>
-          <div class="field"><small data-i18n="Password">Password</small><span id="detail-password" class="secret"></span></div>
-          <button id="reveal" class="icon"><svg><use /></svg></button>
-          <button id="detail-copy-password" class="icon" data-i18n-title="Copy password" title="Copy password" data-i18n-aria-label="Copy password" aria-label="Copy password"><svg><use href="#i-copy" /></svg></button>
-        </div>
-        <div id="detail-code-row">
-          <div class="field"><small data-i18n="2FA code">2FA code <span id="detail-left"></span></small><span id="detail-code" class="secret"></span></div>
-          <button id="detail-copy-code" class="icon" data-i18n-title="Copy code" title="Copy code" data-i18n-aria-label="Copy code" aria-label="Copy code"><svg><use href="#i-copy" /></svg></button>
-        </div>
-      </div>
-      <p id="detail-other" class="hint" data-i18n="This login belongs to another site. To see the password, you confirm in the OpenPtl window.">This login belongs to another site. To see the password, you confirm in the OpenPtl window.</p>
-      <div class="heading"><h2 data-i18n="Where to fill">Where to fill</h2></div>
-      <div class="card fields"><div><div class="field"><small data-i18n="Site">Site</small><span id="detail-site"></span></div></div></div>
-      <button id="detail-fill" class="primary wide" data-i18n="Fill on this page">Fill on this page</button>
-      <button id="detail-open" class="primary wide" data-i18n="Open the site">Open the site</button>
-      <button id="detail-edit" class="quiet wide" data-i18n="Edit">Edit</button>
-      <button id="detail-old" class="link wide" data-i18n="See previous passwords">See previous passwords</button>
-      <div id="detail-old-list" class="card fields" hidden></div>
-    </main>
-
-    <main id="editor" data-tab="vault" hidden>
-      <form autocomplete="off">
-        <label data-i18n="Name">Name<input name="title" data-i18n-placeholder="Empty uses the site address" placeholder="Empty uses the site address" /></label>
-        <label data-i18n="Username">Username<input name="username" spellcheck="false" /></label>
-        <label data-i18n="Password">Password<input name="password" type="password" class="secret" spellcheck="false" autocomplete="new-password" /></label>
-        <div class="pair">
-          <button type="button" id="editor-reveal" class="quiet" data-i18n="Show">Show</button>
-          <button type="button" id="editor-generate" class="quiet" data-i18n="Generate password">Generate password</button>
-        </div>
-        <label data-i18n="2FA key">2FA key<input name="totp" type="password" data-i18n-placeholder="Optional: the key the site shows with the QR code" placeholder="Optional: the key the site shows with the QR code" autocomplete="off" /></label>
-        <label class="switch" id="editor-drop-code" data-i18n="Remove the 2FA key">Remove the 2FA key<input type="checkbox" name="drop_code" /></label>
-        <label data-i18n="Addresses, one per line">Addresses, one per line<textarea name="sites" rows="2" spellcheck="false"></textarea></label>
-        <label class="switch" data-i18n="Only these exact addresses">Only these exact addresses<input type="checkbox" name="exact" /></label>
-        <label data-i18n="Notes">Notes<textarea name="notes" rows="3"></textarea></label>
-        <p id="editor-error" role="alert"></p>
-        <div class="pair">
-          <button class="primary" value="save" data-i18n="Save">Save</button>
-          <button class="quiet" value="fill" data-i18n="Save and fill">Save and fill</button>
-        </div>
-        <button type="button" id="editor-delete" class="danger wide" data-i18n="Delete login">Delete login</button>
-      </form>
-    </main>
-
-    <main id="generator" data-tab="generator" data-title="Generator" hidden>
-      <div class="card">
-        <output id="password" class="secret" data-i18n-aria-label="Generated password" aria-label="Generated password"></output>
-        <div class="meter" id="strength"><i></i></div>
-        <p id="strength-text"></p>
-        <div class="pair">
-          <button id="again" class="quiet" data-i18n="Generate another"><svg><use href="#i-reload" /></svg>Generate another</button>
-          <button id="copy" class="primary" data-i18n="Copy password"><svg><use href="#i-copy" /></svg>Copy password</button>
-        </div>
-      </div>
-      <div class="heading"><h2 data-i18n="Options">Options</h2></div>
-      <form class="card options" id="options">
-        <label class="length" data-i18n="Length">Length <output id="length-text"></output>
-          <input type="range" name="length" min="8" max="64" value="20" />
-        </label>
-        <label data-i18n="Uppercase">Uppercase <small>A–Z</small><input type="checkbox" name="upper" checked /></label>
-        <label data-i18n="Lowercase">Lowercase <small>a–z</small><input type="checkbox" name="lower" checked /></label>
-        <label data-i18n="Numbers">Numbers <small>0–9</small><input type="checkbox" name="digits" checked /></label>
-        <label data-i18n="Symbols">Symbols <small>!@#$%&amp;*?</small><input type="checkbox" name="symbols" checked /></label>
-        <label data-i18n="Avoid lookalikes">Avoid lookalikes <small>I l 1 O 0</small><input type="checkbox" name="clear" /></label>
-      </form>
-      <section id="history" hidden>
-        <div class="heading"><h2 data-i18n="Recently generated">Recently generated</h2><button id="history-clear" class="link" data-i18n="Clear">Clear</button></div>
-        <div class="card fields" id="history-list"></div>
-        <p class="hint" data-i18n="They disappear when the browser closes. They never go to disk.">They disappear when the browser closes. They never go to disk.</p>
-      </section>
-    </main>
-
-    <main id="settings" data-tab="settings" data-title="Settings" hidden>
-      <div class="card options">
-        <label for="language" data-i18n="Language">Language<select id="language"></select></label>
-      </div>
-      <div class="heading"><h2 data-i18n="Appearance">Appearance</h2></div>
-      <form class="card segments" id="theme">
-        <label data-i18n="System"><input type="radio" name="theme" value="system" />System</label>
-        <label data-i18n="Light"><input type="radio" name="theme" value="light" />Light</label>
-        <label data-i18n="Dark"><input type="radio" name="theme" value="dark" />Dark</label>
-      </form>
-      <div class="heading"><h2 data-i18n="Filling">Filling</h2></div>
-      <div class="card options">
-        <label data-i18n="Copy the 2FA code when filling">Copy the 2FA code when filling<input type="checkbox" id="copy-code" /></label>
-      </div>
-      <div class="heading"><h2 data-i18n="Inside sites">Inside sites</h2></div>
-      <div class="card options">
-        <label data-i18n="Icon and list in login fields">Icon and list in login fields<input type="checkbox" data-pref="icon" /></label>
-        <label data-i18n="Ask whether to save or update the password">Ask whether to save or update the password<input type="checkbox" data-pref="offerSave" /></label>
-        <label data-i18n="Create and use passkeys">Create and use passkeys<input type="checkbox" data-pref="passkeys" /></label>
-        <label data-i18n="Login count on the toolbar icon">Login count on the toolbar icon<input type="checkbox" data-pref="count" /></label>
-      </div>
-      <p class="hint" data-i18n="Nothing is filled without your click.">Nothing is filled without your click.</p>
-      <section id="ignored" hidden>
-        <div class="heading"><h2 data-i18n="Sites where I do not ask">Sites where I do not ask</h2></div>
-        <div id="ignored-list" class="card fields"></div>
-      </section>
-      <div class="heading"><h2 data-i18n="Security">Security</h2></div>
-      <div class="card options">
-        <label for="clear" data-i18n="Wipe copied password">Wipe copied password
-          <select id="clear">
-            <option value="30" data-i18n="After 30 seconds">After 30 seconds</option>
-            <option value="60" data-i18n="After 1 minute">After 1 minute</option>
-            <option value="300" data-i18n="After 5 minutes">After 5 minutes</option>
-            <option value="0" data-i18n="Never">Never</option>
-          </select>
-        </label>
-      </div>
-      <div class="heading"><h2 data-i18n="Keyboard shortcuts">Keyboard shortcuts</h2></div>
-      <dl class="card" id="shortcuts"></dl>
-      <p class="hint" data-i18n="You can change the keys on the browser's extensions page.">You can change the keys on the browser's extensions page.</p>
-      <div class="heading"><h2 data-i18n="About">About</h2></div>
-      <dl class="card">
-        <div><dt data-i18n="OpenPtl on this computer">OpenPtl on this computer</dt><dd id="app-state" data-i18n="Checking…">Checking…</dd></div>
-        <div><dt data-i18n="Extension version">Extension version</dt><dd id="version"></dd></div>
-      </dl>
-    </main>
-
-    <div id="toast" role="status" hidden><svg><use /></svg><span></span></div>
-
     <nav>
-      <button data-tab="vault" aria-current="page" data-i18n="Vault"><svg><use href="#i-lock" /></svg>Vault</button>
-      <button data-tab="generator" data-i18n="Generator"><svg><use href="#i-dice" /></svg>Generator</button>
-      <button data-tab="settings" data-i18n="Settings"><svg><use href="#i-sliders" /></svg>Settings</button>
+      <button type="button" data-screen="logins" data-i18n="Logins">Logins</button>
+      <button type="button" data-screen="status" data-i18n="Permissions">Permissions</button>
     </nav>
 
-    <template id="generated">
-      <div>
-        <div class="field"><small></small><span class="secret"></span></div>
-        <button class="icon" data-i18n-title="Copy password" title="Copy password" data-i18n-aria-label="Copy password" aria-label="Copy password"><svg><use href="#i-copy" /></svg></button>
-      </div>
+    <main id="logins">
+      <p class="where">
+        <span data-i18n="Logins for">Logins for</span>
+        <strong id="logins-host"></strong>
+      </p>
+      <ul id="logins-list"></ul>
+    </main>
+
+    <main id="locked" hidden>
+      <p data-i18n="The OpenPtl vault is closed.">The OpenPtl vault is closed.</p>
+      <p class="quiet" data-i18n="Open OpenPtl and unlock it. This extension is never told the master password, and there is no way for it to ask.">
+        Open OpenPtl and unlock it. This extension is never told the master
+        password, and there is no way for it to ask.
+      </p>
+    </main>
+
+    <main id="enrol" hidden>
+      <p id="enrol-help"></p>
+      <form id="enrol-form">
+        <label for="enrol-code" data-i18n="Registration code">Registration code</label>
+        <input
+          id="enrol-code"
+          name="code"
+          type="text"
+          autocomplete="off"
+          spellcheck="false"
+          placeholder="ABCD-EFGH-JKLM-NPQR"
+        />
+        <button type="submit" data-i18n="Register">Register</button>
+      </form>
+    </main>
+
+    <main id="unavailable" hidden>
+      <p data-i18n="OpenPtl is not responding.">OpenPtl is not responding.</p>
+      <p class="quiet" data-i18n="Check that OpenPtl is running. This extension holds no copy of your vault, so there is nothing it can show while the application is closed.">
+        Check that OpenPtl is running. This extension holds no copy of your
+        vault, so there is nothing it can show while the application is closed.
+      </p>
+    </main>
+
+    <main id="status" hidden>
+      <p id="status-label"></p>
+      <ul id="status-list"></ul>
+      <section id="status-connections" hidden>
+        <h2 data-i18n="Servers released to this extension">Servers released to this extension</h2>
+        <p class="quiet" data-i18n="Opening one is confirmed in the OpenPtl window, every time.">
+          Opening one is confirmed in the OpenPtl window, every time.
+        </p>
+        <ul></ul>
+      </section>
+    </main>
+
+    <p id="toast" role="status" hidden></p>
+
+    <template id="login-row">
+      <li class="login">
+        <div class="who">
+          <span class="title"></span>
+          <span class="username"></span>
+          <span class="code"></span>
+        </div>
+        <div class="actions">
+          <button type="button" data-action="fill" data-i18n="Fill">Fill</button>
+          <button type="button" data-action="copy" data-i18n="Copy password">Copy password</button>
+          <button type="button" data-action="user" data-i18n="Copy user">Copy user</button>
+        </div>
+      </li>
     </template>
 
-    <template id="ignored-site">
-      <div><span class="field"></span><button class="link" data-i18n="Ask again">Ask again</button></div>
-    </template>
-
-    <template id="login">
-      <div class="login">
-        <button class="fill">
-          <span class="avatar" aria-hidden="true"></span>
-          <span class="who"><strong></strong><small></small></span>
-        </button>
-        <button class="icon copy-user" data-i18n-title="Copy username" title="Copy username" data-i18n-aria-label="Copy username" aria-label="Copy username"><svg><use href="#i-user" /></svg></button>
-        <button class="icon copy-password" data-i18n-title="Copy password" title="Copy password" data-i18n-aria-label="Copy password" aria-label="Copy password"><svg><use href="#i-key" /></svg></button>
-        <button class="icon open" data-i18n-title="See details" title="See details" data-i18n-aria-label="See details" aria-label="See details"><svg><use href="#i-next" /></svg></button>
-      </div>
-    </template>
+    <script type="module" src="popup.js"></script>
   </body>
 </html>

@@ -1,5 +1,16 @@
 <!doctype html>
-<meta charset="utf-8" />
-<title>OpenPtl</title>
-<textarea></textarea>
-<script type="module" src="offscreen.js"></script>
+<!--
+  Chrome only. An invisible page whose only job is to touch the clipboard,
+  because a service worker has no document and no document means no
+  clipboard. It is opened for one copy and closed immediately after.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>OpenPtl</title>
+  </head>
+  <body>
+    <textarea aria-hidden="true"></textarea>
+    <script type="module" src="offscreen.js"></script>
+  </body>
+</html>

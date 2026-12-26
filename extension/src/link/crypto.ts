@@ -9,8 +9,11 @@ import type { Identity } from "./identity.ts";
 export const CURVE: EcKeyAlgorithm = { name: "ECDH", namedCurve: "P-256" };
 
 export const CHANNEL_LABEL = "openptl/v1/channel";
-export const COMMIT_LABEL = "openptl/v1/pairing/commitment";
-export const CODE_LABEL = "openptl/v1/pairing/code";
+// The two pairing labels that used to sit here went with the ceremony they
+// belonged to: enrolment is a code made in the OpenPtl window and spent
+// inside this channel, so there is no commitment to hash and no code to
+// derive. `src/libs/browser_channel.rs` still defines them, for a build
+// that meets an extension older than this one.
 
 /** One ECDH crossing, raw. */
 async function cross(secret: CryptoKey, raw: Bytes): Promise<Bytes> {
