@@ -54,10 +54,20 @@ const UNKNOWN: &str = "This application is not registered with OpenPtl. In OpenP
                        command carrying a one-time code. Register the client again with that \
                        command, which adds `--token`, and start it once.";
 /// Released, and the grant does not reach what was asked.
-const NO_SCOPE: &str = "This application does not hold the permission needed for that. In \
-                        OpenPtl, open the Applications page and this application, then tick it \
-                        in the Permissions tab. The application can also ask for it by itself \
-                        with request_access.";
+///
+/// **The id is in the sentence.** `request_access` takes scope ids, and
+/// this refusal is the only place an application learns which one it is
+/// short of. Naming nothing leaves it guessing, and a guess that misses
+/// comes back as "none of those permissions exist" -- two refusals, and
+/// neither of them the answer. `files.rs` and `src/http` already name
+/// the scope; this path was the one that did not.
+fn no_scope(scope: &str) -> String {
+    format!(
+        "This application does not hold the permission needed for that. Missing permission: \
+         {scope}. Ask for it with request_access, or tick it in OpenPtl, on the Applications \
+         page, in this application's Permissions tab."
+    )
+}
 pub(super) const NO_CONNECTION: &str =
     "The connection does not exist or has ended. Use connect again.";
 const CANCELLED: &str = "The connection was cancelled.";
@@ -289,7 +299,7 @@ impl AgentLink {
             return Err("Server not released to this application. Use list_servers.".into());
         };
         if !app.may(id, scope) {
-            return Err(NO_SCOPE.into());
+            return Err(Refusal(no_scope(scope)));
         }
         let mode = if server.ask_every_command {
             AgentMode::Ask

@@ -327,6 +327,25 @@ async fn a_server_that_was_not_released_does_not_exist() {
     assert!(world.link.questions.current().is_none());
 }
 
+/// A refusal for want of a scope has to say WHICH scope.
+///
+/// `request_access` takes scope ids, so a refusal naming none leaves the
+/// application guessing, and a guess that misses comes back as "none of
+/// those permissions exist": two refusals, neither of them the answer.
+/// The id has to be the one the catalogue knows, never a legacy alias.
+#[tokio::test]
+async fn a_missing_scope_is_named_so_it_can_be_asked_for() {
+    let world = World::new(AgentMode::Free).await;
+    world.write_app(|app| {
+        app.scopes
+            .retain(|held| held != crate::permissions::SSH_EXEC);
+    });
+    let mut bridge = world.bridge().await;
+    let answer = bridge.ask(world.connect()).await;
+    refused(&answer, crate::permissions::SSH_EXEC);
+    refused(&answer, "request_access");
+}
+
 #[tokio::test]
 async fn each_command_is_confirmed_and_a_no_never_reaches_the_server() {
     let world = World::new(AgentMode::Ask).await;
