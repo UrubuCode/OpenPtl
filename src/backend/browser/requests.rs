@@ -43,6 +43,12 @@ enum Message {
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum Request {
+    /// A call on the route layer. The one verb that decides nothing here.
+    Call(super::calls::RouteCall),
+    /// Binds this channel.s key to the application the person prepared.
+    Enrol {
+        code: String,
+    },
     State,
     Unlock {
         password: SecretString,
@@ -198,6 +204,18 @@ impl BrowserLink {
     /// key is not enough: it must be on the vault's list, which can only be
     /// read while open.
     fn serve_request(&self, key: &PublicBytes, request: Request) -> Result<Answer> {
+        // Before the guard below, deliberately: a route call must be
+        // refused BY the route layer, which answers 423 for a locked vault
+        // and 401 for a key nobody enrolled. Answering here first would
+        // give the same two cases a second, different vocabulary.
+        if let Request::Call(call) = request {
+            return Ok(self.serve_call(key, call));
+        }
+        // Enrolling is how a key stops being a stranger, so it cannot be
+        // behind the check that refuses strangers.
+        if let Request::Enrol { ref code } = request {
+            return Ok(self.enrol(key, code));
+        }
         // While locked, the vault's list cannot be read: the keychain's one applies.
         if !self.is_open() && !self.known.contains(key) {
             let waiting = self.is_pending(key);

@@ -26,6 +26,9 @@ use crate::libs::vault::MIN_MASTER_PASSWORD as MIN_PASSWORD_LEN;
 
 pub fn run() -> Result<()> {
     let backend = Arc::new(Backend::new()?);
+    // Only now can a transport reach the route layer: the channels were
+    // built inside `Backend::new`, before this `Arc` existed.
+    backend.wire_api();
     let window = AppWindow::new()?;
 
     apply_vault_status(&window, backend.status()?);

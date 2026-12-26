@@ -29,6 +29,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use anyhow::{anyhow, Result};
 
+use super::api::ApiHost;
 use super::Backend;
 use crate::libs::browser_link::agent_channel_path;
 use crate::libs::cancel::CancelToken;
@@ -53,9 +54,16 @@ pub(super) struct AgentLink {
     cut: Mutex<CancelToken>,
     /// Advances with every change the AI made to the vault.
     changes: AtomicU64,
+    /// The way back to the route layer. See `backend::api`.
+    api: ApiHost,
 }
 
 impl AgentLink {
+    /// The way back to the route layer, for a bridge to serve route calls.
+    pub(super) fn api(&self) -> &ApiHost {
+        &self.api
+    }
+
     pub(super) fn new(vault: Arc<Mutex<VaultManager>>, journal: Journal) -> Self {
         Self {
             vault,
@@ -66,6 +74,7 @@ impl AgentLink {
             activity: Default::default(),
             cut: Default::default(),
             changes: Default::default(),
+            api: Default::default(),
         }
     }
 

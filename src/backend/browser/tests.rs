@@ -418,3 +418,109 @@ fn secrets_never_travel_in_the_clear() {
     let sealed = other.answer(br#"{"v":1,"id":"a","kind":"sealed","data":"AAAA"}"#);
     assert_eq!(sealed["kind"], "error", "encrypted before the greeting");
 }
+
+/// A route call is answered by the route layer, even with the vault locked.
+///
+/// The ordering is the point. Every other verb on this channel is refused
+/// here first, with `{"state":"locked"}` — and that answer says nothing
+/// about which route was asked for, carries no status, and has no place in
+/// a contract other people write clients against. A route call has to reach
+/// `src/http` so that the client gets 423 and the single vocabulary.
+///
+/// What it cannot reach in a test is a `Backend`: one owns an instance lock
+/// and a runtime, so there is none to wire here, and the hook answers
+/// `not_ready`. That is still the assertion that matters — anything but
+/// `{"state":"locked"}` proves the call left this file through the route
+/// path, and a regression that puts the guard back in front shows up as
+/// exactly that state.
+#[test]
+fn a_route_call_is_not_answered_by_the_locked_guard() {
+    let (_dir, link, mut extension) = paired();
+    link.vault().expect("vault").lock();
+
+    let answer = extension.ask(json!({
+        "kind": "call",
+        "method": "GET",
+        "path": "/v1/websites",
+    }));
+
+    assert_ne!(
+        answer["data"]["state"], "locked",
+        "the locked guard answered a route call: {answer}"
+    );
+    assert_eq!(answer["kind"], "call");
+    assert_eq!(answer["data"]["status"], 503);
+    assert_eq!(answer["data"]["body"]["error"], "not_ready");
+}
+
+/// A method the route layer does not serve is refused without reaching it.
+#[test]
+fn an_unknown_method_is_refused_with_its_own_status() {
+    let (_dir, _link, mut extension) = paired();
+    let answer = extension.ask(json!({
+        "kind": "call",
+        "method": "PUT",
+        "path": "/v1/websites",
+    }));
+    assert_eq!(answer["data"]["status"], 405);
+    assert_eq!(answer["data"]["body"]["error"], "unknown_method");
+}
+
+/// An enrolment code binds the channel's key to the prepared application.
+///
+/// The key it binds is the one the CHANNEL proved, never one from the body:
+/// an extension that could name a key would enrol somebody else's, and the
+/// grant the person prepared would land on a stranger.
+#[test]
+fn an_enrolment_code_binds_the_key_the_channel_proved() {
+    let (_dir, link, mut extension) = paired();
+    let code = link
+        .vault()
+        .expect("vault")
+        .enrolment_open("Firefox", crate::libs::models::KIND_BROWSER)
+        .expect("code");
+
+    let answer = extension.ask(json!({ "kind": "enrol", "code": code }));
+    assert_eq!(answer["kind"], "enrolled", "{answer}");
+    assert_eq!(answer["data"]["label"], "Firefox");
+
+    let enrolled = hex_of(&public_bytes(&extension.key));
+    let apps = link.vault().expect("vault").apps().expect("apps");
+    assert!(
+        apps.find(&enrolled).is_some(),
+        "the proved key was not the one enrolled"
+    );
+}
+
+/// A code is spent once, and the second try does not cost the channel.
+///
+/// Both halves matter. Spent-once is what makes a code read off a
+/// screenshot later worthless; answering inside the channel is what keeps
+/// a typo from costing a reconnect, which an `Err` on this path does.
+#[test]
+fn a_code_is_spent_once_and_a_bad_one_keeps_the_channel() {
+    let (_dir, link, mut extension) = paired();
+    let code = link
+        .vault()
+        .expect("vault")
+        .enrolment_open("Firefox", crate::libs::models::KIND_BROWSER)
+        .expect("code");
+    assert_eq!(
+        extension.ask(json!({ "kind": "enrol", "code": code.clone() }))["kind"],
+        "enrolled"
+    );
+
+    let again = extension.ask(json!({ "kind": "enrol", "code": code }));
+    assert_eq!(again["kind"], "enrol_failed", "{again}");
+    assert_eq!(again["data"]["error"], "invalid_code");
+
+    // Still usable: the proof that the refusal did not tear it down.
+    assert_eq!(
+        extension.ask(json!({ "kind": "enrol", "code": "NOPE" }))["data"]["error"],
+        "invalid_code"
+    );
+}
+
+fn hex_of(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}

@@ -7,8 +7,10 @@
 
 mod approval;
 mod burst;
+mod calls;
 #[cfg(test)]
 mod channel_tests;
+mod enrolment;
 #[cfg(test)]
 mod first_unlock_tests;
 mod items;
@@ -31,6 +33,7 @@ use base64::{engine::general_purpose::STANDARD, Engine as _};
 use p256::SecretKey;
 use zeroize::Zeroizing;
 
+use super::api::ApiHost;
 use super::idle::IdleClock;
 use super::Backend;
 use crate::constants::{APP_KEYRING_SERVICE, KEYRING_BROWSER_IDENTITY, KEYRING_BROWSER_KNOWN};
@@ -62,6 +65,8 @@ pub(super) struct BrowserLink {
     revision: AtomicU64,
     /// How many distinct passwords went out recently, without being seen.
     burst: burst::BurstGuard,
+    /// The way back to the route layer. See `backend::api`.
+    api: ApiHost,
 }
 
 impl BrowserLink {
@@ -88,7 +93,13 @@ impl BrowserLink {
             failures: Mutex::new(0),
             revision: AtomicU64::new(0),
             burst: burst::BurstGuard::default(),
+            api: ApiHost::default(),
         }
+    }
+
+    /// The way back to the route layer, for the conversation to serve calls.
+    pub(super) fn api(&self) -> &ApiHost {
+        &self.api
     }
 
     /// Forgets how many passwords went out recently. Called when locking.
