@@ -37,6 +37,44 @@ fn a_tool_that_answers_with_data_never_renders_as_done() {
     }
 }
 
+/// A release and a scope are two blockers, and the answer names both.
+///
+/// Reporting only the release is what sent the person to release the
+/// connections, watch the list fill, and have `connect` refuse anyway
+/// for the other reason -- which reads as the release not working. The
+/// warning has to survive a FULL list, because that is the case where
+/// everything already looks right.
+#[test]
+fn list_servers_warns_when_no_scope_reaches_a_connection() {
+    let released = json!({
+        "servers": [{ "id": "s1", "name": "Loja", "protocols": ["ssh"] }],
+        "connections_in_vault": 1,
+        "grant_touches_connections": false,
+    });
+    let text = to_text("list_servers", &released);
+    assert!(text.contains("Loja"), "{text}");
+    assert!(text.contains(crate::permissions::SSH_EXEC), "{text}");
+
+    let none = json!({
+        "servers": [],
+        "connections_in_vault": 4,
+        "grant_touches_connections": false,
+    });
+    let text = to_text("list_servers", &none);
+    assert!(text.contains("released to this application"), "{text}");
+    assert!(text.contains(crate::permissions::SSH_EXEC), "{text}");
+
+    // Holding the scope says nothing extra: a warning that is always on
+    // screen is a warning nobody reads.
+    let fine = json!({
+        "servers": [{ "id": "s1", "name": "Loja", "protocols": ["ssh"] }],
+        "connections_in_vault": 1,
+        "grant_touches_connections": true,
+    });
+    let text = to_text("list_servers", &fine);
+    assert!(!text.contains("request_access"), "{text}");
+}
+
 /// The details, not just "not Done.".
 /// The copy tool is declared, asks for the four fields, and its
 /// answer carries the evidence.

@@ -311,15 +311,30 @@ pub fn to_text(tool: &str, data: &Value) -> String {
     match tool {
         "list_servers" => {
             let servers = data["servers"].as_array().cloned().unwrap_or_default();
+            // A release and a scope are two separate blockers. Reporting
+            // only the first sends the person to release the connections,
+            // watch the list fill, and have `connect` refuse anyway for
+            // the other reason -- which reads to them as the release not
+            // working. Absent field means an older application that does
+            // not report it: say nothing rather than guess.
+            let also = if data["grant_touches_connections"] == Value::Bool(false) {
+                format!(
+                    " This application also holds no permission that does anything over a \
+                     connection: ask for {} with request_access.",
+                    crate::permissions::SSH_EXEC
+                )
+            } else {
+                String::new()
+            };
             if servers.is_empty() {
                 let exist = data["connections_in_vault"].as_u64().unwrap_or(0);
                 return if exist == 0 {
-                    "No SSH connection in this vault.".into()
+                    format!("No SSH connection in this vault.{also}")
                 } else {
                     format!(
                         "None of the {exist} SSH connections in this vault is released to this \
                          application. The user releases them in OpenPtl, on the Applications \
-                         page, in the connections tab of this application."
+                         page, in the connections tab of this application.{also}"
                     )
                 };
             }
@@ -341,7 +356,13 @@ pub fn to_text(tool: &str, data: &Value) -> String {
                     )
                 }
             };
-            servers.iter().map(line).collect::<Vec<_>>().join("\n")
+            // The warning belongs here too, and this is the case that
+            // bites: the list is full, so everything looks released, and
+            // the next call is the one that refuses.
+            format!(
+                "{}{also}",
+                servers.iter().map(line).collect::<Vec<_>>().join("\n")
+            )
         }
         "connect" => format!("Connected. Connection id: {}", text(&data["connection"])),
         "list_files" => {

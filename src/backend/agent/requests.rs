@@ -270,7 +270,20 @@ impl AgentLink {
         // exist when what it needs to say is that it was not released.
         // The count is a far smaller thing to hand an application the
         // person already approved than the names would be.
-        Ok(json!({ "servers": servers, "connections_in_vault": exist }))
+        // Whether the grant does anything over a connection AT ALL.
+        //
+        // Releasing a server and holding no scope over it are two
+        // separate blockers, and this answer used to show only the
+        // first. So the person released the connections, the list
+        // filled, and `connect` refused anyway for the other reason --
+        // the release reading to them as broken. The window already
+        // tells them this with `touches_a_connection`; the channel owes
+        // the application the same fact, before it tries and fails.
+        Ok(json!({
+            "servers": servers,
+            "connections_in_vault": exist,
+            "grant_touches_connections": permissions::touches_a_connection(&app.scopes),
+        }))
     }
 
     /// The profile, if it is still released **and** the grant reaches
