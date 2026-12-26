@@ -36,7 +36,9 @@ impl AgentLink {
         scopes: Vec<String>,
         call: CancelToken,
     ) -> Answer {
-        let (_, signal) = self.grant_of(client)?;
+        // `enrolled` and not `grant_of`: asking for a window must not be
+        // behind the window. See `enrolled` for what that cost.
+        let (_, signal) = self.enrolled(client)?;
         let stop = Stop {
             call,
             access: self.cut_signal(),
@@ -94,8 +96,20 @@ impl AgentLink {
                 app.scopes.push(id.clone());
             }
         }
-        if app.allowed_until == 0 {
-            app.allowed_until = chrono::Utc::now().timestamp() + DEFAULT_WINDOW_SECONDS;
+        // A window in the PAST is as good as none, and used to be left
+        // exactly as it was: the scope was written, the answer said
+        // "granted", and the very next call was refused with `LAPSED`
+        // against the same expired clock. Zero was the only value this
+        // replaced, so an application could be granted something it
+        // could never use.
+        //
+        // A window still running is left alone. Pushing it forward on
+        // every escalation would let an application keep itself
+        // authorized by asking, which is the one thing the window is
+        // for; the person extends it in the window, not the caller.
+        let now = chrono::Utc::now().timestamp();
+        if app.allowed_until == 0 || app.allowed_until <= now {
+            app.allowed_until = now + DEFAULT_WINDOW_SECONDS;
         }
         vault.app_save(app)?;
         Ok(())

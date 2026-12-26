@@ -646,6 +646,103 @@ async fn the_proved_key_is_the_one_the_channel_carries() {
     drop((first, second));
 }
 
+/// A window that ran out can be renewed by asking, without re-pairing.
+///
+/// `ask_access` used to go through `grant_of`, so a lapsed application
+/// was refused with `LAPSED` -- the one route that renews access was
+/// locked behind having unexpired access. The pairing was still good
+/// and the grant was still written; only the clock had run out, and the
+/// only way back was to pair the bridge again, which is a cost with
+/// nothing bought. The browser extension pays it with the same token.
+///
+/// The second half is `grant` itself: it replaced `allowed_until` only
+/// when it was zero, so a window in the past survived the escalation
+/// and the next call was refused against the same expired clock.
+#[tokio::test]
+async fn a_lapsed_window_can_be_renewed_by_asking_again() {
+    let world = World::new(AgentMode::Free).await;
+    let identity = Identity::fresh();
+    {
+        let mut vault = world.link.vault().expect("vault");
+        vault
+            .app_save(crate::libs::models::App {
+                key: identity.public_hex(),
+                kind: crate::libs::models::KIND_MCP.into(),
+                enabled: true,
+                // Ran out an hour ago.
+                allowed_until: chrono::Utc::now().timestamp() - 3600,
+                ..Default::default()
+            })
+            .expect("register");
+    }
+    let mut bridge = Bridge::greeted(&world.link, &identity).await;
+
+    // Everything it DOES is still refused while the window is out.
+    refused(&bridge.ask(world.connect()).await, "window has run out");
+
+    let asked = tokio::spawn({
+        let link = Arc::clone(&world.link);
+        async move {
+            for _ in 0..200 {
+                if let Some(question) = link.questions.current() {
+                    link.questions.answer(question.id, AgentAnswer::Allow);
+                    return true;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            false
+        }
+    });
+    bridge
+        .send(
+            1,
+            json!({ "kind": "ask_access", "scopes": [crate::permissions::SFTP_READ] }),
+        )
+        .await;
+    let answer = bridge.read().await;
+    assert!(asked.await.expect("the answering task"), "nobody was asked");
+    assert_eq!(answer["data"]["granted"], true, "{answer}");
+
+    let app = world
+        .link
+        .vault()
+        .expect("vault")
+        .apps()
+        .expect("apps")
+        .find(&identity.public_hex())
+        .cloned()
+        .expect("record");
+    // Granted AND usable. Writing the scope against a clock still in the
+    // past is how "granted: true" was followed by a refusal.
+    assert!(
+        app.active(),
+        "the window was not renewed: {}",
+        app.allowed_until
+    );
+    assert!(app.allows(crate::permissions::SFTP_READ));
+}
+
+/// A switch that is off is not a clock that ran out.
+///
+/// A lapsed window may be asked for again; a switched-off application
+/// may not. The switch is the person saying no, and a program that
+/// could raise a dialog after being switched off is exactly the nagging
+/// this layer exists to stop.
+#[tokio::test]
+async fn a_switched_off_application_cannot_ask_for_anything() {
+    let world = World::new(AgentMode::Free).await;
+    world.switch_off();
+    let mut bridge = world.bridge().await;
+    let answer = bridge
+        .ask(json!({ "kind": "ask_access", "scopes": [crate::permissions::SFTP_READ] }))
+        .await;
+    refused(&answer, "switched off");
+    assert!(
+        world.link.questions.current().is_none(),
+        "a dialog was raised"
+    );
+}
+
 /// The runtime escalation, end to end.
 ///
 /// The standing grant is what the person set in the window; this is the

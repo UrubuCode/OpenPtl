@@ -214,6 +214,31 @@ impl AgentLink {
     /// causes sends the person to the wrong fix three times out of
     /// four, and that is not a smaller failure than no message.
     pub(super) fn grant_of(&self, client: &Client) -> Result<(App, CancelToken), Refusal> {
+        let (app, signal) = self.enrolled(client)?;
+        if !app.active() {
+            return Err(LAPSED.into());
+        }
+        Ok((app, signal))
+    }
+
+    /// Registered and switched on, whether or not its window has run out.
+    ///
+    /// **Only `ask_access` may use this.** Everything an application
+    /// actually does goes through `grant_of`, which adds the window.
+    ///
+    /// The split exists because asking for a window was itself behind
+    /// the window: `ask_access` called `grant_of`, so a lapsed
+    /// application was refused with `LAPSED` -- the one route that
+    /// renews access was locked behind having unexpired access. The
+    /// pairing was still good and the grant was still written; only the
+    /// clock had run out, and the way out was to pair the bridge again,
+    /// which is a cost with nothing bought.
+    ///
+    /// The switch is NOT relaxed here. A lapsed window is a clock that
+    /// ran out; a switch that is off is the person saying no, and a
+    /// program that could raise a dialog after being switched off is
+    /// exactly the nagging this layer exists to stop.
+    pub(super) fn enrolled(&self, client: &Client) -> Result<(App, CancelToken), Refusal> {
         let vault = self.vault()?;
         let Ok(signal) = vault.lock_signal() else {
             return Err(LOCKED.into());
@@ -224,9 +249,6 @@ impl AgentLink {
         let app = found.ok_or_else(|| Refusal::from(UNKNOWN))?;
         if !app.enabled {
             return Err(OFF.into());
-        }
-        if !app.active() {
-            return Err(LAPSED.into());
         }
         Ok((app, signal))
     }
