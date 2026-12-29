@@ -442,16 +442,14 @@ async fn giving_up_takes_the_question_away_and_stops_the_command() {
 #[tokio::test]
 async fn losing_access_closes_the_connection_at_once() {
     type Cut = fn(&World);
-    let cuts: [(&str, Cut); 5] = [
+    // Locking is NOT here: it takes away the right to act and keeps the
+    // connection. See `locking_keeps_the_connection_and_refuses_it`.
+    // Switching vaults is not here either, for a duller reason: the agent
+    // cannot tell a switch from a lock -- both fire the same signal -- so
+    // `Backend::reopen_vault` cuts explicitly, and that needs a `Backend`,
+    // which these tests do not build.
+    let cuts: [(&str, Cut); 3] = [
         ("button", |world| world.link.cut()),
-        ("lock", |world| {
-            world.link.vault().expect("vault").lock();
-        }),
-        ("switch vault", |world| {
-            let path = world.dir.path().join("outro");
-            let mut vault = world.link.vault().expect("vault");
-            *vault = VaultManager::open_at(path).expect("other");
-        }),
         ("remove the release", |world| world.allow(None)),
         ("turn off", |world| {
             world.switch_off();
@@ -470,6 +468,40 @@ async fn losing_access_closes_the_connection_at_once() {
         assert!(after["error"].is_string(), "{name}: {after}");
         assert_eq!(world.server.commands(), ["parado"], "{name}");
     }
+}
+
+/// Locking stops the command and refuses the next one, and KEEPS the
+/// connection.
+///
+/// It used to be in the list above, closing the connection like a revoked
+/// release did. But locking the vault is not losing access to the server: it
+/// is losing the right to act for as long as it stays closed. Closing meant
+/// that locking for a minute cost the AI its server, its block and whatever
+/// it was in the middle of, and the way back was to connect again.
+#[tokio::test]
+async fn locking_keeps_the_connection_and_refuses_it() {
+    let world = World::new(AgentMode::Free).await;
+    let (mut bridge, id) = world.connected().await;
+    bridge.send(2, run(&id, "parado")).await;
+    world.server.received("parado").await;
+
+    world.link.vault().expect("vault").lock();
+
+    // The command in flight is an action, and actions stop.
+    let stopped = bridge.read().await;
+    assert!(stopped["data"]["result"].is_string(), "{stopped}");
+
+    // The next one is refused, and nothing new reached the server.
+    let after = bridge.ask(run(&id, "depois")).await;
+    assert!(after["error"].is_string(), "{after}");
+    assert_eq!(world.server.commands(), ["parado"]);
+
+    // And the connection is still there, which is the whole point: there is
+    // nothing to open again once the person unlocks.
+    assert!(
+        !world.link.connections.names().is_empty(),
+        "the connection was closed by the lock"
+    );
 }
 
 #[tokio::test]
@@ -505,8 +537,23 @@ async fn the_user_watches_it_live_and_closing_the_screen_cuts() {
         (rows.contains("saida") && rows.contains("Connection closed")).then_some(())
     };
     wait(ended).await;
+
+    // Locking used to erase the screen. It now wipes what is ON it and keeps
+    // it, because the block going away took the connection with it. The wipe
+    // itself is driven by a watcher that needs a `Backend`, which this World
+    // does not build, so it is called here directly; `screens::tests` covers
+    // what it leaves behind.
     world.link.vault().expect("vault").lock();
-    assert!(world.link.screens.all().is_empty());
+    world.link.screens.vault_locked();
+    let rows = format!("{:?}", world.link.screens.screen(&id).map(|s| s.lines()));
+    assert!(
+        !world.link.screens.all().is_empty(),
+        "the screen was erased"
+    );
+    assert!(
+        !rows.contains("saida"),
+        "the output stayed on screen: {rows}"
+    );
 }
 
 #[tokio::test]

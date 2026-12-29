@@ -165,6 +165,7 @@ impl Backend {
         // vault cannot be read. When off, the channel only answers that.
         backend.serve_agent(&storage_root);
         backend.watch_lock_for_tunnels();
+        backend.watch_lock_for_screens();
         backend.watch_sessions_for_monitor();
         Ok(backend)
     }

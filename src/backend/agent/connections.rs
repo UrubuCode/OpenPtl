@@ -29,6 +29,26 @@ impl Stop {
         }
     }
 
+    /// What ENDS the connection, which is not the same as what interrupts a
+    /// wait.
+    ///
+    /// The vault locking is deliberately absent. Locking takes away the
+    /// right to ACT, and every request already answers `LOCKED` before it
+    /// touches anything -- but the connection itself needs no vault to
+    /// stay alive: it is an SSH session already established, and the
+    /// credential was spent when it opened. Closing it meant the person
+    /// locked their vault for a minute and the AI lost the server, the
+    /// block and whatever it was in the middle of.
+    ///
+    /// `wait` still carries the vault, and must: a command in flight when
+    /// the vault closes is an action, and actions stop.
+    pub(super) async fn wait_closing(&self) {
+        tokio::select! {
+            () = self.call.cancelled() => {}
+            () = self.access.cancelled() => {}
+        }
+    }
+
     pub(super) fn is_set(&self) -> bool {
         [&self.call, &self.access, &self.vault]
             .iter()
@@ -107,7 +127,7 @@ impl Connections {
         let open = Arc::clone(&self.open);
         tokio::spawn(async move {
             tokio::select! {
-                () = until.wait() => {}
+                () = until.wait_closing() => {}
                 () = connection.cut.cancelled() => {}
                 () = dropped(&connection.session) => {}
             }

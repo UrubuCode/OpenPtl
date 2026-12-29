@@ -393,8 +393,7 @@ impl AgentLink {
         // The screen opens first: the connection may be cut at the same instant.
         let id = uuid::Uuid::new_v4().to_string();
         let title = format!("AI · {}", describe(&connection.profile));
-        self.screens
-            .open(&id, &connection.profile.id, &title, &until.vault);
+        self.screens.open(&id, &connection.profile.id, &title);
         let (screens, screen) = (Arc::clone(&self.screens), id.clone());
         let closed = move || {
             journal.info(format!("AI connection to {name} closed"));
