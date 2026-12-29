@@ -150,7 +150,21 @@ impl Conversation {
         match message {
             // Whoever has not identified themselves learns neither about a
             // Ledger nor about the pairings.
-            Message::State => Ok(("state", state(self.link.plain_state()))),
+            //
+            // It does learn the application's PUBLIC key, which is how a
+            // client that has not enrolled yet opens the channel at all and
+            // sends its code through it. That is not a secret given away:
+            // the key is public by definition, the channel is already open
+            // to any program of this user, and what decides whether a key
+            // is served is `apps.bin`, not knowing this one. Before, the
+            // key arrived during a pairing the person started — which
+            // bought a step and no security, since whoever wanted it only
+            // had to start that pairing.
+            Message::State => {
+                let mut data = state(self.link.plain_state());
+                data["key"] = json!(STANDARD.encode(public_bytes(self.link.identity()?)));
+                Ok(("state", data))
+            }
             Message::Pair {
                 commitment,
                 browser,
