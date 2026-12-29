@@ -242,6 +242,15 @@ impl Backend {
         self.agent.screens.screen(id)
     }
 
+    /// A local gesture on an AI connection's screen. See `Screens::pointer`.
+    pub(super) fn agent_screen_pointer(
+        &self,
+        id: &str,
+        event: crate::libs::terminal_pointer::Pointer,
+    ) -> Option<String> {
+        self.agent.screens.pointer(id, event)
+    }
+
     pub fn agent_screen_resize(&self, id: &str, cols: u16, rows: u16) {
         self.agent.screens.resize(id, cols, rows);
     }

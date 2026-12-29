@@ -9,6 +9,7 @@ use std::sync::{Mutex, MutexGuard};
 
 use crate::libs::cancel::CancelToken;
 use crate::libs::terminal::Emulator;
+use crate::libs::terminal_pointer::{Outcome, Pointer};
 use crate::libs::terminal_render::Screen as Picture;
 
 const DIM: &str = "\x1b[90m";
@@ -119,6 +120,28 @@ impl Screens {
         Some(picture)
     }
 
+    /// Applies a LOCAL gesture -- selection, copy, scroll -- and answers
+    /// with text for the clipboard when the gesture produced some.
+    ///
+    /// Read-only means nothing reaches the SERVER, not that the person
+    /// cannot copy what they are reading. Selecting and copying touch this
+    /// emulator and the clipboard and send no byte anywhere: there is no
+    /// shell on the other side of a screen, and no input channel to write
+    /// to even if something tried. That is what keeps the block read-only
+    /// by construction rather than by remembering not to wire a callback.
+    pub(super) fn pointer(&self, id: &str, event: Pointer) -> Option<String> {
+        let mut list = self.lock();
+        let found = list.iter_mut().find(|screen| screen.shown.id == id)?;
+        let Outcome { redraw, copy } = found.emulator.pointer(event);
+        drop(list);
+        if redraw {
+            // The selection is drawn from the emulator, so the block has to
+            // be asked to paint again or the highlight never appears.
+            self.changed();
+        }
+        copy
+    }
+
     pub(super) fn revision(&self) -> u64 {
         // Goes through the cleanup: locking is news to the screen too.
         drop(self.lock());
@@ -219,5 +242,70 @@ mod tests {
         vault.cancel();
         assert!(screens.revision() > before);
         assert!(ids().is_empty() && screens.screen("b").is_none());
+    }
+
+    /// The user selects output with the mouse and presses the copy shortcut.
+    ///
+    /// This is the bug as it was reported: a drag selected nothing and
+    /// Ctrl+Shift+C then copied nothing, not even blank text. The gestures
+    /// reached no grid, because this screen is not a session and the only
+    /// place that was looked in was the session map.
+    #[test]
+    fn output_can_be_selected_and_copied() {
+        let screens = Screens::default();
+        screens.open("a", "loja", "Loja", &CancelToken::new());
+        screens.output("a", b"hello world", false);
+
+        // The row is found rather than assumed: `open` writes its own notice
+        // first, so row 0 is that notice and not the output. Hard-coding 0
+        // made this test pass on the notice and prove nothing about output.
+        let row = text(&screens, "a")
+            .iter()
+            .position(|line| line.contains("hello world"))
+            .expect("the output is on the screen") as i32;
+
+        screens.pointer(
+            "a",
+            Pointer::Press {
+                col: 0,
+                row,
+                clicks: 1,
+            },
+        );
+        screens.pointer("a", Pointer::Drag { col: 4, row });
+        screens.pointer("a", Pointer::Release);
+
+        assert_eq!(
+            screens.pointer("a", Pointer::Copy).as_deref(),
+            Some("hello"),
+            "the copy shortcut found nothing to copy"
+        );
+    }
+
+    /// Selecting has to ask for a repaint, or the highlight never appears
+    /// and the person cannot see what they are about to copy.
+    #[test]
+    fn selecting_asks_the_block_to_paint_again() {
+        let screens = Screens::default();
+        screens.open("a", "loja", "Loja", &CancelToken::new());
+        screens.output("a", b"hello world", false);
+        let before = screens.revision();
+        screens.pointer(
+            "a",
+            Pointer::Press {
+                col: 0,
+                row: 0,
+                clicks: 1,
+            },
+        );
+        assert!(screens.revision() > before);
+    }
+
+    /// A gesture on a screen that does not exist answers nothing and does
+    /// not panic: a block can be closed while a drag is still in flight.
+    #[test]
+    fn a_gesture_on_a_screen_that_is_gone_is_ignored() {
+        let screens = Screens::default();
+        assert_eq!(screens.pointer("missing", Pointer::Copy), None);
     }
 }

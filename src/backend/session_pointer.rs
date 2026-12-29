@@ -21,7 +21,16 @@ impl Backend {
             sessions
                 .get(session_id)
                 .map(|open| Arc::clone(&open.emulator))
-        })?;
+        });
+        // An AI connection's screen is NOT a session: it keeps its own
+        // emulator in `agent::screens`, with no input channel at all. Looking
+        // only here is why selecting inside one of those blocks selected
+        // nothing and the copy shortcut then copied nothing — the gesture
+        // arrived and found no grid to act on. The fallback stays read-only
+        // by construction, because that screen has nothing to write to.
+        let Some(emulator) = emulator else {
+            return self.agent_screen_pointer(session_id, event);
+        };
         let Outcome { redraw, copy } = emulator.lock().ok()?.pointer(event);
         if redraw {
             self.redraw.notify();

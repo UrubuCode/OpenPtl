@@ -44,8 +44,15 @@ export component WorkspaceBlock inherits BlockFrame {
 
         // Each AI connection has its own screen: the user can watch two and
         // still use their own terminal. Same surface and same pictures as a
-        // session, but read-only: no key and no gesture is forwarded, so
-        // nothing typed or clicked here reaches anything.
+        // session.
+        //
+        // Read-only means nothing reaches the SERVER, not that the person
+        // cannot copy what they are reading -- which is what came of wiring
+        // no callback at all: a drag selected nothing, so Ctrl+Shift+C had
+        // nothing to copy and answered with silence. Gestures and keys are
+        // forwarded, and what makes them harmless is the other end: this
+        // screen is not a session, so it has no input channel, and typing or
+        // pasting lands nowhere however hard anything tries.
         if root.data.kind == BlockKind.agent: Rectangle {
             for shot in SessionStore.terminal-frames: Rectangle {
                 width: 100%;
@@ -53,12 +60,15 @@ export component WorkspaceBlock inherits BlockFrame {
                 visible: shot.session == root.data.session;
 
                 if shot.session == root.data.session: TerminalSurfaceHost {
+                    grab-keys: root.data.active;
                     width: 100%;
                     height: 100%;
                     frame: shot.image;
                     session: root.data.session;
                     overlay: SessionStore.terminal-overlay;
                     pressed => { root.raised(); root.settled(); }
+                    key-pressed(text, ctrl, alt, shift) => { SessionStore.terminal-input-sent(root.data.session, text, ctrl, alt, shift); }
+                    pointer(action, x, y, button, mods) => { SessionStore.surface-pointer(root.data.session, action, x, y, button, mods); }
                     resized(w, h, scale, dark, bg, fg) => { SessionStore.surface-resized(root.data.session, w, h, scale, dark, bg, fg); }
                 }
             }
