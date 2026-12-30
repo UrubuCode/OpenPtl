@@ -1,5 +1,6 @@
 import { KeychainRow, KeychainDraft, KeychainGridRow } from "../models/keychain.slint";
 import { SelectOption } from "../components/select.slint";
+import { ListSort } from "../models/listing.slint";
 
 /// Keys and credentials stored in the vault.
 ///
@@ -9,6 +10,13 @@ export global KeychainStore {
     in property <[KeychainRow]> rows;
     /// The same list in rows of three, built in Rust.
     in property <[KeychainGridRow]> grid;
+
+    /// The order the rows arrive in, and whether they are cards or rows.
+    /// Both are Rust's: it sorts, and it slices the cards into columns.
+    in property <ListSort> sort: ListSort.a-z;
+    callback sort-chosen(ListSort);
+    in property <bool> as-grid: true;
+    callback view-chosen(bool);
     in property <[SelectOption]> options;
     in property <bool> form-open;
     in property <KeychainDraft> draft;

@@ -126,12 +126,9 @@ pub const GRID_COLUMNS: usize = 3;
 /// profile, the way `connection_options.bin` was added: the profile is
 /// positional bincode, and a field appended to it invalidates every vault.
 fn sort_rows(rows: &mut [ConnectionRow], sort: ListSort) {
-    // Case-insensitively, because nobody reading a list sorts `Web` before
-    // `api` in their head.
-    match sort {
-        ListSort::ZA => rows.sort_by_key(|row| std::cmp::Reverse(row.name.to_lowercase())),
-        _ => rows.sort_by_key(|row| row.name.to_lowercase()),
-    }
+    // No date to give: see above. `order` then answers by name, and the menu
+    // does not offer the two orders that would have needed one.
+    super::listing::order(rows, sort, |row| row.name.to_string(), |_| 0);
 }
 
 fn refresh_list(window: &AppWindow, backend: &Backend) {

@@ -6,7 +6,9 @@ import { ToolNew } from "../components/tool-action.slint";
 import { UiButton, ButtonTone } from "../components/button.slint";
 import { UiCard } from "../components/card.slint";
 import { UiIcon, Icons } from "../components/icon.slint";
-import { PageToolbar, PageBody } from "../patterns/page-toolbar.slint";
+import { PageToolbar, PageBody, ToolbarSpacer } from "../patterns/page-toolbar.slint";
+import { ViewToggle } from "../components/view-toggle.slint";
+import { SortMenu } from "../components/sort-menu.slint";
 import { CardGrid, CardRow } from "../patterns/card-grid.slint";
 import { Modal } from "../patterns/modal.slint";
 
@@ -140,6 +142,18 @@ export component KeychainPage inherits VerticalLayout {
             ];
             clicked => { KeychainStore.create-requested(""); }
             chosen(id) => { KeychainStore.create-requested(id); }
+        }
+        ToolbarSpacer { }
+        ViewToggle {
+            grid: KeychainStore.as-grid;
+            chosen(as-grid) => { KeychainStore.view-chosen(as-grid); }
+        }
+        // `dated`: an entry carries `created_at`, so all four orders answer
+        // something here -- unlike the connections, which have no date.
+        SortMenu {
+            dated: true;
+            sort: KeychainStore.sort;
+            chosen(sort) => { KeychainStore.sort-chosen(sort); }
         }
     }
 
