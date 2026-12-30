@@ -1,0 +1,20 @@
+/// How a list area is being looked at.
+///
+/// Shared by every area that draws a list — connections, sites, access keys,
+/// the keychain and known hosts — so that the strip reads the same in all of
+/// them. One enum and not a string: a typo in a string is a sort that
+/// silently does nothing.
+///
+/// **Rust is the one that sorts.** Slint cannot reorder a model, and the order
+/// is a property of the data and not of the drawing, so the page reports the
+/// choice and the store publishes the rows already in order.
+export enum ListSort {
+    /// By name, A to Z. The default everywhere: it is the only order a person
+    /// can predict without reading dates.
+    a-z,
+    z-a,
+    /// Most recent first. What "recent" means belongs to the area — last
+    /// connection, last change — and the store decides it.
+    newest,
+    oldest,
+}

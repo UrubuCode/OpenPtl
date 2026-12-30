@@ -1,0 +1,72 @@
+import { Theme } from "../theme/tokens.slint";
+import { UiIcon, Icons } from "icon.slint";
+
+component Side inherits Rectangle {
+    in property <bool> picked;
+    in property <image> icon;
+    in property <string> name;
+    callback clicked();
+
+    horizontal-stretch: 1;
+    background: root.picked
+        ? Theme.accent.with-alpha(0.15)
+        : (touch.has-hover ? Theme.surface-hover : transparent);
+    animate background { duration: Theme.motion-fast; }
+
+    accessible-role: button;
+    accessible-label: root.name;
+    accessible-checkable: true;
+    accessible-checked: root.picked;
+    accessible-action-default => { root.clicked(); }
+
+    UiIcon {
+        width: 14px;
+        height: 14px;
+        source: root.icon;
+        // Never `accent` on the tinted background: that pair measures 3.4:1,
+        // under the 4.5:1 a person needs to read it.
+        tint: root.picked ? Theme.text-primary : Theme.text-muted;
+    }
+    touch := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+/// Grid or list, for an area that draws both.
+///
+/// Two buttons and not a switch: a switch says "on and off", and neither of
+/// these is the absence of the other. The one in force is filled rather than
+/// merely tinted, because colour alone would be the only signal — the same
+/// rule the status tones follow.
+export component ViewToggle inherits Rectangle {
+    /// Grid when true, list when false. In only: writing to an input property
+    /// from inside would break the binding of whoever passes it.
+    in property <bool> grid;
+    callback chosen(bool);
+
+    min-height: 30px;
+    horizontal-stretch: 0;
+    width: 60px;
+    border-radius: Theme.radius-md;
+    border-width: 1px;
+    border-color: Theme.border-strong;
+    background: Theme.surface-inset;
+    clip: true;
+
+    HorizontalLayout {
+        Side {
+            picked: !root.grid;
+            icon: Icons.lines;
+            name: @tr("List");
+            clicked => { root.chosen(false); }
+        }
+        Rectangle { width: 1px; background: Theme.border-strong; }
+        Side {
+            picked: root.grid;
+            icon: Icons.grid;
+            name: @tr("Grid");
+            clicked => { root.chosen(true); }
+        }
+    }
+}

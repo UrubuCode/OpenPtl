@@ -1,0 +1,106 @@
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+import { UiIcon, Icons } from "icon.slint";
+import { UiContextMenu } from "context-menu.slint";
+import { MenuEntry } from "../models/menu.slint";
+import { ListSort } from "../models/listing.slint";
+
+/// The sort of a list area, as the strip's last control.
+///
+/// The label says the order in force rather than the word "Sort": a control
+/// that only says what it is leaves the person to open it to find out what it
+/// did. The menu is the one the rest of the interface uses, so a sort reads
+/// like every other menu here.
+export component SortMenu inherits Rectangle {
+    in property <ListSort> sort;
+    /// Whether the area has a date to sort by. Off by default, and that is
+    /// the honest default: `ConnectionProfile` carries no date at all -- not
+    /// created, not changed, not last connected -- so offering "Newest first"
+    /// there would be a menu entry with nothing behind it. An area that gains
+    /// a date turns this on.
+    in property <bool> dated: false;
+    callback chosen(ListSort);
+
+    property <[MenuEntry]> by-name: [
+        { id: "a-z", label: @tr("A to Z") },
+        { id: "z-a", label: @tr("Z to A") },
+    ];
+    property <[MenuEntry]> by-date: [
+        { id: "a-z", label: @tr("A to Z") },
+        { id: "z-a", label: @tr("Z to A") },
+        { id: "newest", label: @tr("Newest first") },
+        { id: "oldest", label: @tr("Oldest first") },
+    ];
+
+    /// The order in force, in the person's words. Kept beside `options` on
+    /// purpose: two lists of the same four sentences drift apart.
+    pure function name(of: ListSort) -> string {
+        return of == ListSort.a-z ? @tr("A to Z")
+            : of == ListSort.z-a ? @tr("Z to A")
+            : of == ListSort.newest ? @tr("Newest first")
+            : @tr("Oldest first");
+    }
+
+    pure function sort-of(id: string) -> ListSort {
+        return id == "a-z" ? ListSort.a-z
+            : id == "z-a" ? ListSort.z-a
+            : id == "newest" ? ListSort.newest
+            : ListSort.oldest;
+    }
+
+    min-height: 30px;
+    horizontal-stretch: 0;
+    width: 30px + caption.preferred-width + 26px;
+
+    face := Rectangle {
+        y: (parent.height - self.height) / 2;
+        height: 30px;
+        border-radius: Theme.radius-md;
+        border-width: 1px;
+        border-color: Theme.border-strong;
+        background: touch.has-hover ? Theme.surface-hover : Theme.surface-inset;
+        animate background { duration: Theme.motion-fast; }
+        clip: true;
+
+        UiIcon {
+            x: 10px;
+            y: (parent.height - self.height) / 2;
+            width: 14px;
+            height: 14px;
+            source: Icons.sliders;
+            tint: Theme.text-muted;
+        }
+        caption := Text {
+            x: 30px;
+            height: parent.height;
+            text: root.name(root.sort);
+            vertical-alignment: center;
+            font-size: Type.label;
+            font-weight: Type.weight-medium;
+            color: Theme.text-primary;
+        }
+        UiIcon {
+            x: parent.width - 20px;
+            y: (parent.height - self.height) / 2;
+            width: 14px;
+            height: 14px;
+            source: Icons.chevron-down;
+            tint: Theme.text-muted;
+        }
+        touch := TouchArea {
+            mouse-cursor: MouseCursor.pointer;
+            clicked => { menu.show(); }
+        }
+    }
+
+    accessible-role: button;
+    accessible-label: root.name(root.sort);
+
+    menu := UiContextMenu {
+        x: 0px;
+        y: face.y + face.height + Theme.space-xs;
+        width: 200px;
+        entries: root.dated ? root.by-date : root.by-name;
+        chosen(id) => { root.chosen(root.sort-of(id)); }
+    }
+}

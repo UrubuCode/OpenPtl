@@ -9,7 +9,8 @@ use super::bridge::report;
 use super::groups_flow;
 use super::mappers::to_row;
 use super::{
-    AppWindow, ConnectionDraft, ConnectionGridRow, ConnectionRow, ConnectionStore, SessionStore,
+    AppWindow, ConnectionDraft, ConnectionGridRow, ConnectionRow, ConnectionStore, ListSort,
+    SessionStore,
 };
 use crate::backend::Backend;
 use crate::libs::models::{ConnectionProfile, ConnectionProtocol};
@@ -111,6 +112,28 @@ fn bind_connection_form(window: &AppWindow, backend: Arc<Backend>) {
 /// How many cards fit on a grid row.
 pub const GRID_COLUMNS: usize = 3;
 
+/// Orders `rows`, by the order the person chose.
+///
+/// Sorting happens here and not in Slint because Slint's `for` walks a model
+/// and cannot reorder it — and because the order belongs to the data, not to
+/// the drawing.
+///
+/// **`Newest` and `Oldest` do nothing here, and that is not an oversight.**
+/// `ConnectionProfile` carries no date: not created, not changed, not last
+/// connected. Sorting by id and calling it "newest" would be inventing a
+/// fact, so the menu does not offer those two for this area — see
+/// `SortMenu::dated`. Giving connections a date means a new file beside the
+/// profile, the way `connection_options.bin` was added: the profile is
+/// positional bincode, and a field appended to it invalidates every vault.
+fn sort_rows(rows: &mut [ConnectionRow], sort: ListSort) {
+    // Case-insensitively, because nobody reading a list sorts `Web` before
+    // `api` in their head.
+    match sort {
+        ListSort::ZA => rows.sort_by_key(|row| std::cmp::Reverse(row.name.to_lowercase())),
+        _ => rows.sort_by_key(|row| row.name.to_lowercase()),
+    }
+}
+
 fn refresh_list(window: &AppWindow, backend: &Backend) {
     let profiles = match backend.connections() {
         Ok(profiles) => profiles,
@@ -137,26 +160,31 @@ fn refresh_list(window: &AppWindow, backend: &Backend) {
     let known = crate::libs::platform::store::load();
 
     // When searching, the whole vault counts: whoever searches does not remember where they saved it.
-    let visible: Vec<ConnectionRow> = profiles
+    let mut visible: Vec<ConnectionRow> = profiles
         .iter()
         .filter(|profile| !query.is_empty() || tree.group_of(&profile.id) == current)
         .filter(|profile| matches_filter(profile, &filter))
         .filter(|profile| matches_query(profile, &query))
         .map(|profile| to_row(profile, &tree, &known))
         .collect();
+    sort_rows(&mut visible, store.get_sort());
 
     window
         .global::<ConnectionStore>()
         .set_empty(visible.is_empty());
+    // One column IS the list view: the cards become rows, and the same `for`
+    // over lines and cells draws both. A second model for the list would be a
+    // second thing to keep in step with the first.
+    let columns = if store.get_as_grid() { GRID_COLUMNS } else { 1 };
     window
         .global::<ConnectionStore>()
-        .set_grid(ModelRc::new(VecModel::from(grid_of(visible))));
+        .set_grid(ModelRc::new(VecModel::from(grid_of(visible, columns))));
 }
 
 /// Groups the cards into rows. Slint's `for` walks a linear model and does not
 /// know how to build columns, so the grid is built here.
-fn grid_of(rows: Vec<ConnectionRow>) -> Vec<ConnectionGridRow> {
-    grid_rows(rows, |cells| ConnectionGridRow { cells })
+fn grid_of(rows: Vec<ConnectionRow>, columns: usize) -> Vec<ConnectionGridRow> {
+    grid_columns(rows, columns, |cells| ConnectionGridRow { cells })
 }
 
 /// The same grouping, for any list of cards.
@@ -168,7 +196,22 @@ pub fn grid_rows<T, R>(rows: Vec<T>, wrap: impl Fn(ModelRc<T>) -> R) -> Vec<R>
 where
     T: Clone + 'static,
 {
-    rows.chunks(GRID_COLUMNS)
+    grid_columns(rows, GRID_COLUMNS, wrap)
+}
+
+/// The same, with the column count stated.
+///
+/// One column is how an area draws a list: the cards become full-width rows
+/// and nothing else changes. Areas that only have a grid keep calling
+/// `grid_rows`, so the count appears only where there is a choice.
+pub fn grid_columns<T, R>(rows: Vec<T>, columns: usize, wrap: impl Fn(ModelRc<T>) -> R) -> Vec<R>
+where
+    T: Clone + 'static,
+{
+    // `chunks` panics on zero, and a caller computing the count from a width
+    // can reach zero before the window has one.
+    let columns = columns.max(1);
+    rows.chunks(columns)
         .map(|chunk| wrap(ModelRc::new(VecModel::from(chunk.to_vec()))))
         .collect()
 }
@@ -197,6 +240,8 @@ fn matches_query(profile: &ConnectionProfile, query: &str) -> bool {
 fn bind_connection_filters(window: &AppWindow, backend: Arc<Backend>) {
     let handle = window.as_weak();
     let searching = Arc::clone(&backend);
+    let sorting = Arc::clone(&backend);
+    let viewing = Arc::clone(&backend);
     window
         .global::<ConnectionStore>()
         .on_query_changed(move |_| {
@@ -211,6 +256,29 @@ fn bind_connection_filters(window: &AppWindow, backend: Arc<Backend>) {
         .on_filter_changed(move |_| {
             if let Some(window) = handle.upgrade() {
                 refresh_list(&window, &backend);
+            }
+        });
+
+    // The order and the shape are stored BEFORE the list is rebuilt, because
+    // `refresh_list` reads both back out of the store -- that is what keeps a
+    // single place deciding them.
+    let handle = window.as_weak();
+    window
+        .global::<ConnectionStore>()
+        .on_sort_chosen(move |sort| {
+            if let Some(window) = handle.upgrade() {
+                window.global::<ConnectionStore>().set_sort(sort);
+                refresh_list(&window, &sorting);
+            }
+        });
+
+    let handle = window.as_weak();
+    window
+        .global::<ConnectionStore>()
+        .on_view_chosen(move |as_grid| {
+            if let Some(window) = handle.upgrade() {
+                window.global::<ConnectionStore>().set_as_grid(as_grid);
+                refresh_list(&window, &viewing);
             }
         });
 }

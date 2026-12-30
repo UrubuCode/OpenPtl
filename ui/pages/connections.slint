@@ -5,6 +5,9 @@ import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
 import { ConnectionCard } from "../components/connection-card.slint";
+import { ViewToggle } from "../components/view-toggle.slint";
+import { SortMenu } from "../components/sort-menu.slint";
+import { SheetRow } from "../patterns/sheet-row.slint";
 import { GroupCard } from "../components/group-card.slint";
 import { GroupLabel } from "../components/group-label.slint";
 import { Icons } from "../components/icon.slint";
@@ -49,6 +52,16 @@ export component ConnectionsPage inherits VerticalLayout {
             placeholder: @tr("Search connections…");
             value <=> ConnectionStore.query;
             changed(text) => { ConnectionStore.query-changed(text); }
+        }
+        ViewToggle {
+            grid: ConnectionStore.as-grid;
+            chosen(as-grid) => { ConnectionStore.view-chosen(as-grid); }
+        }
+        // `dated` is left off: a connection has no date to sort by, so the
+        // menu offers the two orders this area can actually answer.
+        SortMenu {
+            sort: ConnectionStore.sort;
+            chosen(sort) => { ConnectionStore.sort-chosen(sort); }
         }
     }
 
@@ -145,19 +158,40 @@ export component ConnectionsPage inherits VerticalLayout {
                     GroupLabel { caption: @tr("Connections"); }
                 }
 
-                for line[row] in ConnectionStore.grid: HorizontalLayout {
+                // Cards, three to a line. The line count and the slicing are
+                // Rust's: `for` walks a model and cannot build columns.
+                if ConnectionStore.as-grid: VerticalLayout {
                     spacing: Theme.space-md;
-                    height: 60px;
+                    for line[row] in ConnectionStore.grid: HorizontalLayout {
+                        spacing: Theme.space-md;
+                        height: 60px;
+                        alignment: start;
 
-                    alignment: start;
+                        for cell[column] in line.cells: ConnectionCard {
+                            order: row * line.cells.length + column;
+                            staggered: !root.searching;
+                            width: scroll.column;
+                            data: cell;
+                            show-group: root.searching;
+                            opened(id) => { ConnectionStore.opened(id); }
+                        }
+                    }
+                }
 
-                    for cell[column] in line.cells: ConnectionCard {
-                        order: row * line.cells.length + column;
-                        staggered: !root.searching;
-                        width: scroll.column;
-                        data: cell;
-                        show-group: root.searching;
-                        opened(id) => { ConnectionStore.opened(id); }
+                // The same model with one cell per line IS the list: Rust
+                // publishes one column, and nothing here has to flatten it.
+                if !ConnectionStore.as-grid: VerticalLayout {
+                    for line[row] in ConnectionStore.grid: VerticalLayout {
+                        for cell in line.cells: SheetRow {
+                            icon: Icons.server;
+                            title: cell.name;
+                            detail: cell.username + "@" + cell.host;
+                            // The platform, or the group while searching --
+                            // which is when the group stops being obvious.
+                            note: root.searching ? cell.group : cell.platform-label;
+                            last: row == ConnectionStore.grid.length - 1;
+                            clicked => { ConnectionStore.opened(cell.id); }
+                        }
                     }
                 }
             }
