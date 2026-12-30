@@ -85,5 +85,17 @@ jobs:
           test -n "$ANDROID_NDK_HOME" || { echo "sem NDK"; exit 1; }
           test -d "$ANDROID_HOME/platforms" || { echo "sem platform: o Slint precisa do android.jar"; exit 1; }
 
+      # O `android_build` procura `android-<numero>` e as platforms do runner
+      # chamam-se `android-36.1`, `android-37.2-beta3`, `android-36-ext18`:
+      # nenhuma casa, e ele diz "No Android platforms found" com o SDK todo
+      # instalado. O build script honra `ANDROID_JAR`, por isso aponta-se o
+      # ficheiro em vez de confiar no nome da pasta.
+      - name: Escolher o android.jar
+        run: |
+          jar=$(ls -1 "$ANDROID_HOME"/platforms/*/android.jar 2>/dev/null | sort -V | tail -1)
+          test -n "$jar" || { echo "nenhum android.jar sob $ANDROID_HOME/platforms"; exit 1; }
+          echo "Escolhido: $jar"
+          echo "ANDROID_JAR=$jar" >> "$GITHUB_ENV"
+
       - name: Compilar a biblioteca para arm64
         run: cargo ndk --target arm64-v8a check --lib --locked
