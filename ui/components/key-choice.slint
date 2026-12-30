@@ -1,0 +1,61 @@
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+import { UiSegmented } from "segmented.slint";
+
+/// Which SSH key to generate: the family, and the size when the family has
+/// one.
+///
+/// Two rows and not one list of four, because they are two questions. The
+/// family decides what a server will accept; the size only exists for RSA,
+/// and showing "RSA 4096" beside "Ed25519" made the person compare a family
+/// against a size. The caption under the family is what answers "will this
+/// work on my server?", which is the reason anybody picks the older ones.
+///
+/// **Only what the application can actually produce is offered.** No ML-DSA
+/// and no 1024: the first is not implemented — a button for it would do
+/// nothing — and the second is broken, which a program that keeps SSH keys
+/// has no business handing out. `KeyAlgorithm::from_label` in
+/// `libs/ssh/keygen.rs` is the list that decides, and `algorithm` below
+/// spells exactly the ids it parses.
+export component KeyChoice inherits VerticalLayout {
+    /// The id `keygen.rs` parses. Derived, never written: it IS the two rows.
+    out property <string> algorithm: root.family == 0 ? "ed25519"
+        : root.family == 1 ? "ecdsa521"
+        : root.bits == 0 ? "rsa4096" : "rsa2048";
+
+    property <int> family: 0;
+    property <int> bits: 0;
+
+    spacing: Theme.space-xs;
+
+    Text {
+        text: @tr("Key type");
+        font-size: Type.label;
+        font-weight: Type.weight-medium;
+        color: Theme.text-secondary;
+    }
+    // Names of algorithms, not sentences: they are the same in every
+    // language, and a translated `RSA` would be a key nobody could ask for.
+    UiSegmented {
+        options: ["ED25519", "ECDSA", "RSA"];
+        current <=> root.family;
+    }
+    Text {
+        text: root.family == 0 ? @tr("OpenSSH 6.5+")
+            : root.family == 1 ? @tr("NIST P-521")
+            : @tr("Legacy devices");
+        font-size: Type.caption;
+        color: Theme.text-muted;
+    }
+
+    if root.family == 2: Text {
+        text: @tr("Key size (bits)");
+        font-size: Type.label;
+        font-weight: Type.weight-medium;
+        color: Theme.text-secondary;
+    }
+    if root.family == 2: UiSegmented {
+        options: ["4096", "2048"];
+        current <=> root.bits;
+    }
+}

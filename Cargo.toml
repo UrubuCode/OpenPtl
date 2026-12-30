@@ -180,3 +180,13 @@ opt-level = 3
 opt-level = 3
 [profile.dev.package.blake2]
 opt-level = 3
+
+# Android: o Slint troca o winit pelo backend do `android-activity`, e e essa
+# feature que escolhe qual das implementacoes dele e compilada. Sem ela o
+# `android-activity` compila sem backend nenhum e falha com `PointerImpl` nao
+# encontrado -- um erro que nao menciona features em lado nenhum.
+#
+# As features somam-se as da dependencia base, por isso `unstable-winit-030`
+# continua declarada ali em cima e simplesmente nao se aplica aqui.
+[target.'cfg(target_os = "android")'.dependencies]
+slint = { version = "1.17", features = ["backend-android-activity-06"] }

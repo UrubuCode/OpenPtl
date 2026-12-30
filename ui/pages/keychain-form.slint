@@ -6,6 +6,7 @@ import { UiButton, ButtonTone } from "../components/button.slint";
 import { UiField } from "../components/field.slint";
 import { UiFieldArea } from "../components/field-area.slint";
 import { UiSelect, SelectOption } from "../components/select.slint";
+import { KeyChoice } from "../components/key-choice.slint";
 import { Drawer } from "../patterns/drawer.slint";
 import { TileCard } from "../components/tile-card.slint";
 import { Icons } from "../components/icon.slint";
@@ -75,7 +76,6 @@ export component KeychainForm inherits Drawer {
     dismissed => { root.cancelled(); }
 
     property <KeychainDraft> edited: root.draft;
-    property <string> algorithm: "ed25519";
 
     // The tab follows what the entry ALREADY is, and a new entry starts on
     // "SSH key" — which is what an SSH keychain holds most of the time.
@@ -184,22 +184,13 @@ export component KeychainForm inherits Drawer {
             explanation: @tr("The key is born here and goes straight to the vault. Replaces what is in the fields above.");
             generate => {
                 KeychainStore.key-generate-requested(
-                    root.algorithm,
+                    choice.algorithm,
                     root.edited.name,
                     root.edited.passphrase
                 );
             }
 
-            UiSelect {
-                width: 220px;
-                options: [
-                    { id: "ed25519", label: @tr("Ed25519 (recommended)") },
-                    { id: "ecdsa521", label: "ECDSA P-521" },
-                    { id: "rsa4096", label: "RSA 4096" },
-                    { id: "rsa2048", label: "RSA 2048" },
-                ];
-                current <=> root.algorithm;
-            }
+            choice := KeyChoice { }
         }
 
         if root.kind-tab == 2: UiFieldArea {
