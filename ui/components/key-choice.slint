@@ -2,29 +2,42 @@ import { Theme } from "../theme/tokens.slint";
 import { Type } from "../theme/typography.slint";
 import { UiSegmented } from "segmented.slint";
 
-/// Which SSH key to generate: the family, and the size when the family has
+/// Which SSH key to generate: the family, and the variant when the family has
 /// one.
 ///
-/// Two rows and not one list of four, because they are two questions. The
-/// family decides what a server will accept; the size only exists for RSA,
-/// and showing "RSA 4096" beside "Ed25519" made the person compare a family
-/// against a size. The caption under the family is what answers "will this
-/// work on my server?", which is the reason anybody picks the older ones.
+/// Two rows and not one long list, because they are two questions. The family
+/// decides what a server will accept; the variant only means something inside
+/// a family, and showing "RSA 4096" beside "Ed25519" made the person compare a
+/// family against a size.
 ///
-/// **Only what the application can actually produce is offered.** No ML-DSA
-/// and no 1024: the first is not implemented — a button for it would do
-/// nothing — and the second is broken, which a program that keeps SSH keys
-/// has no business handing out. `KeyAlgorithm::from_label` in
-/// `libs/ssh/keygen.rs` is the list that decides, and `algorithm` below
-/// spells exactly the ids it parses.
+/// **The caption is the point of this component.** Every option here can be
+/// generated — `KeyAlgorithm` in `libs/ssh/keygen.rs` is the list that decides
+/// and `algorithm` below spells exactly the ids it parses — but two of them
+/// carry a cost the person cannot guess: RSA 1024 is broken and modern servers
+/// refuse it, and ML-DSA is a composite draft that OpenSSH does not accept
+/// yet. There is no tooltip in Slint, so the sentence under the row is the
+/// only place that can say so, and it stays.
 export component KeyChoice inherits VerticalLayout {
     /// The id `keygen.rs` parses. Derived, never written: it IS the two rows.
-    out property <string> algorithm: root.family == 0 ? "ed25519"
-        : root.family == 1 ? "ecdsa521"
-        : root.bits == 0 ? "rsa4096" : "rsa2048";
+    out property <string> algorithm:
+        root.family == 0 ? "ed25519"
+        : root.family == 1 ? (root.variant == 0 ? "ecdsa521"
+            : root.variant == 1 ? "ecdsa384" : "ecdsa256")
+        : root.family == 2 ? (root.variant == 0 ? "rsa4096"
+            : root.variant == 1 ? "rsa3072"
+            : root.variant == 2 ? "rsa2048" : "rsa1024")
+        : (root.variant == 0 ? "mldsa87" : "mldsa44");
 
     property <int> family: 0;
-    property <int> bits: 0;
+    property <int> variant: 0;
+
+    // Each family has its own variants, and the index is shared. Without this
+    // reset, picking RSA 1024 and then ML-DSA left the index at 3, which no
+    // ML-DSA row has: `algorithm` would answer for an option nobody saw
+    // selected.
+    changed family => {
+        root.variant = 0;
+    }
 
     spacing: Theme.space-xs;
 
@@ -37,25 +50,45 @@ export component KeyChoice inherits VerticalLayout {
     // Names of algorithms, not sentences: they are the same in every
     // language, and a translated `RSA` would be a key nobody could ask for.
     UiSegmented {
-        options: ["ED25519", "ECDSA", "RSA"];
+        options: ["ED25519", "ECDSA", "RSA", "ML-DSA"];
         current <=> root.family;
     }
     Text {
-        text: root.family == 0 ? @tr("OpenSSH 6.5+")
-            : root.family == 1 ? @tr("NIST P-521")
-            : @tr("Legacy devices");
+        text: root.family == 0 ? @tr("Recommended. Accepted by OpenSSH 6.5 and newer.")
+            : root.family == 1 ? @tr("For a policy that names a NIST curve.")
+            : root.family == 2 ? @tr("For old servers and appliances.")
+            : @tr("Post-quantum, and still a draft: almost no server accepts it yet.");
         font-size: Type.caption;
         color: Theme.text-muted;
+        wrap: word-wrap;
     }
 
-    if root.family == 2: Text {
-        text: @tr("Key size (bits)");
+    if root.family != 0: Text {
+        text: root.family == 1 ? @tr("Curve")
+            : root.family == 2 ? @tr("Key size (bits)")
+            : @tr("Parameter set");
         font-size: Type.label;
         font-weight: Type.weight-medium;
         color: Theme.text-secondary;
     }
+    if root.family == 1: UiSegmented {
+        options: ["P-521", "P-384", "P-256"];
+        current <=> root.variant;
+    }
     if root.family == 2: UiSegmented {
-        options: ["4096", "2048"];
-        current <=> root.bits;
+        options: ["4096", "3072", "2048", "1024"];
+        current <=> root.variant;
+    }
+    if root.family == 3: UiSegmented {
+        options: ["ML-DSA-87", "ML-DSA-44"];
+        current <=> root.variant;
+    }
+    // Said in the one place a person reading the row will see it. 1024 is the
+    // only option here that is broken rather than merely old.
+    if root.family == 2 && root.variant == 3: Text {
+        text: @tr("1024 bits is broken. Use it only for a device that accepts nothing else.");
+        font-size: Type.caption;
+        color: Theme.danger;
+        wrap: word-wrap;
     }
 }
