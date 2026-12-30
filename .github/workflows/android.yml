@@ -156,14 +156,16 @@ jobs:
       - name: Conferir o atalho e o tamanho
         run: |
           aapt2=$(ls -1 "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
-          apk=$(ls -1 target/debug/apk/*.apk | head -1)
+          # O `-unaligned.apk` e um intermedio e nao se instala: nem se mede
+          # nem se publica.
+          apk=target/debug/apk/openptl.apk
           ls -lh "$apk"
-          "$aapt2" dump badging "$apk" | tee badging.txt
+          "$aapt2" dump badging "$apk" | tee badging.txt | grep -E "^(package|application-label|launchable-activity):"
           grep -q "launchable-activity:" badging.txt \
             || { echo "o APK nao tem atividade de lancamento: nao aparece no telemovel"; exit 1; }
 
       - uses: actions/upload-artifact@v4
         with:
           name: openptl-android-arm64
-          path: target/debug/apk/*.apk
+          path: target/debug/apk/openptl.apk
           if-no-files-found: error
