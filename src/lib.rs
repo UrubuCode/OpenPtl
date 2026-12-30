@@ -26,6 +26,10 @@ mod libs;
 mod mcp;
 pub mod permissions;
 
+/// The phone's entry point and its one screen. See `mobile.rs`.
+#[cfg(target_os = "android")]
+mod mobile;
+
 /// The desktop interface. Absent on a phone, on purpose — see above.
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod ui;

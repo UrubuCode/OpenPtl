@@ -52,7 +52,7 @@ mod notes;
 mod passkeys;
 mod persistence;
 mod records;
-mod registry;
+pub mod registry;
 mod session;
 mod site_archive;
 mod site_logins;

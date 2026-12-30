@@ -99,3 +99,59 @@ jobs:
 
       - name: Compilar a biblioteca para arm64
         run: cargo ndk --target arm64-v8a check --lib --locked
+
+  apk:
+    name: APK de depuracao
+    needs: core
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: android-apk
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "platforms;android-35 build-tools;35.0.0"
+
+      - name: Instalar dependencias de Linux
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libxkbcommon-dev \
+            libfontconfig1-dev \
+            libwayland-dev \
+            libxcb1-dev \
+            libssl-dev \
+            libudev-dev
+
+      - name: Escolher o android.jar
+        run: |
+          jar=$(ls -1 "$ANDROID_HOME"/platforms/*/android.jar 2>/dev/null | sort -V | tail -1)
+          test -n "$jar" || { echo "nenhum android.jar"; exit 1; }
+          echo "ANDROID_JAR=$jar" >> "$GITHUB_ENV"
+
+      # `cargo-apk2` empacota um `cdylib` numa NativeActivity e assina com uma
+      # chave de depuracao que ele proprio gera. Nao serve para publicar; serve
+      # para alguem instalar e ver.
+      - name: Instalar cargo-apk2
+        run: cargo install cargo-apk2 --locked
+
+      - name: Construir o APK
+        run: cargo apk2 build --target aarch64-linux-android --lib
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: openptl-android-arm64
+          path: target/debug/apk/*.apk
+          if-no-files-found: error

@@ -41,7 +41,17 @@ fn main() {
         // same English sentence in two components would need two entries.
         .with_default_translation_context(slint_build::DefaultTranslationContext::None);
 
-    slint_build::compile_with_config("ui/main.slint", config).expect("compile the Slint interface");
+    // One window per platform, and only one is compiled. The desktop one has
+    // a title bar, resize edges and detachable blocks; none of the three
+    // exists on a phone, and `src/ui` -- which drives it -- is not compiled
+    // there either.
+    let window = if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("android") {
+        "ui/mobile.slint"
+    } else {
+        "ui/main.slint"
+    };
+    println!("cargo:rerun-if-changed={window}");
+    slint_build::compile_with_config(window, config).expect("compile the Slint interface");
 }
 
 /// Every `lang/<tag>.json`, parsed and sorted by tag.
