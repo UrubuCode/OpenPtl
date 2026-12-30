@@ -135,12 +135,17 @@ export component AppWindow inherits Window {
 
     // Sidebar and title bar share the same background, with no seam between them:
     // the sidebar runs from top to bottom and the bar takes only the content strip.
+    //
+    // The content sits INSIDE it, which is what `clip` was always for. It used
+    // to be a sibling, so the clip cut nothing and square corners painted over
+    // the rounded frame: the close button's hover is a 46px rectangle, and at
+    // the top right it spilled past the border. Flat indentation, like the
+    // `FocusScope` above, so that wrapping costs no nesting.
     shell := Rectangle {
         background: Theme.sidebar;
         border-radius: Theme.frame-radius;
         clip: true;
         animate border-radius { duration: Theme.motion-fast; }
-    }
 
     HorizontalLayout {
         if VaultStore.state.initialized && !VaultStore.state.locked: Sidebar { }
@@ -189,6 +194,7 @@ export component AppWindow inherits Window {
         }
     }
     }
+    } // shell
     // The overlays come before the handles: the original comment already said that
     // the handles stay on top of everything, otherwise content flush against the edge steals
     // their pointer.
