@@ -45,7 +45,22 @@ fn main() {
     // a title bar, resize edges and detachable blocks; none of the three
     // exists on a phone, and `src/ui` -- which drives it -- is not compiled
     // there either.
-    let window = if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("android") {
+    let android = std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("android");
+    if android {
+        // Android 15 and up run on devices with 16 KiB memory pages, and a
+        // shared library linked with the old 4 KiB maximum does not load
+        // there: the process dies before `android_main`, so the app opens and
+        // closes with no window and no message. The NDK only made this the
+        // default in r28 and the CI runner carries r27.
+        //
+        // It goes HERE and not in `.cargo/config.toml`, where it was ignored:
+        // `cargo-apk2` sets `RUSTFLAGS` itself and the environment variable
+        // wins over `target.*.rustflags`. A build script's link argument is
+        // applied by cargo and nothing overrides it.
+        println!("cargo:rustc-link-arg-cdylib=-Wl,-z,max-page-size=16384");
+    }
+
+    let window = if android {
         "ui/mobile.slint"
     } else {
         "ui/main.slint"

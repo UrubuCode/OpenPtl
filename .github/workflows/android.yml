@@ -161,6 +161,18 @@ jobs:
           apk=target/debug/apk/openptl.apk
           ls -lh "$apk"
           "$aapt2" dump badging "$apk" | tee badging.txt | grep -E "^(package|application-label|launchable-activity):"
+          # Um telemovel de paginas de 16 KiB nao carrega uma biblioteca
+          # alinhada a 4 KiB: morre antes do `android_main`, sem janela e sem
+          # mensagem. Verifica-se aqui porque o flag ja foi engolido uma vez,
+          # em `.cargo/config.toml`, e o APK saiu na mesma com 4096.
+          readelf=$(ls -1 "$ANDROID_NDK_HOME"/toolchains/llvm/prebuilt/*/bin/llvm-readelf | head -1)
+          unzip -o -q "$apk" "lib/arm64-v8a/libopenptl.so" -d unpacked
+          "$readelf" -l unpacked/lib/arm64-v8a/libopenptl.so | grep -A1 "^  LOAD"
+          "$readelf" -l unpacked/lib/arm64-v8a/libopenptl.so \
+            | awk '/^  LOAD/ { print $NF }' | sort -u > aligns.txt
+          cat aligns.txt
+          grep -qx "0x4000" aligns.txt \
+            || { echo "os segmentos nao estao alinhados a 16 KiB: nao carrega no Android 15"; exit 1; }
           grep -q "launchable-activity:" badging.txt \
             || { echo "o APK nao tem atividade de lancamento: nao aparece no telemovel"; exit 1; }
 
