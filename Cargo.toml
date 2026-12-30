@@ -14,7 +14,7 @@ slint-build = "1.17"
 # so torna o uso explicito. O Slint nao expoe a area de transferencia.
 arboard = { version = "3.7", default-features = false }
 # O `winit` e so para pedir atencao na barra de tarefas; ja e o backend do Slint.
-slint = { version = "1.17", features = ["unstable-winit-030"] }
+slint = "1.17"
 # Which language the machine is set to, when the person chose none. Pure Rust,
 # and already in the tree through the Slint backend.
 sys-locale = "0.3"
@@ -126,6 +126,12 @@ windows = { version = "0.62", default-features = false, features = [
 ] }
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+# O winit e o backend de desktop. Em Android quem desenha e o
+# `android-activity`, e arrastar o winit para la deixa-o sem renderizador
+# nenhum: o `default_renderer_factory` fica com o corpo todo cortado por
+# `cfg` e devolve `()` onde se espera um `Result`. A API do winit so e usada
+# em `src/ui`, que ja nao e compilado em Android.
+slint = { version = "1.17", features = ["unstable-winit-030"] }
 keyring = "4.2"
 # USB-HID do Ledger. Só no computador: no celular o transporte não existe.
 hidapi = "2"
