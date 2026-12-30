@@ -12,7 +12,6 @@ slint-build = "1.17"
 [dependencies]
 # Ja vem com o backend winit do Slint: declarar aqui nao acrescenta arvore,
 # so torna o uso explicito. O Slint nao expoe a area de transferencia.
-arboard = { version = "3.7", default-features = false }
 # O `winit` e so para pedir atencao na barra de tarefas; ja e o backend do Slint.
 slint = "1.17"
 # Which language the machine is set to, when the person chose none. Pure Rust,
@@ -98,7 +97,6 @@ syntect = { version = "5.3", default-features = false, features = [
     "default-themes",
     "regex-fancy",
 ] }
-rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "tokio"] }
 minisign-verify = "0.2"
 semver = "1"
 unicode-normalization = "0.1"
@@ -126,6 +124,13 @@ windows = { version = "0.62", default-features = false, features = [
 ] }
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+# Area de transferencia e dialogos nativos de ficheiro: nenhum dos dois tem
+# backend em Android -- o `arboard` exclui-o dos seus backends de Unix e o
+# `rfd` nao declara alvo nenhum para la. Sao usados so em `src/ui`, que ja
+# nao e compilado em Android, mas a crate era compilada na mesma.
+arboard = { version = "3.7", default-features = false }
+rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "tokio"] }
+
 # O winit e o backend de desktop. Em Android quem desenha e o
 # `android-activity`, e arrastar o winit para la deixa-o sem renderizador
 # nenhum: o `default_renderer_factory` fica com o corpo todo cortado por
