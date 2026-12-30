@@ -23,6 +23,7 @@ import { TitleBar } from "layout/titlebar.slint";
 import { ServerRow } from "models/server.slint";
 import { ResizeEdges } from "layout/resize-edges.slint";
 import { VaultPage } from "pages/vault.slint";
+import { VaultStart } from "pages/vault-start.slint";
 import { SelectOption } from "models/select-option.slint";
 import { HostChallenge, SessionRow } from "models/session.slint";
 import { KeychainRow, KeychainDraft, KeychainGridRow } from "models/keychain.slint";
@@ -172,7 +173,23 @@ export component AppWindow inherits Window {
             content := Rectangle {
                 vertical-stretch: 1;
                 background: transparent;
-            if VaultStore.state.locked || !VaultStore.state.initialized: PageTransition {
+            // Asked BEFORE the unlock screen: with no vault anywhere, that
+            // screen's only question — a name — already decides the answer.
+            if VaultStore.starting: PageTransition {
+                VaultStart {
+                    remote-ids: VaultStore.remote-ids;
+                    busy: VaultStore.remote-busy || VaultStore.busy;
+                    error: VaultStore.remote-error;
+                    local-chosen() => { VaultStore.start-local(); }
+                    remote-chosen(destination) => { VaultStore.start-remote(destination); }
+                    remote-joined(destination, id, password) => {
+                        VaultStore.remote-joined(destination, id, password);
+                    }
+                }
+            }
+
+            if !VaultStore.starting
+                && (VaultStore.state.locked || !VaultStore.state.initialized): PageTransition {
                 VaultPage {
                     state: VaultStore.state;
                     vaults: VaultStore.rows;

@@ -15,6 +15,18 @@ export global VaultStore {
     in-out property <bool> naming;
     /// The opening screen already has a vault chosen and asks for its password.
     in-out property <bool> unlocking;
+    /// There is no vault on this device yet and the person has not said where
+    /// one should come from. It is a mode of its own because the answer is not
+    /// a name: a vault can be born here or already exist in the cloud, and
+    /// asking for a name first would create a second one beside it.
+    in-out property <bool> starting;
+    /// Vaults found at the chosen destination and not on this device. Empty
+    /// while nothing has been looked for.
+    in property <[string]> remote-ids;
+    in property <bool> remote-busy;
+    /// Why the destination could not be read. GitHub answers here while the
+    /// application is not registered with it.
+    in property <string> remote-error;
     // The "Customize vault" dialog.
     in-out property <bool> look-open;
     in-out property <string> look-error;
@@ -37,6 +49,17 @@ export global VaultStore {
     callback selected-requested(string);
     callback created(string);
     callback new-requested();
+    /// The vault is born on this device. Leaves `starting` and asks for a name.
+    callback start-local();
+    /// Read the destination and list what is there: 0 is Drive, 1 is GitHub.
+    /// An int and not a string because it is a choice of the screen, not a
+    /// name anybody types.
+    callback start-remote(int);
+    /// Adopt the vault with this id at that destination, proving the master
+    /// password first. The destination travels with the call because the
+    /// listing and the joining are two separate crossings, and defaulting it
+    /// would send a GitHub vault down the Drive path.
+    callback remote-joined(int, string, string);
     callback look-requested();
     callback picture-requested();
     callback picture-removed();

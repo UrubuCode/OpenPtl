@@ -1,0 +1,193 @@
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+import { UiButton, ButtonTone } from "../components/button.slint";
+import { UiField } from "../components/field.slint";
+import { UiCard } from "../components/card.slint";
+import { Icons } from "../components/icon.slint";
+import { SheetRow } from "../patterns/sheet-row.slint";
+import { FocusSink } from "../patterns/focus-sink.slint";
+
+/// The first screen of a device with no vault on it.
+///
+/// It asks WHERE the vault comes from before asking anything else, because the
+/// two answers lead to different things: one is born here and needs a name and
+/// a new password, the other already exists and needs its own password, the
+/// one somebody chose on another device. Asking for a name first created a
+/// second vault beside the one in the cloud, and nothing afterwards could join
+/// the two.
+///
+/// Three steps in one screen, never three windows: choose the origin, pick
+/// from what is there, type the password of the one picked.
+export component VaultStart inherits Rectangle {
+    in property <[string]> remote-ids;
+    in property <bool> busy;
+    /// Why the destination could not be read. GitHub answers here while the
+    /// application is not registered with it, and the sentence IS the answer:
+    /// it says what is missing instead of leaving an empty list.
+    in property <string> error;
+
+    callback local-chosen();
+    callback remote-chosen(int);
+    callback remote-joined(int, string, string);
+
+    /// Which destination was asked for: -1 is nothing yet.
+    property <int> destination: -1;
+    /// The vault being joined. Empty means the list is still the question.
+    property <string> picked;
+    property <string> password;
+
+    function join() {
+        if (!root.busy && root.password != "") {
+            root.remote-joined(root.destination, root.picked, root.password);
+        }
+    }
+
+    background: Theme.canvas;
+
+    // Before the card, so clicking the background takes focus off the field.
+    FocusSink { }
+
+    VerticalLayout {
+        alignment: center;
+
+        HorizontalLayout {
+            alignment: center;
+
+            UiCard {
+                width: 420px;
+
+                VerticalLayout {
+                    padding: Theme.space-lg;
+                    spacing: Theme.space-md;
+
+                    Text {
+                        text: root.picked != "" ? @tr("Open this vault")
+                            : root.destination < 0 ? @tr("Welcome to OpenPtl")
+                            : @tr("Vaults found");
+                        font-size: Type.title;
+                        font-weight: Type.weight-semibold;
+                        color: Theme.text-primary;
+                        horizontal-alignment: center;
+                    }
+                    Text {
+                        text: root.picked != "" ? @tr("Type the master password this vault was created with.")
+                            : root.destination < 0 ? @tr("Where should your vault come from?")
+                            : @tr("Pick the one this device should follow.");
+                        font-size: Type.caption;
+                        color: Theme.text-muted;
+                        horizontal-alignment: center;
+                        wrap: word-wrap;
+                    }
+
+                    // Step one: the origin.
+                    if root.destination < 0: VerticalLayout {
+                        SheetRow {
+                            icon: Icons.monitor;
+                            tone: Theme.accent;
+                            title: @tr("On this device");
+                            detail: @tr("A new vault, with a password you choose now.");
+                            clicked => { root.local-chosen(); }
+                        }
+                        SheetRow {
+                            icon: Icons.sync;
+                            tone: Theme.positive;
+                            title: @tr("From Google Drive");
+                            detail: @tr("Follow a vault another device already created.");
+                            clicked => {
+                                root.destination = 0;
+                                root.remote-chosen(0);
+                            }
+                        }
+                        SheetRow {
+                            icon: Icons.globe;
+                            tone: Theme.positive;
+                            title: @tr("From GitHub");
+                            detail: @tr("Follow a vault kept in a private repository.");
+                            last: true;
+                            clicked => {
+                                root.destination = 1;
+                                root.remote-chosen(1);
+                            }
+                        }
+                    }
+
+                    // Step two: what is there. The error takes the list's place
+                    // rather than sitting under an empty one.
+                    if root.destination >= 0 && root.picked == "": VerticalLayout {
+                        spacing: Theme.space-sm;
+
+                        if root.busy: Text {
+                            text: @tr("Looking…");
+                            font-size: Type.caption;
+                            color: Theme.text-muted;
+                            horizontal-alignment: center;
+                        }
+                        if !root.busy && root.error != "": Text {
+                            text: root.error;
+                            font-size: Type.caption;
+                            color: Theme.danger;
+                            wrap: word-wrap;
+                            horizontal-alignment: center;
+                        }
+                        if !root.busy && root.error == "" && root.remote-ids.length == 0: Text {
+                            text: @tr("Nothing there yet. Create the vault on this device instead.");
+                            font-size: Type.caption;
+                            color: Theme.text-muted;
+                            wrap: word-wrap;
+                            horizontal-alignment: center;
+                        }
+                        for id[index] in root.remote-ids: SheetRow {
+                            icon: Icons.shield;
+                            tone: Theme.accent;
+                            title: id;
+                            detail: @tr("Vault in the cloud");
+                            last: index == root.remote-ids.length - 1;
+                            clicked => { root.picked = id; }
+                        }
+                    }
+
+                    // Step three: its password. Proved before anything is
+                    // written to disk, so a wrong one leaves nothing behind.
+                    if root.picked != "": VerticalLayout {
+                        spacing: Theme.space-sm;
+
+                        UiField {
+                            label: @tr("Master password");
+                            secret: true;
+                            value <=> root.password;
+                            accepted => { root.join(); }
+                        }
+                        if root.error != "": Text {
+                            text: root.error;
+                            font-size: Type.caption;
+                            color: Theme.danger;
+                            wrap: word-wrap;
+                        }
+                        UiButton {
+                            label: root.busy ? @tr("Opening…") : @tr("Open vault");
+                            tone: ButtonTone.primary;
+                            enabled: !root.busy && root.password != "";
+                            clicked => { root.join(); }
+                        }
+                    }
+
+                    // One way back, at every step past the first. Without it a
+                    // destination that answers nothing is a dead end.
+                    if root.destination >= 0: UiButton {
+                        label: @tr("Back");
+                        tone: ButtonTone.ghost;
+                        enabled: !root.busy;
+                        clicked => {
+                            root.password = "";
+                            if (root.picked != "") {
+                                root.picked = "";
+                            } else {
+                                root.destination = -1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
