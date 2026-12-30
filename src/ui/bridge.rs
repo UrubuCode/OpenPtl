@@ -20,7 +20,7 @@ use super::{AppWindow, ShellStore, VaultRow, VaultState, VaultStore};
 use crate::backend::Backend;
 use crate::lang;
 use crate::libs::deeplink;
-use crate::libs::models::{SyncDestination, SyncTarget, VaultStatus};
+use crate::libs::models::{SyncDestination, SyncTarget, VaultEntry, VaultStatus};
 
 use crate::libs::vault::MIN_MASTER_PASSWORD as MIN_PASSWORD_LEN;
 
@@ -186,7 +186,7 @@ fn bind_vault(window: &AppWindow, backend: Arc<Backend>) {
     // exists once the name is given.
     let first_run = backend
         .vaults()
-        .map(|list| list.is_empty())
+        .map(|list| is_first_run(&list))
         .unwrap_or(false);
     window.global::<VaultStore>().set_starting(first_run);
 
@@ -300,6 +300,18 @@ fn bind_vault(window: &AppWindow, backend: Arc<Backend>) {
 
             open_in_background(&window, Arc::clone(&backend), password, initialized);
         });
+}
+
+/// Whether this device has never had a vault opened on it.
+///
+/// NOT "the index is empty": `Backend::new` creates the default vault when it
+/// is, so by the time any of this runs there is always one and the question
+/// would never be asked. A fresh install is that single vault with no password
+/// yet — which is also the only state where the answer changes anything,
+/// because a vault somebody has already opened cannot be replaced by one from
+/// the cloud.
+fn is_first_run(vaults: &[VaultEntry]) -> bool {
+    vaults.len() == 1 && !vaults[0].initialized
 }
 
 /// The destination the opening screen asked for.
@@ -441,4 +453,42 @@ fn try_dev_unlock(window: &AppWindow) {
     window
         .global::<VaultStore>()
         .invoke_submitted(password.as_str().into(), password.as_str().into());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn entry(initialized: bool) -> VaultEntry {
+        VaultEntry {
+            id: "a".into(),
+            label: "Vault".into(),
+            created_at: 0,
+            initialized,
+        }
+    }
+
+    #[test]
+    fn a_fresh_install_is_one_vault_with_no_password() {
+        assert!(is_first_run(&[entry(false)]));
+    }
+
+    /// The check used to be "the index is empty", which `Backend::new` makes
+    /// impossible: it creates the default vault first, so the opening question
+    /// was never asked on the one device that needed it.
+    #[test]
+    fn an_empty_index_never_happens_and_is_not_a_first_run() {
+        assert!(!is_first_run(&[]));
+    }
+
+    #[test]
+    fn a_vault_that_was_opened_is_not_a_first_run() {
+        assert!(!is_first_run(&[entry(true)]));
+    }
+
+    /// Somebody with a second vault already answered this question once.
+    #[test]
+    fn more_than_one_vault_is_not_a_first_run() {
+        assert!(!is_first_run(&[entry(false), entry(false)]));
+    }
 }
