@@ -44,7 +44,9 @@ fn show() -> Result<(), slint::PlatformError> {
 
     match VaultRegistry::new() {
         Ok(registry) => {
-            let path = registry.selected_path().map(|path| path.display().to_string());
+            let path = registry
+                .selected_path()
+                .map(|path| path.display().to_string());
             steps.push(match path {
                 Ok(path) => format!("Vault directory: {path}").into(),
                 Err(error) => format!("No vault selected: {error}").into(),
@@ -92,7 +94,14 @@ fn unlock(window: &MobileWindow, steps: &Rc<VecModel<SharedString>>, password: &
     };
 
     let started = Instant::now();
-    let opened = if vault.status().map(|status| status.initialized) == Ok(true) {
+    // `unwrap_or(false)`: a state that cannot be read is treated as a vault
+    // not created yet, which is the path that destroys nothing — `init`
+    // fails on top of a vault that already exists.
+    let initialized = vault
+        .status()
+        .map(|status| status.initialized)
+        .unwrap_or(false);
+    let opened = if initialized {
         vault.unlock(password.to_string())
     } else {
         // A fresh install has no vault yet; this is also the first write, so
