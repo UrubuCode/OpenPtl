@@ -208,3 +208,37 @@ opt-level = 3
 # continua declarada ali em cima e simplesmente nao se aplica aqui.
 [target.'cfg(target_os = "android")'.dependencies]
 slint = { version = "1.17", features = ["backend-android-activity-06"] }
+
+# cargo-apk2 generates the AndroidManifest from here. It generates NO activity
+# implicitly: with this table missing, the APK installs and the launcher shows
+# nothing, because there is no NativeActivity and no MAIN/LAUNCHER filter.
+[package.metadata.android]
+package = "dev.openptl.app"
+# The default is "default", which keeps the debug symbols: a debug library of
+# this tree with Skia inside is around 195 MB of mostly debuginfo.
+strip = "strip"
+
+[package.metadata.android.sdk]
+# 26 is the floor of the Slint Android backend, not a choice of ours.
+min_sdk_version = 26
+target_sdk_version = 35
+
+[package.metadata.android.application]
+label = "OpenPtl"
+
+[[package.metadata.android.application.activity]]
+name = "android.app.NativeActivity"
+# Required from API 31 on for anything the launcher starts.
+exported = true
+# The phone rotating must not tear the surface down and lose the vault.
+config_changes = "orientation|keyboardHidden|screenSize"
+
+# Which .so holds `android_main`. It is the `[lib]` name, with no `lib` prefix.
+[[package.metadata.android.application.activity.meta_data]]
+name = "android.app.lib_name"
+value = "openptl"
+
+# Without this the app has no entry in the launcher.
+[[package.metadata.android.application.activity.intent_filter]]
+actions = ["android.intent.action.MAIN"]
+categories = ["android.intent.category.LAUNCHER"]

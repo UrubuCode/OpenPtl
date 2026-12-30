@@ -150,6 +150,18 @@ jobs:
       - name: Construir o APK
         run: cargo apk2 build --target aarch64-linux-android --lib
 
+      # Instalar para descobrir que nao ha atalho custa um telemovel e uma
+      # viagem. O `badging` do aapt2 diz aqui se a atividade de lancamento
+      # existe, e o job falha se nao existir.
+      - name: Conferir o atalho e o tamanho
+        run: |
+          aapt2=$(ls -1 "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          apk=$(ls -1 target/debug/apk/*.apk | head -1)
+          ls -lh "$apk"
+          "$aapt2" dump badging "$apk" | tee badging.txt
+          grep -q "launchable-activity:" badging.txt \
+            || { echo "o APK nao tem atividade de lancamento: nao aparece no telemovel"; exit 1; }
+
       - uses: actions/upload-artifact@v4
         with:
           name: openptl-android-arm64
