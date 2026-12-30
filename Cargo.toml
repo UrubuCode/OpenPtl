@@ -20,7 +20,11 @@ crate-type = ["lib", "cdylib"]
 # Ja vem com o backend winit do Slint: declarar aqui nao acrescenta arvore,
 # so torna o uso explicito. O Slint nao expoe a area de transferencia.
 # O `winit` e so para pedir atencao na barra de tarefas; ja e o backend do Slint.
-slint = "1.17"
+# `default-features = false` so each platform says what it needs. With the
+# defaults on, the Android build dragged in `backend-default` (winit),
+# `renderer-femtovg`, `renderer-software` and `system-tray`, none of which it
+# can use. The desktop list below is exactly what the defaults gave it.
+slint = { version = "1.17", default-features = false }
 # Which language the machine is set to, when the person chose none. Pure Rust,
 # and already in the tree through the Slint backend.
 sys-locale = "0.3"
@@ -143,7 +147,16 @@ rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "t
 # nenhum: o `default_renderer_factory` fica com o corpo todo cortado por
 # `cfg` e devolve `()` onde se espera um `Result`. A API do winit so e usada
 # em `src/ui`, que ja nao e compilado em Android.
-slint = { version = "1.17", features = ["unstable-winit-030"] }
+slint = { version = "1.17", features = [
+    "std",
+    "compat-1-2",
+    "accessibility",
+    "backend-winit",
+    "renderer-femtovg",
+    "renderer-software",
+    "system-tray",
+    "unstable-winit-030",
+] }
 keyring = "4.2"
 # USB-HID do Ledger. Só no computador: no celular o transporte não existe.
 hidapi = "2"
@@ -207,7 +220,15 @@ opt-level = 3
 # As features somam-se as da dependencia base, por isso `unstable-winit-030`
 # continua declarada ali em cima e simplesmente nao se aplica aqui.
 [target.'cfg(target_os = "android")'.dependencies]
-slint = { version = "1.17", features = ["backend-android-activity-06"] }
+slint = { version = "1.17", features = [
+    "std",
+    "compat-1-2",
+    "accessibility",
+    "backend-android-activity-06",
+    # Named rather than inherited: the Android backend draws with Skia, and
+    # the femtovg and software renderers of the defaults are dead weight there.
+    "renderer-skia",
+] }
 
 # cargo-apk2 generates the AndroidManifest from here. It generates NO activity
 # implicitly: with this table missing, the APK installs and the launcher shows
@@ -242,3 +263,11 @@ value = "openptl"
 [[package.metadata.android.application.activity.intent_filter]]
 actions = ["android.intent.action.MAIN"]
 categories = ["android.intent.category.LAUNCHER"]
+
+# The Skia renderer uses Vulkan where there is one and falls back to GL where
+# there is not. Declared as NOT required so the store and the installer never
+# hide the app from a device without it.
+[[package.metadata.android.uses_feature]]
+name = "android.hardware.vulkan.level"
+required = false
+version = 1

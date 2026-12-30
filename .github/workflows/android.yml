@@ -141,6 +141,28 @@ jobs:
           test -n "$jar" || { echo "nenhum android.jar"; exit 1; }
           echo "ANDROID_JAR=$jar" >> "$GITHUB_ENV"
 
+      # Os binarios pre-compilados do Skia 0.157 referem simbolos de libc++ que
+      # o `libc++_static.a` dos NDK ate ao r29 nao traz. Liga sem erro e falha
+      # no `dlopen`: o processo morre dentro de `NativeActivity.onCreate`,
+      # antes do `android_main`, e a aplicacao abre e fecha sem dizer nada.
+      # O runner traz o r27, que e o LTS. Ver slint-ui/slint#14824.
+      - name: Instalar o NDK r30 ou mais novo
+        run: |
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          pkg=$("$sdk" --list 2>/dev/null \
+            | grep -oE "ndk;[0-9]+\.[0-9]+\.[0-9]+" | sort -u -V | tail -1)
+          test -n "$pkg" || { echo "o sdkmanager nao lista NDK nenhum"; exit 1; }
+          version=${pkg#ndk;}
+          major=${version%%.*}
+          echo "mais recente disponivel: $pkg"
+          test "$major" -ge 30 \
+            || { echo "so ha ate ao r$major, e o Skia precisa do r30"; exit 1; }
+          yes | "$sdk" --install "$pkg" > /dev/null
+          home="$ANDROID_HOME/ndk/$version"
+          test -d "$home" || { echo "o NDK nao ficou em $home"; exit 1; }
+          echo "ANDROID_NDK_HOME=$home" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$home" >> "$GITHUB_ENV"
+
       # `cargo-apk2` empacota um `cdylib` numa NativeActivity e assina com uma
       # chave de depuracao que ele proprio gera. Nao serve para publicar; serve
       # para alguem instalar e ver.
@@ -173,6 +195,20 @@ jobs:
           cat aligns.txt
           grep -qx "0x4000" aligns.txt \
             || { echo "os segmentos nao estao alinhados a 16 KiB: nao carrega no Android 15"; exit 1; }
+          # O unico simbolo de libc++ por resolver foi o que matou a aplicacao
+          # no arranque: nenhuma biblioteca do sistema o fornece, o `dlopen`
+          # falha e o processo morre antes do `android_main`. Os outros 354
+          # indefinidos vem todos da libc, do GL e do `libandroid`.
+          nm=$(ls -1 "$ANDROID_NDK_HOME"/toolchains/llvm/prebuilt/*/bin/llvm-nm | head -1)
+          "$nm" -DC --undefined-only unpacked/lib/arm64-v8a/libopenptl.so \
+            | grep "__ndk1" > libcxx.txt || true
+          if [ -s libcxx.txt ]; then
+            echo "simbolos de libc++ por resolver -- o NDK e antigo demais:"
+            cat libcxx.txt
+            exit 1
+          fi
+          echo "nenhum simbolo de libc++ por resolver"
+
           grep -q "launchable-activity:" badging.txt \
             || { echo "o APK nao tem atividade de lancamento: nao aparece no telemovel"; exit 1; }
 
