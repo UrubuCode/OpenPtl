@@ -111,7 +111,9 @@ fn unlock(window: &MobileWindow, steps: &Rc<VecModel<SharedString>>, password: &
     let seconds = started.elapsed().as_secs_f32();
 
     match opened {
-        Ok(()) => {
+        // `Ok(_)`: as duas devolvem o `VaultStatus`, que aqui nao interessa --
+        // o que interessa e terem aberto, e quanto tempo levaram.
+        Ok(_) => {
             window.set_unlock_seconds(format!("Argon2 took {seconds:.1} s").into());
             match vault.connections_list() {
                 Ok(list) => {
