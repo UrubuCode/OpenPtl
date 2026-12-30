@@ -61,14 +61,29 @@ jobs:
       - name: Instalar cargo-ndk
         run: cargo install cargo-ndk --locked
 
-      - name: Conferir o NDK do runner
+      # O backend Android do Slint traz UM ficheiro Java e compila-o no seu
+      # build script. Por isso nao chega o NDK: faz falta o `android.jar` de
+      # uma platform do SDK, o `javac` de um JDK, e o `d8` das build-tools.
+      # Sem a platform ele morre com "No Android platforms found", que nao
+      # diz nada sobre Java nem sobre SDK.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "platforms;android-35 build-tools;35.0.0"
+
+      - name: Conferir o que o runner tem
         run: |
           echo "ANDROID_NDK_HOME=$ANDROID_NDK_HOME"
           echo "ANDROID_HOME=$ANDROID_HOME"
-          test -n "$ANDROID_NDK_HOME" || {
-            echo "O runner nao trouxe NDK; o passo seguinte falharia sem dizer porque."
-            exit 1
-          }
+          java -version
+          ls "$ANDROID_HOME/platforms" || echo "sem platforms"
+          ls "$ANDROID_HOME/build-tools" || echo "sem build-tools"
+          test -n "$ANDROID_NDK_HOME" || { echo "sem NDK"; exit 1; }
+          test -d "$ANDROID_HOME/platforms" || { echo "sem platform: o Slint precisa do android.jar"; exit 1; }
 
       - name: Compilar a biblioteca para arm64
         run: cargo ndk --target arm64-v8a check --lib --locked
