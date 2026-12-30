@@ -26,7 +26,7 @@ pub fn get(service: &str, key: &str) -> Result<String> {
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub fn delete(service: &str, key: &str) {
     if let Ok(entry) = keyring::Entry::new(service, key) {
-        let _ = entry.delete_password();
+        let _ = entry.delete_credential();
     }
 }
 
