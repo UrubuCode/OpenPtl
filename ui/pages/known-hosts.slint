@@ -5,7 +5,9 @@ import { KnownHostRow } from "../models/session.slint";
 import { UiButton, ButtonTone } from "../components/button.slint";
 import { UiCard } from "../components/card.slint";
 import { UiIcon, Icons } from "../components/icon.slint";
-import { PageToolbar, PageBody, ToolbarNote } from "../patterns/page-toolbar.slint";
+import { PageToolbar, PageBody, ToolbarNote, ToolbarSpacer } from "../patterns/page-toolbar.slint";
+import { ViewToggle } from "../components/view-toggle.slint";
+import { SortMenu } from "../components/sort-menu.slint";
 import { CardGrid, CardRow } from "../patterns/card-grid.slint";
 import { Modal } from "../patterns/modal.slint";
 
@@ -101,6 +103,17 @@ export component KnownHostsPage inherits VerticalLayout {
     PageToolbar {
         ToolbarNote {
             text: @tr("Revoking a host asks you to confirm its fingerprint again on the next connection.");
+        }
+        ToolbarSpacer { }
+        ViewToggle {
+            grid: KnownHostsStore.as-grid;
+            chosen(as-grid) => { KnownHostsStore.view-chosen(as-grid); }
+        }
+        // `dated` stays off: a known host carries no date either -- host,
+        // port, key type and fingerprint, and nothing that says when.
+        SortMenu {
+            sort: KnownHostsStore.sort;
+            chosen(sort) => { KnownHostsStore.sort-chosen(sort); }
         }
     }
 

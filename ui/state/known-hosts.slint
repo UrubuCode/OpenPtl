@@ -1,4 +1,5 @@
 import { KnownHostRow, KnownHostGridRow } from "../models/session.slint";
+import { ListSort } from "../models/listing.slint";
 
 /// Trusted hosts materialized from the vault.
 ///
@@ -9,6 +10,13 @@ export global KnownHostsStore {
     in property <[KnownHostRow]> rows;
     /// The same list in rows of three, built in Rust.
     in property <[KnownHostGridRow]> grid;
+
+    /// The order the rows arrive in, and whether they are cards or rows.
+    /// Both are Rust's: it sorts, and it slices the cards into columns.
+    in property <ListSort> sort: ListSort.a-z;
+    callback sort-chosen(ListSort);
+    in property <bool> as-grid: true;
+    callback view-chosen(bool);
     in property <string> path;
     in property <string> message;
 
