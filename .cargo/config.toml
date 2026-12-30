@@ -1,0 +1,13 @@
+# Android 15 and up run on devices with 16 KiB memory pages. A shared library
+# linked with the old 4 KiB maximum page size does not load there: the process
+# dies before `android_main` is reached, so the app "opens and closes" with no
+# trace of its own and nothing in the window, because there is no window yet.
+# The flag is harmless on 4 KiB devices and Google now requires it.
+[target.aarch64-linux-android]
+rustflags = ["-C", "link-arg=-Wl,-z,max-page-size=16384"]
+
+[target.armv7-linux-androideabi]
+rustflags = ["-C", "link-arg=-Wl,-z,max-page-size=16384"]
+
+[target.x86_64-linux-android]
+rustflags = ["-C", "link-arg=-Wl,-z,max-page-size=16384"]
