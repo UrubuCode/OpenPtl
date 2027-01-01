@@ -138,7 +138,11 @@ pub fn refresh_vaults(window: &AppWindow, backend: &Backend) {
 /// Applies the vault switch: the screen goes back to the password form, now
 /// pointing at the new vault. Nothing from the previous vault survives because
 /// the facade locks before switching.
-pub(super) fn adopt_vault(window: &AppWindow, backend: &Backend, outcome: Result<VaultStatus, anyhow::Error>) {
+pub(super) fn adopt_vault(
+    window: &AppWindow,
+    backend: &Backend,
+    outcome: Result<VaultStatus, anyhow::Error>,
+) {
     match outcome {
         Ok(status) => {
             window.global::<VaultStore>().set_error(SharedString::new());

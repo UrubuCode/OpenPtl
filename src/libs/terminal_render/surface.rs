@@ -236,8 +236,8 @@ impl Surface {
         // A glyph can reach into the next row, so what a changed row drew
         // before and what it draws now both live in its neighbours too.
         let dirty = self.repaint.clone();
-        for row in 0..rows {
-            if dirty[row] {
+        for (row, changed) in dirty.into_iter().enumerate().take(rows) {
+            if changed {
                 self.repaint[row.saturating_sub(1)] = true;
                 self.repaint[(row + 1).min(rows - 1)] = true;
             }

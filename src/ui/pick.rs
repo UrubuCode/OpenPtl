@@ -15,12 +15,6 @@ use std::path::PathBuf;
 /// The kinds of file a dialog offers: a label and its extensions.
 pub type Filter<'a> = (&'a str, &'a [&'a str]);
 
-/// Whether this platform can ask for a file at all. The interface hides what
-/// would open nothing.
-pub const fn available() -> bool {
-    !cfg!(target_os = "android")
-}
-
 #[cfg(not(target_os = "android"))]
 pub fn file(title: &str, filter: Option<Filter>) -> Option<PathBuf> {
     let mut dialog = rfd::FileDialog::new().set_title(title);

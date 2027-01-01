@@ -50,9 +50,8 @@ fn main() {
     println!("cargo:rustc-check-cfg=cfg(phone)");
     let target = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
     let android = target == "android";
-    let phone = android
-        || target == "ios"
-        || std::env::var("OPENPTL_FORM").as_deref() == Ok("phone");
+    let phone =
+        android || target == "ios" || std::env::var("OPENPTL_FORM").as_deref() == Ok("phone");
     if phone {
         println!("cargo:rustc-cfg=phone");
     }

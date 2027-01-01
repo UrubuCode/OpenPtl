@@ -39,9 +39,7 @@ fn lender() -> Option<super::AppWindow> {
 /// Converts `\n` to `\r`, which is what the PTY expects — without it each pasted
 /// line arrives without the Enter and the shell joins everything into one.
 pub fn paste_bytes() -> Vec<u8> {
-    read_text()
-        .map(|text| for_shell(&text))
-        .unwrap_or_default()
+    read_text().map(|text| for_shell(&text)).unwrap_or_default()
 }
 
 /// Text on its way to a shell as a paste, wherever it came from.
