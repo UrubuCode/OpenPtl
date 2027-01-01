@@ -1,33 +1,25 @@
 //! The AI's requests. The ones that organize the vault are in `manage`.
 
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use super::connections::{Connection, Stop, MAX_CONNECTIONS};
+use super::connections::{Connection, Stop};
 use super::files::FileAction;
 use super::manage::Change;
 use super::questions::{AgentAnswer, QuestionKind, ASK_LIMIT};
+use super::report::{report, summary};
 use super::{visible_command, AgentLink};
-use crate::backend::sessions::credential_of;
 use crate::libs::cancel::CancelToken;
 use crate::libs::models::App;
 use crate::libs::models::{AgentMode, ConnectionProfile, ConnectionProtocol};
-use crate::libs::ssh::exec::{Captured, Ended, ExecOutput};
-use crate::libs::ssh::{ConnectError, SshSession};
+use crate::libs::ssh::exec::{Ended, ExecOutput};
 use crate::permissions;
 
 const DEFAULT_SECONDS: u64 = 60;
-/// How long an escalation lasts when the grant had no window yet.
-///
-/// An hour, the same default the window offers: a permission asked for
-/// one task must not outlive the afternoon.
-const DEFAULT_WINDOW_SECONDS: i64 = 3600;
 const MAX_SECONDS: u64 = 600;
-const CONNECT_LIMIT: Duration = Duration::from_secs(30);
 /// The command shows in full in the window: nobody reads more than this.
 const MAX_COMMAND: usize = 8 * 1024;
 
@@ -44,8 +36,8 @@ const LOCKED: &str = "The OpenPtl vault is locked. Ask the user to unlock it.";
 const OFF: &str = "This application is switched off in OpenPtl. In OpenPtl, open the \
                    Applications page and turn its switch back on.";
 /// Registered, switched on, and its window has run out.
-const LAPSED: &str = "This application's permission window has run out. In OpenPtl, open the \
-                      Applications page and this application, then choose a new window.";
+const LAPSED: &str = "This application's permission window has run out. Call request_access with \
+                      the permission you need, or the operation itself: OpenPtl asks the user.";
 /// A key nobody enrolled is not a switched-off application: it is not an
 /// application at all. Sending somebody to check switches on a screen
 /// that has no row to open is how an afternoon disappears.
@@ -61,18 +53,22 @@ const UNKNOWN: &str = "This application is not registered with OpenPtl. In OpenP
 /// comes back as "none of those permissions exist" -- two refusals, and
 /// neither of them the answer. `files.rs` and `src/http` already name
 /// the scope; this path was the one that did not.
-fn no_scope(scope: &str) -> String {
+pub(super) fn no_scope(scope: &str) -> String {
     format!(
         "This application does not hold the permission needed for that. Missing permission: \
          {scope}. Ask for it with request_access, or tick it in OpenPtl, on the Applications \
          page, in this application's Permissions tab."
     )
 }
+fn narrowed(scope: &str) -> String {
+    format!(
+        "The user unticked this permission for this server. Missing permission: {scope}. Only \
+         they can change it, on the Applications page."
+    )
+}
+pub(super) const NOT_RELEASED: &str = "Server not released to this application. Use list_servers.";
 pub(super) const NO_CONNECTION: &str =
     "The connection does not exist or has ended. Use connect again.";
-const CANCELLED: &str = "The connection was cancelled.";
-const CHANGED_HOST: &str = "This server's identity changed, which may be an attack. \
-                            The user needs to connect through OpenPtl and check.";
 
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -180,7 +176,7 @@ impl AgentLink {
                 found.ok_or(NO_CONNECTION)?.cut.cancel();
                 Ok(json!({}))
             }
-            Request::Organization => self.overview(client),
+            Request::Organization => self.overview(client, call).await,
             Request::Change { change } => self.change(client, change, call).await,
             Request::ImportTermius => self.import_termius(client, call).await,
             Request::Files { connection, action } => {
@@ -316,7 +312,7 @@ impl AgentLink {
     /// listing, connecting and running a command needed no permission
     /// at all: whatever was ticked in the window decided nothing, and
     /// the Permissions tab was decoration for everything but files.
-    fn released(
+    pub(super) fn released(
         &self,
         client: &Client,
         id: &str,
@@ -331,10 +327,16 @@ impl AgentLink {
         // of the two it is would tell an application about a connection
         // nobody released to it.
         let (Some(profile), Some(server)) = (found, app.server(id)) else {
-            return Err("Server not released to this application. Use list_servers.".into());
+            return Err(NOT_RELEASED.into());
         };
         if !app.may(id, scope) {
-            return Err(Refusal(no_scope(scope)));
+            // Held by the application and unticked for this server: the person
+            // narrowed it, and asking for the scope again would change nothing.
+            return Err(Refusal(if app.allows(scope) {
+                narrowed(scope)
+            } else {
+                no_scope(scope)
+            }));
         }
         let mode = if server.ask_every_command {
             AgentMode::Ask
@@ -342,119 +344,6 @@ impl AgentLink {
             AgentMode::Free
         };
         Ok((profile, mode, signal))
-    }
-
-    async fn connect(&self, client: &Client, id: &str, call: CancelToken) -> Answer {
-        let cut = self.cut_signal();
-        let (profile, mode, vault) = self.released(client, id, permissions::SSH_EXEC)?;
-        let Some(_reserved) = self.connections.reserve() else {
-            let text = format!(
-                "There are already {MAX_CONNECTIONS} connections. Close one with disconnect."
-            );
-            return Err(Refusal(text));
-        };
-        let event = self
-            .activity
-            .start(&vault, &client.agent, &profile.name, "Connect");
-        let stop = Stop {
-            call,
-            access: cut.clone(),
-            vault: vault.clone(),
-        };
-        let session = match self.open(client, &profile, mode, &stop).await {
-            Ok(session) => session,
-            Err(refusal) => {
-                self.activity.update(event, refusal.reason(), "");
-                self.journal
-                    .warning(format!("AI did not connect to {}", profile.name));
-                return Err(refusal);
-            }
-        };
-        let (journal, name) = (self.journal.clone(), profile.name.clone());
-        journal.info(format!("AI connected to {name}: {}", client.agent));
-        let connection = Connection {
-            profile,
-            session,
-            client: client.id,
-            key: client.key.clone(),
-            mode,
-            free: AtomicBool::new(false),
-            cut: CancelToken::new(),
-            busy: Default::default(),
-            uploads: Default::default(),
-        };
-        // From here on the connection lives as long as the bridge does, not
-        // just for the duration of this request.
-        let until = Stop {
-            call: client.gone.clone(),
-            access: cut,
-            vault,
-        };
-        // The screen opens first: the connection may be cut at the same instant.
-        let id = uuid::Uuid::new_v4().to_string();
-        let title = format!("AI · {}", describe(&connection.profile));
-        self.screens
-            .open(&id, &connection.profile.id, &title, &until.vault);
-        let (screens, screen) = (Arc::clone(&self.screens), id.clone());
-        let closed = move || {
-            journal.info(format!("AI connection to {name} closed"));
-            screens.close(&screen);
-        };
-        self.connections.keep(id.clone(), connection, until, closed);
-        self.activity.update(event, "connected", "");
-        Ok(json!({ "connection": id }))
-    }
-
-    async fn open(
-        &self,
-        client: &Client,
-        profile: &ConnectionProfile,
-        mode: AgentMode,
-        stop: &Stop,
-    ) -> Result<SshSession, Refusal> {
-        let label = describe(profile);
-        let ask = |kind| {
-            self.questions
-                .ask(kind, &label, &client.agent, &client.key, ASK_LIMIT, stop)
-        };
-        let free = mode == AgentMode::Free;
-        ask(QuestionKind::Connect { free }).await?;
-        loop {
-            // Again: the permissions may have changed while the question was
-            // on screen.
-            self.still_released(client, profile, mode, permissions::SSH_EXEC)?;
-            let (credential, hosts) = {
-                let vault = self.vault()?;
-                let full = vault.profile_by_id(&profile.id)?;
-                (credential_of(&vault, &full)?, vault.trusted_hosts()?)
-            };
-            let (host, port, user) = (&profile.host, profile.port, &profile.username);
-            let opening = SshSession::connect(host, port, user, credential, &hosts);
-            let opened = tokio::select! {
-                biased;
-                () = stop.wait() => return Err(CANCELLED.into()),
-                opened = tokio::time::timeout(CONNECT_LIMIT, opening) => opened,
-            };
-            match opened {
-                Err(_) => return Err("The server did not answer in 30 seconds.".into()),
-                Ok(Ok(session)) => {
-                    let allowed = self.still_released(client, profile, mode, permissions::SSH_EXEC);
-                    if stop.is_set() || allowed.is_err() {
-                        session.disconnect().await;
-                        allowed?;
-                        return Err(CANCELLED.into());
-                    }
-                    return Ok(session);
-                }
-                Ok(Err(ConnectError::HostNotTrusted(host))) if !host.changed => {
-                    let fingerprint = format!("{} {}", host.key_type, host.fingerprint);
-                    ask(QuestionKind::Host { fingerprint }).await?;
-                    self.vault()?.trust_host(&host.presented)?;
-                }
-                Ok(Err(ConnectError::HostNotTrusted(_))) => return Err(CHANGED_HOST.into()),
-                Ok(Err(error)) => return Err(Refusal(error.to_string())),
-            }
-        }
     }
 
     /// Is it still released and the same server? The user confirmed on
@@ -491,8 +380,11 @@ impl AgentLink {
             return Err("Command too large for the user to check. Split it into parts.".into());
         }
         // Locked or off explains more than "connection does not exist".
-        let (_, vault) = self.grant_of(client)?;
+        self.enrolled(client)?;
         let connection = self.connections.get(id, client.id).ok_or(NO_CONNECTION)?;
+        self.require(client, &[permissions::SSH_EXEC], call.clone())
+            .await?;
+        let (_, vault) = self.grant_of(client)?;
         let Ok(_busy) = connection.busy.try_lock() else {
             return Err("This connection is already running a command.".into());
         };
@@ -594,25 +486,4 @@ pub(super) fn describe(profile: &ConnectionProfile) -> String {
         ..
     } = profile;
     format!("{name} ({username}@{host}:{port})")
-}
-
-fn summary(output: &ExecOutput) -> String {
-    match (output.ended, output.exit_code) {
-        (Ended::TimedOut, _) => "time limit reached; it may keep running on the server".into(),
-        (Ended::Lost, _) => "connection lost; it may keep running on the server".into(),
-        (Ended::Cancelled, _) => "interrupted; it may keep running on the server".into(),
-        (Ended::Finished, Some(code)) => format!("finished with code {code}"),
-        (Ended::Finished, None) => "finished without an exit code".into(),
-    }
-}
-
-fn report(output: &ExecOutput) -> Value {
-    let stream =
-        |captured: &Captured| json!({ "text": captured.text(), "skipped": captured.omitted() });
-    json!({
-        "result": summary(output),
-        "exit_code": output.exit_code,
-        "output": stream(&output.stdout),
-        "errors": stream(&output.stderr),
-    })
 }

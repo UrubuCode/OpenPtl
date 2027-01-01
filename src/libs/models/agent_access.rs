@@ -29,6 +29,7 @@ pub struct AgentAccess {
 
 impl AgentAccess {
     /// The server's mode, if it is released and AI use is switched on.
+    #[cfg(test)]
     pub fn mode_of(&self, connection_id: &str) -> Option<AgentMode> {
         let found = self
             .servers

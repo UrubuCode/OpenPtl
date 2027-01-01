@@ -1,6 +1,6 @@
 //! The AI organizing the connections: create, edit, move, delete and import.
 //!
-//! It has its own permission, off at the start, and every change is confirmed
+//! Each operation asks for its own scope, and every change is also confirmed
 //! in the window with the list of what changes. Passwords and keys neither
 //! enter nor leave through here.
 
@@ -16,17 +16,15 @@ use super::manage_input::{
     altered, checked, chosen, counted, edited, folder_at, has_credential, moves_away, shown, value,
 };
 use super::questions::{QuestionKind, ASK_LIMIT};
-use super::requests::{describe, Answer, Client, Refusal};
+use super::requests::{describe, no_scope, Answer, Client, Refusal};
 use super::AgentLink;
 use crate::backend::termius;
 use crate::lang::{tr, tr_args};
 use crate::libs::cancel::CancelToken;
 use crate::libs::models::ConnectionProfile;
 use crate::libs::vault::VaultManager;
+use crate::permissions::{CONNECTIONS_IMPORT, CONNECTIONS_READ, CONNECTIONS_WRITE};
 
-const OFF: &str =
-    "Organizing connections is not allowed for the AI. The user turns it on in the AI \
-                   page of OpenPtl.";
 const CHANGED: &str =
     "The connections changed while the user was answering. Nothing was done: list \
                        them again.";
@@ -79,18 +77,21 @@ struct Proposal {
 }
 
 impl AgentLink {
-    fn manage_gate(&self, client: &Client) -> Result<CancelToken, Refusal> {
-        let (_, signal) = self.grant_of(client)?;
-        if !self.vault()?.agent_manage()? {
-            return Err(OFF.into());
+    /// The grant as of now, holding `scope`. The refusal names it, so the
+    /// application can ask for it with request_access.
+    fn holding(&self, client: &Client, scope: &str) -> Result<CancelToken, Refusal> {
+        let (app, signal) = self.grant_of(client)?;
+        if !app.allows(scope) {
+            return Err(Refusal(no_scope(scope)));
         }
         Ok(signal)
     }
 
     /// All the connections, released or not, and the folders. No secret: only
     /// whether there is one.
-    pub(super) fn overview(&self, client: &Client) -> Answer {
-        self.manage_gate(client)?;
+    pub(super) async fn overview(&self, client: &Client, call: CancelToken) -> Answer {
+        self.require(client, &[CONNECTIONS_READ], call).await?;
+        self.holding(client, CONNECTIONS_READ)?;
         let vault = self.vault()?;
         // Read through the guard we already hold. `app_of` takes the
         // vault lock itself, and a std Mutex is not reentrant: calling
@@ -121,7 +122,9 @@ impl AgentLink {
         change: Change,
         call: CancelToken,
     ) -> Answer {
-        let signal = self.manage_gate(client)?;
+        self.require(client, &[CONNECTIONS_WRITE], call.clone())
+            .await?;
+        let signal = self.holding(client, CONNECTIONS_WRITE)?;
         let asked = propose(&*self.vault()?, &change)?;
         let work = async {
             let mut vault = self.vault()?;
@@ -131,11 +134,14 @@ impl AgentLink {
             }
             apply(&mut vault, &change)
         };
-        self.confirmed(client, &asked, signal, call, work).await
+        self.confirmed(client, CONNECTIONS_WRITE, &asked, signal, call, work)
+            .await
     }
 
     pub(super) async fn import_termius(&self, client: &Client, call: CancelToken) -> Answer {
-        let signal = self.manage_gate(client)?;
+        self.require(client, &[CONNECTIONS_IMPORT], call.clone())
+            .await?;
+        let signal = self.holding(client, CONNECTIONS_IMPORT)?;
         let vault = Arc::clone(&self.vault);
         let reading = tokio::task::spawn_blocking(move || termius::preview(&vault));
         let summary = reading.await.map_err(anyhow::Error::from)??;
@@ -176,12 +182,15 @@ impl AgentLink {
                 "completed": done.completed,
             }))
         };
-        self.confirmed(client, &asked, signal, call, work).await
+        self.confirmed(client, CONNECTIONS_IMPORT, &asked, signal, call, work)
+            .await
     }
 
+    #[allow(clippy::too_many_arguments)]
     async fn confirmed(
         &self,
         client: &Client,
+        scope: &str,
         asked: &Proposal,
         vault: CancelToken,
         call: CancelToken,
@@ -203,7 +212,7 @@ impl AgentLink {
                 .ask(kind, title, &client.agent, &client.key, ASK_LIMIT, &stop)
                 .await?;
             // The permission may have gone away while the question was on screen.
-            self.manage_gate(client)?;
+            self.holding(client, scope)?;
             work.await
         }
         .await;

@@ -164,6 +164,9 @@ impl AgentLink {
         let source = self.connections.get(from, client.id).ok_or(NO_CONNECTION)?;
         let sink = self.connections.get(to, client.id).ok_or(NO_CONNECTION)?;
 
+        let scopes = [permissions::SFTP_READ, permissions::SFTP_WRITE];
+        self.require(client, &scopes, call.clone()).await?;
+
         self.still_released(client, &source.profile, source.mode, permissions::SFTP_READ)?;
         self.still_released(client, &sink.profile, sink.mode, permissions::SFTP_WRITE)?;
 

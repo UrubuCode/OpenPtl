@@ -12,6 +12,7 @@ mod connection_editor_lists;
 mod connection_editor_rail;
 mod connection_options_map;
 mod connections_flow;
+mod credential_flow;
 mod detach_chrome;
 mod detach_files;
 mod detach_flow;

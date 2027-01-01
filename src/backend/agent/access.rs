@@ -5,9 +5,12 @@
 //! asks, instead of them going to configure it before knowing it was
 //! needed.
 
+use std::sync::atomic::Ordering;
+
 use serde_json::json;
 
 use super::connections::Stop;
+use super::escalate::{Want, NOT_AGAIN};
 use super::questions::{QuestionKind, ASK_LIMIT};
 use super::requests::{Answer, Client, Refusal};
 use super::AgentLink;
@@ -51,7 +54,12 @@ impl AgentLink {
                 "None of those permissions exist in this version of OpenPtl.",
             ));
         }
+        // One escalation at a time: a second call waits and reads what the
+        // first one got, instead of asking the same thing again.
+        let _turn = self.escalation.turn(&stop).await?;
         let held = self.app_of(&client.key);
+        // Out of its window: a yes brings back everything it held.
+        let renews = held.as_ref().is_some_and(|app| !app.active());
         let wanted: Vec<String> = asked
             .into_iter()
             .filter(|id| !held.as_ref().map(|app| app.allows(id)).unwrap_or(false))
@@ -60,17 +68,31 @@ impl AgentLink {
             return Ok(json!({ "granted": true, "already": true }));
         }
 
+        let subjects: Vec<Want> = wanted.iter().cloned().map(Want::Scope).collect();
+        let missing = format!("Missing permission: {}.", wanted.join(", "));
+        if self.escalation.is_quiet(&client.key, &subjects) {
+            return Err(Refusal(format!("{NOT_AGAIN} {missing}")));
+        }
         let kind = QuestionKind::Scopes {
             ids: wanted.clone(),
+            renews,
         };
-        self.questions
+        let asked = self
+            .questions
             .ask(kind, "", &client.agent, &client.key, ASK_LIMIT, &stop)
-            .await?;
+            .await;
+        if let Err(reason) = asked {
+            self.escalation.silence(&client.key, subjects);
+            return Err(Refusal(format!("{reason} {missing}")));
+        }
+        // Switched off, forgotten or locked while the question was on screen.
+        self.enrolled(client)?;
 
         // The answer is written against the PROVED key, never against the
         // name the application sent: that name is the one thing here a
         // hostile program would copy.
         self.grant(&client.key, &wanted)?;
+        self.changes.fetch_add(1, Ordering::Relaxed);
         Ok(json!({ "granted": true, "scopes": wanted }))
     }
 

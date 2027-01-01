@@ -7,13 +7,18 @@
 
 mod access;
 mod activity;
+mod connect;
 mod connections;
+mod credential;
 #[cfg(test)]
 mod e2e;
+mod escalate;
 mod files;
 mod manage;
 mod manage_input;
+mod pairing;
 mod questions;
+mod report;
 mod requests;
 mod screens;
 mod server;
@@ -34,10 +39,10 @@ use super::Backend;
 use crate::libs::browser_link::agent_channel_path;
 use crate::libs::cancel::CancelToken;
 use crate::libs::journal::Journal;
-use crate::libs::models::AgentAccess;
 use crate::libs::vault::VaultManager;
 
 pub use activity::AgentEvent;
+pub use credential::TypedCredential;
 pub use questions::{AgentAnswer, AgentQuestion, QuestionKind};
 pub use screens::AgentScreen;
 pub use visible::visible_command;
@@ -48,6 +53,8 @@ pub(super) struct AgentLink {
     connections: connections::Connections,
     screens: Arc<screens::Screens>,
     questions: questions::Questions,
+    pairing: Mutex<pairing::Pairing>,
+    escalation: escalate::Escalation,
     activity: activity::Activity,
     /// Fires on "Cut access" and is replaced right after. It also reaches
     /// what is still connecting, which is why it is not in `connections`.
@@ -71,6 +78,8 @@ impl AgentLink {
             connections: Default::default(),
             screens: Default::default(),
             questions: Default::default(),
+            pairing: Default::default(),
+            escalation: Default::default(),
             activity: Default::default(),
             cut: Default::default(),
             changes: Default::default(),
@@ -82,17 +91,6 @@ impl AgentLink {
         self.vault
             .lock()
             .map_err(|_| anyhow!("Vault state became inconsistent"))
-    }
-
-    fn save_access(&self, access: &AgentAccess) -> Result<()> {
-        self.vault()?.agent_access_save(access)?;
-        // Takes effect now, not only on the next request.
-        self.connections
-            .cut_where(|connection| access.mode_of(&connection.profile.id).is_none());
-        if !access.enabled {
-            self.cut();
-        }
-        Ok(())
     }
 
     /// Cut whatever the grants no longer cover.
@@ -112,10 +110,6 @@ impl AgentLink {
             !app.active() || app.server(&connection.profile.id).is_none()
         });
         Ok(())
-    }
-
-    fn save_manage(&self, allowed: bool) -> Result<()> {
-        self.vault()?.agent_manage_save(allowed)
     }
 
     fn cut(&self) {
@@ -171,27 +165,10 @@ impl Backend {
         });
     }
 
-    pub fn agent_access(&self) -> Result<AgentAccess> {
-        self.vault()?.agent_access()
-    }
-
-    pub fn agent_access_save(&self, access: &AgentAccess) -> Result<()> {
-        self.agent.save_access(access)
-    }
-
     /// Tell the agent the grants changed, so it can cut what is no
     /// longer covered. Called by the Applications screen after a save.
     pub fn agent_apps_changed(&self) -> Result<()> {
         self.agent.apps_changed()
-    }
-
-    /// May the AI organize the connections?
-    pub fn agent_manage(&self) -> Result<bool> {
-        self.vault()?.agent_manage()
-    }
-
-    pub fn agent_manage_save(&self, allowed: bool) -> Result<()> {
-        self.agent.save_manage(allowed)
     }
 
     /// Changes when the AI alters the vault, and the window must reread the
@@ -207,6 +184,12 @@ impl Backend {
 
     pub fn agent_answer(&self, id: u64, answer: AgentAnswer) {
         self.agent.questions.answer(id, answer);
+    }
+
+    /// The credential the person gave in the window for the question on
+    /// screen. `Err` is shown there, and the question stays.
+    pub fn agent_credential(&self, id: u64, typed: TypedCredential) -> Result<(), String> {
+        self.agent.give_credential(id, typed)
     }
 
     /// Changes with every new event; the window only rereads the list when it

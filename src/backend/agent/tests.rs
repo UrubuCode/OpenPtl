@@ -1,5 +1,7 @@
+mod escalation;
 mod loss;
 mod manage;
+mod pairing;
 
 use std::time::Duration;
 
@@ -320,11 +322,16 @@ async fn a_server_that_was_not_released_does_not_exist() {
     let all = all.expect("list");
     let hidden = all.iter().find(|p| p.name == "Escondido").expect("profile");
     let mut bridge = world.bridge().await;
-    for id in [hidden.id.as_str(), "inventado"] {
-        let request = json!({ "kind": "connect", "server": id });
-        refused(&bridge.ask(request).await, "not released");
-    }
+    let request = json!({ "kind": "connect", "server": "inventado" });
+    refused(&bridge.ask(request).await, "not released");
     assert!(world.link.questions.current().is_none());
+    // One that exists is asked about, and a no keeps it hidden.
+    bridge
+        .send(2, json!({ "kind": "connect", "server": hidden.id }))
+        .await;
+    let asked = world.reply(AgentAnswer::Refuse).await;
+    assert!(matches!(asked, QuestionKind::Release { .. }));
+    refused(&bridge.read().await, "not released");
 }
 
 /// A refusal for want of a scope has to say WHICH scope.
@@ -341,9 +348,10 @@ async fn a_missing_scope_is_named_so_it_can_be_asked_for() {
             .retain(|held| held != crate::permissions::SSH_EXEC);
     });
     let mut bridge = world.bridge().await;
-    let answer = bridge.ask(world.connect()).await;
+    bridge.send(1, world.connect()).await;
+    world.reply(AgentAnswer::Refuse).await;
+    let answer = bridge.read().await;
     refused(&answer, crate::permissions::SSH_EXEC);
-    refused(&answer, "request_access");
 }
 
 #[tokio::test]
@@ -677,8 +685,9 @@ async fn a_lapsed_window_can_be_renewed_by_asking_again() {
     }
     let mut bridge = Bridge::greeted(&world.link, &identity).await;
 
-    // Everything it DOES is still refused while the window is out.
-    refused(&bridge.ask(world.connect()).await, "window has run out");
+    // Nothing is served while the window is out.
+    let list = json!({ "kind": "list" });
+    refused(&bridge.ask(list).await, "window has run out");
 
     let asked = tokio::spawn({
         let link = Arc::clone(&world.link);

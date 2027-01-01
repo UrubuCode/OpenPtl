@@ -344,6 +344,8 @@ impl AgentLink {
             .connections
             .get(connection, client.id)
             .ok_or(NO_CONNECTION)?;
+        self.require(client, &[action.scope()], call.clone())
+            .await?;
         self.still_released(client, &found.profile, found.mode, action.scope())?;
 
         let scope = action.scope();

@@ -1,21 +1,20 @@
-//! AI use: permissions, the question on screen and the activity.
+//! AI use: the question on screen, the activity and the terminals.
 
 use std::sync::Arc;
 use std::time::Duration;
 
-use anyhow::Result;
 use slint::winit_030::{winit::window::UserAttentionType, WinitWindowAccessor};
 use slint::{ComponentHandle, ModelRc, SharedString, Timer, TimerMode, VecModel};
 
+use super::credential_flow::{self, Chosen};
 use super::{
-    agent_blocks, connections_flow, keychain_flow, known_hosts_flow, AppAsk, AppEventRow,
-    AppQuestionRow, AppServerRow, AppWindow, ApplicationsStore, ScopeRow,
+    agent_blocks, applications_list, connections_flow, keychain_flow, known_hosts_flow, AppAsk,
+    AppEventRow, AppQuestionRow, AppWindow, ApplicationsStore, ScopeRow,
 };
 use crate::backend::{
     visible_command, AgentAnswer, AgentEvent, AgentQuestion, Backend, QuestionKind,
 };
 use crate::lang;
-use crate::libs::models::{AgentAccess, AgentMode, AgentServer, ConnectionProtocol};
 use crate::permissions;
 
 /// Requests and output arrive on another thread; here we only check whether there
@@ -24,57 +23,6 @@ const CHECK_INTERVAL: Duration = Duration::from_millis(120);
 
 pub fn bind(window: &AppWindow, backend: Arc<Backend>) -> Timer {
     let store = window.global::<ApplicationsStore>();
-    store.set_register_command(register_command().into());
-    store.on_register_copied(|| super::clipboard::copy(&register_command()));
-
-    let handle = window.as_weak();
-    let facade = Arc::clone(&backend);
-    store.on_refresh_requested(move || {
-        if let Some(window) = handle.upgrade() {
-            refresh(&window, &facade);
-        }
-    });
-
-    let handle = window.as_weak();
-    let facade = Arc::clone(&backend);
-    store.on_enabled_changed(move |enabled| {
-        if let Some(window) = handle.upgrade() {
-            change(&window, &facade, |access| access.enabled = enabled);
-        }
-    });
-
-    let handle = window.as_weak();
-    let facade = Arc::clone(&backend);
-    store.on_manage_changed(move |allowed| {
-        if let Some(window) = handle.upgrade() {
-            let saved = facade.agent_manage_save(allowed);
-            refresh(&window, &facade);
-            if let Err(error) = saved {
-                show_error(&window, &error);
-            }
-        }
-    });
-
-    let handle = window.as_weak();
-    let facade = Arc::clone(&backend);
-    store.on_server_changed(move |id, allowed, free| {
-        if let Some(window) = handle.upgrade() {
-            change(&window, &facade, |access| {
-                access.servers.retain(|server| *server.connection_id != *id);
-                if allowed {
-                    access.servers.push(AgentServer {
-                        connection_id: id.to_string(),
-                        mode: if free {
-                            AgentMode::Free
-                        } else {
-                            AgentMode::Ask
-                        },
-                    });
-                }
-            });
-        }
-    });
-
     let facade = Arc::clone(&backend);
     store.on_cut_requested(move || facade.agent_cut());
     let facade = Arc::clone(&backend);
@@ -84,12 +32,14 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) -> Timer {
     let facade = Arc::clone(&backend);
     store.on_all_allowed(move |id| answer(&facade, id, AgentAnswer::AllowAll));
 
+    let chosen = credential_flow::bind(window, &backend);
+
     let timer = Timer::default();
     let handle = window.as_weak();
     let mut seen = Seen::default();
     timer.start(TimerMode::Repeated, CHECK_INTERVAL, move || {
         if let Some(window) = handle.upgrade() {
-            check(&window, &backend, &mut seen);
+            check(&window, &backend, &chosen, &mut seen);
         }
     });
     timer
@@ -110,7 +60,7 @@ struct Seen {
     blocks: agent_blocks::Shown,
 }
 
-fn check(window: &AppWindow, backend: &Backend, seen: &mut Seen) {
+fn check(window: &AppWindow, backend: &Backend, chosen: &Chosen, seen: &mut Seen) {
     let store = window.global::<ApplicationsStore>();
     let question = backend.agent_question().map(to_question);
     let mut question = question.unwrap_or_default();
@@ -136,6 +86,8 @@ fn check(window: &AppWindow, backend: &Backend, seen: &mut Seen) {
                 window.request_user_attention(Some(UserAttentionType::Critical));
             });
         }
+        // A file chosen for one question never answers the next.
+        credential_flow::clear(window, chosen);
         store.set_question(question);
     }
 
@@ -155,7 +107,7 @@ fn check(window: &AppWindow, backend: &Backend, seen: &mut Seen) {
         connections_flow::refresh(window, backend);
         keychain_flow::refresh(window, backend);
         known_hosts_flow::refresh(window, backend);
-        refresh(window, backend);
+        applications_list::refresh(window, backend);
     }
     // With no screen there is nothing to check; with some, the user may have
     // closed the block, and that does not touch the revision.
@@ -166,63 +118,13 @@ fn check(window: &AppWindow, backend: &Backend, seen: &mut Seen) {
     }
 }
 
-fn change(window: &AppWindow, backend: &Backend, edit: impl FnOnce(&mut AgentAccess)) {
-    let saved = backend.agent_access().and_then(|mut access| {
-        edit(&mut access);
-        backend.agent_access_save(&access)
-    });
-    refresh(window, backend);
-    if let Err(error) = saved {
-        show_error(window, &error);
-    }
-}
-
-pub fn refresh(window: &AppWindow, backend: &Backend) {
-    let store = window.global::<ApplicationsStore>();
-    store.set_manage(backend.agent_manage().unwrap_or_default());
-    match read(backend) {
-        Ok((enabled, rows)) => {
-            store.set_enabled(enabled);
-            store.set_servers(ModelRc::new(VecModel::from(rows)));
-            store.set_error(SharedString::new());
-        }
-        Err(error) => show_error(window, &error),
-    }
-}
-
-fn show_error(window: &AppWindow, error: &anyhow::Error) {
-    let store = window.global::<ApplicationsStore>();
-    store.set_error(error.to_string().into());
-}
-
-fn read(backend: &Backend) -> Result<(bool, Vec<AppServerRow>)> {
-    let access = backend.agent_access()?;
-    let rows = backend
-        .connections()?
-        .iter()
-        .filter(|profile| profile.supports(ConnectionProtocol::Ssh))
-        .map(|profile| {
-            let allowed = access
-                .servers
-                .iter()
-                .find(|s| s.connection_id == profile.id);
-            AppServerRow {
-                id: profile.id.as_str().into(),
-                name: profile.name.as_str().into(),
-                address: format!("{}@{}:{}", profile.username, profile.host, profile.port).into(),
-                allowed: allowed.is_some(),
-                free: allowed.is_some_and(|server| server.mode == AgentMode::Free),
-            }
-        })
-        .collect();
-    Ok((access.enabled, rows))
-}
-
 fn to_question(question: AgentQuestion) -> AppQuestionRow {
     let mut scopes: Vec<ScopeRow> = Vec::new();
+    let mut renews = false;
     let (kind, detail, free) = match &question.kind {
         QuestionKind::Connect { free } => (AppAsk::Connect, String::new(), *free),
         QuestionKind::Command(command) => (AppAsk::Command, visible_command(command), false),
+        QuestionKind::Pairing { code } => (AppAsk::Pairing, code.clone(), false),
         QuestionKind::Change {
             detail,
             destructive,
@@ -235,7 +137,13 @@ fn to_question(question: AgentQuestion) -> AppQuestionRow {
             (kind, detail.clone(), false)
         }
         QuestionKind::Host { fingerprint } => (AppAsk::Host, fingerprint.clone(), false),
-        QuestionKind::Scopes { ids } => {
+        QuestionKind::Release { app } => (AppAsk::Release, app.clone(), false),
+        QuestionKind::Credential => (AppAsk::Credential, String::new(), false),
+        QuestionKind::Scopes {
+            ids,
+            renews: lapsed,
+        } => {
+            renews = *lapsed;
             scopes = ids
                 .iter()
                 .filter_map(|id| permissions::find(id))
@@ -268,6 +176,7 @@ fn to_question(question: AgentQuestion) -> AppQuestionRow {
         detail: detail.into(),
         free,
         dangerous,
+        renews,
         scopes: ModelRc::new(VecModel::from(scopes)),
     }
 }
@@ -281,12 +190,6 @@ fn to_event(event: &AgentEvent) -> AppEventRow {
         outcome: event.outcome.as_str().into(),
         output: event.output.as_str().into(),
     }
-}
-
-/// The executable in use: it is the one that speaks the same version of the channel.
-fn register_command() -> String {
-    let program = std::env::current_exe().unwrap_or_else(|_| "openptl".into());
-    format!("claude mcp add openptl -- \"{}\" mcp", program.display())
 }
 
 #[cfg(test)]

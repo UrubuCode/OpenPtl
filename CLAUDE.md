@@ -322,7 +322,7 @@ It holds no vault: every request goes through `openptl-native-host` (`src/bin/`)
 
 `openptl mcp` is the same executable acting as a stdio MCP server (`src/mcp/`). It opens no window, takes no instance lock and reads no vault: it translates MCP into requests on a local channel served by `src/backend/agent/`. Nothing but protocol may reach stdout there.
 
-**The user is the only barrier.** Any program of the same user can open the channel and nothing it says about itself can be proved, so everything starts off, only released servers are visible, every connection is confirmed in the window, and every command too unless the user chose otherwise. Permissions live in `agent_access.bin`, per vault and per device, never synced. There is no read-only mode, because filtering commands cannot guarantee one.
+**The user is the only barrier.** Any program of the same user can open the channel and nothing it says about itself can be proved, so everything starts off, only released servers are visible (what is missing — a scope, a release, a credential — is asked in the window by the operation itself, `backend/agent/escalate.rs`; a no is not asked again for a minute), every connection is confirmed in the window, and every command too unless the user chose otherwise. Permissions live in `agent_access.bin`, per vault and per device, never synced. There is no read-only mode, because filtering commands cannot guarantee one.
 
 **Losing access closes the connections.** They watch `VaultManager::lock_signal`, a guard in `VaultRuntime` that every way of locking drops and cancelling a sync does not, so a new path that locks the vault needs no extra hook. The user's own SSH sessions still survive a lock.
 
@@ -344,7 +344,7 @@ servers, and the bytes land through a part file with the account's umask, never
 executable. The byte path has no automated test: the test SSH server has no
 SFTP subsystem, so nothing in the suite exercises any SFTP verb end to end.
 
-**Organizing the vault is a separate permission**, in `agent_manage.bin`, off by default. With it the AI sees name, address and user of every connection and may create, edit, move, delete, clear and import from Termius (`backend/agent/manage.rs`), never a secret. Every change is confirmed with the exact list; the proposal is computed again after the yes and must be identical. Changing address, port or user drops that server's release, otherwise the AI could point a saved password at another host.
+**Organizing the vault asks for its own scopes**: `connections.read` to list, `connections.write` to create, edit, move, delete, group and clear, `connections.import` for Termius (`backend/agent/manage.rs`). With `connections.read` the AI sees name, address and user of every connection, never a secret. Every change is confirmed with the exact list; the proposal is computed again after the yes and must be identical. Changing address, port or user drops that server's release, otherwise the AI could point a saved password at another host.
 
 Commands and output never go to the journal; they stay in memory for the AI page until the vault locks. `visible_command` in `ui/agent_flow.rs` spells out newlines, bidi and invisible characters so nobody approves a line they cannot see.
 

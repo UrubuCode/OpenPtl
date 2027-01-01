@@ -4,6 +4,7 @@ import { Type } from "../theme/typography.slint";
 import { UiButton, ButtonTone } from "../components/button.slint";
 import { Icons } from "../components/icon.slint";
 import { Modal } from "../patterns/modal.slint";
+import { CredentialForm } from "application-credential.slint";
 import { UiAlert, AlertTone } from "../patterns/section-card.slint";
 
 /// The AI asked for something and is waiting for an answer.
@@ -48,11 +49,16 @@ export component ApplicationApprovalDialog inherits Modal {
         : root.kind == AppAsk.change ? @tr("Let the AI change the vault?")
         : root.kind == AppAsk.delete ? @tr("Let the AI delete?")
         : root.kind == AppAsk.scopes ? @tr("Give the application these permissions?")
+        : root.kind == AppAsk.pairing ? @tr("Pair this application?")
+        : root.kind == AppAsk.release ? @tr("Release this server?")
+        : root.kind == AppAsk.credential ? @tr("How does this connection sign in?")
         : @tr("Trust this server?");
     dismissed => { ApplicationsStore.refused(root.asked); }
 
     Text {
-        text: ApplicationsStore.question.server;
+        text: root.kind == AppAsk.release
+            ? @tr("Release {} to {}?", ApplicationsStore.question.server, ApplicationsStore.question.detail)
+            : ApplicationsStore.question.server;
         font-size: Type.title;
         font-weight: Type.weight-semibold;
         color: Theme.text-primary;
@@ -73,7 +79,26 @@ export component ApplicationApprovalDialog inherits Modal {
         wrap: word-wrap;
     }
 
-    if root.kind != AppAsk.connect: Rectangle {
+    if root.kind == AppAsk.pairing: Text {
+        text: @tr("Check that this code is the one the AI showed you. Pairing gives no access: each permission is asked separately.");
+        font-size: Type.body;
+        color: Theme.text-secondary;
+        wrap: word-wrap;
+    }
+
+    if root.kind == AppAsk.release: Text {
+        text: @tr("Allowing releases it and connects now. Every command will still be asked, and their output goes to the AI provider.");
+        font-size: Type.body;
+        color: Theme.text-secondary;
+        wrap: word-wrap;
+    }
+
+    if root.kind == AppAsk.credential: CredentialForm {
+        asked: root.asked;
+        ready: root.ready;
+    }
+
+    if root.kind != AppAsk.connect && root.kind != AppAsk.release && root.kind != AppAsk.credential && root.kind != AppAsk.scopes: Rectangle {
         background: Theme.surface-inset;
         border-radius: Theme.radius-md;
         border-width: 1px;
@@ -135,6 +160,13 @@ export component ApplicationApprovalDialog inherits Modal {
             }
         }
 
+        if ApplicationsStore.question.renews: Text {
+            text: @tr("Its allowance had run out. Allowing also renews what it held before, released servers included, for one hour.");
+            font-size: Type.label;
+            color: Theme.danger;
+            wrap: word-wrap;
+        }
+
         Text {
             text: @tr("It keeps these for as long as its allowance lasts, and no longer.");
             font-size: Type.caption;
@@ -157,9 +189,10 @@ export component ApplicationApprovalDialog inherits Modal {
             enabled: root.ready;
             clicked => { ApplicationsStore.all-allowed(root.asked); }
         }
-        UiButton {
+        if root.kind != AppAsk.credential: UiButton {
             label: root.hold > 0 ? @tr("Allow in {}", root.hold)
                 : root.kind == AppAsk.host ? @tr("Trust and connect")
+                : root.kind == AppAsk.pairing ? @tr("Pair")
                 : root.kind == AppAsk.delete ? @tr("Delete") : @tr("Allow");
             tone: root.kind == AppAsk.delete ? ButtonTone.danger : ButtonTone.primary;
             enabled: root.ready && root.hold == 0;

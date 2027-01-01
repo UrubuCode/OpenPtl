@@ -248,7 +248,6 @@ pub fn after_unlock(window: &AppWindow, backend: &Backend, status: VaultStatus) 
     notes_flow::refresh(window, backend);
     site_logins_flow::refresh(window, backend);
     browser_flow::refresh(window, backend);
-    applications_flow::refresh(window, backend);
     // The list itself, which lives in `apps.bin` and so can only be read
     // once there is a key. Without this line it stayed as `bind` left it
     // at startup -- empty, because the vault was locked then -- so a

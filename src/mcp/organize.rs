@@ -43,14 +43,14 @@ pub(super) fn tools() -> Vec<Value> {
         tool(
             "list_connections",
             "Lists all the vault's connections and groups, released for connecting or not. It does not \
-             include passwords, only whether a credential exists.",
+             include passwords, only whether a credential exists. Needs the connections.read permission, which OpenPtl asks for in its window if missing.",
             json!({}),
             &[],
         ),
         tool(
             "save_connection",
             "Creates a connection, or edits the one with the given id; whatever is not sent stays as it is. It does not \
-             accept a password or a key: the user enters them in the window.",
+             accept a password or a key: the user enters them in the window, which also asks when you connect to a connection that has none. Needs the connections.write permission.",
             json!({
                 "id": text("Only when editing."),
                 "name": text("How it appears in the list."),
@@ -63,25 +63,27 @@ pub(super) fn tools() -> Vec<Value> {
         ),
         tool(
             "move_connections",
-            "Puts connections in a group, creating the group if needed.",
+            "Puts connections in a group, creating the group if needed. Needs the connections.write permission.",
             json!({ "connections": ids, "group": path("The destination.") }),
             &["connections", "group"],
         ),
         tool(
             "delete_connections",
-            "Deletes connections, along with the password stored in them. This cannot be undone.",
+            "Deletes connections, along with the password stored in them. This cannot be undone. Needs the \
+             connections.write permission.",
             json!({ "connections": ids }),
             &["connections"],
         ),
         tool(
             "create_group",
-            "Creates a group and any that are missing above it.",
+            "Creates a group and any that are missing above it. Needs the connections.write permission.",
             json!({ "group": path("The new group.") }),
             &["group"],
         ),
         tool(
             "edit_group",
-            "Renames a group or moves it inside another, with everything in it.",
+            "Renames a group or moves it inside another, with everything in it. Needs the connections.write \
+             permission.",
             json!({
                 "group": path("The current group."),
                 "name": text("The new name."),
@@ -91,20 +93,21 @@ pub(super) fn tools() -> Vec<Value> {
         ),
         tool(
             "delete_group",
-            "Deletes only the group: what is in it moves up one level.",
+            "Deletes only the group: what is in it moves up one level. Needs the connections.write permission.",
             json!({ "group": path("The group.") }),
             &["group"],
         ),
         tool(
             "clear_connections",
-            "Deletes ALL connections and groups. This cannot be undone: use it only if the user asked.",
+            "Deletes ALL connections and groups. This cannot be undone: use it only if the user asked. Needs the \
+             connections.write permission.",
             json!({}),
             &[],
         ),
         tool(
             "import_termius",
             "Brings in from this computer's Termius the servers, keys and groups that are missing. It does not \
-             repeat or replace. Termius must be closed.",
+             repeat or replace. Termius must be closed. Needs the connections.import permission.",
             json!({}),
             &[],
         ),

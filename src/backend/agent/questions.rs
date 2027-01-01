@@ -6,6 +6,7 @@ use std::time::Duration;
 use tokio::sync::oneshot;
 
 use super::connections::Stop;
+use super::credential::Given;
 
 /// Time to answer, counted from when the question appears.
 pub(super) const ASK_LIMIT: Duration = Duration::from_secs(2 * 60);
@@ -21,6 +22,10 @@ pub enum QuestionKind {
         free: bool,
     },
     Command(String),
+    /// A program this vault does not know asking to be recognised.
+    Pairing {
+        code: String,
+    },
     /// Changing the vault: what changes, line by line.
     Change {
         detail: String,
@@ -40,7 +45,17 @@ pub enum QuestionKind {
     /// accumulation, which is the opposite of what the window is for.
     Scopes {
         ids: Vec<String>,
+        /// Its window had run out: a yes renews what it held before too.
+        renews: bool,
     },
+    /// A server in the vault that this application was not released to.
+    /// `app` is what the person calls it, not what it says about itself.
+    Release {
+        app: String,
+    },
+    /// The connection has nothing to sign in with. Only the window answers,
+    /// with `give`.
+    Credential,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -65,6 +80,12 @@ pub enum AgentAnswer {
     AllowAll,
 }
 
+/// What the window sends back.
+struct Reply {
+    answer: AgentAnswer,
+    credential: Option<Given>,
+}
+
 #[derive(Default)]
 pub(super) struct Questions {
     /// Whoever asks waits its turn here: another AI does not swap what is on
@@ -76,7 +97,7 @@ pub(super) struct Questions {
 #[derive(Default)]
 struct Slot {
     last_id: u64,
-    asked: Option<(AgentQuestion, oneshot::Sender<AgentAnswer>)>,
+    asked: Option<(AgentQuestion, oneshot::Sender<Reply>)>,
 }
 
 impl Questions {
@@ -90,6 +111,32 @@ impl Questions {
         limit: Duration,
         stop: &Stop,
     ) -> Result<AgentAnswer, &'static str> {
+        let reply = self.put(kind, server, agent, key, limit, stop).await?;
+        Ok(reply.answer)
+    }
+
+    /// Asks for something to sign in with. A yes that carries nothing is a no.
+    pub(super) async fn ask_credential(
+        &self,
+        server: &str,
+        agent: &str,
+        key: &str,
+        stop: &Stop,
+    ) -> Result<Given, &'static str> {
+        let kind = QuestionKind::Credential;
+        let reply = self.put(kind, server, agent, key, ASK_LIMIT, stop).await?;
+        reply.credential.ok_or(REFUSED)
+    }
+
+    async fn put(
+        &self,
+        kind: QuestionKind,
+        server: &str,
+        agent: &str,
+        key: &str,
+        limit: Duration,
+        stop: &Stop,
+    ) -> Result<Reply, &'static str> {
         let _turn = tokio::select! {
             biased;
             () = stop.wait() => return Err(GONE),
@@ -113,8 +160,8 @@ impl Questions {
             biased;
             () = stop.wait() => Err(GONE),
             answer = answered => match answer {
-                Ok(AgentAnswer::Refuse) | Err(_) => Err(REFUSED),
-                Ok(answer) => Ok(answer),
+                Ok(Reply { answer: AgentAnswer::Refuse, .. }) | Err(_) => Err(REFUSED),
+                Ok(reply) => Ok(reply),
             },
             () = tokio::time::sleep(limit) => Err(LATE),
         };
@@ -130,9 +177,30 @@ impl Questions {
     /// An answer to a question that already left the screen does not count for
     /// the next one.
     pub(super) fn answer(&self, id: u64, answer: AgentAnswer) {
+        self.reply(
+            id,
+            Reply {
+                answer,
+                credential: None,
+            },
+        );
+    }
+
+    /// The answer to a credential question.
+    pub(super) fn give(&self, id: u64, credential: Given) {
+        self.reply(
+            id,
+            Reply {
+                answer: AgentAnswer::Allow,
+                credential: Some(credential),
+            },
+        );
+    }
+
+    fn reply(&self, id: u64, reply: Reply) {
         let asked = self.slot().asked.take_if(|(question, _)| question.id == id);
-        if let Some((_, reply)) = asked {
-            let _ = reply.send(answer);
+        if let Some((_, waiting)) = asked {
+            let _ = waiting.send(reply);
         }
     }
 

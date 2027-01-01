@@ -167,7 +167,10 @@ where
         tokio::spawn(async move {
             let _slot = slot;
             let answer = match serde_json::from_value::<Request>(message) {
-                Ok(request) => link.handle(&client, request, call).await,
+                Ok(request) => match link.offer_pairing(&client) {
+                    Some(refusal) => Err(refusal),
+                    None => link.handle(&client, request, call).await,
+                },
                 Err(_) => Err(Refusal::from("Invalid request.")),
             };
             let _ = send.send(match answer {

@@ -4,7 +4,7 @@
 //! server here does not release it on the others.
 
 use super::*;
-use crate::constants::{AGENT_ACCESS_FILE_NAME, AGENT_MANAGE_FILE_NAME};
+use crate::constants::AGENT_ACCESS_FILE_NAME;
 use crate::libs::models::AgentAccess;
 
 impl VaultManager {
@@ -27,6 +27,9 @@ impl VaultManager {
         )
     }
 
+    /// Nothing writes this file anymore: it is only read, once, to carry old
+    /// releases into `apps.bin`. Tests still write it to prove that.
+    #[cfg(test)]
     pub fn agent_access_save(&mut self, access: &AgentAccess) -> Result<()> {
         let key = self.local_file_key()?;
         let encrypted = encrypt_bin_payload(
@@ -36,27 +39,6 @@ impl VaultManager {
             Utc::now().timestamp(),
         )?;
         write_bin_file(&self.agent_access_path(), &encrypted)
-    }
-
-    /// May the AI organize the connections? It stays outside `AgentAccess`, whose
-    /// format is positional.
-    pub fn agent_manage(&self) -> Result<bool> {
-        self.assert_unlocked()?;
-        let path = self.storage_root.join(AGENT_MANAGE_FILE_NAME);
-        if !path.exists() {
-            return Ok(false);
-        }
-        let key = self.local_file_key()?;
-        let encrypted: EncryptedBin = read_bin_file(&path)?;
-        let aad = self.aad_for(AGENT_MANAGE_FILE_NAME, "");
-        decrypt_bin_payload(&encrypted, &key, &aad, AGENT_MANAGE_FILE_NAME)
-    }
-
-    pub fn agent_manage_save(&mut self, allowed: bool) -> Result<()> {
-        let key = self.local_file_key()?;
-        let aad = self.aad_for(AGENT_MANAGE_FILE_NAME, "");
-        let encrypted = encrypt_bin_payload(&allowed, &key, &aad, Utc::now().timestamp())?;
-        write_bin_file(&self.storage_root.join(AGENT_MANAGE_FILE_NAME), &encrypted)
     }
 
     /// Fires when this vault locks, by any path: button,
@@ -99,8 +81,6 @@ mod tests {
             mode: AgentMode::Free,
         });
         vault.agent_access_save(&access).expect("write");
-        assert!(!vault.agent_manage().expect("read"), "starts switched off");
-        vault.agent_manage_save(true).expect("write");
         vault.seed_mutations().expect("capture");
         assert_eq!(batches(&vault), before);
 
@@ -109,7 +89,6 @@ mod tests {
         assert!(vault.agent_access().is_err() && vault.agent_access_save(&access).is_err());
         vault.unlock(PASSWORD.into()).expect("open");
         assert_eq!(vault.agent_access().expect("read"), access);
-        assert!(vault.agent_manage().expect("read"));
         assert_eq!(access.mode_of("a"), Some(AgentMode::Free));
         assert_eq!(access.mode_of("b"), None);
         access.enabled = false;

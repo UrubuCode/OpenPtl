@@ -31,6 +31,52 @@ abre o canal é sempre a ponte do próprio OpenPtl, nunca o aplicativo.
 **Autorizar é só na janela do OpenPtl.** `app-register` e `app-update`
 existem nas rotas apenas para serem recusadas com 403.
 
+## Pareamento da ponte MCP
+
+Na primeira chamada de uma chave desconhecida, o próprio OpenPtl abre o
+pedido na janela e responde na hora com um código curto (`ABCD-1234`), que a
+IA mostra na conversa para a pessoa comparar. Nada é gravado sem o "Allow".
+Parear só faz a chave ser reconhecida: **nenhum escopo e nenhum servidor**.
+Há um pedido por vez, e depois de um não há uma pausa de um minuto.
+
+## O que falta é perguntado na janela
+
+A operação não recusa mandando configurar à mão: a janela pergunta e, com o
+"Allow", a mesma chamada continua.
+
+| Falta | O que a janela pergunta | O que o "Allow" grava |
+| --- | --- | --- |
+| escopo (inclusive janela de permissão vencida) | os escopos, como em `request_access`; se a janela venceu, avisa que o que já havia volta a valer | o escopo, e uma janela de uma hora se não havia |
+| servidor não liberado (`connect`) | "Liberar <nome> (<user@host:porta>) para <aplicativo>?" | a liberação, perguntando a cada comando; a conexão abre sem segunda pergunta |
+| conexão sem senha nem chave | arquivo de chave privada (e frase) ou senha | a credencial, na própria conexão |
+
+Regras: nada é gravado sem o clique; vale a chave provada do canal; o estado é
+conferido de novo depois da resposta (interruptor, cofre, e endereço, porta e
+usuário do servidor). Aplicativo desligado e cofre trancado recusam sem
+perguntar. O que não foi aprovado não é perguntado de novo por um minuto. Uma
+permissão que a pessoa **desmarcou naquele servidor** continua sendo recusa: é
+uma escolha dela.
+
+A senha e a chave só são digitadas ou escolhidas na janela. Não entram em
+resposta, registro de atividade nem journal.
+
+A chamada espera a resposta (até 2 minutos por pergunta), como a confirmação de
+comando. Se o cliente MCP desistir antes, a pergunta some; o que já foi
+aprovado fica gravado.
+
+## Organizar conexões pelo MCP
+
+Cada operação exige o seu escopo, e a janela pergunta quando falta:
+
+| Operação | Escopo |
+| --- | --- |
+| `list_connections` | `connections.read` |
+| `save_connection`, `move_connections`, `delete_connections`, `create_group`, `edit_group`, `delete_group`, `clear_connections` | `connections.write` |
+| `import_termius` | `connections.import` |
+
+Toda mudança, importação inclusive, ainda é confirmada na janela com a lista
+exata. Senha e chave não entram nem saem por aqui.
+
 ## Escopos
 
 | Escopo | O que alcança |

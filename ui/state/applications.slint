@@ -5,15 +5,6 @@ export struct ApplicationGridRow {
     cells: [ApplicationRow],
 }
 
-export struct AppServerRow {
-    id: string,
-    name: string,
-    address: string,
-    allowed: bool,
-    /// Without asking on every command.
-    free: bool,
-}
-
 export struct AppEventRow {
     time: string,
     agent: string,
@@ -23,7 +14,7 @@ export struct AppEventRow {
     output: string,
 }
 
-export enum AppAsk { none, connect, command, host, change, delete, scopes }
+export enum AppAsk { none, connect, command, host, change, delete, scopes, pairing, release, credential }
 
 export struct AppQuestionRow {
     id: int,
@@ -38,34 +29,31 @@ export struct AppQuestionRow {
     /// At least one of them carries a caution. The dialog turns red and
     /// holds the button shut for a few seconds.
     dangerous: bool,
+    /// A yes renews an allowance that had run out.
+    renews: bool,
 }
 
 /// AI usage: permissions, questions and what it did.
 ///
 /// Written by `src/ui/applications_flow.rs`.
 export global ApplicationsStore {
-    in property <bool> enabled;
-    /// May organize the vault's connections.
-    in property <bool> manage;
-    in property <[AppServerRow]> servers;
     in property <[AppEventRow]> events;
     /// Servers with a connection open right now; empty with none.
     in property <string> connected;
     in property <AppQuestionRow> question;
-    /// Command that registers OpenPtl with the AI.
-    in property <string> register-command;
-    in property <string> error;
 
-    callback refresh-requested();
-    callback enabled-changed(bool);
-    callback manage-changed(bool);
-    callback server-changed(id: string, allowed: bool, free: bool);
     callback refused(int);
     callback allowed(int);
     /// This command and the next ones on the same connection.
     callback all-allowed(int);
     callback cut-requested();
-    callback register-copied();
+
+    /// The key file chosen for the credential question, and why it did not do.
+    in property <string> credential-file;
+    in property <string> credential-error;
+    callback key-file-requested();
+    callback key-file-cleared();
+    callback credential-given(id: int, password: string, passphrase: string);
 
     // --- The list of applications, and the editor the two kinds share. ---
 
