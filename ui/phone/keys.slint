@@ -1,0 +1,141 @@
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+import { SessionStore } from "../state/session.slint";
+import { Device } from "../theme/device.slint";
+import { UiIcon, Icons } from "../components/icon.slint";
+
+component KeyCap inherits Rectangle {
+    in property <string> label;
+    in property <image> icon;
+    /// A modifier waiting for the next key.
+    in property <bool> held;
+    callback clicked();
+
+    width: max(44px, caption.preferred-width + 20px);
+    border-radius: Theme.radius-md;
+    background: root.held ? Theme.accent
+        : touch.pressed ? Theme.surface-hover
+        : Theme.surface-inset;
+    animate background { duration: Theme.motion-fast; }
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-checkable: true;
+    accessible-checked: root.held;
+    accessible-action-default => { root.clicked(); }
+
+    if root.icon.width > 0: UiIcon {
+        width: 18px;
+        height: 18px;
+        source: root.icon;
+        tint: root.held ? Theme.text-on-accent : Theme.text-secondary;
+    }
+    caption := Text {
+        visible: root.icon.width == 0;
+        text: root.label;
+        font-size: Type.label;
+        font-weight: Type.weight-medium;
+        color: root.held ? Theme.text-on-accent : Theme.text-primary;
+    }
+    // Takes the touch and not the focus: the keyboard stays up.
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
+
+/// What a phone's keyboard does not have, and the field that opens it.
+///
+/// A terminal is drawn by Rust and is not a text field, so nothing would ever
+/// raise the keyboard over it. The field here does, out of sight, and hands
+/// every change to Rust: it holds ONE character that nobody sees, so that a
+/// text without it is a backspace and a text with more is what was typed.
+/// `soft_keys.rs` reads it, because Slint cannot take a string apart.
+///
+/// Ctrl and Alt stay down until the next key, as on any phone terminal: there
+/// is no holding one key while tapping another with the same thumb.
+export component TerminalKeys inherits Rectangle {
+    in property <string> session;
+    property <bool> ctrl;
+    property <bool> alt;
+    /// Must be the same as `SENTINEL` in `src/ui/soft_keys.rs`.
+    property <string> empty: "\u{b7}";
+
+    public function open() { typed.focus(); }
+
+    function send(text: string) {
+        SessionStore.terminal-input-sent(root.session, text, root.ctrl, root.alt, false);
+        root.ctrl = false;
+        root.alt = false;
+    }
+
+    height: 52px;
+    vertical-stretch: 0;
+    background: Theme.sidebar;
+
+    typed := TextInput {
+        x: 0px;
+        y: parent.height - 1px;
+        width: 1px;
+        height: 1px;
+        opacity: 0;
+        text: root.empty;
+        single-line: true;
+        // A password field is the one kind every keyboard leaves alone: no
+        // suggestions, no correction, no word held back until a space.
+        input-type: InputType.password;
+        edited => {
+            SessionStore.soft-text(root.session, self.text, root.ctrl, root.alt);
+            root.ctrl = false;
+            root.alt = false;
+            self.text = root.empty;
+            self.set-selection-offsets(2, 2);
+        }
+        accepted => { root.send("\n"); }
+        // A real keyboard, when one is plugged in: whatever is not text.
+        key-pressed(event) => {
+            if (event.modifiers.control || event.modifiers.alt
+                || event.text == Key.UpArrow || event.text == Key.DownArrow
+                || event.text == Key.LeftArrow || event.text == Key.RightArrow
+                || event.text == Key.Tab || event.text == Key.Escape) {
+                SessionStore.terminal-input-sent(root.session, event.text,
+                    event.modifiers.control, event.modifiers.alt, event.modifiers.shift);
+                return accept;
+            }
+            return reject;
+        }
+    }
+
+    Flickable {
+        content-width: row.preferred-width;
+        row := HorizontalLayout {
+            padding: 4px;
+            spacing: 4px;
+            height: 52px;
+
+            KeyCap { label: "Esc"; clicked => { root.send(Key.Escape); } }
+            KeyCap { label: "Tab"; clicked => { root.send(Key.Tab); } }
+            KeyCap { label: "Ctrl"; held: root.ctrl; clicked => { root.ctrl = !root.ctrl; } }
+            KeyCap { label: "Alt"; held: root.alt; clicked => { root.alt = !root.alt; } }
+            KeyCap { label: "←"; clicked => { root.send(Key.LeftArrow); } }
+            KeyCap { label: "↑"; clicked => { root.send(Key.UpArrow); } }
+            KeyCap { label: "↓"; clicked => { root.send(Key.DownArrow); } }
+            KeyCap { label: "→"; clicked => { root.send(Key.RightArrow); } }
+            // Dragging scrolls; with this held it selects, and letting go copies.
+            KeyCap {
+                label: @tr("Select");
+                held: Device.selecting;
+                clicked => { Device.selecting = !Device.selecting; }
+            }
+            KeyCap {
+                label: @tr("Paste");
+                icon: Icons.paste;
+                clicked => { SessionStore.surface-pointer(root.session, "paste", 0, 0, 0, 0); }
+            }
+            for key in ["|", "/", "-", "~", "_", "*", "&", ";"]: KeyCap {
+                label: key;
+                clicked => { root.send(key); }
+            }
+            KeyCap { label: "Home"; clicked => { root.send(Key.Home); } }
+            KeyCap { label: "End"; clicked => { root.send(Key.End); } }
+            KeyCap { label: "PgUp"; clicked => { root.send(Key.PageUp); } }
+            KeyCap { label: "PgDn"; clicked => { root.send(Key.PageDown); } }
+        }
+    }
+}

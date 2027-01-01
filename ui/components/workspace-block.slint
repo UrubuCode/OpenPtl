@@ -1,17 +1,6 @@
-import { Theme } from "../theme/tokens.slint";
-import { Type } from "../theme/typography.slint";
-import { UiIcon, Icons } from "./icon.slint";
 import { BlockFrame } from "./block-frame.slint";
-import { TerminalSurfaceHost } from "./terminal-surface.slint";
-import { BlockKind } from "../models/workspace.slint";
-import { SessionStore } from "../state/session.slint";
-import { FilesPane } from "./block-panes.slint";
-import { TerminalMonitor } from "./terminal-monitor.slint";
-import { CombinedPane } from "./combined-pane.slint";
-import { ConnectView } from "./connect-view.slint";
-import { EditorView } from "./editor-view.slint";
+import { BlockBody } from "./block-body.slint";
 
-/// One row of the remote listing inside a file block.
 /// Workspace block: the `BlockFrame` frame plus the body that corresponds
 /// to the kind.
 ///
@@ -26,83 +15,9 @@ import { EditorView } from "./editor-view.slint";
 /// means different things in the two hosts — moving the block on the canvas, or
 /// moving the window in the system.
 export component WorkspaceBlock inherits BlockFrame {
-    Rectangle {
-        // Rust draws, `TerminalPane` only shows the picture of its session; the
-        // monitor strip under it is there only while the connection has one.
-        if root.data.kind == BlockKind.terminal: TerminalMonitor {
-            session: root.data.session;
-            active: root.data.active;
-            pressed => { root.raised(); root.settled(); }
-        }
-
-        // One session, two views: files on the left, the shell on the right.
-        // The split inside is `CombinedPane`'s; the grid sees one cell.
-        if root.data.kind == BlockKind.combined: CombinedPane {
-            session: root.data.session;
-            pressed => { root.raised(); root.settled(); }
-        }
-
-        // Each AI connection has its own screen: the user can watch two and
-        // still use their own terminal. Same surface and same pictures as a
-        // session.
-        //
-        // Read-only means nothing reaches the SERVER, not that the person
-        // cannot copy what they are reading -- which is what came of wiring
-        // no callback at all: a drag selected nothing, so Ctrl+Shift+C had
-        // nothing to copy and answered with silence. Gestures and keys are
-        // forwarded, and what makes them harmless is the other end: this
-        // screen is not a session, so it has no input channel, and typing or
-        // pasting lands nowhere however hard anything tries.
-        if root.data.kind == BlockKind.agent: Rectangle {
-            for shot in SessionStore.terminal-frames: Rectangle {
-                width: 100%;
-                height: 100%;
-                visible: shot.session == root.data.session;
-
-                if shot.session == root.data.session: TerminalSurfaceHost {
-                    grab-keys: root.data.active;
-                    width: 100%;
-                    height: 100%;
-                    frame: shot.image;
-                    session: root.data.session;
-                    overlay: SessionStore.terminal-overlay;
-                    pressed => { root.raised(); root.settled(); }
-                    key-pressed(text, ctrl, alt, shift) => { SessionStore.terminal-input-sent(root.data.session, text, ctrl, alt, shift); }
-                    pointer(action, x, y, button, mods) => { SessionStore.surface-pointer(root.data.session, action, x, y, button, mods); }
-                    resized(w, h, scale, dark, bg, fg) => { SessionStore.surface-resized(root.data.session, w, h, scale, dark, bg, fg); }
-                }
-            }
-        }
-
-        // One listing per session: two files blocks never share a folder.
-        if root.data.kind == BlockKind.files: FilesPane {
-            session: root.data.session;
-        }
-
-        if root.data.kind == BlockKind.editor: EditorView {
-            active: root.data.active;
-            // A click on the text makes this the active block, so Ctrl+W and the
-            // other shortcuts act on the editor the person is looking at.
-            pressed => { root.raised(); root.settled(); }
-        }
-
-        // On top, until the session opens. The terminal underneath already measures the space,
-        // and the remote is born the right size.
-        for item in SessionStore.connecting: Rectangle {
-            visible: item.session == root.data.session;
-            if item.session == root.data.session: ConnectView {
-                data: item;
-                // The question only appears in the block it belongs to: two
-                // connections coming up together must not show the same key.
-                challenge: SessionStore.challenge.id == item.session
-                    ? SessionStore.challenge
-                    : { active: false };
-                accepted => { SessionStore.challenge-accepted(); }
-                rejected => { SessionStore.challenge-rejected(); }
-                retry-requested => { SessionStore.retry-requested(item.session); }
-                edit-requested => { SessionStore.edit-requested(item.session); }
-                copy-requested => { SessionStore.log-copied(item.session); }
-            }
-        }
+    BlockBody {
+        data: root.data;
+        raised => { root.raised(); }
+        settled => { root.settled(); }
     }
 }

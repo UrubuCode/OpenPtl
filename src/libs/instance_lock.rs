@@ -111,7 +111,16 @@ fn process_is_alive(pid: u32, name: &str) -> bool {
         .unwrap_or(true)
 }
 
-#[cfg(not(target_os = "windows"))]
+/// Android runs one process per application and its data directory is private
+/// to it: a lock found at startup was always left by a process that is gone.
+/// Asking `/proc` or `ps` there answers nothing about others, and "in doubt,
+/// alive" would lock the person out of their own vault for good.
+#[cfg(target_os = "android")]
+fn process_is_alive(_: u32, _: &str) -> bool {
+    false
+}
+
+#[cfg(not(any(target_os = "windows", target_os = "android")))]
 fn process_is_alive(pid: u32, name: &str) -> bool {
     // `comm` is the executable name, truncated to 15 bytes on Linux; comparing
     // by prefix covers that without needing another source.

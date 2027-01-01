@@ -158,14 +158,20 @@ impl Backend {
             auto_sync: autosync::AutoSync::default(),
             monitors: Default::default(),
         };
-        // Development only until the installer carries the bridge: a published
-        // build does not open a channel nobody uses.
-        if cfg!(debug_assertions) {
-            backend.serve_browser(&storage_root);
+        // Neither exists on a phone: each application is sealed in its own
+        // sandbox, so no browser and no AI could reach the channel. A door
+        // nobody can knock on is only a door.
+        if !cfg!(target_os = "android") {
+            // Development only until the installer carries the bridge: a
+            // published build does not open a channel nobody uses.
+            if cfg!(debug_assertions) {
+                backend.serve_browser(&storage_root);
+            }
+            // Always: the key that turns on AI use is in the vault, and a
+            // locked vault cannot be read. When off, the channel only
+            // answers that.
+            backend.serve_agent(&storage_root);
         }
-        // Always: the key that turns on AI use is in the vault, and a locked
-        // vault cannot be read. When off, the channel only answers that.
-        backend.serve_agent(&storage_root);
         backend.watch_lock_for_tunnels();
         backend.watch_lock_for_screens();
         backend.watch_sessions_for_monitor();

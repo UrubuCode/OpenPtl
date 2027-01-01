@@ -1,0 +1,116 @@
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+import { Section } from "../models/section.slint";
+import { ShellStore } from "../state/shell.slint";
+import { WorkspaceStore } from "../state/workspace.slint";
+import { UiIcon, Icons } from "../components/icon.slint";
+
+component NavItem inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <bool> active;
+    /// How many are open; zero draws nothing.
+    in property <int> count;
+    callback clicked();
+
+    horizontal-stretch: 1;
+    accessible-role: tab;
+    accessible-label: root.count > 0 ? root.label + ", " + root.count : root.label;
+    accessible-action-default => { root.clicked(); }
+
+    VerticalLayout {
+        alignment: center;
+        spacing: 2px;
+
+        Rectangle {
+            width: 56px;
+            height: 28px;
+            x: (parent.width - self.width) / 2;
+            border-radius: 14px;
+            background: root.active ? Theme.accent.with-alpha(0.15) : transparent;
+            animate background { duration: Theme.motion-fast; }
+
+            UiIcon {
+                width: 20px;
+                height: 20px;
+                source: root.icon;
+                tint: root.active ? Theme.accent : Theme.text-muted;
+            }
+            if root.count > 0: Rectangle {
+                x: 34px;
+                y: 0px;
+                width: max(16px, number.preferred-width + 8px);
+                height: 16px;
+                border-radius: 8px;
+                background: Theme.accent;
+                number := Text {
+                    text: root.count;
+                    font-size: 11px;
+                    font-weight: Type.weight-semibold;
+                    color: Theme.text-on-accent;
+                }
+            }
+        }
+        Text {
+            text: root.label;
+            horizontal-alignment: center;
+            font-size: Type.caption;
+            font-weight: root.active ? Type.weight-medium : Type.weight-regular;
+            color: root.active ? Theme.text-primary : Theme.text-muted;
+            overflow: elide;
+        }
+    }
+    TouchArea { clicked => { root.clicked(); } }
+}
+
+/// The four areas a phone keeps under the thumb.
+///
+/// Four, because a fifth is already narrower than a finger on a small screen,
+/// and these are the ones used while a server is waiting. The rest is one tap
+/// further, in "More".
+export component PhoneNav inherits Rectangle {
+    height: 60px;
+    vertical-stretch: 0;
+    background: Theme.sidebar;
+
+    function go(section: Section) {
+        ShellStore.more-open = false;
+        ShellStore.section = section;
+    }
+
+    HorizontalLayout {
+        NavItem {
+            icon: Icons.connections;
+            label: @tr("Connections");
+            active: !ShellStore.more-open
+                && (ShellStore.section == Section.home || ShellStore.section == Section.connection-editor);
+            clicked => { root.go(Section.home); }
+        }
+        NavItem {
+            icon: Icons.terminal;
+            label: @tr("Sessions");
+            count: WorkspaceStore.tabs.length;
+            active: !ShellStore.more-open && ShellStore.section == Section.workspace;
+            clicked => { root.go(Section.workspace); }
+        }
+        NavItem {
+            icon: Icons.keychain;
+            label: @tr("Keychain");
+            active: !ShellStore.more-open && ShellStore.section == Section.keychain;
+            clicked => { root.go(Section.keychain); }
+        }
+        NavItem {
+            icon: Icons.menu;
+            label: @tr("More");
+            active: ShellStore.more-open
+                || (ShellStore.section != Section.home && ShellStore.section != Section.connection-editor
+                    && ShellStore.section != Section.workspace && ShellStore.section != Section.keychain);
+            clicked => { ShellStore.more-open = !ShellStore.more-open; }
+        }
+    }
+    Rectangle {
+        y: 0px;
+        height: 1px;
+        background: Theme.border;
+    }
+}

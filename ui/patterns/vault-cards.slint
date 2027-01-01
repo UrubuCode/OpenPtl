@@ -1,5 +1,6 @@
 import { VaultRow } from "../models/vault.slint";
 import { Theme } from "../theme/tokens.slint";
+import { Device } from "../theme/device.slint";
 import { Type } from "../theme/typography.slint";
 import { UiIcon, Icons } from "../components/icon.slint";
 import { VaultBadge } from "../components/vault-badge.slint";
@@ -87,7 +88,7 @@ component VaultCard inherits Rectangle {
     }
 }
 
-/// The vaults as cards, plus the one to create. Three per row.
+/// The vaults as cards, plus the one to create. Three per row, two on a phone.
 export component VaultCards inherits Flickable {
     in property <[VaultRow]> vaults;
     in property <bool> enabled: true;
@@ -98,8 +99,8 @@ export component VaultCards inherits Flickable {
     property <length> step-x: 180px;
     property <length> step-y: 156px;
     property <int> total: root.vaults.length + 1;
-    property <int> columns: min(3, root.total);
-    property <int> lines: Math.ceil(root.total / 3);
+    property <int> columns: min(Device.phone ? 2 : 3, root.total);
+    property <int> lines: Math.ceil(root.total / root.columns);
 
     width: root.columns * root.step-x - 12px;
     height: min(root.content-height, root.room);

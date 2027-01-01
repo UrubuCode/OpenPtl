@@ -56,6 +56,10 @@ export global SessionStore {
     /// paste shortcuts are Ctrl+Shift: Ctrl+C alone must keep interrupting.
     callback terminal-input-sent(string, string, bool, bool, bool);
 
+    /// Session, the whole text of the phone's hidden field, Ctrl, Alt. Read by
+    /// `soft_keys.rs`, which knows what in it was typed.
+    callback soft-text(string, string, bool, bool);
+
     /// What the terminal shortcuts call. The names are the shortcut ids, so
     /// a binding wires in with one `invoke_` and no translation.
     callback terminal-search();

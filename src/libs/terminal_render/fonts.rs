@@ -68,7 +68,7 @@ impl Fonts {
     }
 
     fn system(&mut self) -> &mut FontSystem {
-        self.system.get_or_insert_with(FontSystem::new)
+        self.system.get_or_insert_with(crate::libs::terminal_fonts::system)
     }
 
     /// Does the machine have the configured family?
@@ -122,7 +122,7 @@ impl Fonts {
 
     fn rasterise(&mut self, key: CacheKey) -> Option<Mask> {
         // Disjoint fields, so the borrow checker lets both be used at once.
-        let system = self.system.get_or_insert_with(FontSystem::new);
+        let system = self.system.get_or_insert_with(crate::libs::terminal_fonts::system);
         let image = self.swash.get_image_uncached(system, key)?;
         if image.placement.width == 0 || image.placement.height == 0 {
             return None;

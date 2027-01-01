@@ -1,5 +1,6 @@
 import { Palette as SystemPalette } from "std-widgets.slint";
 import { WindowStore } from "../state/window.slint";
+import { Device } from "device.slint";
 
 // Palette inherited from the previous design, converted from the HSL tokens that lived in
 // src/index.css. The dark one is the original values: the product keeps the
@@ -97,7 +98,7 @@ export global Theme {
     out property <length> radius-md: 8px;
     out property <length> radius-lg: 12px;
 
-    out property <length> control-height: 36px;
+    out property <length> control-height: Device.phone ? 44px : 36px;
     out property <length> sidebar-width: 232px;
     out property <length> titlebar-height: 40px;
     /// Height of a tab in both bars (workspaces, blocks). It was 28px; the owner

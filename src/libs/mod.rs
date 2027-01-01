@@ -21,6 +21,7 @@ pub mod ledger;
 pub mod login_csv;
 pub mod models;
 pub mod mutations;
+pub mod open_url;
 pub mod passkey;
 pub mod password;
 pub mod platform;

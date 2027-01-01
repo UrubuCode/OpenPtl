@@ -317,7 +317,7 @@ pub(super) fn open_url(url: &str) -> bool {
     let Some(url) = safe_url(url) else {
         return false;
     };
-    open::that_detached(url).is_ok()
+    crate::libs::open_url::open(url).is_ok()
 }
 
 /// The address under the pointer on this session, as (row, start, end) in

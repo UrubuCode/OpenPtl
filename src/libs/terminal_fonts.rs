@@ -11,6 +11,25 @@
 
 use cosmic_text::FontSystem;
 
+/// Every font of the machine, ready to shape with.
+///
+/// Always this and never `FontSystem::new()`: `fontdb` knows no font directory
+/// on Android and answers an EMPTY database there, and the first character
+/// shaped against one panics.
+#[cfg(not(target_os = "android"))]
+pub fn system() -> FontSystem {
+    FontSystem::new()
+}
+
+#[cfg(target_os = "android")]
+pub fn system() -> FontSystem {
+    let mut fonts = cosmic_text::fontdb::Database::new();
+    fonts.load_fonts_dir("/system/fonts");
+    fonts.set_monospace_family(default_family());
+    fonts.set_sans_serif_family("Roboto");
+    FontSystem::new_with_locale_and_db("en-US".to_string(), fonts)
+}
+
 /// Faces that ship with the common systems, offered when the machine cannot
 /// be enumerated at all.
 const FALLBACK: &[&str] = &[
@@ -32,6 +51,8 @@ pub fn default_family() -> &'static str {
         "Consolas"
     } else if cfg!(target_os = "macos") {
         "Menlo"
+    } else if cfg!(target_os = "android") {
+        "Droid Sans Mono"
     } else {
         "DejaVu Sans Mono"
     }
@@ -39,7 +60,7 @@ pub fn default_family() -> &'static str {
 
 /// Installed monospaced families, sorted, no duplicates.
 pub fn installed_monospaced() -> Vec<String> {
-    let system = FontSystem::new();
+    let system = system();
     let mut names: Vec<String> = system
         .db()
         .faces()

@@ -41,11 +41,21 @@ fn main() {
         // same English sentence in two components would need two entries.
         .with_default_translation_context(slint_build::DefaultTranslationContext::None);
 
-    // One window per platform, and only one is compiled. The desktop one has
-    // a title bar, resize edges and detachable blocks; none of the three
-    // exists on a phone, and `src/ui` -- which drives it -- is not compiled
-    // there either.
-    let android = std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("android");
+    // One window per FORM, and only one is compiled. The state layer and the
+    // flows in `src/ui` are the same for both; what changes is only how the
+    // screen is composed. A phone is the phone form always; a computer is it
+    // too when `OPENPTL_FORM=phone`, which is how the phone's screens are
+    // looked at without a phone.
+    println!("cargo:rerun-if-env-changed=OPENPTL_FORM");
+    println!("cargo:rustc-check-cfg=cfg(phone)");
+    let target = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
+    let android = target == "android";
+    let phone = android
+        || target == "ios"
+        || std::env::var("OPENPTL_FORM").as_deref() == Ok("phone");
+    if phone {
+        println!("cargo:rustc-cfg=phone");
+    }
     if android {
         // Android 15 and up run on devices with 16 KiB memory pages, and a
         // shared library linked with the old 4 KiB maximum does not load
@@ -60,7 +70,7 @@ fn main() {
         println!("cargo:rustc-link-arg-cdylib=-Wl,-z,max-page-size=16384");
     }
 
-    let window = if android {
+    let window = if phone {
         "ui/mobile.slint"
     } else {
         "ui/main.slint"

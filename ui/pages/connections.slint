@@ -3,6 +3,7 @@ import { GroupStore } from "../state/groups.slint";
 import { TermiusStore } from "../state/termius.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme/tokens.slint";
+import { Device } from "../theme/device.slint";
 import { Type } from "../theme/typography.slint";
 import { ConnectionCard } from "../components/connection-card.slint";
 import { ViewToggle } from "../components/view-toggle.slint";
@@ -123,7 +124,7 @@ export component ConnectionsPage inherits VerticalLayout {
             // window sizes out of three, and a card on a fraction has its 1px
             // border spread over two pixels at under half strength: at the
             // default window, four of the six vertical edges on this screen.
-            property <length> column: Math.floor((self.visible-width - 2 * Theme.space-md) / 3px) * 1px;
+            property <length> column: Math.floor((self.visible-width - (Device.columns - 1) * Theme.space-md) / Device.columns / 1px) * 1px;
 
             vertical-stretch: 1;
             // The grid follows the visible width; without this it adopts the

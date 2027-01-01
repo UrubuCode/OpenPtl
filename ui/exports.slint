@@ -1,0 +1,76 @@
+/// Everything Rust has to see, in one list.
+///
+/// `build.rs` compiles ONE window file, and whatever that file does not export
+/// does not exist for Rust. There are two such files -- `main.slint` for the
+/// computer and `mobile.slint` for the phone -- and the flows in `src/ui` are
+/// the same for both, so both must export exactly the same names. Two copies
+/// of this list would drift; this is the only one.
+///
+/// A new global goes HERE, never in either window file.
+import { VaultState, VaultRow } from "models/vault.slint";
+import { ConnectionRow, ConnectionDraft } from "models/connection.slint";
+import { HostChallenge, SessionRow } from "models/session.slint";
+import { KeychainRow, KeychainDraft, KeychainGridRow } from "models/keychain.slint";
+import { KnownHostRow, KnownHostGridRow } from "models/session.slint";
+import { SettingsDraft } from "models/settings.slint";
+import { NoteRow, NoteDraft } from "models/note.slint";
+import { SiteLoginRow, SiteLoginDraft, OldPasswordRow, SiteLoginGridRow, LoginGroupRow, LoginAccountRow } from "models/site-login.slint";
+import { FileRow, FileListing } from "models/file.slint";
+import { TransferRow } from "models/transfer.slint";
+import { ImportBrowserRow, ImportedLoginRow, ImportStep } from "models/browser-import.slint";
+
+// The detached block window. Exported from here because `build.rs` compiles
+// only from `main.slint`: whatever it cannot reach does not exist
+// for Rust.
+export { BlockWindow } from "block-window.slint";
+export { EditorWindow } from "editor-window.slint";
+export { EditorStore } from "state/editor.slint";
+
+
+// The theme is a Slint global, but Rust needs to write it: the preference
+// lives outside the vault, on disk, and each window has its own instance of it.
+export { Theme } from "theme/tokens.slint";
+export { VaultStore } from "state/vault.slint";
+export { ConnectionStore } from "state/connections.slint";
+export { SessionStore } from "state/session.slint";
+export { FileStore } from "state/files.slint";
+export { FileDragStore } from "state/file-drag.slint";
+export { WindowStore } from "state/window.slint";
+export { WorkspaceStore } from "state/workspace.slint";
+export { ShortcutStore } from "state/shortcuts.slint";
+export { ShortcutRow } from "models/shortcut.slint";
+export { SelectOption } from "models/select-option.slint";
+export { ShellStore } from "state/shell.slint";
+export { SettingsStore } from "state/settings.slint";
+export { SyncStore } from "state/sync.slint";
+export { NoteStore } from "state/notes.slint";
+export { BrowserStore, BrowserRow } from "state/browser.slint";
+export { ApplicationsStore, ApplicationGridRow, AppEventRow, AppQuestionRow, AppAsk } from "state/applications.slint";
+export { ApplicationRow, ScopeRow, ScopeGroupRow, ReleaseRow, ReleaseScope, InstallRow, ExtensionRow } from "models/application.slint";
+export { SiteLoginStore } from "state/site-logins.slint";
+export { SiteLoginRow, SiteLoginDraft, OldPasswordRow, SiteLoginGridRow }
+export { LoginGroupRow, LoginAccountRow }
+export { TermiusStore, TermiusRow, TermiusStep } from "state/termius.slint";
+export { MobaxtermStore, MobaxtermRow, MobaxtermSkipRow, MobaxtermStep } from "state/mobaxterm.slint";
+export { BrowserImportStore } from "state/browser-import.slint";
+export { ImportedLoginRow, ImportStep }
+export { ImportBrowserRow }
+export { GroupStore } from "state/groups.slint";
+export { ConnectionEditorStore } from "state/connection-editor.slint";
+export { ConnectionOptionsDraft, ForwardRow, EnvironmentRow, AlgorithmRow } from "models/connection-options.slint";
+export { RailItem } from "models/settings-rail.slint";
+export { GroupRow, GroupGridRow, GroupDraft } from "models/group.slint";
+export { KeychainStore } from "state/keychain.slint";
+export { LogStore } from "state/logs.slint";
+export { KnownHostsStore } from "state/known-hosts.slint";
+export { UpdateStore } from "state/update.slint";
+export { LedgerStore } from "state/ledger.slint";
+export { Section } from "models/section.slint";
+export { ConnectionRow, ConnectionDraft, VaultState, VaultRow, HostChallenge, SessionRow }
+export { ConnectionGridRow } from "models/connection-grid.slint";
+export { KeychainRow, KeychainDraft, KnownHostRow, SettingsDraft, NoteRow, NoteDraft, FileRow, FileListing }
+export { KeychainGridRow, KnownHostGridRow }
+export { TransferRow }
+export { ServerRow } from "models/server.slint";
+export { LogRow } from "models/log.slint";
+export { BarBlock, BlockRow, BlockKind, WorkspaceTab } from "models/workspace.slint";

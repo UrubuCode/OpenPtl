@@ -1,100 +1,18 @@
 import { PageTransition } from "patterns/page-transition.slint";
 import { VaultStore } from "state/vault.slint";
-import { ConnectionStore } from "state/connections.slint";
-import { SessionStore } from "state/session.slint";
-import { FileStore } from "state/files.slint";
 import { WindowStore } from "state/window.slint";
-import { WorkspaceStore } from "state/workspace.slint";
 import { ShellStore } from "state/shell.slint";
-import { SettingsStore } from "state/settings.slint";
-import { SyncStore } from "state/sync.slint";
-import { NoteStore } from "state/notes.slint";
-import { KeychainStore } from "state/keychain.slint";
 import { Theme } from "theme/tokens.slint";
 import { Type } from "theme/typography.slint";
-import { VaultState, VaultRow } from "models/vault.slint";
-import { ConnectionRow, ConnectionDraft } from "models/connection.slint";
-import { ConnectionGridRow } from "models/connection-grid.slint";
 import { AppShell } from "layout/app-shell.slint";
 import { Overlays } from "layout/overlays.slint";
 import { Sidebar } from "layout/sidebar.slint";
-import { Section } from "models/section.slint";
 import { TitleBar } from "layout/titlebar.slint";
-import { ServerRow } from "models/server.slint";
 import { ResizeEdges } from "layout/resize-edges.slint";
 import { VaultPage } from "pages/vault.slint";
 import { VaultStart } from "pages/vault-start.slint";
-import { SelectOption } from "models/select-option.slint";
-import { HostChallenge, SessionRow } from "models/session.slint";
-import { KeychainRow, KeychainDraft, KeychainGridRow } from "models/keychain.slint";
-import { KnownHostRow, KnownHostGridRow } from "models/session.slint";
-import { SettingsDraft } from "models/settings.slint";
-import { NoteRow, NoteDraft } from "models/note.slint";
-import {
-    SiteLoginRow, SiteLoginDraft, OldPasswordRow, SiteLoginGridRow,
-    LoginGroupRow, LoginAccountRow,
-} from "models/site-login.slint";
-import { LogRow } from "models/log.slint";
-import { FileRow, FileListing } from "models/file.slint";
-import { TransferRow } from "models/transfer.slint";
-import { BarBlock, BlockRow, WorkspaceTab } from "models/workspace.slint";
-import { ImportBrowserRow, ImportedLoginRow, ImportStep } from "models/browser-import.slint";
 
-// The detached block window. Exported from here because `build.rs` compiles
-// only from `main.slint`: whatever it cannot reach does not exist
-// for Rust.
-export { BlockWindow } from "block-window.slint";
-export { EditorWindow } from "editor-window.slint";
-export { EditorStore } from "state/editor.slint";
-
-
-// The theme is a Slint global, but Rust needs to write it: the preference
-// lives outside the vault, on disk, and each window has its own instance of it.
-export { Theme } from "theme/tokens.slint";
-export { VaultStore } from "state/vault.slint";
-export { ConnectionStore } from "state/connections.slint";
-export { SessionStore } from "state/session.slint";
-export { FileStore } from "state/files.slint";
-export { FileDragStore } from "state/file-drag.slint";
-export { WindowStore } from "state/window.slint";
-export { WorkspaceStore } from "state/workspace.slint";
-export { ShortcutStore } from "state/shortcuts.slint";
-export { ShortcutRow } from "models/shortcut.slint";
-export { SelectOption } from "models/select-option.slint";
-export { ShellStore } from "state/shell.slint";
-export { SettingsStore } from "state/settings.slint";
-export { SyncStore } from "state/sync.slint";
-export { NoteStore } from "state/notes.slint";
-export { BrowserStore, BrowserRow } from "state/browser.slint";
-export { ApplicationsStore, ApplicationGridRow, AppEventRow, AppQuestionRow, AppAsk } from "state/applications.slint";
-export { ApplicationRow, ScopeRow, ScopeGroupRow, ReleaseRow, ReleaseScope, InstallRow, ExtensionRow } from "models/application.slint";
-export { SiteLoginStore } from "state/site-logins.slint";
-export { SiteLoginRow, SiteLoginDraft, OldPasswordRow, SiteLoginGridRow }
-export { LoginGroupRow, LoginAccountRow }
-export { TermiusStore, TermiusRow, TermiusStep } from "state/termius.slint";
-export { MobaxtermStore, MobaxtermRow, MobaxtermSkipRow, MobaxtermStep } from "state/mobaxterm.slint";
-export { BrowserImportStore } from "state/browser-import.slint";
-export { ImportedLoginRow, ImportStep }
-export { ImportBrowserRow }
-export { GroupStore } from "state/groups.slint";
-export { ConnectionEditorStore } from "state/connection-editor.slint";
-export { ConnectionOptionsDraft, ForwardRow, EnvironmentRow, AlgorithmRow } from "models/connection-options.slint";
-export { RailItem } from "models/settings-rail.slint";
-export { GroupRow, GroupGridRow, GroupDraft } from "models/group.slint";
-export { KeychainStore } from "state/keychain.slint";
-export { LogStore } from "state/logs.slint";
-export { KnownHostsStore } from "state/known-hosts.slint";
-export { UpdateStore } from "state/update.slint";
-export { LedgerStore } from "state/ledger.slint";
-export { Section } from "models/section.slint";
-export { ConnectionRow, ConnectionDraft, VaultState, VaultRow, HostChallenge, SessionRow }
-export { ConnectionGridRow } from "models/connection-grid.slint";
-export { KeychainRow, KeychainDraft, KnownHostRow, SettingsDraft, NoteRow, NoteDraft, FileRow, FileListing }
-export { KeychainGridRow, KnownHostGridRow }
-export { TransferRow }
-export { ServerRow } from "models/server.slint";
-export { LogRow } from "models/log.slint";
-export { BarBlock, BlockRow, BlockKind, WorkspaceTab } from "models/workspace.slint";
+export * from "exports.slint";
 
 export component AppWindow inherits Window {
     title: "OpenPtl";

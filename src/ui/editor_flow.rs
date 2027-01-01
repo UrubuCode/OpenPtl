@@ -309,7 +309,8 @@ fn open_internal(window: &AppWindow, backend: Arc<Backend>, session: &str, path:
         &backend,
         &session,
         path,
-        preferences::load().editor_as_block,
+        // A phone has one window.
+        cfg!(phone) || preferences::load().editor_as_block,
     );
 
     let handle = window.as_weak();

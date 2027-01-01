@@ -222,10 +222,10 @@ fn read_file(window: &AppWindow, backend: &Arc<Backend>, path: PathBuf) {
 
 /// System dialog. Modal on purpose: it is the user choosing.
 fn pick_csv() -> Option<PathBuf> {
-    rfd::FileDialog::new()
-        .set_title(lang::tr("Choose the exported file"))
-        .add_filter(lang::tr("Password CSV"), &["csv"])
-        .pick_file()
+    super::pick::file(
+        &lang::tr("Choose the exported file"),
+        Some((&lang::tr("Password CSV"), &["csv"])),
+    )
 }
 
 fn preview_of(total: usize, fresh: usize) -> String {

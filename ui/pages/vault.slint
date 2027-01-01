@@ -94,7 +94,7 @@ export component VaultPage inherits Rectangle {
         UiCard {
             raised: true;
         x: (parent.width - self.width) / 2 + Math.sin(root.step * 1440deg) * (1 - root.step) * 14px;
-            width: 400px;
+            width: min(400px, parent.width - 2 * Theme.space-lg);
             // min-height is the exact height of the content; preferred-height includes the
             // slack the layout would accept, and left a gap at the foot of the card.
             height: form.min-height;

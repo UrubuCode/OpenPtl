@@ -50,9 +50,8 @@ fn bind_picture(window: &AppWindow, pending: Pending) {
     let handle = window.as_weak();
     let choosing = Rc::clone(&pending);
     window.global::<VaultStore>().on_picture_requested(move || {
-        let chosen = rfd::FileDialog::new()
-            .add_filter(lang::tr("Image"), &["png", "jpg", "jpeg"])
-            .pick_file();
+        let image = lang::tr("Image");
+        let chosen = super::pick::file(&image, Some((&image, &["png", "jpg", "jpeg"])));
         let (Some(window), Some(path)) = (handle.upgrade(), chosen) else {
             return;
         };

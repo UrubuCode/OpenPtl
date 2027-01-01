@@ -13,6 +13,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Duration;
 
+#[cfg(not(target_os = "android"))]
 use slint::winit_030::WinitWindowAccessor;
 use slint::{Timer, TimerMode};
 
@@ -55,7 +56,14 @@ impl Handover {
     }
 }
 
+/// There is no title bar to drag on a phone, and no winit to ask.
+#[cfg(target_os = "android")]
+fn start(_: &slint::Window) -> bool {
+    false
+}
+
 /// Asks the system to start moving the window. `false` when it could not.
+#[cfg(not(target_os = "android"))]
 fn start(window: &slint::Window) -> bool {
     let started = window
         .with_winit_window(|native| native.drag_window().is_ok())

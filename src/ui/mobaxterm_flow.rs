@@ -100,13 +100,13 @@ fn read(handle: &slint::Weak<AppWindow>, backend: &Backend, path: PathBuf) {
 /// System dialog. Modal on purpose: it is the user choosing. The portable
 /// edition keeps its ini next to the executable, so any folder may hold it.
 fn pick_file() -> Option<PathBuf> {
-    rfd::FileDialog::new()
-        .set_title(lang::tr("Choose the MobaXterm file"))
-        .add_filter(
-            lang::tr("MobaXterm sessions"),
+    super::pick::file(
+        &lang::tr("Choose the MobaXterm file"),
+        Some((
+            &lang::tr("MobaXterm sessions"),
             &["ini", "mxtsessions", "moba"],
-        )
-        .pick_file()
+        )),
+    )
 }
 
 /// One request at a time.

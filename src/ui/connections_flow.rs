@@ -109,8 +109,9 @@ fn bind_connection_form(window: &AppWindow, backend: Arc<Backend>) {
         });
 }
 
-/// How many cards fit on a grid row.
-pub const GRID_COLUMNS: usize = 3;
+/// How many cards fit on a grid row. Told to the interface as
+/// `Device.columns`, which divides the width by the same number.
+pub const GRID_COLUMNS: usize = if cfg!(phone) { 1 } else { 3 };
 
 /// Orders `rows`, by the order the person chose.
 ///

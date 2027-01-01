@@ -1,102 +1,159 @@
 import { Theme } from "theme/tokens.slint";
 import { Type } from "theme/typography.slint";
+import { Device } from "theme/device.slint";
+import { Section } from "models/section.slint";
+import { ShellStore } from "state/shell.slint";
+import { VaultStore } from "state/vault.slint";
+import { PageTransition } from "patterns/page-transition.slint";
+import { Overlays } from "layout/overlays.slint";
+import { SectionPages } from "layout/section-pages.slint";
+import { VaultPage } from "pages/vault.slint";
+import { VaultStart } from "pages/vault-start.slint";
+import { PhoneTopBar } from "phone/top-bar.slint";
+import { PhoneNav } from "phone/nav.slint";
+import { PhoneMore } from "phone/more.slint";
+import { PhoneSessions } from "phone/sessions.slint";
 
-/// The phone's screen, for now: proof of life and nothing more.
+export * from "exports.slint";
+
+/// The window of a phone: the same state, the same pages and the same dialogs
+/// as `main.slint`, arranged for one hand.
 ///
-/// Deliberately small. It exists to answer, on real hardware, what the CI can
-/// only answer about compiling: that the vault opens inside the app's sandbox,
-/// that Argon2 at 256 MiB finishes in a tolerable time on a phone, and that
-/// Slint draws through Skia. The real interface — one block at a time, with a
-/// switcher — is the work after this.
-///
-/// It is NOT `ui/main.slint`: that one is the desktop window, with a title
-/// bar, resize edges and detachable blocks, and none of those exist here.
-export component MobileWindow inherits Window {
-    /// Written by Rust, in the order things happened, newest last.
-    in property <[string]> steps;
-    in property <string> vault-state;
-    /// Seconds Argon2 took to open the vault. The number worth knowing.
-    in property <string> unlock-seconds;
-    in property <int> connections;
-
-    in-out property <string> password;
-    callback unlock-requested(string);
-
-    background: Theme.canvas;
+/// It carries the NAME of the computer's window on purpose. Every flow in
+/// `src/ui` is written against `AppWindow` and the globals, and `build.rs`
+/// compiles only one of the two files, so a feature lands on both without
+/// anyone having to remember the other.
+export component AppWindow inherits Window {
     title: "OpenPtl";
+    default-font-family: Type.family;
+    default-font-size: Type.body;
+    // Only a computer previewing this form asks: a phone gives what it has.
+    preferred-width: 412px;
+    preferred-height: 860px;
+    background: Theme.sidebar;
 
-    VerticalLayout {
-        padding: Theme.space-lg;
-        spacing: Theme.space-md;
+    property <bool> open: VaultStore.state.initialized && !VaultStore.state.locked;
+    /// What the system draws over: the status bar above, and below either the
+    /// gesture bar or the keyboard, whichever is taller.
+    property <length> covered: max(root.safe-area-insets.bottom,
+        root.virtual-keyboard-size.height > 0px ? root.height - root.virtual-keyboard-position.y : 0px);
+    property <bool> typing: root.virtual-keyboard-size.height > 0px;
 
-        Text {
-            text: "OpenPtl";
-            font-size: Type.title;
-            font-weight: Type.weight-semibold;
-            color: Theme.text-primary;
+    init => { Device.phone = true; }
+
+    /// The clipboard, lent to Rust: see `src/ui/clipboard.rs`. The field is
+    /// emptied every time, because what passes through it can be a password.
+    public function clipboard-copy(text: string) {
+        lent.text = text;
+        lent.select-all();
+        lent.copy();
+        lent.text = "";
+    }
+    public function clipboard-paste() -> string {
+        lent.text = "";
+        lent.paste();
+        let text = lent.text;
+        lent.text = "";
+        return text;
+    }
+    lent := TextInput {
+        x: 0px;
+        y: 0px;
+        width: 1px;
+        height: 1px;
+        opacity: 0;
+        single-line: false;
+    }
+
+    // The inactivity sensor, as on the computer. See `main.slint`.
+    TouchArea {
+    changed mouse-x => { ShellStore.activity(); }
+    changed mouse-y => { ShellStore.activity(); }
+    keys := FocusScope {
+    focus-on-click: false;
+    // Somebody has to hold the focus, or the system's Back reaches no one.
+    init => { self.focus(); }
+    capture-key-pressed(event) => {
+        ShellStore.activity();
+        reject
+    }
+    // Back goes up one level. Refused on the first screen, where the system
+    // does what it does with every application: leaves.
+    key-pressed(event) => {
+        if (event.text != Key.Back) { return reject; }
+        if (ShellStore.account-open) { ShellStore.account-open = false; return accept; }
+        if (ShellStore.more-open) { ShellStore.more-open = false; return accept; }
+        if (root.open && ShellStore.section != Section.home) {
+            ShellStore.section = Section.home;
+            return accept;
         }
-        Text {
-            text: root.vault-state;
-            font-size: Type.caption;
-            color: Theme.text-muted;
-            wrap: word-wrap;
-        }
+        return reject;
+    }
 
-        Rectangle {
-            height: 44px;
-            border-radius: Theme.radius-md;
-            background: Theme.surface-inset;
-            border-width: 1px;
-            border-color: Theme.border;
+    Rectangle {
+        x: root.safe-area-insets.left;
+        y: root.safe-area-insets.top;
+        width: root.width - root.safe-area-insets.left - root.safe-area-insets.right;
+        height: root.height - self.y - root.covered;
+        background: Theme.canvas;
+        clip: true;
 
-            input := TextInput {
-                x: Theme.space-md;
-                width: parent.width - 2 * Theme.space-md;
-                vertical-alignment: center;
-                font-size: Type.body;
-                color: Theme.text-primary;
-                // The master password, so it is never drawn.
-                input-type: InputType.password;
-                text <=> root.password;
-                accepted => { root.unlock-requested(self.text); }
+        if VaultStore.starting: PageTransition {
+            VaultStart {
+                remote-ids: VaultStore.remote-ids;
+                busy: VaultStore.remote-busy || VaultStore.busy;
+                error: VaultStore.remote-error;
+                local-chosen() => { VaultStore.start-local(); }
+                remote-chosen(destination) => { VaultStore.start-remote(destination); }
+                remote-joined(destination, id, password) => {
+                    VaultStore.remote-joined(destination, id, password);
+                }
             }
         }
 
-        Rectangle {
-            height: 44px;
-            border-radius: Theme.radius-md;
-            background: Theme.accent;
-
-            Text {
-                text: @tr("Unlock vault");
-                font-size: Type.body;
-                font-weight: Type.weight-medium;
-                color: Theme.text-on-accent;
+        if !VaultStore.starting && !root.open: PageTransition {
+            VaultPage {
+                state: VaultStore.state;
+                vaults: VaultStore.rows;
+                selected-label: VaultStore.selected-label;
+                unlocking <=> VaultStore.unlocking;
+                naming <=> VaultStore.naming;
+                busy: VaultStore.busy;
+                error: VaultStore.error;
+                failures: VaultStore.failures;
+                submitted(password, confirmation) => { VaultStore.submitted(password, confirmation); }
+                vault-selected(id) => { VaultStore.selected-requested(id); }
+                vault-created(label) => { VaultStore.created(label); }
             }
-            TouchArea {
-                clicked => { root.unlock-requested(input.text); }
+        }
+
+        if !VaultStore.starting && root.open: VerticalLayout {
+            property <bool> in-session: ShellStore.section == Section.workspace && !ShellStore.more-open;
+
+            // A session has a strip of its own, and every line the bar takes
+            // is a line of terminal.
+            if !in-session: PhoneTopBar { }
+
+            Rectangle {
+                vertical-stretch: 1;
+                clip: true;
+                // Hidden and not destroyed: the terminal would be measured
+                // again, and the shell redraws itself at every new size.
+                PhoneSessions { visible: ShellStore.section == Section.workspace; }
+                if ShellStore.section != Section.workspace: SectionPages { }
+                if ShellStore.more-open: PageTransition {
+                    span: Theme.motion-base;
+                    PhoneMore { }
+                }
             }
+
+            // With the keyboard up the bar would sit on top of it, between the
+            // person and what they are typing.
+            if !root.typing: PhoneNav { }
         }
 
-        if root.unlock-seconds != "": Text {
-            text: root.unlock-seconds;
-            font-size: Type.caption;
-            color: Theme.text-secondary;
-        }
-        if root.connections > 0: Text {
-            text: @tr("Connections in the vault: {}", root.connections);
-            font-size: Type.body;
-            color: Theme.text-primary;
-        }
-
-        // What happened, in order. On a phone there is no console to read.
-        for line in root.steps: Text {
-            text: line;
-            font-size: Type.caption;
-            color: Theme.text-muted;
-            wrap: word-wrap;
-        }
-
-        Rectangle { vertical-stretch: 1; }
+        Overlays { }
+    }
+    }
     }
 }

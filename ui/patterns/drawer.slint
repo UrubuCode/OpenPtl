@@ -29,7 +29,7 @@ export component Drawer inherits Rectangle {
     }
 
     panel := Rectangle {
-        width: root.panel-width;
+        width: min(root.panel-width, parent.width);
         // Slides in from outside the right edge until it touches it.
         x: parent.width - self.width * root.veil;
         background: Theme.surface;
@@ -111,6 +111,7 @@ export component Drawer inherits Rectangle {
 
             ScrollView {
                 vertical-stretch: 1;
+                content-width: self.visible-width;
 
                 VerticalLayout {
                     padding: Theme.space-lg;

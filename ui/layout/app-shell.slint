@@ -3,17 +3,7 @@ import { Section } from "../models/section.slint";
 import { ShellStore } from "../state/shell.slint";
 import { PageTransition } from "../patterns/page-transition.slint";
 import { WorkspacePage } from "../pages/workspace.slint";
-import { ConnectionsPage } from "../pages/connections.slint";
-import { KeychainPage } from "../pages/keychain.slint";
-import { SiteLoginsPage } from "../pages/site-logins.slint";
-import { KnownHostsPage } from "../pages/known-hosts.slint";
-import { NotesPage } from "../pages/notes.slint";
-import { SettingsPage } from "../pages/settings.slint";
-import { LogsPage } from "../pages/logs.slint";
-import { AboutPage } from "../pages/about.slint";
-import { ApplicationsStore } from "../state/applications.slint";
-import { ApplicationsList } from "../pages/applications-list.slint";
-import { ConnectionEditorPage } from "../pages/connection-editor.slint";
+import { SectionPages } from "section-pages.slint";
 
 /// Content area: it picks the page by the active section.
 ///
@@ -29,7 +19,7 @@ export component AppShell inherits Rectangle {
     // sidebar, and the window read as one flat surface with a strip of tabs
     // floating in it. The rounded corner alone was not enough once the blocks
     // lost their own frames.
-    border-width: 1px;
+    border-width: Theme.frame-border;
     border-color: Theme.border;
     border-top-left-radius: Theme.frame-radius-lg;
     // The bottom-right corner is the window's: without this the content painted over
@@ -37,25 +27,8 @@ export component AppShell inherits Rectangle {
     border-bottom-right-radius: Theme.frame-radius;
     clip: true;
 
-    Rectangle {
-        background: transparent;
-
-        // Switching section switches this for's model: the element is recreated and the
-        // entrance transition plays again.
-        for key in [ShellStore.section]: PageTransition {
-            if ShellStore.section == Section.workspace: WorkspacePage { }
-            if ShellStore.section == Section.home: ConnectionsPage { }
-            if ShellStore.section == Section.keychain: KeychainPage { }
-            if ShellStore.section == Section.logins: SiteLoginsPage { }
-            if ShellStore.section == Section.known-hosts: KnownHostsPage { }
-            if ShellStore.section == Section.notes: NotesPage { }
-            if ShellStore.section == Section.settings: SettingsPage { }
-            if ShellStore.section == Section.logs: LogsPage { }
-            if ShellStore.section == Section.about: AboutPage { }
-            if ShellStore.section == Section.applications: ApplicationsList {
-                cut-requested => { ApplicationsStore.cut-requested(); }
-            }
-            if ShellStore.section == Section.connection-editor: ConnectionEditorPage { }
-        }
+    if ShellStore.section == Section.workspace: PageTransition {
+        WorkspacePage { }
     }
+    if ShellStore.section != Section.workspace: SectionPages { }
 }

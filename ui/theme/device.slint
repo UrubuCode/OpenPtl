@@ -1,0 +1,16 @@
+/// What the interface is being held in: a window on a desk, or a hand.
+///
+/// Read this and never `WindowStore` or a width: a narrow window on a computer
+/// still has a pointer, and a wide tablet still has a finger. Written once, by
+/// `ui/mobile.slint`, before anything is drawn; the computer never writes it.
+export global Device {
+    in-out property <bool> phone: false;
+    /// Cards to a row. Rust slices the rows by the same number
+    /// (`GRID_COLUMNS`), because `for` cannot build columns.
+    out property <int> columns: root.phone ? 1 : 3;
+    /// A drag on a terminal selects instead of scrolling. A mouse has a wheel
+    /// for one and a button for the other; a finger has to say which.
+    in-out property <bool> selecting;
+    /// The least a target may measure. A finger covers what a pointer does not.
+    out property <length> touch: root.phone ? 44px : 28px;
+}

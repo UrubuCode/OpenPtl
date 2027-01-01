@@ -1,5 +1,6 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme/tokens.slint";
+import { Device } from "../theme/device.slint";
 import { Type } from "../theme/typography.slint";
 import { UiIcon, Icons } from "../components/icon.slint";
 import { Stepper } from "stepper.slint";
@@ -36,10 +37,10 @@ export component Modal inherits Rectangle {
     }
 
     panel := Rectangle {
-        width: root.panel-width;
+        width: min(root.panel-width, parent.width - 2 * Theme.space-md);
         // The height comes from the content, not the shell: a ScrollView has its
         // own tiny minimum height, so measuring by it shrank the panel.
-        height: min(body.min-height + 53px + 2 * Theme.space-lg, parent.height - 2 * Theme.space-xl);
+        height: min(body.min-height + 53px + 2 * Theme.space-lg, parent.height - 2 * (Device.phone ? Theme.space-md : Theme.space-xl));
         background: Theme.surface;
         border-radius: Theme.radius-lg;
         border-width: 1px;
