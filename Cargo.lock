@@ -4728,6 +4728,7 @@ dependencies = [
  "http",
  "i-slint-backend-testing",
  "image",
+ "jni 0.22.5",
  "keyring",
  "keyring-core",
  "minisign-verify",

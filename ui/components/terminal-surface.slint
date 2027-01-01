@@ -1,4 +1,5 @@
 import { Theme } from "../theme/tokens.slint";
+import { Device } from "../theme/device.slint";
 import { TerminalOverlay } from "../models/session.slint";
 import { TerminalSearchBar } from "./terminal-search-bar.slint";
 
@@ -83,8 +84,10 @@ export component TerminalSurface inherits Rectangle {
     changed dark => { root.report(); }
     changed scale => { root.report(); }
     property <bool> dark: Theme.dark;
-    changed grab-keys => { if root.grab-keys { input.focus(); } }
-    init => { root.report(); if root.grab-keys { input.focus(); } }
+    // On a phone the keys come from the row under the block, and taking the
+    // focus here would put its keyboard away.
+    changed grab-keys => { if root.grab-keys && !Device.phone { input.focus(); } }
+    init => { root.report(); if root.grab-keys && !Device.phone { input.focus(); } }
 
     // One image pixel is one physical pixel: the logical size follows.
     Image {
@@ -103,7 +106,42 @@ export component TerminalSurface inherits Rectangle {
         }
     }
 
-    TouchArea {
+    // A finger: dragging scrolls, touching presses. It goes through the same
+    // `pointer` as the mouse, so a program that asked for the mouse gets both.
+    if Device.phone: TouchArea {
+        property <length> last;
+        property <length> travel;
+
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down {
+                self.last = self.mouse-y;
+                self.travel = 0px;
+                if Device.selecting {
+                    root.pointer("press", root.cell-x(self.mouse-x), root.cell-y(self.mouse-y), 1, 0);
+                }
+            } else if event.kind == PointerEventKind.up {
+                if Device.selecting {
+                    root.pointer("release", root.cell-x(self.mouse-x), root.cell-y(self.mouse-y), 1, 0);
+                    Device.selecting = false;
+                } else if self.travel < 8px {
+                    root.pointer("press", root.cell-x(self.mouse-x), root.cell-y(self.mouse-y), 1, 0);
+                    root.pointer("release", root.cell-x(self.mouse-x), root.cell-y(self.mouse-y), 1, 0);
+                    root.pressed();
+                }
+            }
+        }
+        moved => {
+            if Device.selecting {
+                root.pointer("drag", root.cell-x(self.mouse-x), root.cell-y(self.mouse-y), 1, 0);
+                return;
+            }
+            self.travel += abs(self.mouse-y - self.last);
+            root.pointer("scroll", root.cell-x(self.mouse-x), (self.mouse-y - self.last) / 1phx, 0, 0);
+            self.last = self.mouse-y;
+        }
+    }
+
+    if !Device.phone: TouchArea {
         // The arrow, not the I-beam. The beam says "this is a text field", and
         // the whole block wearing it reads as if everything were being
         // selected. A terminal is a surface you click; the hand appears only

@@ -3,39 +3,37 @@
 //! # Why the crate is split
 //!
 //! Android needs a `cdylib` with an `android_main`, and a binary cannot be
-//! one. Splitting also draws the line that already existed in fact: `libs`,
-//! `backend`, `http` and `permissions` know nothing about the desktop
-//! interface — nothing in them mentions `crate::ui` — so they are the part
-//! that can be built for a phone. `ui` is the desktop front end: it is the
-//! only place that reaches for the clipboard (`arboard`), for native file
-//! dialogs (`rfd`) and for winit, and none of the three exists on Android.
+//! one.
 //!
-//! So `ui` is compiled out there rather than stubbed. A stub would be a
-//! second desktop interface pretending to work; a phone needs its own
-//! screens, over this same core.
+//! # One interface layer, two forms
+//!
+//! `src/ui` serves the computer AND the phone. Every piece of state lives in a
+//! Slint global and the window component holds none of it, so the flows do not
+//! know which window they drive: `ui/main.slint` and `ui/mobile.slint` both
+//! export an `AppWindow` and the same globals (`ui/exports.slint`), and
+//! `build.rs` compiles one of them and sets `cfg(phone)` for the second.
+//!
+//! Two questions, kept apart on purpose:
+//!
+//! - `cfg(phone)` is the FORM: one block at a time, no window frame, nothing
+//!   detached. A computer can be built in it, to look at the screens.
+//! - `target_os = "android"` is the PLATFORM: which crates exist there. No
+//!   `arboard`, no `rfd`, no winit, no `keyring`.
 
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod backend;
-#[cfg(any(target_os = "android", target_os = "ios"))]
-pub mod backend;
-
 mod constants;
 pub mod http;
 mod lang;
 mod libs;
 mod mcp;
 pub mod permissions;
+mod ui;
 
-/// The phone's entry point and its one screen. See `mobile.rs`.
+/// The phone's entry point. See `mobile.rs`.
 #[cfg(target_os = "android")]
 mod mobile;
 
-/// The desktop interface. Absent on a phone, on purpose — see above.
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
-mod ui;
-
-/// Opens the window. Desktop only.
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+/// Opens the window.
 pub fn run_window() -> anyhow::Result<()> {
     ui::run()
 }

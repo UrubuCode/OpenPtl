@@ -1,0 +1,128 @@
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+import { Device } from "../theme/device.slint";
+import { Section } from "../models/section.slint";
+import { ShellStore } from "../state/shell.slint";
+import { SyncStore } from "../state/sync.slint";
+import { VaultStore } from "../state/vault.slint";
+import { UiIcon, Icons } from "../components/icon.slint";
+import { VaultBadge } from "../components/vault-badge.slint";
+
+/// An icon that is a whole finger wide.
+export component TouchIcon inherits Rectangle {
+    in property <image> icon;
+    in property <color> tint: Theme.text-secondary;
+    in property <string> name;
+    callback clicked();
+
+    width: Device.touch;
+    height: Device.touch;
+    border-radius: Theme.radius-md;
+    background: touch.pressed ? Theme.surface-hover : transparent;
+    accessible-role: button;
+    accessible-label: root.name;
+    accessible-action-default => { root.clicked(); }
+
+    UiIcon {
+        width: 20px;
+        height: 20px;
+        source: root.icon;
+        tint: root.tint;
+    }
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
+
+/// The strip at the top of a phone page: where the person is, in which vault.
+///
+/// The name of the section is here because there is no sidebar to say it. On a
+/// computer the page strip took the title's place; on a phone the navigation at
+/// the bottom shows four areas out of ten.
+export component PhoneTopBar inherits Rectangle {
+    property <bool> editing: ShellStore.section == Section.connection-editor;
+
+    height: 56px;
+    vertical-stretch: 0;
+    background: Theme.sidebar;
+
+    HorizontalLayout {
+        padding-left: Theme.space-sm;
+        padding-right: Theme.space-sm;
+        spacing: Theme.space-xs;
+
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+
+            if root.editing || ShellStore.more-open: TouchIcon {
+                icon: Icons.chevron-down;
+                name: @tr("Back");
+                transform-rotation: 90deg;
+                clicked => {
+                    ShellStore.more-open = false;
+                    if (root.editing) { ShellStore.section = Section.home; }
+                }
+            }
+            if !root.editing && !ShellStore.more-open: Rectangle {
+                width: Device.touch;
+                height: Device.touch;
+                VaultBadge {
+                    width: 30px;
+                    colour: VaultStore.selected-colour;
+                    icon: VaultStore.selected-icon;
+                    has-picture: VaultStore.selected-has-picture;
+                    picture: VaultStore.selected-picture;
+                }
+                TouchArea { clicked => { ShellStore.more-open = true; } }
+            }
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            Text {
+                text: ShellStore.more-open ? @tr("More")
+                    : ShellStore.section == Section.home ? @tr("Connections")
+                    : ShellStore.section == Section.keychain ? @tr("Keychain")
+                    : ShellStore.section == Section.known-hosts ? @tr("Known Hosts")
+                    : ShellStore.section == Section.logins ? (ShellStore.logins-view == 1 ? @tr("Passkeys")
+                        : ShellStore.logins-view == 2 ? @tr("Trash") : @tr("Websites"))
+                    : ShellStore.section == Section.notes ? @tr("Notes")
+                    : ShellStore.section == Section.settings ? @tr("Settings")
+                    : ShellStore.section == Section.logs ? @tr("Logs")
+                    : ShellStore.section == Section.about ? @tr("About")
+                    : ShellStore.section == Section.applications ? @tr("Applications")
+                    : @tr("Connection");
+                font-size: Type.title;
+                font-weight: Type.weight-semibold;
+                color: Theme.text-primary;
+                overflow: elide;
+            }
+            Text {
+                text: VaultStore.selected-label;
+                font-size: Type.caption;
+                color: Theme.text-muted;
+                overflow: elide;
+            }
+        }
+
+        // Colour says how the copy in the cloud is doing; the panel it opens
+        // says it in words.
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+            TouchIcon {
+                icon: Icons.sync;
+                name: @tr("Synchronization");
+                tint: SyncStore.busy ? Theme.warning
+                    : SyncStore.connected ? Theme.positive
+                    : Theme.text-muted;
+                clicked => { ShellStore.account-open = !ShellStore.account-open; }
+            }
+        }
+    }
+    Rectangle {
+        y: parent.height - 1px;
+        height: 1px;
+        background: Theme.border;
+    }
+}

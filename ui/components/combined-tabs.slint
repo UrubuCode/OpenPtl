@@ -1,0 +1,54 @@
+import { Theme } from "../theme/tokens.slint";
+import { Icons } from "./icon.slint";
+import { TabBar } from "../patterns/tab-bar.slint";
+import { FilesPane } from "./block-panes.slint";
+import { TerminalMonitor } from "./terminal-monitor.slint";
+
+/// `CombinedPane` where there is no room for two halves: one session, and a
+/// choice of which of its two views to look at.
+///
+/// Both stay alive. Recreating the terminal on every switch would measure it
+/// again and make the shell redraw itself, and the file list would forget
+/// where it was scrolled.
+export component CombinedTabs inherits Rectangle {
+    in property <string> session;
+    /// Something inside was touched: the block takes the focus.
+    callback pressed();
+
+    property <int> view: 1;
+
+    VerticalLayout {
+        VerticalLayout {
+            vertical-stretch: 0;
+            padding: Theme.space-sm;
+            TabBar {
+                tabs: [@tr("Files"), @tr("Terminal")];
+                icons: [Icons.files, Icons.terminal];
+                current <=> root.view;
+            }
+        }
+        Rectangle {
+            vertical-stretch: 1;
+            // Placed by hand, so neither gives the box its size: the monitor
+            // under the terminal is measured from it.
+            FilesPane {
+                x: 0px;
+                y: 0px;
+                width: 100%;
+                height: 100%;
+                visible: root.view == 0;
+                session: root.session;
+            }
+            TerminalMonitor {
+                x: 0px;
+                y: 0px;
+                width: 100%;
+                height: 100%;
+                visible: root.view == 1;
+                session: root.session;
+                active: root.view == 1;
+                pressed => { root.pressed(); }
+            }
+        }
+    }
+}

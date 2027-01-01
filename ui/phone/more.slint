@@ -1,0 +1,128 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../theme/tokens.slint";
+import { Section } from "../models/section.slint";
+import { ShellStore } from "../state/shell.slint";
+import { SettingsStore } from "../state/settings.slint";
+import { VaultStore } from "../state/vault.slint";
+import { Icons } from "../components/icon.slint";
+import { SettingsGroup } from "../patterns/setting-group.slint";
+import { SettingLink } from "../patterns/setting-link.slint";
+
+/// Everything the bar at the bottom has no room for, plus the vaults.
+///
+/// Applications are missing on purpose: no program on a phone can reach this
+/// one, so that page would be a list of permissions for nobody.
+export component PhoneMore inherits Rectangle {
+    background: Theme.canvas;
+    // The page underneath must not take what this one does not want.
+    TouchArea { }
+
+    function go(section: Section) {
+        ShellStore.more-open = false;
+        ShellStore.section = section;
+    }
+    function logins(view: int) {
+        ShellStore.logins-view = view;
+        root.go(Section.logins);
+    }
+
+    scroll := ScrollView {
+        content-width: self.visible-width;
+
+        VerticalLayout {
+            padding: Theme.space-lg;
+            spacing: Theme.space-lg;
+            alignment: start;
+
+            SettingsGroup {
+                label: @tr("Vaults");
+                for vault in VaultStore.rows: SettingLink {
+                    title: vault.label;
+                    icon: vault.id == VaultStore.selected ? Icons.check : Icons.lock;
+                    summary: vault.id == VaultStore.selected ? @tr("Open") : "";
+                    action: true;
+                    // Choosing the open one must not lock it.
+                    clicked => {
+                        if (vault.id != VaultStore.selected) {
+                            ShellStore.more-open = false;
+                            VaultStore.unlocking = true;
+                            VaultStore.selected-requested(vault.id);
+                        }
+                    }
+                }
+                SettingLink {
+                    title: @tr("Customize vault");
+                    icon: Icons.pencil;
+                    clicked => { VaultStore.look-requested(); }
+                }
+                SettingLink {
+                    title: @tr("New vault");
+                    icon: Icons.plus;
+                    clicked => {
+                        ShellStore.more-open = false;
+                        VaultStore.new-requested();
+                    }
+                }
+                SettingLink {
+                    title: @tr("Lock vault");
+                    icon: Icons.security;
+                    action: true;
+                    last: true;
+                    clicked => {
+                        ShellStore.more-open = false;
+                        SettingsStore.lock-requested();
+                    }
+                }
+            }
+
+            SettingsGroup {
+                label: @tr("Credentials");
+                SettingLink {
+                    title: @tr("Websites");
+                    icon: Icons.globe;
+                    clicked => { root.logins(0); }
+                }
+                SettingLink {
+                    title: @tr("Passkeys");
+                    icon: Icons.key;
+                    clicked => { root.logins(1); }
+                }
+                SettingLink {
+                    title: @tr("Trash");
+                    icon: Icons.trash;
+                    last: true;
+                    clicked => { root.logins(2); }
+                }
+            }
+
+            SettingsGroup {
+                SettingLink {
+                    title: @tr("Known Hosts");
+                    icon: Icons.shield;
+                    clicked => { root.go(Section.known-hosts); }
+                }
+                SettingLink {
+                    title: @tr("Notes");
+                    icon: Icons.notes;
+                    clicked => { root.go(Section.notes); }
+                }
+                SettingLink {
+                    title: @tr("Settings");
+                    icon: Icons.settings;
+                    clicked => { root.go(Section.settings); }
+                }
+                SettingLink {
+                    title: @tr("Logs");
+                    icon: Icons.logs;
+                    clicked => { root.go(Section.logs); }
+                }
+                SettingLink {
+                    title: @tr("About");
+                    icon: Icons.about;
+                    last: true;
+                    clicked => { root.go(Section.about); }
+                }
+            }
+        }
+    }
+}

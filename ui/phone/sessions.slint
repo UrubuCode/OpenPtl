@@ -1,0 +1,186 @@
+import { Theme } from "../theme/tokens.slint";
+import { Type } from "../theme/typography.slint";
+import { BlockKind, WorkspaceTab } from "../models/workspace.slint";
+import { Section } from "../models/section.slint";
+import { ShellStore } from "../state/shell.slint";
+import { SessionStore } from "../state/session.slint";
+import { WorkspaceStore } from "../state/workspace.slint";
+import { UiIcon, Icons } from "../components/icon.slint";
+import { UiButton, ButtonTone } from "../components/button.slint";
+import { BlockBody } from "../components/block-body.slint";
+import { TouchIcon } from "top-bar.slint";
+import { TerminalKeys } from "keys.slint";
+
+/// One open session in the strip that switches between them.
+component SessionChip inherits Rectangle {
+    in property <WorkspaceTab> data;
+    in property <bool> active;
+    callback selected();
+    callback closed();
+
+    width: min(210px, 34px + name.preferred-width + (root.active ? 34px : 12px));
+    height: 36px;
+    border-radius: Theme.radius-md;
+    border-width: 1px;
+    border-color: root.active ? Theme.border-strong : Theme.border;
+    background: root.active ? Theme.surface-raised : transparent;
+    accessible-role: tab;
+    accessible-label: root.data.name;
+    accessible-action-default => { root.selected(); }
+
+    TouchArea { clicked => { root.selected(); } }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: root.active ? 0px : 12px;
+        spacing: 8px;
+
+        UiIcon {
+            width: 16px;
+            height: 16px;
+            y: (parent.height - self.height) / 2;
+            source: root.data.single-kind == BlockKind.files ? Icons.files
+                : root.data.single-kind == BlockKind.editor ? Icons.editor
+                : root.data.single-kind == BlockKind.agent ? Icons.bot
+                : Icons.terminal;
+            tint: root.active ? Theme.accent : Theme.text-muted;
+        }
+        name := Text {
+            horizontal-stretch: 1;
+            text: root.data.name;
+            vertical-alignment: center;
+            font-size: Type.label;
+            font-weight: root.active ? Type.weight-medium : Type.weight-regular;
+            color: root.active ? Theme.text-primary : Theme.text-secondary;
+            overflow: elide;
+        }
+        // Only the one on screen can be closed: a cross on every chip is a
+        // connection lost to a thumb that meant to switch.
+        if root.active: Rectangle {
+            width: 34px;
+            accessible-role: button;
+            accessible-label: @tr("Close");
+            accessible-action-default => { root.closed(); }
+            UiIcon {
+                width: 14px;
+                height: 14px;
+                source: Icons.close;
+                tint: Theme.text-muted;
+            }
+            TouchArea { clicked => { root.closed(); } }
+        }
+    }
+}
+
+/// The open sessions, one at a time.
+///
+/// `WorkspacePage` divides a canvas among blocks; here there is no canvas to
+/// divide. Rust keeps every block in a workspace of its own on a phone, so the
+/// list of workspaces IS the list of sessions, and choosing one is the same
+/// `tab-selected` the title bar calls on a computer.
+export component PhoneSessions inherits Rectangle {
+    background: Theme.canvas;
+
+    VerticalLayout {
+        if WorkspaceStore.tabs.length > 0: Rectangle {
+            height: 48px;
+            vertical-stretch: 0;
+            background: Theme.sidebar;
+
+            HorizontalLayout {
+                TouchIcon {
+                    y: (parent.height - self.height) / 2;
+                    icon: Icons.connections;
+                    name: @tr("Connections");
+                    clicked => { ShellStore.section = Section.home; }
+                }
+                Flickable {
+                    horizontal-stretch: 1;
+                    content-width: max(self.width, chips.preferred-width);
+                    chips := HorizontalLayout {
+                        alignment: start;
+                        spacing: 6px;
+                        padding-top: 6px;
+                        padding-bottom: 6px;
+                        for tab in WorkspaceStore.tabs: SessionChip {
+                            data: tab;
+                            active: tab.id == WorkspaceStore.active-tab;
+                            selected => { WorkspaceStore.tab-selected(tab.id); }
+                            closed => { WorkspaceStore.tab-closed(tab.id); }
+                        }
+                    }
+                }
+                TouchIcon {
+                    y: (parent.height - self.height) / 2;
+                    icon: Icons.plus;
+                    name: @tr("New connection");
+                    clicked => { WorkspaceStore.block-open-connection(); }
+                }
+            }
+            Rectangle {
+                y: parent.height - 1px;
+                height: 1px;
+                background: Theme.border;
+            }
+        }
+
+        if WorkspaceStore.blocks.length == 0: VerticalLayout {
+            vertical-stretch: 1;
+            alignment: center;
+            spacing: Theme.space-md;
+            padding: Theme.space-xl;
+
+            UiIcon {
+                x: (parent.width - self.width) / 2;
+                width: 28px;
+                height: 28px;
+                source: Icons.terminal;
+                tint: Theme.text-muted;
+            }
+            Text {
+                text: @tr("No session open.");
+                horizontal-alignment: center;
+                font-size: Type.body;
+                color: Theme.text-muted;
+            }
+            HorizontalLayout {
+                alignment: center;
+                UiButton {
+                    label: @tr("Access Connection");
+                    icon: Icons.connections;
+                    tone: ButtonTone.primary;
+                    clicked => { WorkspaceStore.block-open-connection(); }
+                }
+            }
+        }
+
+        for block in WorkspaceStore.blocks: VerticalLayout {
+            vertical-stretch: 1;
+            property <bool> typed: block.kind == BlockKind.terminal || block.kind == BlockKind.combined;
+
+            Rectangle {
+                vertical-stretch: 1;
+                BlockBody {
+                    // Placed by hand, so its content does not size the screen.
+                    x: 0px;
+                    y: 0px;
+                    width: 100%;
+                    height: 100%;
+                    data: block;
+                    raised => {
+                        WorkspaceStore.block-raised(block.id);
+                        // Touching a terminal is asking for the keyboard, as it
+                        // is for any field.
+                        if (typed) { keys.open(); }
+                    }
+                    settled => { WorkspaceStore.block-settled(); }
+                }
+            }
+            keys := TerminalKeys {
+                visible: typed;
+                height: typed ? 52px : 0px;
+                session: block.session;
+            }
+        }
+    }
+}

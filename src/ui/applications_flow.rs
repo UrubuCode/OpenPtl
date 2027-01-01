@@ -4,7 +4,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::Result;
-use slint::winit_030::{winit::window::UserAttentionType, WinitWindowAccessor};
 use slint::{ComponentHandle, ModelRc, SharedString, Timer, TimerMode, VecModel};
 
 use super::{
@@ -102,6 +101,24 @@ fn answer(backend: &Backend, id: i32, answer: AgentAnswer) {
 }
 
 /// What the window already shows, so only what changed is redrawn.
+/// Takes the window to the front, out of the taskbar if it was there.
+#[cfg(not(target_os = "android"))]
+fn come_forward(window: &AppWindow) {
+    use slint::winit_030::{winit::window::UserAttentionType, WinitWindowAccessor};
+    window.window().with_winit_window(|window| {
+        window.set_minimized(false);
+        window.focus_window();
+        // Kept as well: if the system refuses the focus -- and Windows does
+        // refuse it to a process without the foreground -- the taskbar is
+        // what is left to notice.
+        window.request_user_attention(Some(UserAttentionType::Critical));
+    });
+}
+
+/// No AI channel is served on a phone, so no question is ever asked there.
+#[cfg(target_os = "android")]
+fn come_forward(_: &AppWindow) {}
+
 #[derive(Default)]
 struct Seen {
     activity: Option<u64>,
@@ -127,14 +144,7 @@ fn check(window: &AppWindow, backend: &Backend, seen: &mut Seen) {
             // AI client, the question is HERE, and a request that waits
             // behind another window reads to them as the bridge hanging.
             window.show().ok();
-            window.window().with_winit_window(|window| {
-                window.set_minimized(false);
-                window.focus_window();
-                // Kept as well: if the system refuses the focus -- and
-                // Windows does refuse it to a process without the
-                // foreground -- the taskbar is what is left to notice.
-                window.request_user_attention(Some(UserAttentionType::Critical));
-            });
+            come_forward(window);
         }
         store.set_question(question);
     }

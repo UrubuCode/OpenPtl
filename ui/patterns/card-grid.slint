@@ -1,8 +1,9 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme/tokens.slint";
+import { Device } from "../theme/device.slint";
 import { Type } from "../theme/typography.slint";
 
-/// Grid of cards in three columns, with the same geometry as the connections.
+/// Grid of cards in `Device.columns` columns, with the same geometry as the connections.
 ///
 /// It exists so the other lists do not reinvent the column width, which has
 /// two subtleties: the columns are fixed even when the row is incomplete
@@ -11,7 +12,7 @@ import { Type } from "../theme/typography.slint";
 /// width, otherwise the grid adopts the cards' minimum width and three
 /// columns become two wide ones.
 ///
-/// The split into three happens in Rust: Slint's `for` walks a linear
+/// The split into rows happens in Rust: Slint's `for` walks a linear
 /// model and does not build columns on its own.
 export component CardGrid inherits Rectangle {
     in property <bool> empty: false;
@@ -24,7 +25,7 @@ export component CardGrid inherits Rectangle {
 
     // Floored to a whole pixel: a card on a fraction has its 1px border
     // spread over two pixels at under half strength.
-    out property <length> column: Math.floor((scroll.visible-width - 2 * Theme.space-md) / 3px) * 1px;
+    out property <length> column: Math.floor((scroll.visible-width - (Device.columns - 1) * Theme.space-md) / Device.columns / 1px) * 1px;
 
     if root.empty: VerticalLayout {
         alignment: center;

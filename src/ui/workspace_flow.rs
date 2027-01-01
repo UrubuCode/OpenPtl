@@ -331,7 +331,9 @@ pub fn open_session_block(
     STATE.with(|state| {
         let mut state = state.borrow_mut();
 
-        if state.tabs.is_empty() {
+        // One block at a time on a phone, so each has a workspace of its own
+        // and the list of workspaces is the list of what is open.
+        if state.tabs.is_empty() || cfg!(phone) {
             let tab = new_tab(&mut state);
             state.active = tab.id.clone();
             state.tabs.push(tab);

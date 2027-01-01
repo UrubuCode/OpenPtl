@@ -25,11 +25,20 @@ pub(super) fn pointer(
     button: i32,
     mods: i32,
 ) {
+    // Counted ONCE. It used to be counted again for our own scrollback after
+    // the program had been asked, and the second count added the movement
+    // twice: a wheel hid it, because a notch is whole lines, but the few
+    // pixels a finger or a touchpad sends at a time came out at random.
+    let lines = match action {
+        "scroll" => scroll_lines(session, y),
+        _ => 0,
+    };
+
     // The program running in the terminal gets first refusal. `htop`, `vim`,
     // `tmux` and `mc` ask for the mouse; while one of them holds it, a click
     // belongs to it and not to our selection. Shift takes it back, which the
     // router decides, not us.
-    if offer_to_program(backend, session, action, x, y, button, mods) {
+    if offer_to_program(backend, session, action, (x, y), lines, button, mods) {
         return;
     }
 
@@ -41,10 +50,8 @@ pub(super) fn pointer(
             };
             (col as i32, row as i32)
         }
-        "scroll" => match scroll_lines(session, y) {
-            0 => return,
-            lines => (lines, 0),
-        },
+        "scroll" if lines == 0 => return,
+        "scroll" => (lines, 0),
         // Release, paste, zoom, hover-clear and the search bar have no position.
         _ => (0, 0),
     };
@@ -65,8 +72,8 @@ fn offer_to_program(
     backend: &Backend,
     session: &str,
     action: &str,
-    x: f32,
-    y: f32,
+    (x, y): (f32, f32),
+    lines: i32,
     button: i32,
     mods: i32,
 ) -> bool {
@@ -79,15 +86,11 @@ fn offer_to_program(
     let (kind, notches) = match action {
         "press" | "release" | "move" => (action, 1),
         "drag" => ("move", 1),
-        "scroll" => {
-            // One notch per whole line of wheel movement; the remainder is
-            // kept by `scroll_lines` for the next event either way.
-            match scroll_lines(session, y) {
-                0 => return false,
-                lines if lines > 0 => ("wheel-up", lines),
-                lines => ("wheel-down", -lines),
-            }
-        }
+        // One notch per whole line of wheel movement; the remainder is kept
+        // by `scroll_lines` for the next event either way.
+        "scroll" if lines == 0 => return false,
+        "scroll" if lines > 0 => ("wheel-up", lines),
+        "scroll" => ("wheel-down", -lines),
         _ => return false,
     };
     let Some((col, row)) = cell_at(session, action, x, y) else {

@@ -51,6 +51,7 @@ mod notes_flow;
 #[cfg(windows)]
 mod os_drag;
 mod os_drop;
+pub(crate) mod pick;
 mod session_flow;
 mod session_release;
 mod settings_flow;
@@ -61,6 +62,7 @@ mod slint_binding_tests;
 #[cfg(test)]
 #[path = "slint_lint_tests.rs"]
 mod slint_lint_tests;
+mod soft_keys;
 mod sync_flow;
 mod system_move;
 mod terminal_pointer_flow;
@@ -73,6 +75,8 @@ mod termius_flow;
 mod theme_flow;
 mod update_flow;
 mod vault_look_flow;
+mod vault_start_flow;
+#[cfg(not(phone))]
 mod window_flow;
 mod workspace_actions;
 mod workspace_bar;
@@ -87,3 +91,7 @@ mod workspace_rows;
 slint::include_modules!();
 
 pub use bridge::run;
+
+/// Where a download lands on a phone. See `pick.rs`.
+#[cfg(target_os = "android")]
+pub(crate) use pick::init_downloads;

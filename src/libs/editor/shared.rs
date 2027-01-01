@@ -23,7 +23,7 @@ pub type Handle = Rc<RefCell<Shared>>;
 
 thread_local! {
     static SHARED: Handle = Rc::new(RefCell::new(Shared {
-        fonts: FontSystem::new(),
+        fonts: crate::libs::terminal_fonts::system(),
         cache: SwashCache::new(),
         highlighter: Highlighter::new(),
     }));

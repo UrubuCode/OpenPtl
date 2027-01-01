@@ -2,20 +2,51 @@
 //!
 //! Slint does not expose its own outside `trait Platform`, but the winit backend
 //! already brings `arboard`: using it directly adds no new dependency.
+//!
+//! `arboard` has no Android backend. What Slint does have there is a
+//! `TextInput` that copies and pastes, so on a phone the window keeps one out
+//! of sight and lends its clipboard (`clipboard-copy` and `clipboard-paste` in
+//! `ui/mobile.slint`). Calls come from the interface thread, like the window.
+
+/// The system refused the text, usually because another program holds the
+/// clipboard at that moment.
+#[derive(Debug)]
+pub struct Refused;
+
+#[cfg(phone)]
+thread_local! {
+    static WINDOW: std::cell::RefCell<Option<slint::Weak<super::AppWindow>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Says which window lends its clipboard. Nothing to lend on a computer.
+pub fn bind(window: &super::AppWindow) {
+    #[cfg(phone)]
+    WINDOW.with(|slot| {
+        *slot.borrow_mut() = Some(slint::ComponentHandle::as_weak(window));
+    });
+    #[cfg(not(phone))]
+    let _ = window;
+}
+
+#[cfg(phone)]
+fn lender() -> Option<super::AppWindow> {
+    WINDOW.with(|slot| slot.borrow().as_ref().and_then(slint::Weak::upgrade))
+}
 
 /// The clipboard text, ready for the shell.
 ///
 /// Converts `\n` to `\r`, which is what the PTY expects — without it each pasted
 /// line arrives without the Enter and the shell joins everything into one.
 pub fn paste_bytes() -> Vec<u8> {
-    let Ok(mut board) = arboard::Clipboard::new() else {
-        return Vec::new();
-    };
-    let Ok(text) = board.get_text() else {
-        return Vec::new();
-    };
+    read_text()
+        .map(|text| for_shell(&text))
+        .unwrap_or_default()
+}
 
-    scrub_paste(&text).into_bytes()
+/// Text on its way to a shell as a paste, wherever it came from.
+pub fn for_shell(text: &str) -> Vec<u8> {
+    scrub_paste(text).into_bytes()
 }
 
 /// Removes what could end a bracketed paste early.
@@ -44,15 +75,33 @@ pub fn copy(text: &str) {
 
 /// Puts text on the clipboard and says whether it got there. On Windows the
 /// clipboard cannot be opened while another program holds it.
-pub fn try_copy(text: &str) -> Result<(), arboard::Error> {
-    arboard::Clipboard::new()?.set_text(text.to_string())
+#[cfg(not(phone))]
+pub fn try_copy(text: &str) -> Result<(), Refused> {
+    arboard::Clipboard::new()
+        .and_then(|mut board| board.set_text(text.to_string()))
+        .map_err(|_| Refused)
+}
+
+/// See above. The phone's clipboard has no lock another program can hold, so
+/// the only failure is having no window to borrow it from.
+#[cfg(phone)]
+pub fn try_copy(text: &str) -> Result<(), Refused> {
+    lender().ok_or(Refused)?.invoke_clipboard_copy(text.into());
+    Ok(())
 }
 
 /// The clipboard text exactly as it is: no line-break conversion and no shell
 /// protection, which is what `paste_bytes` adds for a terminal. `None` when the
 /// clipboard holds no text or cannot be read.
+#[cfg(not(phone))]
 pub fn read_text() -> Option<String> {
     arboard::Clipboard::new().ok()?.get_text().ok()
+}
+
+#[cfg(phone)]
+pub fn read_text() -> Option<String> {
+    let text = lender()?.invoke_clipboard_paste();
+    (!text.is_empty()).then(|| text.to_string())
 }
 
 #[cfg(test)]

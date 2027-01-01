@@ -346,18 +346,12 @@ pub(super) fn last_segment(path: &str) -> String {
         .to_string()
 }
 
-/// System dialog. Modal and blocking on purpose: it is the user choosing, and
-/// the heavy work only starts after they have chosen.
 pub(super) fn pick_file() -> Option<PathBuf> {
-    rfd::FileDialog::new()
-        .set_title(lang::tr("Upload to the server"))
-        .pick_file()
+    super::pick::file(&lang::tr("Upload to the server"), None)
 }
 
 pub(super) fn pick_folder() -> Option<PathBuf> {
-    rfd::FileDialog::new()
-        .set_title(lang::tr("Save where"))
-        .pick_folder()
+    super::pick::folder(&lang::tr("Save where"))
 }
 
 #[cfg(test)]
