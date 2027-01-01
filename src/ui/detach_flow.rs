@@ -71,20 +71,21 @@ pub fn detach(
         super::terminal_surface_flow::resized(&id, width, height, scale, skin);
     });
 
-    // An AI connection's window is read-only: no key and no gesture is wired,
-    // so nothing typed or clicked there reaches anything.
-    if !matches!(kind, BlockKind::Agent) {
-        let facade = Arc::clone(&backend);
-        let id = session_id.to_string();
-        window.on_input_sent(move |text, ctrl, alt, shift| {
-            super::session_flow::send_key(&facade, &id, &text, ctrl, alt, shift);
-        });
-        let facade = Arc::clone(&backend);
-        let id = session_id.to_string();
-        window.on_surface_pointer(move |action, x, y, button, mods| {
-            super::terminal_surface_input::pointer(&facade, &id, &action, x, y, button, mods);
-        });
-    }
+    // Wired for an AI connection's window too. Read-only is a property of
+    // the other END, not of this wiring: that screen is not a session, so it
+    // has no input channel and nothing typed or pasted reaches anything.
+    // Leaving the callbacks unwired only took away selecting and copying,
+    // which are local and were the one thing worth having here.
+    let facade = Arc::clone(&backend);
+    let id = session_id.to_string();
+    window.on_input_sent(move |text, ctrl, alt, shift| {
+        super::session_flow::send_key(&facade, &id, &text, ctrl, alt, shift);
+    });
+    let facade = Arc::clone(&backend);
+    let id = session_id.to_string();
+    window.on_surface_pointer(move |action, x, y, button, mods| {
+        super::terminal_surface_input::pointer(&facade, &id, &action, x, y, button, mods);
+    });
     super::terminal_surface_flow::seed(&window, session_id);
 
     let main_handle = main.as_weak();

@@ -29,7 +29,36 @@ pub struct VaultRegistry {
     payload: VaultsBinPayload,
 }
 
+/// The data directory, on a phone. Set once, at startup.
+///
+/// There is no system default to resolve there: `directories` answers a
+/// desktop-shaped path, and the real one is the per-app sandbox that only the
+/// platform knows — `AndroidApp::internal_data_path` hands it over when the
+/// activity starts. Same shape as `secret_store::init_dir`, which had to
+/// solve this first.
+#[cfg(any(target_os = "android", target_os = "ios"))]
+static DATA_DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+/// Says where the data lives. Call before anything opens a vault.
+#[cfg(any(target_os = "android", target_os = "ios"))]
+pub fn init_dir(dir: PathBuf) {
+    let _ = DATA_DIR.set(dir);
+}
+
 impl VaultRegistry {
+    /// The directory the platform gave at startup.
+    ///
+    /// Fails loudly rather than guessing: a vault written to the wrong
+    /// directory is a vault the person cannot find again, and on a phone an
+    /// unwritable guess would look like an empty installation.
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    pub fn new() -> Result<Self> {
+        let dir = DATA_DIR
+            .get()
+            .ok_or_else(|| anyhow!("The data directory was not set before opening the vault"))?;
+        Self::new_in(dir.clone())
+    }
+
     /// Resolves the data directory by the system default.
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     pub fn new() -> Result<Self> {

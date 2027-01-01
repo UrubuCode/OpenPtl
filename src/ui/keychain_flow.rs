@@ -8,7 +8,8 @@ use std::sync::Arc;
 use chrono::{TimeZone, Utc};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
-use super::connections_flow::grid_rows;
+use super::connections_flow::{grid_columns, GRID_COLUMNS};
+use super::ListSort;
 use super::{AppWindow, KeychainDraft, KeychainGridRow, KeychainRow, KeychainStore, SelectOption};
 use crate::backend::Backend;
 use crate::lang;
@@ -21,6 +22,7 @@ const KIND_SSH_KEY: &str = "ssh_key";
 const KIND_SECRET: &str = "secret";
 
 pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
+    bind_listing(window, Arc::clone(&backend));
     let handle = window.as_weak();
     window
         .global::<KeychainStore>()
@@ -197,9 +199,21 @@ pub fn bind(window: &AppWindow, backend: Arc<Backend>) {
 pub fn refresh(window: &AppWindow, backend: &Backend) {
     match backend.keychain() {
         Ok(entries) => {
-            let rows = entries.iter().map(to_row).collect::<Vec<_>>();
             let store = window.global::<KeychainStore>();
-            let grid = grid_rows(rows.clone(), |cells| KeychainGridRow { cells });
+            // Ordered as the ENTRIES and not as the rows: `created_at` is
+            // seconds here and a formatted date by the time it is a row, and
+            // sorting "30/12/2026" as text puts the day before the year.
+            let mut entries = entries;
+            super::listing::order(
+                &mut entries,
+                store.get_sort(),
+                |entry| entry.name.clone(),
+                |entry| entry.created_at,
+            );
+            let rows = entries.iter().map(to_row).collect::<Vec<_>>();
+            // One column IS the list: the same cards become full-width rows.
+            let columns = if store.get_as_grid() { GRID_COLUMNS } else { 1 };
+            let grid = grid_columns(rows.clone(), columns, |cells| KeychainGridRow { cells });
             store.set_grid(ModelRc::new(VecModel::from(grid)));
             store.set_rows(ModelRc::new(VecModel::from(rows)));
 
@@ -342,6 +356,33 @@ fn format_timestamp(seconds: i64) -> String {
 fn optional(value: &SharedString) -> Option<String> {
     let trimmed = value.trim();
     (!trimmed.is_empty()).then(|| trimmed.to_string())
+}
+
+/// The order and the shape of the list. Both rebuild it and write nothing.
+///
+/// Stored before the rebuild, because `refresh` reads them back out of the
+/// store: that is what keeps one place deciding them.
+fn bind_listing(window: &AppWindow, backend: Arc<Backend>) {
+    let handle = window.as_weak();
+    let sorting = Arc::clone(&backend);
+    window
+        .global::<KeychainStore>()
+        .on_sort_chosen(move |sort: ListSort| {
+            if let Some(window) = handle.upgrade() {
+                window.global::<KeychainStore>().set_sort(sort);
+                refresh(&window, &sorting);
+            }
+        });
+
+    let handle = window.as_weak();
+    window
+        .global::<KeychainStore>()
+        .on_view_chosen(move |as_grid| {
+            if let Some(window) = handle.upgrade() {
+                window.global::<KeychainStore>().set_as_grid(as_grid);
+                refresh(&window, &backend);
+            }
+        });
 }
 
 #[cfg(test)]

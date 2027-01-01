@@ -1,13 +1,7 @@
+//! The desktop binary. The code lives in the library beside it (`lib.rs`),
+//! which is also what an Android build compiles — a binary cannot be the
+//! `cdylib` that Android needs.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-
-mod backend;
-mod constants;
-pub mod http;
-mod lang;
-mod libs;
-mod mcp;
-pub mod permissions;
-mod ui;
 
 fn main() -> anyhow::Result<()> {
     // A IA inicia o próprio executável como ponte; a release é um arquivo só.
@@ -34,7 +28,7 @@ fn main() -> anyhow::Result<()> {
                 ),
             }
         }
-        return mcp::run(token);
+        return openptl::run_bridge(token);
     }
-    ui::run()
+    openptl::run_window()
 }

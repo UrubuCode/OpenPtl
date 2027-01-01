@@ -7,8 +7,8 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard};
 
-use crate::libs::cancel::CancelToken;
 use crate::libs::terminal::Emulator;
+use crate::libs::terminal_pointer::{Outcome, Pointer};
 use crate::libs::terminal_render::Screen as Picture;
 
 const DIM: &str = "\x1b[90m";
@@ -30,7 +30,6 @@ struct Screen {
     open: bool,
     /// Does the next write start on a new line?
     fresh: bool,
-    vault: CancelToken,
 }
 
 #[derive(Default)]
@@ -42,7 +41,7 @@ pub(super) struct Screens {
 impl Screens {
     /// One screen per server: the new connection takes the place of the closed
     /// ones.
-    pub(super) fn open(&self, id: &str, server: &str, title: &str, vault: &CancelToken) {
+    pub(super) fn open(&self, id: &str, server: &str, title: &str) {
         let mut list = self.lock();
         list.retain(|screen| screen.open || screen.server != server);
         list.push(Screen {
@@ -54,7 +53,6 @@ impl Screens {
             emulator: Emulator::new(100, 24),
             open: true,
             fresh: true,
-            vault: vault.clone(),
         });
         drop(list);
         self.note(id, "AI connected. Closing this block cuts its access.");
@@ -119,6 +117,28 @@ impl Screens {
         Some(picture)
     }
 
+    /// Applies a LOCAL gesture -- selection, copy, scroll -- and answers
+    /// with text for the clipboard when the gesture produced some.
+    ///
+    /// Read-only means nothing reaches the SERVER, not that the person
+    /// cannot copy what they are reading. Selecting and copying touch this
+    /// emulator and the clipboard and send no byte anywhere: there is no
+    /// shell on the other side of a screen, and no input channel to write
+    /// to even if something tried. That is what keeps the block read-only
+    /// by construction rather than by remembering not to wire a callback.
+    pub(super) fn pointer(&self, id: &str, event: Pointer) -> Option<String> {
+        let mut list = self.lock();
+        let found = list.iter_mut().find(|screen| screen.shown.id == id)?;
+        let Outcome { redraw, copy } = found.emulator.pointer(event);
+        drop(list);
+        if redraw {
+            // The selection is drawn from the emulator, so the block has to
+            // be asked to paint again or the highlight never appears.
+            self.changed();
+        }
+        copy
+    }
+
     pub(super) fn revision(&self) -> u64 {
         // Goes through the cleanup: locking is news to the screen too.
         drop(self.lock());
@@ -137,15 +157,34 @@ impl Screens {
         self.revision.fetch_add(1, Ordering::Relaxed);
     }
 
-    /// Discards the screens of a vault that has already locked.
-    fn lock(&self) -> MutexGuard<'_, Vec<Screen>> {
-        let mut list = self.list.lock().unwrap_or_else(|e| e.into_inner());
-        let before = list.len();
-        list.retain(|screen| !screen.vault.is_cancelled());
-        if list.len() != before {
-            self.changed();
+    /// Wipes every screen and says why. Called when the vault locks.
+    ///
+    /// **The screen stays**, and that is the change. It used to be discarded,
+    /// which took the block with it, and the rule "a connection with no block
+    /// is cut" then took the connection too — so locking the vault for a
+    /// minute cost the AI its server, its block and whatever it was in the
+    /// middle of. Locking takes away the right to ACT, which every request
+    /// already enforces on its own by answering `LOCKED`.
+    ///
+    /// The CONTENTS still go, for the reason they always did: the output may
+    /// carry a secret, and a locked vault must not leave it on screen. The
+    /// scrollback goes with it (`\x1b[3J`), or the text would sit one scroll
+    /// away and the wipe would be decoration.
+    pub(super) fn vault_locked(&self) {
+        let mut list = self.lock();
+        for screen in list.iter_mut() {
+            screen.emulator.feed(b"\x1b[2J\x1b[3J\x1b[H");
+            screen.fresh = true;
+            screen.line(&format!(
+                "{DIM}Vault locked. Unlock OpenPtl to carry on — the connection is still open.{RESET}"
+            ));
         }
-        list
+        drop(list);
+        self.changed();
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Vec<Screen>> {
+        self.list.lock().unwrap_or_else(|e| e.into_inner())
     }
 }
 
@@ -191,7 +230,7 @@ mod tests {
     #[test]
     fn output_cannot_rewrite_what_is_on_the_screen() {
         let screens = Screens::default();
-        screens.open("a", "loja", "Loja", &CancelToken::new());
+        screens.open("a", "loja", "Loja");
         screens.command("a", "Claude", "rm -rf x⏎\nls");
         // Clear the screen, move the cursor up, erase the line.
         screens.output("a", b"one\n\x1b[2J\x1b[H\x1b[2Ktwo", false);
@@ -205,19 +244,110 @@ mod tests {
     }
 
     #[test]
-    fn a_new_connection_replaces_the_closed_one_and_locking_erases_all() {
+    fn a_new_connection_replaces_the_closed_one() {
         let screens = Screens::default();
-        let vault = CancelToken::new();
         let ids = || -> Vec<String> { screens.all().into_iter().map(|s| s.id).collect() };
-        screens.open("a", "loja", "Loja", &vault);
-        screens.open("b", "loja", "Loja", &vault);
+        screens.open("a", "loja", "Loja");
+        screens.open("b", "loja", "Loja");
         assert_eq!(ids(), ["a", "b"], "an open one does not go away");
         screens.close("a");
-        screens.open("c", "loja", "Loja", &vault);
+        screens.open("c", "loja", "Loja");
         assert_eq!(ids(), ["b", "c"]);
+    }
+
+    /// Locking wipes what is on the screen and keeps the screen.
+    ///
+    /// Both halves matter and they used to be one. The screen was discarded,
+    /// which took the block with it, and "a connection with no block is cut"
+    /// then took the connection -- so locking for a minute cost the AI its
+    /// server. Locking takes away the right to act, and nothing else.
+    #[test]
+    fn locking_wipes_the_screen_and_keeps_it() {
+        let screens = Screens::default();
+        screens.open("a", "loja", "Loja");
+        screens.output("a", b"a-secret-from-the-output", false);
         let before = screens.revision();
-        vault.cancel();
+
+        screens.vault_locked();
+
+        assert!(screens.revision() > before, "the block was not repainted");
+        assert!(
+            screens.screen("a").is_some(),
+            "the screen went away, and the connection would go with it"
+        );
+        let shown = text(&screens, "a").join("\n");
+        assert!(
+            !shown.contains("a-secret-from-the-output"),
+            "the output stayed on screen with the vault closed: {shown}"
+        );
+        assert!(
+            shown.contains("Vault locked"),
+            "it does not say why: {shown}"
+        );
+    }
+
+    /// The user selects output with the mouse and presses the copy shortcut.
+    ///
+    /// This is the bug as it was reported: a drag selected nothing and
+    /// Ctrl+Shift+C then copied nothing, not even blank text. The gestures
+    /// reached no grid, because this screen is not a session and the only
+    /// place that was looked in was the session map.
+    #[test]
+    fn output_can_be_selected_and_copied() {
+        let screens = Screens::default();
+        screens.open("a", "loja", "Loja");
+        screens.output("a", b"hello world", false);
+
+        // The row is found rather than assumed: `open` writes its own notice
+        // first, so row 0 is that notice and not the output. Hard-coding 0
+        // made this test pass on the notice and prove nothing about output.
+        let row = text(&screens, "a")
+            .iter()
+            .position(|line| line.contains("hello world"))
+            .expect("the output is on the screen") as i32;
+
+        screens.pointer(
+            "a",
+            Pointer::Press {
+                col: 0,
+                row,
+                clicks: 1,
+            },
+        );
+        screens.pointer("a", Pointer::Drag { col: 4, row });
+        screens.pointer("a", Pointer::Release);
+
+        assert_eq!(
+            screens.pointer("a", Pointer::Copy).as_deref(),
+            Some("hello"),
+            "the copy shortcut found nothing to copy"
+        );
+    }
+
+    /// Selecting has to ask for a repaint, or the highlight never appears
+    /// and the person cannot see what they are about to copy.
+    #[test]
+    fn selecting_asks_the_block_to_paint_again() {
+        let screens = Screens::default();
+        screens.open("a", "loja", "Loja");
+        screens.output("a", b"hello world", false);
+        let before = screens.revision();
+        screens.pointer(
+            "a",
+            Pointer::Press {
+                col: 0,
+                row: 0,
+                clicks: 1,
+            },
+        );
         assert!(screens.revision() > before);
-        assert!(ids().is_empty() && screens.screen("b").is_none());
+    }
+
+    /// A gesture on a screen that does not exist answers nothing and does
+    /// not panic: a block can be closed while a drag is still in flight.
+    #[test]
+    fn a_gesture_on_a_screen_that_is_gone_is_ignored() {
+        let screens = Screens::default();
+        assert_eq!(screens.pointer("missing", Pointer::Copy), None);
     }
 }

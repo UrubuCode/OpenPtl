@@ -1,0 +1,84 @@
+# Builds SOMEBODY ELSE'S Slint Android project and reports what comes out.
+#
+# Why this exists: ours opens and closes on the phone before `android_main`
+# runs, and every comparison so far has been against a Cargo.toml rather than
+# against a working APK. The `slint-mobile` template is the nearest thing to a
+# reference, and its OWN CI deliberately stops at a host type-check, so nobody
+# upstream has evidence that it produces an APK that opens either.
+#
+# This job produces that evidence: the generated project's manifest, segment
+# alignment and size, next to ours. It builds a third party's code on purpose,
+# which is why it never runs on a push and has to be asked for by hand.
+name: Android reference
+
+on:
+  workflow_dispatch:
+
+jobs:
+  reference:
+    name: APK do template slint-mobile
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "platforms;android-35 build-tools;35.0.0"
+
+      - name: Instalar dependencias de Linux
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxkbcommon-dev libfontconfig1-dev \
+            libwayland-dev libxcb1-dev libssl-dev
+
+      - name: Escolher o android.jar
+        run: |
+          jar=$(ls -1 "$ANDROID_HOME"/platforms/*/android.jar 2>/dev/null | sort -V | tail -1)
+          test -n "$jar" || { echo "nenhum android.jar"; exit 1; }
+          echo "ANDROID_JAR=$jar" >> "$GITHUB_ENV"
+
+      - name: Instalar as ferramentas
+        run: cargo install cargo-apk2 cargo-generate --locked
+
+      # O template e de terceiros e tem marcadores `{{...}}`: nao compila sem
+      # o `cargo generate` os substituir.
+      - name: Gerar o projeto a partir do template
+        run: |
+          cargo generate --git https://github.com/gregoryraymond/slint-mobile \
+            --name reference-probe \
+            --define android_package=dev.openptl.reference \
+            --define app_label="Reference Probe"
+          find reference-probe -maxdepth 2 -type f | sort
+
+      - name: Construir o APK do template
+        working-directory: reference-probe/app
+        run: cargo apk2 build --target aarch64-linux-android
+
+      # A mesma medicao que o nosso job faz, para os numeros serem comparaveis.
+      - name: O que saiu
+        run: |
+          apk=$(find reference-probe -name '*.apk' ! -name '*unaligned*' | head -1)
+          test -n "$apk" || { echo "nenhum APK"; exit 1; }
+          ls -lh "$apk"
+          aapt2=$(ls -1 "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          "$aapt2" dump badging "$apk" | grep -E "^(package|application-label|launchable-activity|uses-feature|sdkVersion|targetSdkVersion)"
+          readelf=$(ls -1 "$ANDROID_NDK_HOME"/toolchains/llvm/prebuilt/*/bin/llvm-readelf | head -1)
+          unzip -o -q "$apk" 'lib/*/*.so' -d unpacked
+          for so in unpacked/lib/*/*.so; do
+            echo "== $so"
+            "$readelf" -ld "$so" | grep -E "^  LOAD|NEEDED"
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reference-probe-apk
+          path: reference-probe/**/*.apk
+          if-no-files-found: error

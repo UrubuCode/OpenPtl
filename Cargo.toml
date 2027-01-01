@@ -9,12 +9,22 @@ edition = "2021"
 serde_json = "1"
 slint-build = "1.17"
 
+# `cdylib` porque o Android carrega uma biblioteca partilhada e chama o
+# `android_main` dela; `lib` porque o binario de desktop precisa de ligar
+# contra a mesma arvore.
+[lib]
+name = "openptl"
+crate-type = ["lib", "cdylib"]
+
 [dependencies]
 # Ja vem com o backend winit do Slint: declarar aqui nao acrescenta arvore,
 # so torna o uso explicito. O Slint nao expoe a area de transferencia.
-arboard = { version = "3.7", default-features = false }
 # O `winit` e so para pedir atencao na barra de tarefas; ja e o backend do Slint.
-slint = { version = "1.17", features = ["unstable-winit-030"] }
+# `default-features = false` so each platform says what it needs. With the
+# defaults on, the Android build dragged in `backend-default` (winit),
+# `renderer-femtovg`, `renderer-software` and `system-tray`, none of which it
+# can use. The desktop list below is exactly what the defaults gave it.
+slint = { version = "1.17", default-features = false }
 # Which language the machine is set to, when the person chose none. Pure Rust,
 # and already in the tree through the Slint backend.
 sys-locale = "0.3"
@@ -42,6 +52,9 @@ russh = { version = "0.66.2", default-features = false, features = [
     "kex-ecdh",
     "kex-mlkem",
     "key-ecdsa",
+    # Sem isto uma chave ML-DSA gerada aqui nao autenticava em lado nenhum:
+    # o gerador fazia-a e o transporte nao a sabia usar.
+    "key-mldsa",
     "key-rsa",
     "key-encryption",
     "hash-sha1",
@@ -53,7 +66,7 @@ russh-sftp = "4.0.0"
 alacritty_terminal = { version = "0.26", default-features = false }
 # So para o gerador de chaves: o russh nao liga a feature `getrandom` do
 # `ssh-key`, e e ela que da o RNG do sistema compativel com os traits dele.
-ssh-key = { version = "0.7", default-features = false, features = ["alloc", "ed25519", "ecdsa", "rsa", "encryption", "getrandom", "rand_core"] }
+ssh-key = { version = "0.7", default-features = false, features = ["alloc", "ed25519", "ecdsa", "rsa", "encryption", "getrandom", "rand_core", "p256", "p384", "mldsa"] }
 hkdf = "0.12"
 # Codigo 2FA: o padrao dos sites ainda e HMAC-SHA1.
 hmac = "0.12"
@@ -98,7 +111,6 @@ syntect = { version = "5.3", default-features = false, features = [
     "default-themes",
     "regex-fancy",
 ] }
-rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "tokio"] }
 minisign-verify = "0.2"
 semver = "1"
 unicode-normalization = "0.1"
@@ -108,6 +120,9 @@ http = "1"
 # Arrastar um arquivo remoto para fora da janela: o DoDragDrop do Windows.
 # Ligacoes puras em Rust, ja presentes na arvore; so Windows, so estes modulos.
 [target.'cfg(windows)'.dependencies]
+# Only for the Termius import: `keyring` 4 keeps no `new_with_target`, and
+# the Windows credential it has to read is named by Termius and not by us.
+keyring-core = "1.1"
 windows-core = "0.62"
 windows = { version = "0.62", default-features = false, features = [
   "Win32_Foundation",
@@ -123,7 +138,29 @@ windows = { version = "0.62", default-features = false, features = [
 ] }
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
-keyring = "2.3"
+# Area de transferencia e dialogos nativos de ficheiro: nenhum dos dois tem
+# backend em Android -- o `arboard` exclui-o dos seus backends de Unix e o
+# `rfd` nao declara alvo nenhum para la. Sao usados so em `src/ui`, que ja
+# nao e compilado em Android, mas a crate era compilada na mesma.
+arboard = { version = "3.7", default-features = false }
+rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "tokio"] }
+
+# O winit e o backend de desktop. Em Android quem desenha e o
+# `android-activity`, e arrastar o winit para la deixa-o sem renderizador
+# nenhum: o `default_renderer_factory` fica com o corpo todo cortado por
+# `cfg` e devolve `()` onde se espera um `Result`. A API do winit so e usada
+# em `src/ui`, que ja nao e compilado em Android.
+slint = { version = "1.17", features = [
+    "std",
+    "compat-1-2",
+    "accessibility",
+    "backend-winit",
+    "renderer-femtovg",
+    "renderer-software",
+    "system-tray",
+    "unstable-winit-030",
+] }
+keyring = "4.2"
 # USB-HID do Ledger. Só no computador: no celular o transporte não existe.
 hidapi = "2"
 
@@ -177,3 +214,63 @@ opt-level = 3
 opt-level = 3
 [profile.dev.package.blake2]
 opt-level = 3
+
+# Android: o Slint troca o winit pelo backend do `android-activity`, e e essa
+# feature que escolhe qual das implementacoes dele e compilada. Sem ela o
+# `android-activity` compila sem backend nenhum e falha com `PointerImpl` nao
+# encontrado -- um erro que nao menciona features em lado nenhum.
+#
+# As features somam-se as da dependencia base, por isso `unstable-winit-030`
+# continua declarada ali em cima e simplesmente nao se aplica aqui.
+[target.'cfg(target_os = "android")'.dependencies]
+slint = { version = "1.17", features = [
+    "std",
+    "compat-1-2",
+    "accessibility",
+    "backend-android-activity-06",
+    # Named rather than inherited: the Android backend draws with Skia, and
+    # the femtovg and software renderers of the defaults are dead weight there.
+    "renderer-skia",
+] }
+
+# cargo-apk2 generates the AndroidManifest from here. It generates NO activity
+# implicitly: with this table missing, the APK installs and the launcher shows
+# nothing, because there is no NativeActivity and no MAIN/LAUNCHER filter.
+[package.metadata.android]
+package = "dev.openptl.app"
+# The default is "default", which keeps the debug symbols: a debug library of
+# this tree with Skia inside is around 195 MB of mostly debuginfo.
+strip = "strip"
+
+[package.metadata.android.sdk]
+# 26 is the floor of the Slint Android backend, not a choice of ours.
+min_sdk_version = 26
+target_sdk_version = 35
+
+[package.metadata.android.application]
+label = "OpenPtl"
+
+[[package.metadata.android.application.activity]]
+name = "android.app.NativeActivity"
+# Required from API 31 on for anything the launcher starts.
+exported = true
+# The phone rotating must not tear the surface down and lose the vault.
+config_changes = "orientation|keyboardHidden|screenSize"
+
+# Which .so holds `android_main`. It is the `[lib]` name, with no `lib` prefix.
+[[package.metadata.android.application.activity.meta_data]]
+name = "android.app.lib_name"
+value = "openptl"
+
+# Without this the app has no entry in the launcher.
+[[package.metadata.android.application.activity.intent_filter]]
+actions = ["android.intent.action.MAIN"]
+categories = ["android.intent.category.LAUNCHER"]
+
+# The Skia renderer uses Vulkan where there is one and falls back to GL where
+# there is not. Declared as NOT required so the store and the installer never
+# hide the app from a device without it.
+[[package.metadata.android.uses_feature]]
+name = "android.hardware.vulkan.level"
+required = false
+version = 1

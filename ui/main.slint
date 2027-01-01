@@ -23,6 +23,7 @@ import { TitleBar } from "layout/titlebar.slint";
 import { ServerRow } from "models/server.slint";
 import { ResizeEdges } from "layout/resize-edges.slint";
 import { VaultPage } from "pages/vault.slint";
+import { VaultStart } from "pages/vault-start.slint";
 import { SelectOption } from "models/select-option.slint";
 import { HostChallenge, SessionRow } from "models/session.slint";
 import { KeychainRow, KeychainDraft, KeychainGridRow } from "models/keychain.slint";
@@ -135,12 +136,17 @@ export component AppWindow inherits Window {
 
     // Sidebar and title bar share the same background, with no seam between them:
     // the sidebar runs from top to bottom and the bar takes only the content strip.
+    //
+    // The content sits INSIDE it, which is what `clip` was always for. It used
+    // to be a sibling, so the clip cut nothing and square corners painted over
+    // the rounded frame: the close button's hover is a 46px rectangle, and at
+    // the top right it spilled past the border. Flat indentation, like the
+    // `FocusScope` above, so that wrapping costs no nesting.
     shell := Rectangle {
         background: Theme.sidebar;
         border-radius: Theme.frame-radius;
         clip: true;
         animate border-radius { duration: Theme.motion-fast; }
-    }
 
     HorizontalLayout {
         if VaultStore.state.initialized && !VaultStore.state.locked: Sidebar { }
@@ -167,7 +173,23 @@ export component AppWindow inherits Window {
             content := Rectangle {
                 vertical-stretch: 1;
                 background: transparent;
-            if VaultStore.state.locked || !VaultStore.state.initialized: PageTransition {
+            // Asked BEFORE the unlock screen: with no vault anywhere, that
+            // screen's only question — a name — already decides the answer.
+            if VaultStore.starting: PageTransition {
+                VaultStart {
+                    remote-ids: VaultStore.remote-ids;
+                    busy: VaultStore.remote-busy || VaultStore.busy;
+                    error: VaultStore.remote-error;
+                    local-chosen() => { VaultStore.start-local(); }
+                    remote-chosen(destination) => { VaultStore.start-remote(destination); }
+                    remote-joined(destination, id, password) => {
+                        VaultStore.remote-joined(destination, id, password);
+                    }
+                }
+            }
+
+            if !VaultStore.starting
+                && (VaultStore.state.locked || !VaultStore.state.initialized): PageTransition {
                 VaultPage {
                     state: VaultStore.state;
                     vaults: VaultStore.rows;
@@ -189,6 +211,7 @@ export component AppWindow inherits Window {
         }
     }
     }
+    } // shell
     // The overlays come before the handles: the original comment already said that
     // the handles stay on top of everything, otherwise content flush against the edge steals
     // their pointer.

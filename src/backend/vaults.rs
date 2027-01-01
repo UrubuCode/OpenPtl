@@ -159,7 +159,17 @@ impl Backend {
         self.reopen_vault(path)
     }
 
+    /// Closes the open vault and opens another in its place.
+    ///
+    /// The AI's connections are cut here, EXPLICITLY. Locking no longer does
+    /// it — a locked vault keeps its connections and only refuses what they
+    /// ask, so that locking for a minute does not cost the AI its server. But
+    /// switching is not locking: the grant that authorised a connection lives
+    /// in the vault that is going away, `apps.bin` is per vault, and leaving
+    /// an SSH session open to a server belonging to the previous one is not
+    /// something the person asked for.
     fn reopen_vault(&self, path: PathBuf) -> Result<VaultStatus> {
+        self.agent_cut();
         let mut guard = self
             .vault
             .lock()

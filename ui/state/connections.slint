@@ -1,5 +1,6 @@
 import { ConnectionRow, ConnectionDraft } from "../models/connection.slint";
 import { ConnectionGridRow } from "../models/connection-grid.slint";
+import { ListSort } from "../models/listing.slint";
 
 /// Connection profiles stored in the vault.
 ///
@@ -13,6 +14,21 @@ export global ConnectionStore {
     in-out property <string> query;
     in-out property <string> filter;
     in-out property <string> filter-label;
+
+    /// The order the rows arrive in. Written by Rust, which is the only one
+    /// that can reorder a model -- Slint cannot.
+    in property <ListSort> sort: ListSort.a-z;
+    callback sort-chosen(ListSort);
+
+    /// Grid of cards, or a list of rows.
+    ///
+    /// It lives HERE and not in `ShellStore`, where the plan put it, because
+    /// it is not pure presentation: `grid_rows` slices the cards into columns
+    /// in Rust -- Slint's `for` walks a linear model and cannot build
+    /// columns -- so the view decides the shape of what gets published, and
+    /// Rust has to know it.
+    in property <bool> as-grid: true;
+    callback view-chosen(bool);
 
     /// What went wrong listing or deleting, or empty.
     ///

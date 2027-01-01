@@ -19,24 +19,60 @@ use crate::libs::models::SecretString;
 /// The algorithms the generator offers.
 ///
 /// Ed25519 first on purpose: it is the recommended default today, has a short
-/// key and is what OpenSSH generates without asking for a size. RSA is left for
-/// old servers that do not accept Ed25519 yet.
+/// key and is what OpenSSH generates without asking for a size. The rest exist
+/// because a server decides what it accepts and the person has to be able to
+/// answer it: RSA for old servers, ECDSA where a policy names a NIST curve,
+/// and ML-DSA for whoever wants a post-quantum signature.
+///
+/// **RSA 1024 and ML-DSA carry a cost worth knowing.** 1024 bits is broken and
+/// modern servers refuse it; it is here because some appliance still asks for
+/// it and refusing to generate one only means the person makes it elsewhere,
+/// outside the vault. ML-DSA is a composite draft: OpenSSH does not accept
+/// `ssh-mldsa44-ed25519` yet, so such a key works against almost nothing
+/// today. The caption under each choice is where that is said, and it is the
+/// reason the caption exists.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KeyAlgorithm {
     Ed25519,
-    Rsa4096,
-    Rsa2048,
+    EcdsaP256,
+    EcdsaP384,
     EcdsaP521,
+    Rsa1024,
+    Rsa2048,
+    Rsa3072,
+    Rsa4096,
+    MlDsa44Ed25519,
+    MlDsa87P384,
 }
 
 impl KeyAlgorithm {
     /// The name that comes from the interface.
+    ///
+    /// The bare family names stay accepted, each pointing at the size this
+    /// application would pick: they are what the older screens sent.
     pub fn from_label(value: &str) -> Option<Self> {
         match value.trim().to_ascii_lowercase().as_str() {
             "ed25519" => Some(Self::Ed25519),
-            "rsa4096" | "rsa 4096" => Some(Self::Rsa4096),
-            "rsa2048" | "rsa 2048" => Some(Self::Rsa2048),
+            "ecdsa256" | "ecdsa p-256" => Some(Self::EcdsaP256),
+            "ecdsa384" | "ecdsa p-384" => Some(Self::EcdsaP384),
             "ecdsa521" | "ecdsa p-521" | "ecdsa" => Some(Self::EcdsaP521),
+            "rsa1024" | "rsa 1024" => Some(Self::Rsa1024),
+            "rsa2048" | "rsa 2048" => Some(Self::Rsa2048),
+            "rsa3072" | "rsa 3072" => Some(Self::Rsa3072),
+            "rsa4096" | "rsa 4096" | "rsa" => Some(Self::Rsa4096),
+            "mldsa44" | "ml-dsa-44" => Some(Self::MlDsa44Ed25519),
+            "mldsa87" | "ml-dsa-87" | "mldsa" => Some(Self::MlDsa87P384),
+            _ => None,
+        }
+    }
+
+    /// The RSA size, for the only family that has one.
+    fn rsa_bits(self) -> Option<usize> {
+        match self {
+            Self::Rsa1024 => Some(1024),
+            Self::Rsa2048 => Some(2048),
+            Self::Rsa3072 => Some(3072),
+            Self::Rsa4096 => Some(4096),
             _ => None,
         }
     }
@@ -58,26 +94,34 @@ pub fn generate(
 ) -> Result<GeneratedKey> {
     let mut rng = UnwrapErr(SysRng);
 
-    let mut key = match algorithm {
-        KeyAlgorithm::Ed25519 => PrivateKey::random(&mut rng, Algorithm::Ed25519)
-            .map_err(|error| anyhow!("Failed to generate the Ed25519 key: {}", error))?,
-        KeyAlgorithm::EcdsaP521 => PrivateKey::random(
-            &mut rng,
-            Algorithm::Ecdsa {
+    // RSA first: it is the one family where the size is a parameter rather
+    // than a different algorithm.
+    let mut key = if let Some(bits) = algorithm.rsa_bits() {
+        let pair = RsaKeypair::random(&mut rng, bits)
+            .map_err(|error| anyhow!("Failed to generate the RSA key: {}", error))?;
+        PrivateKey::from(pair)
+    } else {
+        let named = match algorithm {
+            KeyAlgorithm::Ed25519 => Algorithm::Ed25519,
+            KeyAlgorithm::EcdsaP256 => Algorithm::Ecdsa {
+                curve: EcdsaCurve::NistP256,
+            },
+            KeyAlgorithm::EcdsaP384 => Algorithm::Ecdsa {
+                curve: EcdsaCurve::NistP384,
+            },
+            KeyAlgorithm::EcdsaP521 => Algorithm::Ecdsa {
                 curve: EcdsaCurve::NistP521,
             },
-        )
-        .map_err(|error| anyhow!("Failed to generate the ECDSA key: {}", error))?,
-        KeyAlgorithm::Rsa4096 | KeyAlgorithm::Rsa2048 => {
-            let bits = if matches!(algorithm, KeyAlgorithm::Rsa4096) {
-                4096
-            } else {
-                2048
-            };
-            let pair = RsaKeypair::random(&mut rng, bits)
-                .map_err(|error| anyhow!("Failed to generate the RSA key: {}", error))?;
-            PrivateKey::from(pair)
-        }
+            KeyAlgorithm::MlDsa44Ed25519 => Algorithm::MlDsa44Ed25519,
+            KeyAlgorithm::MlDsa87P384 => Algorithm::MlDsa87P384,
+            // Every RSA size went through `rsa_bits` above.
+            KeyAlgorithm::Rsa1024
+            | KeyAlgorithm::Rsa2048
+            | KeyAlgorithm::Rsa3072
+            | KeyAlgorithm::Rsa4096 => unreachable!("RSA is handled by its size"),
+        };
+        PrivateKey::random(&mut rng, named)
+            .map_err(|error| anyhow!("Failed to generate the key: {}", error))?
     };
 
     let comment = comment.trim();

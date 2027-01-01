@@ -225,6 +225,41 @@ impl Backend {
         self.agent.screens.screen(id)
     }
 
+    /// A local gesture on an AI connection's screen. See `Screens::pointer`.
+    pub(super) fn agent_screen_pointer(
+        &self,
+        id: &str,
+        event: crate::libs::terminal_pointer::Pointer,
+    ) -> Option<String> {
+        self.agent.screens.pointer(id, event)
+    }
+
+    /// Wipes the AI's screens whenever the vault closes, and keeps watching.
+    ///
+    /// Polled and re-read on every turn, like `watch_lock_for_tunnels`: the
+    /// lock signal is a token that stays cancelled for ever, so a watcher
+    /// that held one would fire once and never again -- and a screen that
+    /// kept one would read as locked for the rest of the session, however
+    /// many times the person unlocked.
+    pub(super) fn watch_lock_for_screens(&self) {
+        let vault = std::sync::Arc::clone(&self.vault);
+        let agent = std::sync::Arc::clone(&self.agent);
+        self.runtime.spawn(async move {
+            loop {
+                let signal = vault
+                    .lock()
+                    .ok()
+                    .and_then(|vault| vault.lock_signal().ok())
+                    .filter(|signal| !signal.is_cancelled());
+                if let Some(signal) = signal {
+                    signal.cancelled().await;
+                    agent.screens.vault_locked();
+                }
+                tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+            }
+        });
+    }
+
     pub fn agent_screen_resize(&self, id: &str, cols: u16, rows: u16) {
         self.agent.screens.resize(id, cols, rows);
     }

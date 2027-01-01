@@ -1,0 +1,102 @@
+import { Theme } from "theme/tokens.slint";
+import { Type } from "theme/typography.slint";
+
+/// The phone's screen, for now: proof of life and nothing more.
+///
+/// Deliberately small. It exists to answer, on real hardware, what the CI can
+/// only answer about compiling: that the vault opens inside the app's sandbox,
+/// that Argon2 at 256 MiB finishes in a tolerable time on a phone, and that
+/// Slint draws through Skia. The real interface — one block at a time, with a
+/// switcher — is the work after this.
+///
+/// It is NOT `ui/main.slint`: that one is the desktop window, with a title
+/// bar, resize edges and detachable blocks, and none of those exist here.
+export component MobileWindow inherits Window {
+    /// Written by Rust, in the order things happened, newest last.
+    in property <[string]> steps;
+    in property <string> vault-state;
+    /// Seconds Argon2 took to open the vault. The number worth knowing.
+    in property <string> unlock-seconds;
+    in property <int> connections;
+
+    in-out property <string> password;
+    callback unlock-requested(string);
+
+    background: Theme.canvas;
+    title: "OpenPtl";
+
+    VerticalLayout {
+        padding: Theme.space-lg;
+        spacing: Theme.space-md;
+
+        Text {
+            text: "OpenPtl";
+            font-size: Type.title;
+            font-weight: Type.weight-semibold;
+            color: Theme.text-primary;
+        }
+        Text {
+            text: root.vault-state;
+            font-size: Type.caption;
+            color: Theme.text-muted;
+            wrap: word-wrap;
+        }
+
+        Rectangle {
+            height: 44px;
+            border-radius: Theme.radius-md;
+            background: Theme.surface-inset;
+            border-width: 1px;
+            border-color: Theme.border;
+
+            input := TextInput {
+                x: Theme.space-md;
+                width: parent.width - 2 * Theme.space-md;
+                vertical-alignment: center;
+                font-size: Type.body;
+                color: Theme.text-primary;
+                // The master password, so it is never drawn.
+                input-type: InputType.password;
+                text <=> root.password;
+                accepted => { root.unlock-requested(self.text); }
+            }
+        }
+
+        Rectangle {
+            height: 44px;
+            border-radius: Theme.radius-md;
+            background: Theme.accent;
+
+            Text {
+                text: @tr("Unlock vault");
+                font-size: Type.body;
+                font-weight: Type.weight-medium;
+                color: Theme.text-on-accent;
+            }
+            TouchArea {
+                clicked => { root.unlock-requested(input.text); }
+            }
+        }
+
+        if root.unlock-seconds != "": Text {
+            text: root.unlock-seconds;
+            font-size: Type.caption;
+            color: Theme.text-secondary;
+        }
+        if root.connections > 0: Text {
+            text: @tr("Connections in the vault: {}", root.connections);
+            font-size: Type.body;
+            color: Theme.text-primary;
+        }
+
+        // What happened, in order. On a phone there is no console to read.
+        for line in root.steps: Text {
+            text: line;
+            font-size: Type.caption;
+            color: Theme.text-muted;
+            wrap: word-wrap;
+        }
+
+        Rectangle { vertical-stretch: 1; }
+    }
+}

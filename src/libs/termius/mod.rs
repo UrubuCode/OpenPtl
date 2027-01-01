@@ -110,7 +110,17 @@ impl Key {
 /// ASCII characters together always form a valid UTF-16 unit.
 #[cfg(windows)]
 fn system_secret() -> Result<Zeroizing<String>> {
-    let entry = keyring::Entry::new_with_target("Termius/localKey", "Termius", "localKey")?;
+    // The credential is named by Termius, not by us: `Termius/localKey`,
+    // where our own entries are named `{user}.{service}` by default. So the
+    // name has to be stated, and `keyring` 4 states it with a modifier --
+    // `new_with_target` is gone. Going through `keyring_core` means asking
+    // `keyring` for the platform store first: it installs one on first use,
+    // and without that there is no store to build an entry in.
+    keyring::Entry::store_status()
+        .as_ref()
+        .map_err(|error| anyhow!("The keychain is unavailable: {error}"))?;
+    let named = std::collections::HashMap::from([("target", "Termius/localKey")]);
+    let entry = keyring_core::Entry::new_with_modifiers("Termius", "localKey", &named)?;
     let misread = Zeroizing::new(entry.get_password()?);
     let bytes: Vec<u8> = misread.encode_utf16().flat_map(u16::to_le_bytes).collect();
     Ok(Zeroizing::new(String::from_utf8(bytes)?))
